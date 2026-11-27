@@ -481,7 +481,7 @@ test("parseSkillOptions, OPTION_TRANSLATIONS, and appendHighlightedEffect: ignor
   // 3. appendHighlightedEffect highlights [Demerit] and scaling notes, but keeps <Apply a state ...> and <Change NP Card type ...> as plain text
   ServantInfoApp._renderEffectsList(unknownEffectsWrap, [
     "Deal heavy damage <Special Attack damage increases with Overcharge> by 300-500% <effect increases with Level> [Demerit]",
-    "Increase ATK <effect increases when HP is low> & <strength increases with Overcharge> & <times increase with Overcharge>",
+    "Increase ATK <effect increases when HP is low> & <strength increases with Overcharge> & <times increase with Overcharge> & <cooldown turns reduced increase with Overcharge>",
     "Deal damage <STR increases by 5% based on the number of [Likes!] states (Max 10) on yourself> & <Special Attack damage increases by 10% with each [Burn] status (Maximum 10) on the target> & <increases by 25%>",
     'Inflict state <Apply a state that "Inflict Curse" at turn end> and <Change NP Card type to [Buster]>',
   ]);
@@ -498,7 +498,7 @@ test("parseSkillOptions, OPTION_TRANSLATIONS, and appendHighlightedEffect: ignor
   const li1Notes = renderedUl.children[1].children.filter(
     (c) => c.tagName === "EM" && c.classList.contains("f-overcharge-note"),
   );
-  assert.equal(li1Notes.length, 3);
+  assert.equal(li1Notes.length, 4);
 
   const li2Notes = renderedUl.children[2].children.filter(
     (c) => c.tagName === "EM" && c.classList.contains("f-overcharge-note"),

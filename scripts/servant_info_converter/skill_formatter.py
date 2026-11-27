@@ -277,7 +277,7 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
         t0, t9 = init_cd[0], init_cd[-1]
         t_str = str(t0) if t0 == t9 else f"{t0}-{t9}"
         unit = "turn" if t0 == 1 and t9 == 1 else "turns"
-        lines.append(f"[Initial Cooldown: {t_str} {unit}]")
+        lines.append(f"[Cannot use at the start of battle. Requires {t_str} {unit} to Charge]")
 
     if sk.get("id") in _MEAL_SKILL_CHAIN:
         for _idx, (time_label, skill_id) in enumerate(_MEAL_SKILL_CHAIN[sk.get("id")]):

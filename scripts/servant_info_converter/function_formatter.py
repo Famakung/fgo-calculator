@@ -2191,8 +2191,8 @@ def _handle_func_type_no_buff(core):
     if core.func_type == "shortenSkill":
         val_str = fmt_val_range(core.val0, core.val9, 1, False)
         v2 = core.sv0.get("Value2")
-        slot_str = f" of Skill {v2}" if v2 else ""
-        return f"Reduce cooldown{slot_str} by {val_str} turns{core.cond_str} {core.target}{core.on_field_str}{demerit_suffix}"
+        slot_str = f" for Skill {v2}" if v2 else ""
+        return f"Reduce Skill Cooldown by {val_str}{slot_str}{core.cond_str} {core.target}{core.on_field_str}{demerit_suffix}"
     if divisor == 0:
         return (
             f"{template}{core.cond_str}"
