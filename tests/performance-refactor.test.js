@@ -268,3 +268,31 @@ test("createVirtualGrid: handles 0-height -> visible transition, filter scroll r
     globalThis.cancelAnimationFrame = prevCAF;
   }
 });
+
+test("Servant Info skeleton CLS rules live in inlined 00-core.css and index preload is base-aware", () => {
+  const coreCss = fs.readFileSync(path.join(process.cwd(), "src", "styles", "00-core.css"), "utf8");
+  const siCss = fs.readFileSync(path.join(process.cwd(), "src", "styles", "04-servant-info.css"), "utf8");
+  const layout = fs.readFileSync(path.join(process.cwd(), "src", "layouts", "BaseLayout.astro"), "utf8");
+
+  assert.ok(coreCss.includes(".servant-info-card {"));
+  assert.ok(coreCss.includes("content-visibility: visible;"));
+  assert.ok(coreCss.includes("min-height: calc(var(--servant-portrait-h) + 24px + 1.05rem);"));
+  assert.ok(coreCss.includes(".servant-info-portrait-slot {"));
+  assert.ok(coreCss.includes("img:not([src]) {"));
+
+  for (const cutoff of ["n + 11", "n + 16", "n + 21", "n + 26"]) {
+    assert.ok(
+      coreCss.includes(`#servantInfoResults:not([data-hydrated="1"]) > .servant-info-card-placeholder:nth-child(${cutoff})`),
+      `00-core.css missing #servantInfoResults ${cutoff} rule`,
+    );
+    assert.ok(
+      coreCss.includes(`#cefilterResults:not([data-hydrated="1"]) > .servant-info-card-placeholder:nth-child(${cutoff})`),
+      `00-core.css missing #cefilterResults ${cutoff} rule`,
+    );
+  }
+
+  assert.ok(!siCss.includes(".servant-info-card-placeholder"), "04-servant-info.css should not duplicate placeholder rules");
+  assert.ok(!siCss.includes(".servant-info-portrait-slot"), "04-servant-info.css should not duplicate portrait-slot rules");
+
+  assert.ok(layout.includes('rel="preload" as="fetch" crossorigin="anonymous" href={`${baseUrl}data/servants-index.json`}'));
+});
