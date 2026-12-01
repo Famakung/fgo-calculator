@@ -4,12 +4,11 @@ import { FilterSections, FilterModalController } from "./filter-sections.js";
 import { ServantData, CEData, CEById } from "./data.js";
 import { DOMFactory, debounce } from "./presentation.js";
 import { ServantSelect, CEFilterStore } from "./ce-servant-select.js";
+import { initWorker } from "./ce-filter/worker-client.js";
+import { ceFilterRenderMethods } from "./ce-filter/results-render.js";
 
 /* The #cefilterMode select's option values; a stored mode outside this list is ignored. */
 const CE_MODES = ["all", "any", "custom"];
-
-import { initWorker } from "./ce-filter/worker-client.js";
-import { ceFilterRenderMethods } from "./ce-filter/results-render.js";
 
 export const CEFilterApp = {
   state: {
