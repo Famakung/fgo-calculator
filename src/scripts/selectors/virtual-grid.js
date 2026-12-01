@@ -69,6 +69,7 @@ export function createVirtualGrid({
 
   const paintWindow = (force = false) => {
     if (!container) return;
+    container.setAttribute?.("data-total-items", String(items.length));
     if (items.length === 0) {
       renderedStart = 0;
       renderedEnd = 0;

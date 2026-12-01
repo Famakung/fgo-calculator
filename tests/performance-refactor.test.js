@@ -296,3 +296,20 @@ test("Servant Info skeleton CLS rules live in inlined 00-core.css and index prel
 
   assert.ok(layout.includes('rel="preload" as="fetch" crossorigin="anonymous" href={`${baseUrl}data/servants-index.json`}'));
 });
+
+test("BaseLayout sets data-bond-quest unconditionally and lazy CSS avoids duplicate critical rules", () => {
+  const layout = fs.readFileSync(path.join(process.cwd(), "src", "layouts", "BaseLayout.astro"), "utf8");
+  const bondCss = fs.readFileSync(path.join(process.cwd(), "src", "styles", "01-bond.css"), "utf8");
+  const eventCss = fs.readFileSync(path.join(process.cwd(), "src", "styles", "03-event-shop.css"), "utf8");
+
+  assert.ok(
+    layout.includes('document.documentElement.setAttribute("data-bond-quest",bq);') &&
+      !layout.includes('if(t==="bond"){var bq="fq"'),
+    "data-bond-quest must be set unconditionally on <html>, not gated behind t==='bond'",
+  );
+  assert.ok(!bondCss.includes(".bond-quest-panel {"), "01-bond.css should not duplicate .bond-quest-panel");
+  assert.ok(
+    !eventCss.includes('html[data-event-combo="1"]'),
+    "03-event-shop.css should not duplicate html[data-event-combo='1']",
+  );
+});

@@ -125,8 +125,11 @@
   animation: farm-name-slide var(--slide-duration) linear infinite;
 }
 .farm-res-quests .farm-card,
-#farmGrid .farm-card {
+#farmGrid .farm-card:not(.farm-card--pre-combo) {
   display: flex;
+}
+.farm-res-quests .farm-card,
+#farmGrid .farm-card {
   flex-direction: column;
 }
 #farmGrid .farm-card:has(> .material-input-box) .farm-card-body {
@@ -336,12 +339,8 @@
   color: var(--warning);
 }
 #panel-event .base-row,
-#questDropsGrid,
-#farmGrid .farm-card--pre-combo {
+#questDropsGrid {
   display: none;
-}
-html[data-event-combo="1"] #farmGrid .farm-card--pre-combo {
-  display: flex;
 }
 .farm-card--pre .farm-stat {
   min-height: 1lh;

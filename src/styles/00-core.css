@@ -260,6 +260,12 @@ html[data-theme="dark"] .theme-toggle-icon--moon {
 .tab-panel.active {
   display: block;
 }
+main[aria-busy="true"],
+.tab-panel[aria-busy="true"] {
+  opacity: 0.65;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
 html[data-tab="servantinfo"] .tab-btn.active,
 html[data-tab="bond"] .tab-btn.active,
 html[data-tab="cefilter"] .tab-btn.active,
@@ -2157,7 +2163,9 @@ input.input-field:disabled {
   .servant-slot,
   .bond-teapot-slider,
   .bond-teapot-slider::after,
-  .servant-info-card {
+  .servant-info-card,
+  main[aria-busy="true"],
+  .tab-panel[aria-busy="true"] {
     transition: none;
   }
 }

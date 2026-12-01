@@ -530,14 +530,6 @@
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-light);
 }
-.bond-quest-panel {
-  display: none;
-}
-html[data-bond-quest="fq"] .bond-quest-panel--free,
-html[data-bond-quest="rb"] .bond-quest-panel--raid,
-html[data-bond-quest="gd"] .bond-quest-panel--grand {
-  display: block;
-}
 .bond-quest-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

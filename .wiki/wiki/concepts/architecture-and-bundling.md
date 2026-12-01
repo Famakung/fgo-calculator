@@ -9,17 +9,17 @@ sources:
   - raw/notes/archive/2026-11-04-fluid-desktop-layout-design.md
   - raw/notes/archive/2026-11-04-fluid-desktop-layout-plan.md
 created: 2026-11-24
-updated: 2026-12-01
+updated: 2026-12-02
 tags: [architecture, astro-7, vite-rolldown, bundling, lazy-loading, css-layout]
 aliases: [3-Layer Architecture, Astro 7 Bundling, Rolldown Code Splitting]
 confidence: high
 volatility: warm
-summary: "Defines FGO Calculator's 3-layer vanilla JS architecture, Astro 7 / Vite 8 Rolldown chunk splitting, lazy tab loading, single inline CSS strategy, and wide-screen magnification layout. Also documents the native btrfs vs ntfs3 build environment constraint and code-only branch shipping."
+summary: "Defines FGO Calculator's 3-layer vanilla JS architecture, Astro 7 / Vite 8 Rolldown chunk splitting, lazy tab loading, critical inline CSS + lazy per-tab stylesheet strategy, and wide-screen magnification layout. Also documents the native btrfs vs ntfs3 build environment constraint and code-only branch shipping."
 ---
 
 # Architecture and Bundling
 
-> FGO Calculator is a static Astro 7 site deployed to GitHub Pages using vanilla ES modules, zero runtime frameworks, and a strict 3-layer separation across four calculator tabs. All styles ship in a single inline `<style>` block, heavy tabs load lazily via dynamic `import()`, and trait computation runs off the main thread in an ES-module Web Worker.
+> FGO Calculator is a static Astro 7 site deployed to GitHub Pages using vanilla ES modules, zero runtime frameworks, and a strict 3-layer separation across four calculator tabs. Critical shell CSS ships inline via `00-core.css`, per-tab stylesheets (`dist/_astro/*.css`) and heavy tabs load lazily, and trait computation runs off the main thread in an ES-module Web Worker.
 
 ## Three-Layer Module Architecture
 
@@ -39,14 +39,15 @@ Upgrading from Astro 5.18 to Astro 7.4.5 (requiring Node `>= 22.23.4` pinned in 
 - **Lazy tab entry points & modulepreload**: `main.js` keeps only `constants.js`, `data.js`, and `tab-navigator.js` static, detects `activeTab` at module top-level, and starts memoized dynamic `import()` loaders immediately for the active tab (`ce-filter-app.js` + `selectors.js`, `servant-info-lazy.js`, `bond-lazy.js`, or `event-lazy.js`). `TabNavigator.init()` also triggers those loaders on `pointerover`/`focusin` over `.tab-btn` and `.navbar-dropdown-item`. `astro.config.mjs`'s `astro:build:done` integration injects `<link rel="modulepreload">` for boot chunks plus active-tab lazy chunk(s) into `dist/index.html` to flatten the JS waterfall.
 - **Web Worker bundling**: `vite.worker.format: "es"` emits `ce-match-worker.js` as a standalone ES-module chunk with `TraitMatcher` inlined, spawned by `CEFilterApp` after a double-`rAF` yield to populate `_allCEMatchesCache` off the main thread.
 
-## Head Script Order and Single Inline Stylesheet
+## Head Script Order, Critical CSS, and Lazy Tab Stylesheets
 
 `src/layouts/BaseLayout.astro` controls the exact `<head>` execution order verified by `npm run check:build`:
 
-1. **`<style is:inline>`**: The site's sole emitted stylesheet (`dist/` emits zero `.css` files). Authored in four contiguous files under `src/styles/` (`01-core-and-bond.css`, `02-ce-filter.css`, `03-event-shop.css`, `04-servant-info.css`), imported via Vite `?raw` in `BaseLayout.astro`, concatenated in order, and injected into `<style is:inline set:html={inlineCss} />` above all inline scripts (verified by `scripts/check_build_output.js`). Native system font stacks (`system-ui`, `ui-monospace`) eliminate web font downloads and FOUT/FOIT shifts.
-2. **Inline `<script>` guards** (see [[security-and-dom-safety|Security and DOM Safety]] ([Security and DOM Safety](../concepts/security-and-dom-safety.md))): Trusted Types `'default'` passthrough policy, legacy Service Worker / `CacheStorage` cleanup, and the `fgo_build_etag` stale-tab poller (every 30s and on `focus`, skipping `localhost`).
-3. **Pre-paint tab & LCP script**: Reads `localStorage` to set `data-theme`, `data-tab` (defaulting to `servantinfo` when unset/invalid across `index.astro`, `BaseLayout.astro`, `astro.config.mjs`, `main.js`, and `tab-navigator.js`), `data-subtab`, `data-bond-quest`, `data-bond-custom`, and `data-event-combo` on `<html>` before first paint, and injects `<link rel="preload">` tags for only the first visible row of `servantinfo` or plain `cefilter` (capping preloads prevents image requests from starving JS chunks).
-4. **Shared progressive image paint**: `createProgressiveLoader(6)` and `DOMFactory.createDeferredImg` / `createDeferredSwapImg` in `src/scripts/presentation.js` pump deferred `<img>` `src` assignments at concurrency 6 with generation cancellation across Servant Info, Bond Gain CE (`cefilter` + `ServantSelect`), Bond Calculator slots/results, and Event Shop bonus CEs/modal rows, while `img:not([src]) { opacity: 0; }` prevents pre-load outline flashes.
+1. **`<style is:inline>`**: Critical shell, layout, and FOUC-prevention rules live in `src/styles/00-core.css`, imported via Vite `?raw` in `BaseLayout.astro` and injected into `<style is:inline set:html={inlineCss} />` above all inline scripts (verified by `scripts/check_build_output.js`). Native system font stacks (`system-ui`, `ui-monospace`) eliminate web font downloads and FOUT/FOIT shifts.
+2. **Lazy per-tab stylesheets (`dist/_astro/*.css`)**: Tab-specific styles (`01-bond.css`, `02-ce-filter.css`, `03-event-shop.css`, `04-servant-info.css`) are imported via `?url`, mapped to `window.__FGO_TAB_CSS__`, and loaded on demand by `src/scripts/tab-styles.js` (`isTabStylesheetLoaded`, `loadTabStylesheet`, `prefetchTabStylesheet`). `TabNavigator.switchTab()` gates `.tab-panel.active` reveal on stylesheet readiness with a synchronous fast-path when loaded, `aria-busy="true"` + `inert` on the outgoing `.tab-panel.active` (falling back to `main`) during async fetches, and a monotonic `switchSeq` guard against rapid-switch races, while `main.js` warms inactive tab stylesheets on idle (`requestIdleCallback`). `<link rel="prefetch">` cleans up on `error` so retries aren't blocked, and the Safari/WebKit fallback uses `fetch(..., { mode: "no-cors", credentials: "same-origin" })` to match `<link rel="stylesheet">` cache partitioning.
+3. **Inline `<script>` guards** (see [[security-and-dom-safety|Security and DOM Safety]] ([Security and DOM Safety](../concepts/security-and-dom-safety.md))): Trusted Types `'default'` passthrough policy, legacy Service Worker / `CacheStorage` cleanup, and the `fgo_build_etag` stale-tab poller (every 30s and on `focus`, skipping `localhost`).
+4. **Pre-paint tab & LCP script**: Reads `localStorage` to set `data-theme`, `data-tab` (defaulting to `servantinfo` when unset/invalid across `index.astro`, `BaseLayout.astro`, `astro.config.mjs`, `main.js`, and `tab-navigator.js`), `data-subtab`, `data-bond-quest` (unconditionally, defaulting to `fq`), `data-bond-custom`, and `data-event-combo` on `<html>` before first paint, injects `<link rel="stylesheet" data-tab-css>` for the active tab, and injects `<link rel="preload">` tags for only the first visible row of `servantinfo` or plain `cefilter` (capping preloads prevents image requests from starving JS chunks).
+5. **Shared progressive image paint**: `createProgressiveLoader(6)` and `DOMFactory.createDeferredImg` / `createDeferredSwapImg` in `src/scripts/presentation.js` pump deferred `<img>` `src` assignments at concurrency 6 with generation cancellation across Servant Info, Bond Gain CE (`cefilter` + `ServantSelect`), Bond Calculator slots/results, and Event Shop bonus CEs/modal rows, while `img:not([src]) { opacity: 0; }` prevents pre-load outline flashes.
 
 ## Desktop Scaling: Rejected Fluid Layout vs Shipped CSS Zoom
 

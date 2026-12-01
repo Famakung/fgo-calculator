@@ -141,6 +141,7 @@ export const BondApp = {
     // Init CE selector
     this._refs.CESelector.init();
     this._refs.CESubSelector.init();
+    document.getElementById("servantGrid")?.setAttribute("data-hydrated", "1");
   },
 
   ...questSelectorMethods,

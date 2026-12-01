@@ -181,23 +181,37 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
+  const isConstrainedConnection = () => {
+    const conn = typeof navigator !== "undefined" ? navigator.connection : null;
+    return Boolean(conn?.saveData || conn?.effectiveType === "slow-2g" || conn?.effectiveType === "2g");
+  };
+
   TabNavigator.init(initCEFilter, initBond, initEvent, initServantInfo, {
-    servantinfo: () => {
-      prefetchTabStylesheet("servantinfo");
-      loadServantInfo();
+    servantinfo: (intent) => {
+      if (intent === "hover" && isConstrainedConnection()) return false;
+      if (intent === "hover") prefetchTabStylesheet("servantinfo", { allowPreload: true });
+      return loadServantInfo();
     },
-    cefilter: () => {
-      prefetchTabStylesheet("cefilter");
-      loadCEFilter();
-      loadSelectors();
+    cefilter: (intent) => {
+      if (intent === "hover" && isConstrainedConnection()) return false;
+      if (intent === "hover") prefetchTabStylesheet("cefilter", { allowPreload: true });
+      const tasks = [loadCEFilter(), loadSelectors()];
+      if (intent === "switch") tasks.push(ServantData.loadFullTraits?.());
+      return Promise.all(tasks);
     },
-    bond: () => {
-      prefetchTabStylesheet("bond");
-      loadBond();
+    bond: (intent) => {
+      if (intent === "hover" && isConstrainedConnection()) return false;
+      if (intent === "hover") prefetchTabStylesheet("bond", { allowPreload: true });
+      const tasks = [loadBond()];
+      if (intent === "switch") {
+        tasks.push(ServantData.loadFullTraits?.(), ServantData.loadBondGrowth?.());
+      }
+      return Promise.all(tasks);
     },
-    event: () => {
-      prefetchTabStylesheet("event");
-      loadEvent();
+    event: (intent) => {
+      if (intent === "hover" && isConstrainedConnection()) return false;
+      if (intent === "hover") prefetchTabStylesheet("event", { allowPreload: true });
+      return loadEvent();
     },
   });
 
@@ -210,6 +224,30 @@ document.addEventListener("DOMContentLoaded", () => {
     initBond();
   } else {
     initCEFilter();
+  }
+
+  // Warm inactive tab stylesheets on idle so first tab switches are instant
+  const scheduleIdleCssPrefetch = () => {
+    if (isConstrainedConnection()) {
+      return;
+    }
+    const run = () => {
+      for (const tab of VALID_TABS) {
+        if (tab !== activeTab) prefetchTabStylesheet(tab, { allowPreload: true });
+      }
+    };
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(run, { timeout: 2000 });
+    } else {
+      setTimeout(run, 2000);
+    }
+  };
+  if (typeof window !== "undefined") {
+    if (document.readyState === "complete") {
+      scheduleIdleCssPrefetch();
+    } else {
+      window.addEventListener("load", scheduleIdleCssPrefetch, { once: true });
+    }
   }
 
   /* Background scroll lock. All nine modals share `.servant-modal` and toggle `.open`, and a closed

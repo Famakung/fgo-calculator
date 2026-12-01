@@ -1,5 +1,5 @@
 import { ACTIVE_TAB_KEY, THEME_STORAGE_KEY, VALID_TABS } from "./constants.js";
-import { loadTabStylesheet } from "./tab-styles.js";
+import { isTabStylesheetLoaded, loadTabStylesheet } from "./tab-styles.js";
 
 /* ============================================
    TAB NAVIGATION
@@ -59,11 +59,41 @@ export const TabNavigator = {
 
     // Remove CSS-only tab override — JS now controls tab state
     document.documentElement.removeAttribute("data-tab");
+    if (document.documentElement.dataset) {
+      document.documentElement.dataset.tabsReady = "1";
+    }
+
+    let switchSeq = 0;
+    const prefetched = new Set([initialTab]);
+    const switchedPrefetched = new Set([initialTab]);
+
+    function triggerPrefetch(tab, intent = "hover") {
+      if (!prefetchByTab?.[tab]) return;
+      const cache = intent === "switch" ? switchedPrefetched : prefetched;
+      if (cache.has(tab)) return;
+      cache.add(tab);
+      Promise.resolve()
+        .then(() => prefetchByTab[tab](intent))
+        .then((res) => {
+          if (res === false) cache.delete(tab);
+        })
+        .catch(() => {
+          cache.delete(tab);
+        });
+    }
+
+    function runTabInit(tab) {
+      if (tab === "servantinfo" && servantInfoInit) servantInfoInit();
+      if (tab === "cefilter" && ceFilterInit) ceFilterInit();
+      if (tab === "bond" && bondInit) bondInit();
+      if (tab === "event" && eventInit) eventInit();
+    }
 
     function switchTab(tab) {
       if (!VALID_TABS.includes(tab)) return;
-      prefetched.add(tab);
-      loadTabStylesheet(tab);
+      switchSeq += 1;
+      const seq = switchSeq;
+
       tabBtns.forEach((b) => {
         const isActive = b.dataset.tab === tab;
         b.classList.toggle("active", isActive);
@@ -73,14 +103,8 @@ export const TabNavigator = {
       navbar.querySelectorAll(".navbar-dropdown-item").forEach((b) => {
         b.classList.toggle("active", b.dataset.tab === tab);
       });
-      document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
 
-      document.getElementById("panel-" + tab)?.classList.add("active");
-
-      if (tab === "servantinfo" && servantInfoInit) servantInfoInit();
-      if (tab === "cefilter" && ceFilterInit) ceFilterInit();
-      if (tab === "bond" && bondInit) bondInit();
-      if (tab === "event" && eventInit) eventInit();
+      closeDropdown();
 
       try {
         localStorage.setItem(ACTIVE_TAB_KEY, tab);
@@ -88,7 +112,40 @@ export const TabNavigator = {
         /* ignore */
       }
 
-      closeDropdown();
+      const cssReady = loadTabStylesheet(tab);
+      triggerPrefetch(tab, "switch");
+
+      const revealPanel = () => {
+        document.querySelectorAll(".tab-panel").forEach((p) => {
+          p.classList.remove("active");
+          p.removeAttribute?.("aria-busy");
+          p.removeAttribute?.("inert");
+        });
+        const mainEl = document.querySelector?.("main");
+        mainEl?.removeAttribute?.("aria-busy");
+        mainEl?.removeAttribute?.("inert");
+        const targetPanel = document.getElementById("panel-" + tab);
+        targetPanel?.classList.add("active");
+        targetPanel?.removeAttribute?.("aria-busy");
+        targetPanel?.removeAttribute?.("inert");
+      };
+
+      const alreadyActive = Boolean(document.getElementById("panel-" + tab)?.classList.contains("active"));
+
+      if (alreadyActive || isTabStylesheetLoaded(tab)) {
+        revealPanel();
+        runTabInit(tab);
+      } else {
+        const busyTarget = document.querySelector?.(".tab-panel.active") || document.querySelector?.("main");
+        busyTarget?.setAttribute?.("aria-busy", "true");
+        busyTarget?.setAttribute?.("inert", "");
+        cssReady.then(() => {
+          if (seq === switchSeq) {
+            revealPanel();
+            runTabInit(tab);
+          }
+        });
+      }
     }
 
     // Roving keyboard navigation on main tablist
@@ -132,14 +189,12 @@ export const TabNavigator = {
       dropdown.setAttribute("aria-hidden", String(!isOpen));
     }
 
-    const prefetched = new Set([initialTab]);
     const handlePrefetch = (e) => {
       if (!prefetchByTab) return;
       const btn = e.target.closest(".tab-btn, .navbar-dropdown-item");
       const tab = btn && btn.dataset.tab;
-      if (!tab || prefetched.has(tab)) return;
-      prefetched.add(tab);
-      prefetchByTab[tab]?.();
+      if (!tab) return;
+      triggerPrefetch(tab);
     };
     if (prefetchByTab) {
       navbar.addEventListener("pointerover", handlePrefetch, { passive: true });
