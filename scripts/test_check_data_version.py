@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import threading
+from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,6 +16,14 @@ class Handler(BaseHTTPRequestHandler):
     body = b'{"JP": {"hash": "abc123"}, "NA": {"hash": "def456"}}'
     quest_drops = [{"objectId": 94164000, "num": 3, "dropExpected": 1.5, "runs": 100}]
     quest_etag = '"q-v1"'
+    export_last_modified = {}
+
+    def do_HEAD(self):
+        ts = self.export_last_modified.get(self.path)
+        self.send_response(200)
+        if ts is not None:
+            self.send_header("Last-Modified", formatdate(ts, usegmt=True))
+        self.end_headers()
 
     def do_GET(self):
         if self.path.startswith("/nice/JP/quest/"):
@@ -313,6 +322,35 @@ def main():
         with open(os.path.join(svt_dir, "100100.json"), "w", encoding="utf-8") as f:
             f.write('{"id":100100,"v":2}\n')
         assert m.compute_data_hash(data_dir, svt_dir)[0] != h_base
+        n += 1
+
+        # --- export Last-Modified readiness guard ---
+        Handler.body = b'{"JP": {"hash": "abc123", "timestamp": 2000}, "NA": {"hash": "def456", "timestamp": 2000}}'
+        vf = os.path.join(tmpdir, "export_lag.txt")
+        with open(vf, "w") as f:
+            f.write("JP old999\nNA def456\n")
+        Handler.export_last_modified = {
+            "/export/JP/nice_servant_lore_lang_en.json": 2050,
+            "/export/JP/nice_equip_lang_en.json": 1900,
+            "/export/JP/basic_event.json": 2050,
+        }
+        rc, out = run_cli(url, vf, api_base=api_base)
+        assert rc == 0 and "CHECK=CHANGED" in out, out
+        assert open(vf).read() == "JP old999\nNA def456\n", "stale export must keep previous JP baseline"
+
+        Handler.export_last_modified["/export/JP/nice_equip_lang_en.json"] = 2050
+        rc, out = run_cli(url, vf, api_base=api_base)
+        assert rc == 0 and "CHECK=CHANGED" in out, out
+        assert open(vf).read() == "JP abc123\nNA def456\n", "ready exports must advance JP baseline"
+
+        with open(vf, "w") as f:
+            f.write("JP old999\nNA def456\n")
+        Handler.export_last_modified["/export/JP/nice_equip_lang_en.json"] = 1900
+        rc, out = run_cli(url, vf, force=True, api_base=api_base)
+        assert rc == 0 and "CHECK=CHANGED" in out, out
+        assert open(vf).read() == "JP abc123\nNA def456\n", "force=True must override readiness guard"
+        Handler.export_last_modified = {}
+        Handler.body = b'{"JP": {"hash": "abc123"}, "NA": {"hash": "def456"}}'
         n += 1
     finally:
         server.shutdown()

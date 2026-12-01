@@ -6,6 +6,7 @@ Never fails the workflow: any network/parse problem yields CHECK=UNKNOWN (contin
 
 import argparse
 import concurrent.futures
+from email.utils import parsedate_to_datetime
 import gzip
 import hashlib
 import json
@@ -23,20 +24,77 @@ TIMEOUT_SECONDS = 10
 ATTEMPTS = 2
 RETRY_DELAY_SECONDS = 3
 
+EXPORT_PATHS = {
+    "JP": (
+        "/export/JP/nice_servant_lore_lang_en.json",
+        "/export/JP/nice_equip_lang_en.json",
+        "/export/JP/basic_event.json",
+    ),
+    "NA": (
+        "/export/NA/nice_trait.json",
+        "/export/NA/basic_equip.json",
+        "/export/NA/nice_item.json",
+        "/export/NA/basic_event.json",
+    ),
+}
 
-def fetch_latest(url):
-    """GET url, return (jp_hash, na_hash) — either may be None if absent from the body;
-    (None, None) on any network/parse failure. Two attempts, 3s between."""
+
+def fetch_info(url):
+    """GET url, return (jp_hash, na_hash, jp_ts, na_ts); (None, None, None, None) on failure."""
     for attempt in range(ATTEMPTS):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "fgo-calculator-ci"})
             with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-            return (data.get("JP", {}).get("hash"), data.get("NA", {}).get("hash"))
+            jp_obj = data.get("JP") or {}
+            na_obj = data.get("NA") or {}
+            jp_ts = jp_obj.get("timestamp")
+            na_ts = na_obj.get("timestamp")
+            return (
+                jp_obj.get("hash"),
+                na_obj.get("hash"),
+                int(jp_ts) if isinstance(jp_ts, (int, float)) else None,
+                int(na_ts) if isinstance(na_ts, (int, float)) else None,
+            )
         except Exception:
             if attempt < ATTEMPTS - 1:
                 time.sleep(RETRY_DELAY_SECONDS)
-    return (None, None)
+    return (None, None, None, None)
+
+
+def fetch_latest(url):
+    """GET url, return (jp_hash, na_hash) — either may be None if absent from the body;
+    (None, None) on any network/parse failure. Two attempts, 3s between."""
+    return fetch_info(url)[:2]
+
+
+def _fetch_last_modified(url):
+    """Send HEAD to url and return Last-Modified epoch seconds, or None on missing/error."""
+    for attempt in range(ATTEMPTS):
+        try:
+            req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "fgo-calculator-ci"})
+            with urllib.request.urlopen(req, timeout=TIMEOUT_SECONDS) as resp:
+                lm = resp.headers.get("Last-Modified")
+                if not lm:
+                    return None
+                return int(parsedate_to_datetime(lm).timestamp())
+        except Exception:
+            if attempt < ATTEMPTS - 1:
+                time.sleep(RETRY_DELAY_SECONDS)
+    return None
+
+
+def exports_ready(region, region_ts, api_base=DEFAULT_API_BASE):
+    """Return False if any export for region has Last-Modified < region_ts; fail open (True) on errors."""
+    if region_ts is None:
+        return True
+    paths = EXPORT_PATHS.get(region) or ()
+    if not paths:
+        return True
+    base = api_base.rstrip("/")
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(paths)) as pool:
+        lms = list(pool.map(lambda p: _fetch_last_modified(base + p), paths))
+    return not any(lm is not None and lm < region_ts for lm in lms)
 
 
 def decide(latest, stored, force):
@@ -245,15 +303,25 @@ def main(argv=None):
         return 0
 
     url = os.environ.get("ATLAS_INFO_URL", DEFAULT_URL)
-    latest = fetch_latest(url)
+    jp_hash, na_hash, jp_ts, na_ts = fetch_info(url)
+    latest = (jp_hash, na_hash)
     stored = _read_stored(args.version_file)
     stored = (stored.get("JP"), stored.get("NA"))
     status = decide(latest, stored, force=args.force)
 
+    api_base = os.environ.get("ATLAS_API_BASE", DEFAULT_API_BASE)
     if status == "CHANGED":
-        _write_version(args.version_file, latest[0], latest[1])
+        write_jp, write_na = latest[0], latest[1]
+        if not args.force:
+            if latest[0] != stored[0] and jp_ts is not None and not exports_ready("JP", jp_ts, api_base=api_base):
+                write_jp = stored[0]
+                print("JP exports still rebuilding (Last-Modified < /info timestamp); keeping previous JP baseline.", file=sys.stderr)
+            if latest[1] != stored[1] and na_ts is not None and not exports_ready("NA", na_ts, api_base=api_base):
+                write_na = stored[1]
+                print("NA exports still rebuilding (Last-Modified < /info timestamp); keeping previous NA baseline.", file=sys.stderr)
+        if write_jp is not None and write_na is not None:
+            _write_version(args.version_file, write_jp, write_na)
     elif status == "UNCHANGED" and args.check_shop:
-        api_base = os.environ.get("ATLAS_API_BASE", DEFAULT_API_BASE)
         status = check_shop_probe(args.shop_probe_file, api_base=api_base)
 
     print(f"DATA_VERSION=JP:{latest[0] or '-'}|NA:{latest[1] or '-'}")

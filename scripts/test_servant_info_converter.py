@@ -2160,11 +2160,13 @@ class ServantInfoConverterTests(unittest.TestCase):
             {"id": 1, "num": 1, "name": "HP High", "coolDown": [5, 5], "script": {"HP_VAL_HIGHER": [500, 500]}, "functions": []},
             {"id": 2, "num": 2, "name": "HP Low", "coolDown": [5, 5], "script": {"HP_PER_LOWER": [500, 500]}, "functions": []},
             {"id": 3, "num": 3, "name": "Init CD", "coolDown": [8, 8], "script": {"battleStartRemainingTurn": [5, 5]}, "functions": []},
+            {"id": 4, "num": 4, "name": "Init CD 1", "coolDown": [6, 6], "script": {"battleStartRemainingTurn": [1, 1]}, "functions": []},
         ]
         g_slots = format_skills_structured(gated_skills, 103100)
         self.assertEqual(g_slots[0]["variantsByTier"][0]["effects"], ["[Usable only when HP is 500 or higher]"])
         self.assertEqual(g_slots[1]["variantsByTier"][0]["effects"], ["[Usable only when HP is 50% or lower]"])
-        self.assertEqual(g_slots[2]["variantsByTier"][0]["effects"], ["[Initial Cooldown: 5 turns]"])
+        self.assertEqual(g_slots[2]["variantsByTier"][0]["effects"], ["[Cannot use at the start of battle. Requires 5 turns to Charge]"])
+        self.assertEqual(g_slots[3]["variantsByTier"][0]["effects"], ["[Cannot use at the start of battle. Requires 1 turn to Charge]"])
 
         # UseRate, subState Value2, multi-trait get_card_prefix, passive guts prefix
         fionn_fn = {
@@ -2448,6 +2450,106 @@ class ServantInfoConverterTests(unittest.TestCase):
         self.assertIn("60-100% Chance to Decrease DEF by 10% (3 turns) for one enemy <effect increases with Overcharge> (x2)", fx)
         self.assertIn("Apply Death for the front-most single ally, excluding yourself [Demerit]", fx)
         self.assertIn("Increase NP Strength by 20% per Master Skill drained (Max 3) (1 turn) for yourself", fx)
+
+        # shortenSkill NP formatting: OC-scaling with Value2 (servant 385), OC-scaling without Value2, and fixed Value2 (Mash)
+        shorten_oc_np = _extract_single_np_data(
+            {
+                "id": 505301,
+                "card": "buster",
+                "npDistribution": [1, 2, 3],
+                "effectFlags": ["attackEnemyAll"],
+                "functions": [
+                    {
+                        "funcId": 21032,
+                        "funcType": "shortenSkill",
+                        "funcTargetType": "self",
+                        "funcTargetTeam": "player",
+                        "functvals": [],
+                        "funcquestTvals": [],
+                        "buffs": [],
+                        "svals": [{"Rate": 1000, "Value": 1, "Value2": 3}],
+                        "svals2": [{"Rate": 1000, "Value": 2, "Value2": 3}],
+                        "svals3": [{"Rate": 1000, "Value": 3, "Value2": 3}],
+                        "svals4": [{"Rate": 1000, "Value": 4, "Value2": 3}],
+                        "svals5": [{"Rate": 1000, "Value": 5, "Value2": 3}],
+                    },
+                    {
+                        "funcId": 502,
+                        "funcType": "shortenSkill",
+                        "funcTargetType": "ptAll",
+                        "funcTargetTeam": "player",
+                        "functvals": [],
+                        "funcquestTvals": [],
+                        "buffs": [],
+                        "svals": [{"Rate": 1000, "Value": 1}],
+                        "svals5": [{"Rate": 1000, "Value": 3}],
+                    },
+                    {
+                        "funcId": 99999,
+                        "funcType": "shortenSkill",
+                        "funcTargetType": "self",
+                        "funcTargetTeam": "player",
+                        "functvals": [],
+                        "funcquestTvals": [],
+                        "buffs": [],
+                        "svals": [{"Rate": 1000, "Value": 5, "Value2": 2}],
+                    },
+                ],
+            }
+        )["effects"]
+        self.assertEqual(
+            shorten_oc_np,
+            [
+                "Reduce Skill Cooldown by 1-5 for Skill 3 <cooldown turns reduced increase with Overcharge> for yourself",
+                "Reduce Skill Cooldown by 1-3 <cooldown turns reduced increase with Overcharge> for all allies",
+                "Reduce Skill Cooldown by 5 for Skill 2 for yourself",
+            ],
+        )
+        self.assertEqual(
+            fmt_function(
+                {
+                    "funcId": 502,
+                    "funcType": "shortenSkill",
+                    "funcTargetType": "ptAll",
+                    "funcTargetTeam": "player",
+                    "functvals": [],
+                    "funcquestTvals": [],
+                    "buffs": [],
+                    "svals": [{"Rate": 1000, "Value": 1}],
+                }
+            ),
+            "Reduce Skill Cooldown by 1 for all allies",
+        )
+        self.assertEqual(
+            fmt_function(
+                {
+                    "funcId": 500,
+                    "funcType": "shortenSkill",
+                    "funcTargetType": "self",
+                    "funcTargetTeam": "player",
+                    "functvals": [],
+                    "funcquestTvals": [],
+                    "buffs": [],
+                    "svals": [{"Rate": 1000, "Value": 1, "Value2": 0}, {"Rate": 1000, "Value": 2, "Value2": 0}],
+                }
+            ),
+            "Reduce Skill Cooldown by 1-2 for yourself",
+        )
+        self.assertEqual(
+            fmt_function(
+                {
+                    "funcId": 99998,
+                    "funcType": "shortenSkill",
+                    "funcTargetType": "self",
+                    "funcTargetTeam": "player",
+                    "functvals": [],
+                    "funcquestTvals": [],
+                    "buffs": [],
+                    "svals": [{"Rate": 1000, "Value": 1, "Value2": 2}, {"Rate": 1000, "Value": 2, "Value2": 2}],
+                }
+            ),
+            "Reduce Skill Cooldown by 1-2 for Skill 2 for yourself",
+        )
 
     def test_master_affection_gauge_and_fullness_formatting(self):
         # Space Ereshkigal (BattlePointId 3300200) uses Master Affection Gauge

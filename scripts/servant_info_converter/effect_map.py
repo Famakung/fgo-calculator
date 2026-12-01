@@ -35,7 +35,7 @@ FUNC_TYPE_NO_BUFF = {
     "lossHpPerSafe": FuncTypeEntry("Decrease HP by {val}", 10, True),
     "lossNp": FuncTypeEntry("Decrease NP Gauge by {val}", 100, True),
     "lossStar": FuncTypeEntry("Expend {val} Critical Stars", 1, False),
-    "shortenSkill": FuncTypeEntry("Reduce skill cooldown by {val}", 1, False),
+    "shortenSkill": FuncTypeEntry("Reduce Skill Cooldown by {val}", 1, False),
     "subState": FuncTypeEntry("Remove Debuffs", 0, False),
     "transformServant": FuncTypeEntry("Transform into a different form", 0, False),
 }

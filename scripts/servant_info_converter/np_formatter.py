@@ -104,6 +104,14 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
             res = fmt_function(fn, sv_start=sv0, sv_end=sv_oc5, ctx=ctx)
             if res:
                 return f"{res} <effect increases with Overcharge>"
+    if func_type == "shortenSkill":
+        sv_oc5 = oc_last(fn, svals)
+        val_oc1, val_oc5 = sv0.get("Value", 0), sv_oc5.get("Value", 0)
+        if val_oc1 != val_oc5:
+            v2 = sv0.get("Value2")
+            slot_str = f" for Skill {v2}" if v2 else ""
+            demerit = " [Demerit]" if is_demerit(fn) else ""
+            return f"Reduce Skill Cooldown by {val_oc1}-{val_oc5}{slot_str} <cooldown turns reduced increase with Overcharge> {target}{demerit}"
     if func_type == "subState" and fn.get("traitVals"):
         v2_0 = sv0.get("Value2")
         v2_5 = sv_np5.get("Value2")

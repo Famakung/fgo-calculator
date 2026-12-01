@@ -293,7 +293,7 @@ const EMPTY_EFFECTS_FALLBACK = {
 };
 
 const SCALING_NOTE_REGEX =
-  /^<(?:(?:effect|Special Attack damage|strength|STR)\s+increases\s+(?:with|when|by)|times\s+increase\s+with|increases\s+by)\s+[^<>]+>$/;
+  /^<(?:(?:effect|Special Attack damage|strength|STR)\s+increases\s+(?:with|when|by)|(?:times|cooldown turns reduced)\s+increase\s+with|increases\s+by)\s+[^<>]+>$/;
 
 function findBalancedAngleEnd(str, openIdx) {
   let depth = 0;
