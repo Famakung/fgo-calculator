@@ -1,8 +1,9 @@
 import { ServantData } from "../data.js";
-import { ServantFilters, ServantComboCalculator } from "../domain.js";
+import { ServantFilters } from "../domain.js";
 import { FilterModalController } from "../filter-sections.js";
 import { DOMFactory, ComboCardRenderer } from "../presentation.js";
 import { ModalFocus } from "./modal-a11y.js";
+import { computeServantOverlapGroups, cancelComboCompute } from "../workers/combo-client.js";
 
 /* ============================================
    CE SERVANT OVERLAP MODAL
@@ -14,6 +15,7 @@ export const CEServantOverlap = {
   _getCEMatches: null,
   _groups: [],
   _listenersBound: false,
+  _overlapRequestId: 0,
   draftFilters: null,
   filterState: {
     rarityFilters: [],
@@ -94,21 +96,31 @@ export const CEServantOverlap = {
     return { name, altName };
   },
 
-  open(entry) {
+  async open(entry) {
     if (!this._modal || !entry) return;
+    const reqId = ++this._overlapRequestId;
+    cancelComboCompute();
     const titleEl = document.getElementById("ceOverlapTitle");
     if (titleEl) {
       const { name, altName } = this._resolveDisplayName(entry);
       DOMFactory.fillSwapName(titleEl, name, altName);
     }
-    const allMatches = this._getCEMatches ? this._getCEMatches() : [];
-    this._groups = ServantComboCalculator.buildServantOverlapGroups(allMatches, entry);
-    this.renderGrid();
+    this._groups = [];
+    const grid = document.getElementById("ceOverlapGrid");
+    if (grid) grid.replaceChildren();
     this._modal.classList.add("open");
     ModalFocus.open(this._modal);
+
+    const allMatches = this._getCEMatches ? this._getCEMatches() : [];
+    const { stale, result } = await computeServantOverlapGroups(allMatches, entry);
+    if (stale || reqId !== this._overlapRequestId || !this._modal.classList.contains("open")) return;
+    this._groups = result || [];
+    this.renderGrid();
   },
 
   close() {
+    this._overlapRequestId++;
+    cancelComboCompute();
     if (this._subModal) {
       this._subModal.classList.remove("open");
       ModalFocus.close(this._subModal, { restore: false });

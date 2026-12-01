@@ -1,8 +1,9 @@
 import { ServantData } from "./data.js";
-import { ServantComboCalculator, Validator } from "./domain.js";
+import { Validator } from "./domain.js";
 import { CEFILTER_STORAGE_KEY } from "./constants.js";
 import { DOMFactory, ComboCardRenderer, createProgressiveLoader } from "./presentation.js";
 import { ServantSelector } from "./selectors.js";
+import { computeSharedCEGroups, cancelComboCompute } from "./workers/combo-client.js";
 
 /* ============================================
    BOND GAIN CE SUB-TAB STORE
@@ -50,6 +51,7 @@ export const ServantSelect = {
   _deps: null,
   _initialized: false,
   _lastGroups: [],
+  _renderRequestId: 0,
   _imageLoader: createProgressiveLoader(6),
 
   _bindEvents() {
@@ -194,19 +196,26 @@ export const ServantSelect = {
 
   /* Called whenever the pick list changes or the sub-tab is entered, so the visible-row count
      restarts here: a counter left over from a 60-row list would start a fresh pick deep in it. */
-  render() {
+  async render() {
     this.state.currentPage = 1;
+    const reqId = ++this._renderRequestId;
+    cancelComboCompute();
     const entries = this._deps?.getEntries?.() || [];
     const effectiveIds = this._effectivePickedIds(entries);
-    const { groups, unshared, truncated } = ServantComboCalculator.buildSharedCEGroups(entries, effectiveIds);
+    const { stale, result } = await computeSharedCEGroups(entries, effectiveIds);
+    if (stale || reqId !== this._renderRequestId || !result) return;
+    const { groups, unshared, truncated } = result;
     this._lastGroups = groups;
 
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        this._paintResults();
-        this._paintNotes(groups.length, unshared, truncated);
-      });
-    });
+    const paint = () => {
+      this._paintResults();
+      this._paintNotes(groups.length, unshared, truncated);
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => requestAnimationFrame(paint));
+    } else {
+      paint();
+    }
   },
 
   _buildGrid(shown, queue = null) {

@@ -30,6 +30,11 @@ export const EventPlanner = {
   _events: [],
   _servers: {},
   _retired: {},
+  _revision: 0,
+
+  revision() {
+    return this._revision;
+  },
 
   /* Idempotent entry (house BondApp pattern): load the snapshot list and fold the saved plans into
      state, migrating the pre-G { eventId, requires } blob. Renders nothing. */
@@ -102,6 +107,7 @@ export const EventPlanner = {
         ? serverEvents[0].event.id
         : null;
     this.state = { ...this.state, selectedServer: next, selectedEventId: nextEventId };
+    this._revision++;
     this._persist();
     return true;
   },
@@ -112,6 +118,7 @@ export const EventPlanner = {
     if (eventId === this.state.selectedEventId) return false;
     if (!this.events().some((snap) => snap.event.id === eventId)) return false;
     this.state = { ...this.state, selectedEventId: eventId };
+    this._revision++;
     this._persist();
     return true;
   },
@@ -275,6 +282,7 @@ export const EventPlanner = {
     const plans = { ...this.state.plans };
     plans[String(this.state.selectedEventId)] = { ...this.activePlan(), ...patch };
     this.state = { ...this.state, plans };
+    this._revision++;
     this._persist();
   },
 

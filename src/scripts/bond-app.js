@@ -4,14 +4,23 @@ import { questSelectorMethods } from "./bond/quest-selector.js";
 import { defaultSlot, partySlotMethods } from "./bond/party-slots.js";
 import { resultsRenderMethods } from "./bond/results-render.js";
 import { persistenceMethods } from "./bond/persistence.js";
+import { cancelBondCompute } from "./workers/bond-client.js";
 
 export const BondApp = {
   state: null,
   elements: {},
   _refs: null,
+  _calcRequestId: 0,
   /* The teapot count box and its switch live in the page markup, not in buildServantSlots(), so they
      are kept apart from `elements`, which that builder clears on every re-render. */
   _teapotInputs: null,
+
+  cancelPendingCalculation() {
+    this._calcRequestId++;
+    cancelBondCompute();
+    const calcBtn = document.getElementById("bondCalculateBtn");
+    if (calcBtn) calcBtn.removeAttribute?.("aria-busy");
+  },
 
   configure(refs) {
     // refs = { ServantSelector, AscensionSelector, CESelector, CESubSelector, ServantDrag }

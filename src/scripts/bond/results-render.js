@@ -1,10 +1,11 @@
 import { BOND_CONSTANTS, GRAND_CLASSES } from "../constants.js";
-import { Validator, TraitMatcher, SlotCEs, Teapot, Quest } from "../domain.js";
+import { Validator, SlotCEs, Quest } from "../domain.js";
 import { ServantData, CEById } from "../data.js";
 import { DOMFactory, createProgressiveLoader } from "../presentation.js";
+import { computeBondParty } from "../workers/bond-client.js";
 
 export const resultsRenderMethods = {
-  calculate() {
+  async calculate() {
     // Determine quest bond/run: Free Quest computes from REC Lv., Grand Duel reads difficulty,
     // Raid Boss / Storm Pod scales Free Quest * 2 by its tier steps.
     const recLvInput = document.getElementById("freeQuestRecLv");
@@ -124,176 +125,70 @@ export const resultsRenderMethods = {
 
     // Stargazer's Teapot: one spent per run, and a run pays every servant in the party.
     const teapotStock = this.state.teapotOn ? Math.floor(this.state.teapotCount || 0) : 0;
-    const boosted = teapotStock > 0;
     const partyPool = SlotCEs.partyPool(this.state.slots);
 
-    // Calculate for normal servants only
-    const slotResults = [];
+    const ceMap = {};
+    for (const pooled of partyPool) {
+      const ceEntry = pooled.entry;
+      const ceId = typeof ceEntry === "object" && ceEntry.groupId ? ceEntry.groupId : ceEntry;
+      if (ceId && !ceMap[ceId]) {
+        const ce = CEById.get(ceId);
+        if (ce) ceMap[ceId] = ce;
+      }
+    }
+
+    const serializableSlots = [];
     for (let i = 0; i < count; i++) {
       const slot = this.state.slots[i];
       const slotType = slot.type || "normal";
-      if (slotType !== "normal") continue;
-      if (!slot.servantId) continue;
-      if (slot.maxBond) continue;
-
+      if (slotType !== "normal" || !slot.servantId || slot.maxBond) continue;
       const bondNeeded = slot.bondNeeded || 0;
       if (bondNeeded <= 0) continue;
 
       const servantId = slot.servantId;
       const servant = ServantData.getServant(servantId);
-
-      // Frontline bonus: first 3 slots get +20% (applied separately)
-      const isFrontline = i < BOND_CONSTANTS.FRONTLINE_SIZE;
-
-      // Sum percentage bonuses (CEs + max bond, NOT frontline or support)
-      let ceBonusPercent = maxBondBonus;
-      const appliedCEs = [];
-      if (isFrontline) {
-        appliedCEs.push({
-          id: "frontline",
-          name: "Frontline",
-          bonus: BOND_CONSTANTS.FRONTLINE_BONUS_PCT,
-          image: "icons/bond_icon.webp",
-        });
-      }
-      frontlineSupports.forEach((fs) => {
-        appliedCEs.push({
-          id: "support_" + fs.servantId,
-          name: fs.name,
-          bonus: 4,
-          image: fs.image,
-          altImage: fs.altImage,
-          altName: fs.altName,
-          isSupport: true,
-        });
-      });
-      maxBondServants.forEach((mb) => {
-        appliedCEs.push({
-          id: "maxbond_" + mb.servantId,
-          name: mb.name,
-          bonus: 25,
-          image: mb.image,
-          altImage: mb.altImage,
-          altName: mb.altName,
-          isMaxBond: true,
-        });
-      });
-
-      // CE trait matching + flat bonus
-      const ascension = ServantData.getDefaultAscension(slot.servantId, slot.ascension);
+      const ascension = ServantData.getDefaultAscension(servantId, slot.ascension);
       const traitSet = servant ? ServantData.getTraitSetForAscension(servantId, ascension) : new Set();
-      let flatBonus = 0;
-      partyPool.forEach((pooled) => {
-        const ceEntry = pooled.entry;
-        // Resolve CE from entry (string or group object)
-        let ceId, optionId;
-        if (typeof ceEntry === "object" && ceEntry.groupId) {
-          ceId = ceEntry.groupId;
-          optionId = ceEntry.optionId;
-        } else {
-          ceId = ceEntry;
-          optionId = null;
-        }
 
-        const ce = CEById.get(ceId);
-        if (!ce) return;
-
-        const rate = SlotCEs.rate(ce, pooled.isSupport);
-
-        if (ce.isGroup) {
-          // Grouped CE: universal bonus (percentage or flat)
-          const option = ce.options ? ce.options.find((o) => o.id === optionId) : null;
-          if (option) {
-            if (ce.flatBonus > 0) {
-              flatBonus += ce.flatBonus;
-              appliedCEs.push({
-                id: option.id,
-                name: option.name,
-                flatBonus: ce.flatBonus,
-                image: option.image,
-                thumbImage: option.thumbImage,
-                isFlatBonus: true,
-              });
-            } else if (rate > 0) {
-              ceBonusPercent += rate;
-              appliedCEs.push({
-                id: option.id,
-                name: option.name,
-                bonus: rate,
-                image: option.image,
-                thumbImage: option.thumbImage,
-              });
-            }
-          }
-        } else {
-          // Normal CE: trait matching
-          const matched = TraitMatcher.matches(traitSet, ce);
-
-          if (matched) {
-            ceBonusPercent += rate;
-            appliedCEs.push({ ...ce, bonus: rate });
-          }
-        }
-      });
-
-      // Step 1: bonus = base * bonus% rounded down (just the bonus part)
-      let totalBonus = Math.floor((bondPerRun * ceBonusPercent) / 100);
-      // Step 2: apply frontline (+0.2) and support (+0.04 each) to multiplier and flat
-      const supportMult = (frontlineSupports.length * BOND_CONSTANTS.SUPPORT_BONUS_PCT) / 100;
-      const multiplier = 1 + (isFrontline ? BOND_CONSTANTS.FRONTLINE_BONUS_PCT / 100 : 0) + supportMult;
-      if (multiplier > 1) {
-        totalBonus = Math.floor(totalBonus * multiplier);
-      }
-      if (isFrontline) {
-        totalBonus += Math.floor(bondPerRun * BOND_CONSTANTS.FRONTLINE_BONUS_FRACTION);
-      }
-      if (frontlineSupports.length > 0) {
-        totalBonus += Math.floor((bondPerRun * frontlineSupports.length * BOND_CONSTANTS.SUPPORT_BONUS_PCT) / 100);
-      }
-      // Step 3: add flat bonus
-      totalBonus += flatBonus;
-      // Step 4: effectiveBond = base + totalBonus
-      const effectiveBond = bondPerRun + totalBonus;
-      // Step 5: a teapot-powered run pays that whole amount again, until the stock is gone.
-      const perRun = boosted ? effectiveBond * BOND_CONSTANTS.TEAPOT_MULTIPLIER : effectiveBond;
-      // The typed figure prices the level the player stands on; the table prices every one above it.
-      const teapot = Teapot.plan({
-        growth: ServantData.getBondGrowth(servantId),
-        current: slot.bondLevel || 0,
-        target: slot.targetLevel || 0,
-        onPerRun: perRun,
-        offPerRun: effectiveBond,
-        typedCost: bondNeeded,
-        stock: teapotStock,
-      });
-      const bondPlan = teapot.on;
-      // What the stock left unpaid, the ordinary rate finishes.
-      const offPlan = teapot.off;
-      const teapotOut = teapot.out;
-      const runs = teapot.runs;
-      slotResults.push({
+      serializableSlots.push({
         index: i,
         servantId,
+        bondNeeded,
+        bondLevel: slot.bondLevel || 0,
+        targetLevel: slot.targetLevel || 0,
+        isFrontline: i < BOND_CONSTANTS.FRONTLINE_SIZE,
         name: servant ? ServantData.getAscensionName(servantId, ascension) : servantId,
         image: servant ? ServantData.getImageForAscension(servantId, ascension) : null,
         altImage: servant?.altImage || null,
         altName: servant?.altName || null,
-        bondNeeded,
-        effectiveBond,
-        totalBonus,
-        runs,
-        bondPlan,
-        teapotRuns: boosted ? runs : 0,
-        teapotOffRuns: offPlan ? offPlan.total : 0,
-        teapotBonus: boosted ? effectiveBond : 0,
-        teapotOut,
-        offPlan,
-        ceBonus: ceBonusPercent,
-        appliedCEs,
-        isFrontline,
+        traits: [...traitSet],
+        growth: ServantData.getBondGrowth(servantId),
       });
     }
 
+    if (serializableSlots.length === 0) {
+      alert("Please select servants and enter bond required.");
+      return;
+    }
+
+    const reqId = ++this._calcRequestId;
+    const calcBtn = document.getElementById("bondCalculateBtn");
+    if (calcBtn) calcBtn.setAttribute?.("aria-busy", "true");
+
+    const { stale, result } = await computeBondParty({
+      bondPerRun,
+      teapotStock,
+      maxBondBonus,
+      maxBondServants,
+      frontlineSupports,
+      partyPool,
+      ceMap,
+      slots: serializableSlots,
+    });
+
+    if (stale || reqId !== this._calcRequestId) return;
+    if (calcBtn) calcBtn.removeAttribute?.("aria-busy");
+    const slotResults = result?.slotResults || [];
     if (slotResults.length === 0) {
       alert("Please select servants and enter bond required.");
       return;

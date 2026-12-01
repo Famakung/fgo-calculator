@@ -44,6 +44,7 @@ export const partySlotMethods = {
   /* The other choice's party, or an empty rack: a save from before parties existed has nothing filed by
      class, so every Grand Duel choice starts blank and fills itself up. */
   applyParty() {
+    this.cancelPendingCalculation?.();
     const key = this._partyKey();
     const stored = this.state.parties[key];
     this.state.slots = stored || Array.from({ length: SERVANT_MAX_SLOTS }, () => defaultSlot());
@@ -53,6 +54,7 @@ export const partySlotMethods = {
   },
 
   removeSlot(index) {
+    this.cancelPendingCalculation?.();
     this.flushInputsToState();
     this.state.slots[index] = defaultSlot();
     this.saveState();
@@ -205,6 +207,7 @@ export const partySlotMethods = {
   },
 
   setCE(slotIndex, position, ceId, optionId) {
+    this.cancelPendingCalculation?.();
     const slot = this.state.slots[slotIndex];
     if (!slot || position < 0 || position >= SlotCEs.capacity(slot)) return;
     slot.ces[position] = optionId ? { groupId: ceId, optionId: optionId } : ceId;
@@ -213,6 +216,7 @@ export const partySlotMethods = {
   },
 
   removeCE(slotIndex, position) {
+    this.cancelPendingCalculation?.();
     const slot = this.state.slots[slotIndex];
     if (!slot) return;
     slot.ces.splice(position, 1);
@@ -616,6 +620,7 @@ export const partySlotMethods = {
   },
 
   setServant(slotIndex, servantId, ascension) {
+    this.cancelPendingCalculation?.();
     if (slotIndex < 0 || slotIndex >= this.state.slots.length) return;
     this.flushInputsToState();
     const slot = this.state.slots[slotIndex];
