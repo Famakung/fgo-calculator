@@ -489,3 +489,212 @@ html[data-event-combo="1"] #farmGrid .farm-card--pre-combo {
     width: 100%;
   }
 }
+
+@media (width < 380px) {
+  .quest-drops-item {
+    padding: 10px 8px;
+  }
+}
+.eshop-step-btn:focus-visible,
+.eshop-require-input:focus-visible,
+.eshop-require-input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-light);
+}
+.eshop-item {
+  display: grid;
+  grid-template-columns: 48px auto minmax(0, 1fr);
+  grid-template-areas: "icon info info" "stepper stepper total";
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 8px;
+  padding: 8px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+.eshop-item-icon-wrap {
+  grid-area: icon;
+  width: 48px;
+  height: 48px;
+}
+.eshop-item-icon {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  border-radius: 6px;
+  display: block;
+}
+.eshop-item-icon-fallback {
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  background: var(--accent-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: ui-monospace, monospace;
+  font-size: 0.625rem;
+  font-weight: 700;
+  color: var(--accent);
+  overflow: hidden;
+  text-align: center;
+  line-height: 1.2;
+  padding: 2px;
+}
+.eshop-item-info {
+  grid-area: info;
+  min-width: 0;
+}
+.eshop-item-name {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.eshop-item-meta {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+}
+.eshop-item-stepper {
+  grid-area: stepper;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.eshop-step-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--text);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+  user-select: none;
+  padding: 0;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+.eshop-require-input {
+  width: 64px;
+  height: 44px;
+  text-align: center;
+  font-family: ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  color: var(--text);
+  background: var(--card);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0 4px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.eshop-require-input::-webkit-inner-spin-button,
+.eshop-require-input::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+.eshop-item-total {
+  grid-area: total;
+  justify-self: end;
+  align-self: center;
+  font-family: ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 4ch;
+  text-align: right;
+  transition: color 0.15s ease;
+}
+.eshop-item.eshop-item--active {
+  background: var(--accent-light);
+  border-color: var(--accent);
+} /* The tier Required box is a `.material-input-box-field` first — the field keeps the geometry, so Required, Held and Bonus land on the same height by construction. Only the interaction cue is layered on: pointer cursor and user-select none, with accent border/tint on hover. */
+input.eshop-require-display {
+  cursor: pointer;
+  user-select: none;
+} /* The modal's own scroll list: `.cefilter-modal-body` (markup) carries the house scroll lock whitelist, this carries the 4px row rhythm of a shop list and the flex floor that stops 19 draft rows from squashing inside `max-height`. */
+.eshop-modal-list {
+  gap: 4px;
+  min-width: 0;
+}
+.eshop-modal-list > .eshop-item {
+  flex: 0 0 auto;
+}
+@media (hover: hover) {
+  .eshop-step-btn:hover {
+    border-color: var(--accent);
+    background: var(--accent-light);
+  }
+  .input-field:not([readonly]):not(:disabled):hover,
+  .material-input-box-field:not([readonly]):not(:disabled):hover,
+  .eshop-require-input:hover {
+    border-color: var(--accent);
+  }
+  .material-input-box:hover:has(
+      > .material-input-box-field:not([readonly]):not(:disabled),
+      > input.eshop-require-display
+    )
+    .material-input-box-label {
+    color: var(--accent);
+  }
+  .eshop-item:not(.eshop-item--active):hover {
+    background: var(--bg);
+  }
+  input.eshop-require-display:hover {
+    border-color: var(--accent);
+  }
+}
+.eshop-step-btn:active {
+  border-color: var(--accent);
+  background: var(--bg);
+  color: var(--accent);
+}
+input.eshop-require-display:active {
+  border-color: var(--accent);
+  background: var(--bg);
+}
+@media (width >= 580px) {
+  .eshop-item {
+    padding: 8px 12px;
+  }
+}
+@media (width >= 760px) {
+  .eshop-item {
+    grid-template-columns: 48px minmax(0, 1fr) auto auto;
+    grid-template-areas: "icon info stepper total";
+  }
+  #eventShopModal .servant-modal-content {
+    max-width: 720px;
+  }
+}
+@media (width >= 940px) {
+  .eshop-item-name {
+    font-size: 0.9rem;
+  }
+}
+@media (width >= 1120px) {
+  .eshop-require-input {
+    width: 72px;
+  }
+}

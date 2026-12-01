@@ -488,7 +488,7 @@ test("BondApp: party setup slot and result card render swap display for 467", as
   BondApp.state.questMain = "fq";
   BondApp.state.customRecLv = 83;
   BondApp.state.teapotCount = 0;
-  BondApp.calculate();
+  await BondApp.calculate();
   const resultContent = getMockElement("bondResultContent");
   const resultCard = resultContent.querySelector(".bond-result-servant-card");
   assert.ok(resultCard, "Result card for 467 must be rendered");
@@ -500,7 +500,7 @@ test("BondApp: party setup slot and result card render swap display for 467", as
   // Test frontline support mini-badge swap & tooltip for 467
   BondApp.state.slots[0] = { servantId: "800100", bondNeeded: 10000, type: "normal", ascension: null, ces: [] };
   BondApp.state.slots[1] = { servantId: "505600", bondNeeded: 0, type: "support", ascension: null, ces: [] };
-  BondApp.calculate();
+  await BondApp.calculate();
   const supportBadgeWrap = resultContent.querySelector(".bond-result-ce-maxbond-wrap");
   assert.ok(supportBadgeWrap, "Support badge wrap must be rendered");
   const supportSwapWrap = supportBadgeWrap.querySelector(".servant-swap-wrap");
@@ -521,7 +521,7 @@ test("BondApp: party setup slot and result card render swap display for 467", as
     ascension: null,
     ces: [],
   };
-  BondApp.calculate();
+  await BondApp.calculate();
   const maxBondBadgeWrap = resultContent.querySelector(".bond-result-ce-maxbond-wrap");
   assert.ok(maxBondBadgeWrap, "Max Bond badge wrap must be rendered");
   const maxBondSwapWrap = maxBondBadgeWrap.querySelector(".servant-swap-wrap");
@@ -539,7 +539,7 @@ test("BondApp: party setup slot and result card render swap display for 467", as
   ];
   BondApp.state.teapotOn = true;
   BondApp.state.teapotCount = 1; // 1 teapot covers 1 run, 50k bond needed takes multiple runs
-  BondApp.calculate();
+  await BondApp.calculate();
   const splitCards = resultContent.querySelectorAll(".bond-result-servant-card");
   assert.equal(splitCards.length, 2, "Teapot exhaustion must produce 2 result cards (boosted + after-teapot)");
   assert.ok(splitCards[0].querySelector(".servant-swap-wrap"), "Boosted card must render swap wrap");
@@ -592,7 +592,7 @@ test("CEFilterApp, ServantSelect chip, and ComboCardRenderer: render swap displa
 test("CSS verification: src/styles/*.css contains all required swap layout selectors", async () => {
   const fs = await import("node:fs");
   const path = await import("node:path");
-  const styleFiles = ["01-core-and-bond.css", "02-ce-filter.css", "03-event-shop.css", "04-servant-info.css"];
+  const styleFiles = ["00-core.css", "01-bond.css", "02-ce-filter.css", "03-event-shop.css", "04-servant-info.css"];
   const content = styleFiles.map((f) => fs.readFileSync(path.join(process.cwd(), "src/styles", f), "utf8")).join("\n");
   const flatContent = content.replace(/\s+/g, " ");
 

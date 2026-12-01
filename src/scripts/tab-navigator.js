@@ -1,4 +1,5 @@
 import { ACTIVE_TAB_KEY, THEME_STORAGE_KEY, VALID_TABS } from "./constants.js";
+import { loadTabStylesheet } from "./tab-styles.js";
 
 /* ============================================
    TAB NAVIGATION
@@ -62,6 +63,7 @@ export const TabNavigator = {
     function switchTab(tab) {
       if (!VALID_TABS.includes(tab)) return;
       prefetched.add(tab);
+      loadTabStylesheet(tab);
       tabBtns.forEach((b) => {
         const isActive = b.dataset.tab === tab;
         b.classList.toggle("active", isActive);

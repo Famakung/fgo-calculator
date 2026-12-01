@@ -4,9 +4,14 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 
 function modulepreloadIntegration() {
+  let resolvedBase = "/fgo-calculator/";
   return {
     name: "fgo-modulepreload",
     hooks: {
+      "astro:config:done"({ config }) {
+        const b = config.base || "/";
+        resolvedBase = b.endsWith("/") ? b : `${b}/`;
+      },
       "astro:build:done"({ dir }) {
         const distDir = fileURLToPath(dir);
         const astroDir = path.join(distDir, "_astro");
@@ -14,7 +19,7 @@ function modulepreloadIntegration() {
         if (!fs.existsSync(astroDir) || !fs.existsSync(indexPath)) return;
         const files = fs.readdirSync(astroDir).filter((f) => f.endsWith(".js"));
         const findChunk = (prefix) => files.find((f) => f.startsWith(`${prefix}.`) || f.startsWith(`${prefix}-`));
-        const base = "/fgo-calculator/_astro/";
+        const base = `${resolvedBase}_astro/`;
         const boot = [
           "main-entry",
           "constants-chunk",
@@ -90,7 +95,6 @@ export default defineConfig({
                 test: /\/servant-info\/(?:detail-modal-.*|effect-diff)\.js$/,
                 priority: 3,
               },
-              { name: "servant-info-lazy", test: /\/servant-info(?:-lazy|-grid|-app|\/.*)\.js$/, priority: 2 },
               { name: "main-entry", test: /\/main\.js$/, priority: 1 },
             ],
           },

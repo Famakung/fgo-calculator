@@ -2,6 +2,7 @@ import { ACTIVE_TAB_KEY, VALID_TABS } from "./constants.js";
 import { ServantData } from "./data.js";
 import { TabNavigator } from "./tab-navigator.js";
 import { assetUrl } from "./asset-url.js";
+import { prefetchTabStylesheet } from "./tab-styles.js";
 
 function getSavedActiveTab() {
   try {
@@ -113,13 +114,23 @@ document.addEventListener("DOMContentLoaded", () => {
   };
 
   TabNavigator.init(initCEFilter, initBond, initEvent, initServantInfo, {
-    servantinfo: loadServantInfo,
+    servantinfo: () => {
+      prefetchTabStylesheet("servantinfo");
+      loadServantInfo();
+    },
     cefilter: () => {
+      prefetchTabStylesheet("cefilter");
       loadCEFilter();
       loadSelectors();
     },
-    bond: loadBond,
-    event: loadEvent,
+    bond: () => {
+      prefetchTabStylesheet("bond");
+      loadBond();
+    },
+    event: () => {
+      prefetchTabStylesheet("event");
+      loadEvent();
+    },
   });
 
   // Eagerly init ONLY the active tab

@@ -458,7 +458,7 @@ export const partySlotMethods = {
             this.state.slots[typeSlotIndex].bond15 = false;
           }
           this.saveState();
-          this.buildServantSlots();
+          this._notifySlots([typeSlotIndex]);
         });
 
         // Controls: checkboxes + bond required input
@@ -500,14 +500,14 @@ export const partySlotMethods = {
             this.flushInputsToState();
             slotData.maxBond = maxBondCheckbox.checked;
             this.saveState();
-            this.buildServantSlots();
+            this._notifySlots([i]);
           });
 
           bond15Checkbox.addEventListener("change", () => {
             this.flushInputsToState();
             slotData.bond15 = bond15Checkbox.checked;
             this.saveState();
-            this.buildServantSlots();
+            this._notifySlots([i]);
           });
         }
 
@@ -566,7 +566,7 @@ export const partySlotMethods = {
               // The +25% all-servant bonus belongs to bond 15+, so the box follows the level both ways.
               slotData.bond15 = next >= BOND_CONSTANTS.BOND_BONUS_LEVEL;
               this.saveState();
-              this.buildServantSlots();
+              this._notifySlots([i]);
             },
           );
 
