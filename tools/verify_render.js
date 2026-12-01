@@ -438,10 +438,26 @@ try {
   // Picking marks items and keeps the modal open, like the CE picker. 444 U-Olga Marie has
   // ascension-different traits, so she also proves the ascension prompt is bypassed here.
   const pickInModal = (servantId) =>
-    page.evaluate((id) => {
-      const item = Array.from(document.querySelectorAll("#servantPickerGrid .servant-picker-item")).find((el) =>
-        el.querySelector("img")?.getAttribute("src")?.includes(`servants/${id}/`),
-      );
+    page.evaluate(async (id) => {
+      const grid = document.getElementById("servantPickerGrid");
+      const findItem = () =>
+        Array.from(document.querySelectorAll("#servantPickerGrid .servant-picker-item")).find((el) =>
+          el.querySelector("img")?.getAttribute("src")?.includes(`servants/${id}/`),
+        );
+      let item = findItem();
+      if (!item && grid) {
+        const step = Math.max(200, Math.floor((grid.clientHeight || 400) * 0.7));
+        grid.scrollTop = 0;
+        let prevTop = -1;
+        while (!item && grid.scrollTop !== prevTop) {
+          prevTop = grid.scrollTop;
+          grid.dispatchEvent(new Event("scroll"));
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          item = findItem();
+          if (item || grid.scrollTop + grid.clientHeight >= grid.scrollHeight) break;
+          grid.scrollTop = Math.min(grid.scrollHeight, grid.scrollTop + step);
+        }
+      }
       if (item) item.click();
       return item ? { found: true, selected: item.classList.contains("selected") } : { found: false, selected: false };
     }, servantId);
@@ -1563,7 +1579,10 @@ try {
       disabled: document.querySelectorAll("#servantClassFilter .class-btn:disabled").length,
       groups: document.querySelectorAll("#servantGroupFilter .ce-group-btn").length,
       sections: document.querySelectorAll("#servantFilterModal .cefilter-modal-section").length,
-      cards: document.getElementById("servantPickerGrid").children.length,
+      cards: Number(
+        document.getElementById("servantPickerGrid").dataset.totalItems ??
+          document.getElementById("servantPickerGrid").children.length,
+      ),
     }));
     await closePicker();
     return seen;
@@ -1581,7 +1600,7 @@ try {
       const live = btns.filter((b) => !b.disabled);
       const grid = document.getElementById("servantPickerGrid");
       const active = () => btns.filter((b) => b.classList.contains("active")).length;
-      const cards = () => grid.children.length;
+      const cards = () => Number(grid.dataset.totalItems ?? grid.children.length);
       const start = { active: active(), cards: cards() };
       live[0].click();
       const oneOnActive = active();
@@ -1689,7 +1708,10 @@ try {
       return {
         classes: on("#servantClassFilter .class-btn"),
         rarities: on("#servantRarityFilter .rarity-btn"),
-        cards: document.getElementById("servantPickerGrid").children.length,
+        cards: Number(
+        document.getElementById("servantPickerGrid").dataset.totalItems ??
+          document.getElementById("servantPickerGrid").children.length,
+      ),
       };
     }, setup || {});
 
@@ -1743,7 +1765,7 @@ try {
   const cnoOf = (id) => (SERVANT_DATA[id] ? SERVANT_DATA[id].collectionNo : 0);
   const gridIds = () =>
     page.evaluate(() =>
-      [...document.getElementById("servantPickerGrid").children].map((item) => {
+      [...document.querySelectorAll("#servantPickerGrid .servant-picker-item")].map((item) => {
         const img = item.querySelector("img");
         const match = ((img || {}).getAttribute ? img.getAttribute("src") : "").match(/servants\/([^/]+)\//);
         return match ? match[1] : "";
@@ -2074,6 +2096,228 @@ try {
   }
 
   if (pageErrors.length) for (const e of pageErrors) errors.push(`pageerror: ${e}`);
+
+  // CSS-gated tab switching & FOUC check: intercept lazy stylesheets with a 900ms delay on a fresh
+  // servantinfo page per tab and verify panels stay hidden until their lazy CSS arrives and applies cleanly.
+  const foucStartErrors = errors.length;
+  const runFoucCheck = async (targetTab, viewport, triggerSwitch, checkActive) => {
+    const ctx = await browser.createBrowserContext();
+    const foucPage = await ctx.newPage();
+    const foucErrors = [];
+    const pendingTimers = new Set();
+    foucPage.on("pageerror", (e) => foucErrors.push(e.message));
+    try {
+      await foucPage.setViewport(viewport);
+      await foucPage.evaluateOnNewDocument(() => {
+        localStorage.setItem("fgo_active_tab", "servantinfo");
+        localStorage.setItem("fgo_bond_calculator_data", JSON.stringify({ questMain: "rb" }));
+        localStorage.setItem("fgo_ce_filter_data", JSON.stringify({ subTab: "servant" }));
+        self.__foucLayoutShifts = [];
+        if ("PerformanceObserver" in self) {
+          try {
+            new PerformanceObserver((list) => {
+              for (const entry of list.getEntries()) {
+                if (!entry.hadRecentInput) {
+                  self.__foucLayoutShifts.push({ value: entry.value, time: entry.startTime });
+                }
+              }
+            }).observe({ type: "layout-shift", buffered: false });
+          } catch {}
+        }
+      });
+      await foucPage.setCacheEnabled(false);
+      await foucPage.setRequestInterception(true);
+      const cssPatternByTab = {
+        servantinfo: /_astro\/04-servant-info[^/]*\.css/,
+        bond: /_astro\/01-bond[^/]*\.css/,
+        cefilter: /_astro\/02-ce-filter[^/]*\.css/,
+        event: /_astro\/03-event-shop[^/]*\.css/,
+      };
+      const cssPattern = cssPatternByTab[targetTab];
+      if (!cssPattern) throw new Error(`runFoucCheck: unknown targetTab ${targetTab}`);
+      let allowTargetCss = false;
+      foucPage.on("request", (req) => {
+        if (cssPattern.test(req.url())) {
+          if (!allowTargetCss || req.resourceType() !== "stylesheet") {
+            req
+              .respond({ status: 204, contentType: "text/css", headers: { "cache-control": "no-store" }, body: "" })
+              .catch(() => {});
+            return;
+          }
+          const id = setTimeout(() => {
+            pendingTimers.delete(id);
+            req.continue().catch(() => {});
+          }, 900);
+          pendingTimers.add(id);
+        } else {
+          req.continue().catch(() => {});
+        }
+      });
+      await foucPage.goto(url, { waitUntil: "domcontentloaded" });
+      await foucPage.waitForFunction(
+        () =>
+          document.documentElement.dataset.tabsReady === "1" &&
+          document.querySelectorAll("#servantInfoResults > .servant-info-card:not(.servant-info-card-placeholder)").length > 0,
+        {
+          timeout: 5000,
+        },
+      );
+      await foucPage.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() => {
+                self.__foucLayoutShifts = [];
+                resolve();
+              }),
+            ),
+          ),
+      );
+      allowTargetCss = true;
+      await triggerSwitch(foucPage);
+      const whileLoading = await foucPage.evaluate(
+        (tab) => ({
+          active: document.getElementById(`panel-${tab}`)?.classList.contains("active"),
+          busy:
+            document.querySelector(".tab-panel.active")?.getAttribute("aria-busy") ??
+            document.querySelector("main")?.getAttribute("aria-busy"),
+        }),
+        targetTab,
+      );
+      if (whileLoading.active) {
+        errors.push(`fouc: #panel-${targetTab} became .active before its lazy CSS finished loading`);
+      }
+      if (whileLoading.busy !== "true") {
+        errors.push(`fouc: .tab-panel.active[aria-busy] was ${JSON.stringify(whileLoading.busy)} while ${targetTab} CSS was loading, expected "true"`);
+      }
+      await foucPage.waitForFunction(
+        (tab) => document.getElementById(`panel-${tab}`)?.classList.contains("active"),
+        { timeout: 5000 },
+        targetTab,
+      );
+      await foucPage.waitForFunction(
+        (tab) => {
+          if (tab === "bond") return document.getElementById("servantGrid")?.dataset.hydrated === "1";
+          if (tab === "cefilter") {
+            return (
+              document.getElementById("cefilterComboEmpty")?.hidden === false ||
+              document.querySelectorAll("#cefilterComboResults > *").length > 0
+            );
+          }
+          if (tab === "event") return document.querySelectorAll("#bronzeIcon > *").length > 0;
+          return true;
+        },
+        { timeout: 10000 },
+        targetTab,
+      );
+      await checkActive(foucPage);
+      await foucPage.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
+      for (const e of foucErrors) errors.push(`fouc(${targetTab}) pageerror: ${e}`);
+      const clsTotal = await foucPage.evaluate(() =>
+        (self.__foucLayoutShifts || []).reduce((sum, s) => sum + s.value, 0),
+      );
+      if (clsTotal > 0.05) {
+        errors.push(`fouc(${targetTab}): unexpected non-input CLS total ${clsTotal.toFixed(4)} (> 0.05)`);
+      }
+      return clsTotal;
+    } finally {
+      for (const id of pendingTimers) clearTimeout(id);
+      pendingTimers.clear();
+      await ctx.close();
+    }
+  };
+
+  const clsBond = await runFoucCheck(
+    "bond",
+    { width: 1200, height: 900 },
+    (p) => p.click('.tab-btn[data-tab="bond"]'),
+    async (p) => {
+      const s = await p.evaluate(() => {
+        const link = document.querySelector('link[data-tab-css="bond"]');
+        const raidPanel = document.querySelector(".bond-quest-panel--raid");
+        const questTabs = document.querySelector(".bond-quest-tabs");
+        return {
+          hasSheet: Boolean(link?.sheet),
+          raidDisplay: raidPanel ? getComputedStyle(raidPanel).display : null,
+          tabsDisplay: questTabs ? getComputedStyle(questTabs).display : null,
+        };
+      });
+      if (!s.hasSheet) errors.push("fouc: bond link[data-tab-css='bond'].sheet is null after reveal");
+      if (s.raidDisplay !== "block") errors.push(`fouc: .bond-quest-panel--raid display=${s.raidDisplay}, expected block`);
+      if (s.tabsDisplay !== "flex") errors.push(`fouc: .bond-quest-tabs display=${s.tabsDisplay}, expected flex`);
+    },
+  );
+
+  const clsCefilter = await runFoucCheck(
+    "cefilter",
+    { width: 360, height: 800 },
+    async (p) => {
+      await p.click(".navbar-hamburger");
+      await p.click('.navbar-dropdown-item[data-tab="cefilter"]');
+    },
+    async (p) => {
+      const s = await p.evaluate(() => {
+        const link = document.querySelector('link[data-tab-css="cefilter"]');
+        const ceSub = document.querySelector('.cefilter-subpanel[data-subpanel="ce"]');
+        const svtSub = document.querySelector('.cefilter-subpanel[data-subpanel="servant"]');
+        let comboGrid = document.querySelector("#cefilterComboResults .cefilter-combo-grid");
+        let probed = false;
+        if (!comboGrid) {
+          comboGrid = document.createElement("div");
+          comboGrid.className = "cefilter-combo-grid";
+          document.getElementById("cefilterComboResults")?.appendChild(comboGrid);
+          probed = true;
+        }
+        const comboPadding = comboGrid ? getComputedStyle(comboGrid).paddingTop : null;
+        if (probed) comboGrid.remove();
+        return {
+          hasSheet: Boolean(link?.sheet),
+          ceDisplay: ceSub ? getComputedStyle(ceSub).display : null,
+          svtDisplay: svtSub ? getComputedStyle(svtSub).display : null,
+          comboPadding,
+        };
+      });
+      if (!s.hasSheet) errors.push("fouc: cefilter link[data-tab-css='cefilter'].sheet is null after reveal");
+      if (s.ceDisplay !== "none" || s.svtDisplay !== "block") {
+        errors.push(`fouc: cefilter subpanels wrong (${s.ceDisplay} / ${s.svtDisplay})`);
+      }
+      if (s.comboPadding !== "4px") {
+        errors.push(`fouc: <380px .cefilter-combo-grid paddingTop=${s.comboPadding}, expected 4px`);
+      }
+    },
+  );
+
+  const clsEvent = await runFoucCheck(
+    "event",
+    { width: 1200, height: 900 },
+    (p) => p.click('.tab-btn[data-tab="event"]'),
+    async (p) => {
+      const s = await p.evaluate(() => {
+        const link = document.querySelector('link[data-tab-css="event"]');
+        const farmGrid = document.getElementById("farmGrid");
+        return {
+          hasSheet: Boolean(link?.sheet),
+          farmGridDisplay: farmGrid ? getComputedStyle(farmGrid).display : null,
+        };
+      });
+      if (!s.hasSheet) errors.push("fouc: event link[data-tab-css='event'].sheet is null after reveal");
+      if (s.farmGridDisplay !== "grid") {
+        errors.push(`fouc: #farmGrid display=${s.farmGridDisplay}, expected grid`);
+      }
+    },
+  );
+
+  if (errors.length === foucStartErrors) {
+    console.log(
+      `NOTE: FOUC gated-switch check passed (CLS bond=${clsBond.toFixed(4)}, cefilter=${clsCefilter.toFixed(4)}, event=${clsEvent.toFixed(4)})`,
+    );
+  } else {
+    console.log(
+      `NOTE: FOUC gated-switch check failed (CLS bond=${clsBond.toFixed(4)}, cefilter=${clsCefilter.toFixed(4)}, event=${clsEvent.toFixed(4)})`,
+    );
+  }
 } finally {
   await browser.close();
 }

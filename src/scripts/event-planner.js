@@ -1,5 +1,6 @@
 import { DEFAULT_EVENT_SERVER, EVENT_SHOP_STORAGE_KEY } from "./constants.js";
 import { EventShop, Schema } from "./domain.js";
+import { assetUrl } from "./asset-url.js";
 import {
   planOf,
   snapshotEvents,
@@ -8,7 +9,6 @@ import {
   retiredPlans,
   clampCurrencyBox,
 } from "./event-planner-state.js";
-import { EVENT_SHOP_DATA } from "./data/event_shop.js";
 
 /* Application layer for the Event Shop planner: owns the selected event and that event's plan
    (requires + held + bonus + farmQuest + currencyQuest) and persists everything under EVENT_SHOP_STORAGE_KEY.
@@ -30,13 +30,65 @@ export const EventPlanner = {
   _events: [],
   _servers: {},
   _retired: {},
+  _revision: 0,
+  _snapshotCache: new Map(),
+  _selectReqId: 0,
+
+  revision() {
+    return this._revision;
+  },
 
   /* Idempotent entry (house BondApp pattern): load the snapshot list and fold the saved plans into
      state, migrating the pre-G { eventId, requires } blob. Renders nothing. */
   init() {
     if (this._initialized) return;
     this._initialized = true;
-    this.load(this._loadSaved(), EVENT_SHOP_DATA);
+    this.load(this._loadSaved(), { events: [], servers: {} });
+  },
+
+  async initAsync() {
+    if (this._initialized) return;
+    this._initialized = true;
+    const saved = this._loadSaved();
+    try {
+      const resp = await fetch(assetUrl("data/event-shop-index.json"));
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const indexData = await resp.json();
+      this.load(saved, indexData);
+      if (this.state.selectedEventId !== null) {
+        await this._fetchSnapshot(this.state.selectedEventId);
+      }
+    } catch (e) {
+      console.warn("Failed to load event shop index:", e);
+      this.load(saved, { events: [], servers: {} });
+    }
+  },
+
+  async _fetchSnapshot(eventId) {
+    if (eventId === null || eventId === undefined) return null;
+    const key = String(eventId);
+    if (this._snapshotCache.has(key)) return this._snapshotCache.get(key);
+    const resp = await fetch(assetUrl(`data/events/${encodeURIComponent(key)}.json`));
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const snap = await resp.json();
+    this._snapshotCache.set(key, snap);
+    const idx = this._events.findIndex((e) => e?.event?.id === eventId);
+    if (idx >= 0) this._events[idx] = snap;
+    for (const list of Object.values(this._servers)) {
+      const sIdx = list.findIndex((e) => e?.event?.id === eventId);
+      if (sIdx >= 0) list[sIdx] = snap;
+    }
+    this.state = {
+      ...this.state,
+      plans: {
+        ...this.state.plans,
+        [key]: EventShop.sanitizePlans(
+          { selectedEventId: eventId, plans: { [key]: this.state.plans[key] } },
+          [snap],
+        ).plans[key],
+      },
+    };
+    return snap;
   },
 
   /* The seam init() uses. Split out so the offline tests can fold a fixture snapshot list and a
@@ -102,6 +154,27 @@ export const EventPlanner = {
         ? serverEvents[0].event.id
         : null;
     this.state = { ...this.state, selectedServer: next, selectedEventId: nextEventId };
+    this._revision++;
+    this._persist();
+    return true;
+  },
+
+  async setServerAsync(server) {
+    const next = sanitizeEventServer(server);
+    if (next === this.server()) return false;
+    const serverEvents = this._servers[next] || [];
+    const nextEventId = serverEvents.some((snap) => snap.event.id === this.state.selectedEventId)
+      ? this.state.selectedEventId
+      : serverEvents.length > 0
+        ? serverEvents[0].event.id
+        : null;
+    const reqId = ++this._selectReqId;
+    if (nextEventId !== null) {
+      await this._fetchSnapshot(nextEventId).catch((e) => console.warn("Failed to load event snapshot:", e));
+      if (reqId !== this._selectReqId) return false;
+    }
+    this.state = { ...this.state, selectedServer: next, selectedEventId: nextEventId };
+    this._revision++;
     this._persist();
     return true;
   },
@@ -112,6 +185,19 @@ export const EventPlanner = {
     if (eventId === this.state.selectedEventId) return false;
     if (!this.events().some((snap) => snap.event.id === eventId)) return false;
     this.state = { ...this.state, selectedEventId: eventId };
+    this._revision++;
+    this._persist();
+    return true;
+  },
+
+  async selectAsync(eventId) {
+    if (eventId === this.state.selectedEventId) return false;
+    if (!this.events().some((snap) => snap.event.id === eventId)) return false;
+    const reqId = ++this._selectReqId;
+    await this._fetchSnapshot(eventId).catch((e) => console.warn("Failed to load event snapshot:", e));
+    if (reqId !== this._selectReqId) return false;
+    this.state = { ...this.state, selectedEventId: eventId };
+    this._revision++;
     this._persist();
     return true;
   },
@@ -275,6 +361,7 @@ export const EventPlanner = {
     const plans = { ...this.state.plans };
     plans[String(this.state.selectedEventId)] = { ...this.activePlan(), ...patch };
     this.state = { ...this.state, plans };
+    this._revision++;
     this._persist();
   },
 

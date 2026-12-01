@@ -15,7 +15,7 @@ Read only the matched `.wiki/wiki/` article for your task instead of loading who
 ## The rules that break the site if ignored
 
 - **Never `innerHTML`, never `insertAdjacentHTML`.** `createElement()` + `textContent` + `setAttribute()`; heavy renders build a `DocumentFragment` then one `replaceChildren()`. A `<head>` inline Trusted Types policy makes unsanitized sinks throw at runtime.
-- **All visual CSS ships in a single inline `<style>` in `src/layouts/BaseLayout.astro`**, sourced from four contiguous files under `src/styles/` (`01-core-and-bond.css`, `02-ce-filter.css`, `03-event-shop.css`, `04-servant-info.css`) imported via Vite `?raw` and concatenated into `<style is:inline set:html={inlineCss} />` (`dist/` emits zero `.css` files).
+- **Critical shell/layout CSS ships inline in `src/layouts/BaseLayout.astro`** from `src/styles/00-core.css` (imported via Vite `?raw` into `<style is:inline set:html={inlineCss} />`), while tab-specific stylesheets (`01-bond.css`, `02-ce-filter.css`, `03-event-shop.css`, `04-servant-info.css`) are emitted via `?url` as lazy `dist/_astro/*.css` files and loaded on demand by `src/scripts/tab-styles.js`.
 - **JS style**: ES modules, 2-space indent, semicolons, **double quotes** (Prettier `printWidth: 120`, `trailingComma: "all"`). Files kebab-case.
 - **Trait IDs are 4-digit zero-padded strings** (`"0100"`, `"0002"`), sorted ascending in arrays.
 - **Generated data is gitignored**: `src/scripts/data/*.js`, `public/servants/`, `public/servant_info/`, `public/saint_graphs/`, `public/skill_icons/`, `public/craft_essences/`, `public/event_shop/`. Fresh clone → `npm run data:sync` before anything builds (`predev`/`prebuild` call `scripts/ensure_data.js`).
@@ -25,7 +25,7 @@ Read only the matched `.wiki/wiki/` article for your task instead of loading who
 ```bash
 npm run dev          # Astro dev server, localhost:3000
 npm run build        # production build → dist/
-npm run lint         # ESLint (src/scripts/) — no CSS linter, nothing ships a .css file
+npm run lint         # ESLint (src/scripts/) — no CSS linter
 npm run format       # Prettier
 npm run test         # pure-domain unit tests (node --test), no browser
 npm run check:build  # assert dist/ against scripts/build_baseline.json

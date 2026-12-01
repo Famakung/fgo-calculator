@@ -60,3 +60,11 @@ if (missing.length > 0) {
     process.exit(1);
   }
 }
+
+try {
+  const { splitDataChunks } = await import("./split_data_chunks.js");
+  await splitDataChunks();
+} catch (error) {
+  console.error("Failed to split static data chunks:", error.message);
+  process.exit(1);
+}

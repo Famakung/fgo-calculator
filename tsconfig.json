@@ -1,3 +1,25 @@
 {
-  "extends": "astro/tsconfigs/strict"
+  "extends": "astro/tsconfigs/strict",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"]
+  },
+  "include": [
+    "src/env.d.ts",
+    "src/scripts/types.d.ts",
+    "src/scripts/workers/**/*.js",
+    "src/scripts/ce-match-worker.js",
+    "src/scripts/ce-filter/worker-client.js",
+    "src/scripts/data.js",
+    "src/scripts/state.js",
+    "src/scripts/asset-url.js",
+    "src/scripts/tab-styles.js",
+    "src/scripts/selectors/virtual-grid.js"
+  ],
+  "exclude": ["dist", "node_modules", ".astro", "src/scripts/data/**/*.js"]
 }

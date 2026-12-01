@@ -98,6 +98,7 @@ def main():
     for name in (
         "Sync latest game data from Atlas Academy",
         "Check if generated data changed",
+        "Split static data chunks",
         "Validate data integrity",
         "Build",
         "Check build output",
@@ -114,6 +115,7 @@ def main():
         if name in (
             "Set up Node.js",
             "Install Node dependencies",
+            "Split static data chunks",
             "Validate data integrity",
             "Build",
             "Check build output",
@@ -243,6 +245,10 @@ def main():
     names = [s.get("name") for s in steps]
     assert names.index("Restore version baselines") < names.index("Check Atlas data version"), "baselines must restore before the gate reads them"
     assert names.index("Check if generated data changed") < names.index("Save version baselines"), "save must run after both baseline writers"
+    assert names.index("Split static data chunks") < names.index("Validate data integrity"), "split_data_chunks must run before validate_data.js"
+    assert names.index("Validate data integrity") < names.index("Build"), "validate_data.js must run before Build"
+    split_run = next(s for s in steps if s.get("name") == "Split static data chunks")["run"]
+    assert "scripts/split_data_chunks.js" in split_run, "Split static data chunks must invoke scripts/split_data_chunks.js"
     n += 1
 
     # 9. trigger pin: push [main] and workflow_dispatch (no schedule), force_sync intact

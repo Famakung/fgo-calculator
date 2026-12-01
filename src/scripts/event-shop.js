@@ -1,5 +1,6 @@
 import { TIERS, TIER_FIELDS, QUEST_DROPS, DEBOUNCE_MS } from "./constants.js";
 import { Schema, Validator, Calculator, EventShop } from "./domain.js";
+import { computeFarmPlan, computeLegacyRuns, cancelEventShopCompute } from "./workers/event-shop-client.js";
 import { StateManager, Persistence } from "./state.js";
 import { debounce } from "./presentation.js";
 import { EventPlanner } from "./event-planner.js";
@@ -126,6 +127,7 @@ export const ViewManager = {
   },
 
   resetResults() {
+    App?.cancelPendingCalculation?.();
     document.getElementById("results")?.classList.remove("visible");
   },
 };
@@ -200,6 +202,14 @@ export const EventHandler = {
    ============================================ */
 export const App = {
   state: null,
+  _calcRequestId: 0,
+
+  cancelPendingCalculation() {
+    this._calcRequestId++;
+    cancelEventShopCompute();
+    const calcBtn = document.getElementById("calculateBtn");
+    if (calcBtn) calcBtn.removeAttribute?.("aria-busy");
+  },
 
   init() {
     // Initialize state
@@ -262,13 +272,16 @@ export const App = {
      card resolves its own selected quest through it) and closes visible results until Calculate is
      clicked again. */
   _farmHandlers() {
+    const debouncedQuestChange = debounce(() => this.onFarmQuestChanged(), DEBOUNCE_MS);
+    const debouncedRaidEndedChange = debounce(() => ViewManager.resetResults(), DEBOUNCE_MS);
     return {
-      onQuestChange: () => this.onFarmQuestChanged(),
-      onRaidEndedChange: () => ViewManager.resetResults(),
+      onQuestChange: debouncedQuestChange,
+      onRaidEndedChange: debouncedRaidEndedChange,
     };
   },
 
   onFarmQuestChanged() {
+    this.cancelPendingCalculation();
     const snapshot = EventPlanner.activeEvent();
     if (!snapshot) return;
     this._commitFarmBoxes(snapshot);
@@ -314,7 +327,7 @@ export const App = {
       Amendment H, so farmPlan reads them whole: every currency — mapped to a tier or not — prices
       with its own figures. The legacy base/primary/secondary model and Calculator.calcOptimalRuns
       are not consulted. */
-  _calculateFarm() {
+  async _calculateFarm() {
     const snapshot = EventPlanner.activeEvent();
     this._commitTierBoxes();
     this._commitFarmBoxes(snapshot);
@@ -323,7 +336,12 @@ export const App = {
     const plan = EventPlanner.activePlan();
     const totals = EventShop.totals(snapshot.items, plan.requires);
     const isRaid = EventPlanner.questType() === "raid";
-    const result = EventShop.farmPlan({
+    const reqId = ++this._calcRequestId;
+    const rev = EventPlanner.revision();
+    const calcBtn = document.getElementById("calculateBtn");
+    if (calcBtn) calcBtn.setAttribute?.("aria-busy", "true");
+
+    const { stale, result } = await computeFarmPlan({
       totals,
       held: plan.held,
       bonus: {},
@@ -337,6 +355,10 @@ export const App = {
       ceOwned: plan.ceOwned || {},
       ceEquipLimit: plan.ceEquipLimit,
     });
+
+    if (stale || reqId !== this._calcRequestId || rev !== EventPlanner.revision()) return;
+    if (calcBtn) calcBtn.removeAttribute("aria-busy");
+    if (!result) return;
     showFarmResults(snapshot, { plan, totals, result, reveal: revealResults });
   },
 
@@ -380,7 +402,7 @@ export const App = {
     }
   },
 
-  _calculateLegacy() {
+  async _calculateLegacy() {
     // Read all inputs
     TIERS.forEach((tier) => {
       TIER_FIELDS.forEach((field) => {
@@ -426,7 +448,13 @@ export const App = {
     });
 
     // Calculate runs
-    const result = Calculator.calcOptimalRuns(deficits, dropRates);
+    const reqId = ++this._calcRequestId;
+    const calcBtn = document.getElementById("calculateBtn");
+    if (calcBtn) calcBtn.setAttribute?.("aria-busy", "true");
+    const { stale, result } = await computeLegacyRuns(deficits, dropRates);
+    if (stale || reqId !== this._calcRequestId) return;
+    if (calcBtn) calcBtn.removeAttribute("aria-busy");
+    if (!result) return;
 
     if (result.error) {
       alert(result.error);
