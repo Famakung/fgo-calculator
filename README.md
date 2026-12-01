@@ -33,7 +33,7 @@ A web-based calculator for Fate/Grand Order with four tools: **Servant Info** fo
 - Frontline support bonus (+4% as multiplier and flat per support) applies to all calculated servants
 - Max Bond & Bond ≥15 checkboxes: "Max Bond" hides the bond required input, while "Bond ≥15" grants a +25% party bond bonus (usable even while leveling up to Bond 16)
 - Visual slot badges: Starting member slots display frontline bonus badges (+20% self for Normal, +4% All for Support); checking "Bond ≥15" displays a "Bond All +25%" badge in any slot (stacked below +self 20% when in starting member)
-- Quest presets (Free Quest Lv.83/84, Grand Duel Lv.100) or custom bond and AP per run
+- Quest presets (Free Quest, Raid Boss / Storm Pod, Grand Duel Lv.100–Lv.120★★★) or custom bond and AP per run
 - Bond level planning: **Current Lv.** (0–15) and **Target Lv.** (up to 16) per slot, with every level's cost read from that servant's own Atlas table
 - **Bond Point Required** fills itself with the cost of the level you are standing on; overwrite it with the number the game shows when you are partway through a level
 - Choosing Current Lv. 15 ticks "Bond ≥15" for you (that is the level paying the +25% party bonus); a lower level unticks it
@@ -125,28 +125,42 @@ fgo-calculator/
 ├── package.json               # Dependencies: astro; puppeteer + eslint + prettier (devDeps)
 │
 ├── src/
+│   ├── components/
+│   │   ├── common/ServantFilterModal.astro
+│   │   ├── layout/Navbar.astro
+│   │   ├── modals/            # BondModals, CeFilterModals, EventShopModal, ServantInfoModals
+│   │   └── tabs/              # ServantInfoTab, EventShopTab, BondTab, CeFilterTab
 │   ├── layouts/
-│   │   └── BaseLayout.astro   # HTML shell, inline CSS, Trusted Types, manifest
+│   │   └── BaseLayout.astro   # HTML shell, inlines src/styles/*.css, Trusted Types, manifest
 │   ├── pages/
-│   │   └── index.astro        # Main page: tab panels, UI structure, imports all JS modules
+│   │   └── index.astro        # Main page: composes src/components/* and imports main.js
+│   ├── styles/                # 01-core-and-bond, 02-ce-filter, 03-event-shop, 04-servant-info
 │   └── scripts/
 │       ├── main.js            # Entry: DOMContentLoaded → lazy tab init (dynamic import())
 │       ├── servant-info-lazy.js # Lazy entry: ServantInfoApp (on Servant Info tab switch)
-│       ├── servant-info-app.js # ServantInfoApp (servant browser, detail modal, Saint Graph viewer)
+│       ├── servant-info-app.js # ServantInfoApp facade (servant browser, detail modal, Saint Graph viewer)
+│       ├── servant-info/      # formatters, effect-diff, detail-modal-hero, detail-modal-combat
 │       ├── bond-lazy.js       # Lazy entry: BondApp + selectors (on Bond tab switch)
 │       ├── event-lazy.js      # Lazy entry: EventShop init (on Event tab switch)
 │       ├── ce-filter-app.js   # CEFilterApp (Worker; CE picks + match mode persist via CEFilterStore)
+│       ├── ce-filter/         # worker-client, results-render
 │       ├── ce-servant-select.js # Servant Select sub-tab view + CEFilterStore
 │       ├── ce-match-worker.js # Worker entry (TraitMatcher inlined)
+│       ├── ce-matcher.js      # Pure CE trait-matching helpers
 │       ├── filter-sections.js # FilterSections chip builder + FilterModalController
 │       ├── constants.js       # All constants
-│       ├── domain.js           # Schema, Validator, Calculator, BondLevelCalculator, TraitMatcher, ServantComboCalculator, SlotCEs, ServantFilters, ServantSort
-│       ├── data.js             # ServantData (incl. getBondGrowth), TraitNames, CEList, CEById, TraitCEs
-│       ├── state.js            # StateManager, Persistence
-│       ├── presentation.js     # DOMFactory, CollapsibleFactory, ComboCardRenderer, debounce
-│       ├── selectors.js        # ServantSelector, AscensionSelector, CESelector, etc.
-│       ├── bond-app.js         # BondApp (configure() for refs, _initialized guard)
-│       ├── event-shop.js       # UIBuilder, ViewManager, EventHandler, App (tier calculator)
+│       ├── domain.js          # Barrel re-exporting src/scripts/domain/*
+│       ├── domain/            # schema, bond, combo, quest, event-shop
+│       ├── data.js            # ServantData (incl. getBondGrowth), TraitNames, CEList, CEById, TraitCEs
+│       ├── state.js           # StateManager, Persistence
+│       ├── presentation.js    # DOMFactory, CollapsibleFactory, ComboCardRenderer, debounce
+│       ├── selectors.js       # Barrel re-exporting src/scripts/selectors/*
+│       ├── selectors/         # modal-a11y, servant-selector, servant-drag, ce-selector, ce-filter-picker, ce-servant-overlap
+│       ├── servant-filters.js # ServantFilters + ServantSort helpers
+│       ├── bond-app.js        # BondApp facade (configure() for refs, _initialized guard)
+│       ├── bond/              # quest-selector, party-slots, results-render, persistence
+│       ├── event-shop.js      # UIBuilder, ViewManager, EventHandler, App (tier calculator)
+│       ├── event-shop-ce.js   # Event bonus CE optimizer helpers
 │       ├── event-shop-tier.js  # Event-native tier skin (currency images, read-only Required)
 │       ├── event-shop-farm.js  # Drop Rates per Run cards + event-mode results
 │       ├── event-shop-farm-results.js # Best Farm Runs results card builder
@@ -179,9 +193,11 @@ fgo-calculator/
 │   └── icons/                  # UI icons (classes, materials, PWA)
 │
 ├── scripts/                    # Build-time sync and validation engine
+│   ├── ensure_data.js          # Predev/prebuild guard checking generated data presence
 │   ├── sync_atlas_data.py      # Incremental Atlas Academy sync (traits, face icons, multi-ascension, bond tables)
 │   ├── servant_info_converter/ # Offline exporter generating public/servant_info/<id>.json
 │   ├── validate_data.js        # Data integrity, schema, and image existence validator
+│   ├── check_build_output.js   # Asserts dist/ chunks and inline CSS against build_baseline.json
 │   └── fetch_bordered_ces.py   # Craft Essence icon fetcher & WebP converter
 │
 └── .github/workflows/
@@ -206,12 +222,15 @@ npm run dev          # Astro dev server (localhost:3000)
 npm run build        # Build with Astro (output: dist/)
 npm run preview      # Local preview server
 npm run lint         # ESLint (src/scripts/)
+npm run format       # Prettier write
+npm run format:check # Prettier check
 npm run data:sync    # Sync latest servant, CE & active event shop data from Atlas Academy
 npm run data:validate # Validate data schema, traits format, and image existence
+npm run check:build  # Assert dist/ chunks and inline CSS against build_baseline.json
 ```
 
 Astro produces optimized chunks via Vite:
-- Eager: `main-entry`, `data-chunk`, `ce-filter-chunk`, `tab-navigator-chunk`, `selectors-chunk`
+- Eager: `main-entry`, `constants-chunk`, `data-chunk`, `ce-filter-chunk`, `tab-navigator-chunk`, `selectors-chunk`
 - Lazy: `servant-info-lazy` (Servant Info tab), `bond-lazy` (Bond tab), `event-lazy` (Event tab)
 - Worker: `ce-match-worker` (TraitMatcher, offloaded from main thread)
 
@@ -226,7 +245,7 @@ Astro produces optimized chunks via Vite:
 - Schema-based input validation with localStorage sanitization
 - Debounced input handlers (100ms)
 - Multi-ascension servant support with per-ascension traits, ascension stage face icons, and spiriton dress images
-- Automated build-time data sync pipeline (`scripts/sync_atlas_data.py`) with polite rate limiting (`0.1s`), automatic multi-ascension detection, full-auto Craft Essence data detection & series grouping, dynamic bordered icon synchronization, and bond point tables converted from Atlas' running totals into per-level-step costs (471 playable servants deduped into 76 shared tables)
+- Automated build-time data sync pipeline (`scripts/sync_atlas_data.py`) with polite rate limiting (`0.1s`), automatic multi-ascension detection, full-auto Craft Essence data detection & series grouping, dynamic bordered icon synchronization, and bond point tables converted from Atlas' running totals into per-level-step costs (475 playable servants deduped into 76 shared tables)
 - Zero-commit binary assets architecture: servant, Saint Graph, skill icon, CE, and event shop images are gitignored, cached ephemerally via GitHub Actions (`actions/cache@v6`), and synced at build time
 - PWA manifest with standalone display mode
 - Performance optimized: Web Worker for CE trait matching, double-rAF yield, lazy tab initialization, `content-visibility: auto`, critical CSS inlined, zero web-font network overhead, CLS prevention with pre-paint `<html>` attributes (`data-tab`, `data-subtab`, `data-bond-quest`, `data-bond-custom`, `data-event-combo`), Event Shop pre-rendered farm-card skeleton, `min-width`, and `tabular-nums`
