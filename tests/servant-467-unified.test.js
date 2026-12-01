@@ -589,11 +589,12 @@ test("CEFilterApp, ServantSelect chip, and ComboCardRenderer: render swap displa
   assert.ok(cell.querySelector(".servant-swap-wrap"), "Combo servant cell renders swap wrap");
 });
 
-test("CSS verification: BaseLayout.astro contains all required swap layout selectors", async () => {
+test("CSS verification: src/styles/*.css contains all required swap layout selectors", async () => {
   const fs = await import("node:fs");
   const path = await import("node:path");
-  const layoutPath = path.join(process.cwd(), "src/layouts/BaseLayout.astro");
-  const content = fs.readFileSync(layoutPath, "utf8");
+  const styleFiles = ["01-core-and-bond.css", "02-ce-filter.css", "03-event-shop.css", "04-servant-info.css"];
+  const content = styleFiles.map((f) => fs.readFileSync(path.join(process.cwd(), "src/styles", f), "utf8")).join("\n");
+  const flatContent = content.replace(/\s+/g, " ");
 
   const requiredSelectors = [
     ".servant-picker-item .servant-swap-wrap",
@@ -604,16 +605,16 @@ test("CSS verification: BaseLayout.astro contains all required swap layout selec
   ];
 
   for (const sel of requiredSelectors) {
-    assert.ok(content.includes(sel), `BaseLayout.astro must contain CSS selector: ${sel}`);
+    assert.ok(content.includes(sel), `src/styles/*.css must contain CSS selector: ${sel}`);
   }
 
   // Display grid to prevent line-box strut extra height/gap
   assert.ok(
-    content.includes(".servant-swap-wrap { position: relative; display: grid;"),
+    flatContent.includes(".servant-swap-wrap { position: relative; display: grid;"),
     ".servant-swap-wrap must use display: grid",
   );
   assert.ok(
-    content.includes(".servant-swap-name { display: grid;"),
+    flatContent.includes(".servant-swap-name { display: grid;"),
     ".servant-swap-name must use display: grid (not inline-grid)",
   );
 
