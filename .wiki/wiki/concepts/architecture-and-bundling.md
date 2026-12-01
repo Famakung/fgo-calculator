@@ -9,7 +9,7 @@ sources:
   - raw/notes/archive/2026-11-04-fluid-desktop-layout-design.md
   - raw/notes/archive/2026-11-04-fluid-desktop-layout-plan.md
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-12-01
 tags: [architecture, astro-7, vite-rolldown, bundling, lazy-loading, css-layout]
 aliases: [3-Layer Architecture, Astro 7 Bundling, Rolldown Code Splitting]
 confidence: high
@@ -27,9 +27,9 @@ Source modules under `src/scripts/` follow a strict three-layer dependency bound
 
 | Layer | Key Modules | Responsibility |
 |-------|-------------|----------------|
-| **Domain** | `domain.js` (`Schema`, `Validator`, `Calculator`, `BondLevelCalculator`, `TraitMatcher`, `ServantComboCalculator`, `SlotCEs`, `Teapot`, `Quest`, `ServantFilters`, `ServantSort`, `EventShop`, `cascadeYields`, `spendSurplusUpChain`) | Pure calculation, validation, filtering, and sorting logic; never touches `document` |
-| **Application** | `state.js`, `bond-app.js`, `ce-filter-app.js`, `ce-servant-select.js`, `servant-info-app.js`, `event-shop*.js`, `event-planner*.js` | State coordination, `localStorage` persistence, and tab lifecycle; circular dependencies broken via callback injection in `main.js` |
-| **Presentation** | `presentation.js` (`DOMFactory`, `CollapsibleFactory`, `ComboCardRenderer`), `selectors.js`, `filter-sections.js`, `tab-navigator.js` | DOM creation, event binding, and modal pickers receiving callbacks (`onSelect(slotIndex, id, ascensionOrOptionId)`) at `open()`/`init()` |
+| **Domain** | `domain.js` barrel re-exporting 15 symbols from `src/scripts/domain/` (`schema.js`, `bond.js`, `combo.js`, `quest.js`, `event-shop.js`), `ce-matcher.js`, and `servant-filters.js` | Pure calculation, validation, filtering, and sorting logic; strictly acyclic DAG, never touches `document` |
+| **Application** | `state.js`, `bond-app.js` (+ `src/scripts/bond/` mixins), `ce-filter-app.js` (+ `src/scripts/ce-filter/`), `ce-servant-select.js`, `servant-info-app.js` (+ `src/scripts/servant-info/` mixins), `event-shop*.js`, `event-planner*.js` | State coordination, `localStorage` persistence, and tab lifecycle; circular dependencies broken via callback injection in `main.js` and Object Method Mixins |
+| **Presentation** | `src/pages/index.astro` composition root + `src/components/` (`layout/`, `tabs/`, `modals/`, `common/ServantFilterModal.astro`), `presentation.js`, `selectors.js` barrel (+ `src/scripts/selectors/`), `filter-sections.js`, `tab-navigator.js` | DOM creation, event binding, and modal pickers receiving callbacks (`onSelect(slotIndex, id, ascensionOrOptionId)`) at `open()`/`init()` |
 
 ## Astro 7, Vite 8 / Rolldown Chunking, and Lazy Loading
 
@@ -43,7 +43,7 @@ Upgrading from Astro 5.18 to Astro 7.4.5 (requiring Node `>= 22.23.4` pinned in 
 
 `src/layouts/BaseLayout.astro` controls the exact `<head>` execution order verified by `npm run check:build`:
 
-1. **`<style is:inline>`**: The site's sole stylesheet (CSS tokens, reset, responsive rules, and every component selector). `src/styles/global.css` and `critical.css` were deleted on 2026-11-04 after stylesheet drift caused live regressions; `dist/` emits zero `.css` files. Native system font stacks (`system-ui`, `ui-monospace`) eliminate web font downloads and FOUT/FOIT shifts.
+1. **`<style is:inline>`**: The site's sole emitted stylesheet (`dist/` emits zero `.css` files). Authored in four contiguous files under `src/styles/` (`01-core-and-bond.css`, `02-ce-filter.css`, `03-event-shop.css`, `04-servant-info.css`), imported via Vite `?raw` in `BaseLayout.astro`, concatenated in order, and injected into `<style is:inline set:html={inlineCss} />` above all inline scripts (verified by `scripts/check_build_output.js`). Native system font stacks (`system-ui`, `ui-monospace`) eliminate web font downloads and FOUT/FOIT shifts.
 2. **Inline `<script>` guards** (see [[security-and-dom-safety|Security and DOM Safety]] ([Security and DOM Safety](../concepts/security-and-dom-safety.md))): Trusted Types `'default'` passthrough policy, legacy Service Worker / `CacheStorage` cleanup, and the `fgo_build_etag` stale-tab poller (every 30s and on `focus`, skipping `localhost`).
 3. **Pre-paint tab & LCP script**: Reads `localStorage` to set `data-theme`, `data-tab` (defaulting to `servantinfo` when unset/invalid across `index.astro`, `BaseLayout.astro`, `astro.config.mjs`, `main.js`, and `tab-navigator.js`), `data-subtab`, `data-bond-quest`, `data-bond-custom`, and `data-event-combo` on `<html>` before first paint, and injects `<link rel="preload">` tags for only the first visible row of `servantinfo` or plain `cefilter` (capping preloads prevents image requests from starving JS chunks).
 4. **Shared progressive image paint**: `createProgressiveLoader(6)` and `DOMFactory.createDeferredImg` / `createDeferredSwapImg` in `src/scripts/presentation.js` pump deferred `<img>` `src` assignments at concurrency 6 with generation cancellation across Servant Info, Bond Gain CE (`cefilter` + `ServantSelect`), Bond Calculator slots/results, and Event Shop bonus CEs/modal rows, while `img:not([src]) { opacity: 0; }` prevents pre-load outline flashes.

@@ -15,7 +15,7 @@ Read only the matched `.wiki/wiki/` article for your task instead of loading who
 ## The rules that break the site if ignored
 
 - **Never `innerHTML`, never `insertAdjacentHTML`.** `createElement()` + `textContent` + `setAttribute()`; heavy renders build a `DocumentFragment` then one `replaceChildren()`. A `<head>` inline Trusted Types policy makes unsanitized sinks throw at runtime.
-- **All visual CSS is the single inline `<style>` in `src/layouts/BaseLayout.astro`** — that block is the only stylesheet the site has. There is no `src/styles/` directory: `global.css` and `critical.css` sat there unread by any build step and were deleted, after the duplicate had already drifted (a rule kept only there never shipped).
+- **All visual CSS ships in a single inline `<style>` in `src/layouts/BaseLayout.astro`**, sourced from four contiguous files under `src/styles/` (`01-core-and-bond.css`, `02-ce-filter.css`, `03-event-shop.css`, `04-servant-info.css`) imported via Vite `?raw` and concatenated into `<style is:inline set:html={inlineCss} />` (`dist/` emits zero `.css` files).
 - **JS style**: ES modules, 2-space indent, semicolons, **double quotes** (Prettier `printWidth: 120`, `trailingComma: "all"`). Files kebab-case.
 - **Trait IDs are 4-digit zero-padded strings** (`"0100"`, `"0002"`), sorted ascending in arrays.
 - **Generated data is gitignored**: `src/scripts/data/*.js`, `public/servants/`, `public/servant_info/`, `public/saint_graphs/`, `public/skill_icons/`, `public/craft_essences/`, `public/event_shop/`. Fresh clone → `npm run data:sync` before anything builds (`predev`/`prebuild` call `scripts/ensure_data.js`).
