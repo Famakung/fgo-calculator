@@ -183,9 +183,9 @@ test("Raid Boss / Storm Pod does not trigger Grand Duel party or class locks", (
 });
 
 test("Select Quest tabs, Grand Duel class select, and tier pills initialize cleanly and update live summary", () => {
-  const html = fs.readFileSync(path.join(repoRoot, "src/pages/index.astro"), "utf8");
+  const html = fs.readFileSync(path.join(repoRoot, "src/components/tabs/BondTab.astro"), "utf8");
   const classMatch = html.match(/<select[^>]*id="bondGrandClassSelect"[^>]*>([\s\S]*?)<\/select>/);
-  assert.ok(classMatch, "bondGrandClassSelect must exist in index.astro");
+  assert.ok(classMatch, "bondGrandClassSelect must exist in BondTab.astro");
   assert.ok(!classMatch[1].includes('value=""'), "bondGrandClassSelect must not ship a blank <option>");
   for (const family of ["fq", "rb", "gd"]) {
     assert.ok(

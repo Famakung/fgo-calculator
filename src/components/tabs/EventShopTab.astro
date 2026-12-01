@@ -1,0 +1,346 @@
+        <section class="tab-panel" id="panel-event" role="tabpanel" aria-labelledby="tab-event">
+          <div class="card" id="eventSelectCard">
+            <div class="card-inner">
+              <div class="card-title">Select Event</div>
+              <div class="input-row">
+                <label class="input-label" for="eventServerSelect">Server</label>
+                <select class="select-field" id="eventServerSelect">
+                  <option value="JP">JP</option>
+                  <option value="NA">NA</option>
+                  <option value="CN">CN</option>
+                  <option value="TW">TW</option>
+                  <option value="KR">KR</option>
+                </select>
+              </div>
+              <div class="input-row">
+                <label class="input-label" for="eventSelect">Event</label>
+                <select class="select-field" id="eventSelect"></select>
+              </div>
+              <div class="input-row">
+                <label class="input-label" for="questTypeSelect">Quest</label>
+                <select class="select-field" id="questTypeSelect" tabindex="-1" disabled>
+                  <option value="free">Free Quest</option>
+                  <option value="raid">Raid Boss</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-inner">
+              <div class="card-title">Drop Rates per Run</div>
+            <div class="base-row">
+              <div class="base-item">
+                <label class="base-label" for="baseDrop">Base</label>
+                <input
+                  type="number"
+                  class="input-field base-input"
+                  id="baseDrop"
+                  value="3"
+                  min="0"
+                  max="100"
+                  step="1"
+                  inputmode="numeric"
+                />
+              </div>
+              <div class="base-item">
+                <label class="base-label" for="primaryMultiplier"
+                  >Primary %</label
+                >
+                <input
+                  type="number"
+                  class="input-field base-input"
+                  id="primaryMultiplier"
+                  value="1500"
+                  min="100"
+                  max="100000"
+                  step="1"
+                  inputmode="numeric"
+                />
+              </div>
+              <div class="base-item">
+                <label class="base-label" for="secondaryMultiplier"
+                  >Secondary %</label
+                >
+                <input
+                  type="number"
+                  class="input-field base-input"
+                  id="secondaryMultiplier"
+                  value="225"
+                  min="100"
+                  max="100000"
+                  step="1"
+                  inputmode="numeric"
+                />
+              </div>
+            </div>
+            <div class="quest-drops-grid grid" id="questDropsGrid">
+              <div class="quest-drops-item" data-tier="bronze">
+                <div class="quest-drops-title">Bronze Quest</div>
+                <div class="drop-line">
+                  <span class="mini-icon" id="bronzeQuest_bronze_icon"></span>
+                  <span class="drop-material" id="bronzeQuest_bronze_label"
+                    >3(+0)</span
+                  >
+                  <span class="drop-value" id="bronzeQuest_bronze">0</span>
+                </div>
+                <div class="drop-line">
+                  <span class="mini-icon" id="bronzeQuest_silver_icon"></span>
+                  <span class="drop-material" id="bronzeQuest_silver_label"
+                    >3(+0)</span
+                  >
+                  <span class="drop-value" id="bronzeQuest_silver">0</span>
+                </div>
+              </div>
+              <div class="quest-drops-item" data-tier="silver">
+                <div class="quest-drops-title">Silver Quest</div>
+                <div class="drop-line">
+                  <span class="mini-icon" id="silverQuest_silver_icon"></span>
+                  <span class="drop-material" id="silverQuest_silver_label"
+                    >3(+0)</span
+                  >
+                  <span class="drop-value" id="silverQuest_silver">0</span>
+                </div>
+                <div class="drop-line">
+                  <span class="mini-icon" id="silverQuest_gold_icon"></span>
+                  <span class="drop-material" id="silverQuest_gold_label"
+                    >3(+0)</span
+                  >
+                  <span class="drop-value" id="silverQuest_gold">0</span>
+                </div>
+              </div>
+              <div class="quest-drops-item" data-tier="gold">
+                <div class="quest-drops-title">Gold Quest</div>
+                <div class="drop-line">
+                  <span class="mini-icon" id="goldQuest_gold_icon"></span>
+                  <span class="drop-material" id="goldQuest_gold_label"
+                    >3(+0)</span
+                  >
+                  <span class="drop-value" id="goldQuest_gold">0</span>
+                </div>
+                <div class="drop-line">
+                  <span class="mini-icon" id="goldQuest_bronze_icon"></span>
+                  <span class="drop-material" id="goldQuest_bronze_label"
+                    >3(+0)</span
+                  >
+                  <span class="drop-value" id="goldQuest_bronze">0</span>
+                </div>
+              </div>
+            </div>
+            <div class="farm-grid" id="farmGrid">
+              <div class="quest-drops-item farm-card farm-card--pre" data-tier="bronze">
+                <div class="farm-card-title"><span class="farm-card-icon"></span></div>
+                <div class="farm-card-body">
+                  <select class="select-field farm-quest-select" aria-label="Farm quest" disabled></select>
+                  <div class="farm-stat farm-quest-name"></div>
+                  <div class="farm-stat"></div>
+                  <div class="drop-line"><span class="mini-icon"></span></div>
+                  <div class="drop-line"><span class="mini-icon"></span></div>
+                </div>
+              </div>
+              <div class="quest-drops-item farm-card farm-card--pre" data-tier="silver">
+                <div class="farm-card-title"><span class="farm-card-icon"></span></div>
+                <div class="farm-card-body">
+                  <select class="select-field farm-quest-select" aria-label="Farm quest" disabled></select>
+                  <div class="farm-stat farm-quest-name"></div>
+                  <div class="farm-stat"></div>
+                  <div class="drop-line"><span class="mini-icon"></span></div>
+                  <div class="drop-line"><span class="mini-icon"></span></div>
+                </div>
+              </div>
+              <div class="quest-drops-item farm-card farm-card--pre" data-tier="gold">
+                <div class="farm-card-title"><span class="farm-card-icon"></span></div>
+                <div class="farm-card-body">
+                  <select class="select-field farm-quest-select" aria-label="Farm quest" disabled></select>
+                  <div class="farm-stat farm-quest-name"></div>
+                  <div class="farm-stat"></div>
+                  <div class="drop-line"><span class="mini-icon"></span></div>
+                  <div class="drop-line"><span class="mini-icon"></span></div>
+                </div>
+              </div>
+              <div class="quest-drops-item farm-card farm-card--combo farm-card--pre farm-card--pre-combo">
+                <div class="farm-card-title farm-card-title--icons">
+                  <span class="farm-card-icon"></span>
+                  <span class="farm-card-icon"></span>
+                  <span class="farm-card-icon"></span>
+                </div>
+                <div class="farm-card-body">
+                  <select class="select-field farm-quest-select" aria-label="Farm quest" disabled></select>
+                  <div class="farm-stat farm-quest-name"></div>
+                  <div class="farm-stat"></div>
+                  <div class="farm-combo-drops">
+                    <div class="drop-line"><span class="mini-icon"></span></div>
+                    <div class="drop-line"><span class="mini-icon"></span></div>
+                    <div class="drop-line"><span class="mini-icon"></span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-inner">
+              <div class="card-title">Shop Requirements</div>
+            <div class="materials-grid grid" id="materialsGrid">
+              <div class="material-card" data-tier="bronze">
+                <div class="material-icon-wrapper">
+                  <div class="material-icon" id="bronzeIcon"></div>
+                </div>
+                <div class="material-name">Bronze</div>
+                <div class="material-input-box">
+                  <label class="material-input-box-label" for="bronzeNeed">Required</label>
+                  <input
+                    type="number"
+                    class="material-input-box-field"
+                    id="bronzeNeed"
+                    min="0"
+                    max="999999"
+                    step="1"
+                    inputmode="numeric"
+                    value="0"
+                  />
+                </div>
+                <div class="material-input-box">
+                  <label class="material-input-box-label" for="bronzeHave">Held</label>
+                  <input
+                    type="number"
+                    class="material-input-box-field"
+                    id="bronzeHave"
+                    min="0"
+                    max="999999"
+                    step="1"
+                    inputmode="numeric"
+                    value="0"
+                  />
+                </div>
+              </div>
+              <div class="material-card" data-tier="silver">
+                <div class="material-icon-wrapper">
+                  <div class="material-icon" id="silverIcon"></div>
+                </div>
+                <div class="material-name">Silver</div>
+                <div class="material-input-box">
+                  <label class="material-input-box-label" for="silverNeed">Required</label>
+                  <input
+                    type="number"
+                    class="material-input-box-field"
+                    id="silverNeed"
+                    min="0"
+                    max="999999"
+                    step="1"
+                    inputmode="numeric"
+                    value="0"
+                  />
+                </div>
+                <div class="material-input-box">
+                  <label class="material-input-box-label" for="silverHave">Held</label>
+                  <input
+                    type="number"
+                    class="material-input-box-field"
+                    id="silverHave"
+                    min="0"
+                    max="999999"
+                    step="1"
+                    inputmode="numeric"
+                    value="0"
+                  />
+                </div>
+              </div>
+              <div class="material-card" data-tier="gold">
+                <div class="material-icon-wrapper">
+                  <div class="material-icon" id="goldIcon"></div>
+                </div>
+                <div class="material-name">Gold</div>
+                <div class="material-input-box">
+                  <label class="material-input-box-label" for="goldNeed">Required</label>
+                  <input
+                    type="number"
+                    class="material-input-box-field"
+                    id="goldNeed"
+                    min="0"
+                    max="999999"
+                    step="1"
+                    inputmode="numeric"
+                    value="0"
+                  />
+                </div>
+                <div class="material-input-box">
+                  <label class="material-input-box-label" for="goldHave">Held</label>
+                  <input
+                    type="number"
+                    class="material-input-box-field"
+                    id="goldHave"
+                    min="0"
+                    max="999999"
+                    step="1"
+                    inputmode="numeric"
+                    value="0"
+                  />
+                </div>
+              </div>
+            </div>
+              <div class="bonus-ce-grid grid" id="bonusCeGrid"></div>
+              <div class="bond-card-actions bond-card-actions--end">
+                <div class="material-input-box eshop-ce-equip-box" id="ceBonusEquipWrap" hidden>
+                  <label class="material-input-box-label" for="ceBonusEquipInput">CE Bonus Equip</label>
+                  <input
+                    type="number"
+                    class="material-input-box-field"
+                    id="ceBonusEquipInput"
+                    min="1"
+                    max="6"
+                    step="1"
+                    value="6"
+                    inputmode="numeric"
+                  />
+                </div>
+                <button class="calculate-btn" id="calculateBtn" type="button">
+                  Calculate Quest Runs
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="results" id="results" aria-live="polite">
+            <div class="card results-card">
+              <div class="card-inner">
+                <div class="card-title">Items Needed</div>
+              <div class="deficit-grid grid" id="deficitGrid">
+                <div class="deficit-item" data-tier="bronze">
+                  <div class="deficit-label">Bronze</div>
+                  <div class="deficit-value" id="bronzeDeficit">0</div>
+                </div>
+                <div class="deficit-item" data-tier="silver">
+                  <div class="deficit-label">Silver</div>
+                  <div class="deficit-value" id="silverDeficit">0</div>
+                </div>
+                <div class="deficit-item" data-tier="gold">
+                  <div class="deficit-label">Gold</div>
+                  <div class="deficit-value" id="goldDeficit">0</div>
+                </div>
+              </div>
+
+              <div class="quest-results">
+                <div class="quest-title">Recommended Quest Runs</div>
+                <div class="quest-grid grid" id="questGrid">
+                  <div class="quest-item" data-tier="bronze">
+                    <div class="quest-name">Bronze Quest</div>
+                    <div class="quest-count" id="bronzePlay">0</div>
+                    <div class="quest-label" id="bronzeLabel">runs</div>
+                  </div>
+                  <div class="quest-item" data-tier="silver">
+                    <div class="quest-name">Silver Quest</div>
+                    <div class="quest-count" id="silverPlay">0</div>
+                    <div class="quest-label" id="silverLabel">runs</div>
+                  </div>
+                  <div class="quest-item" data-tier="gold">
+                    <div class="quest-name">Gold Quest</div>
+                    <div class="quest-count" id="goldPlay">0</div>
+                    <div class="quest-label" id="goldLabel">runs</div>
+                  </div>
+                </div>
+              </div>
+              </div>
+            </div>
+          </div>
+        </section>

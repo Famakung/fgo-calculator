@@ -1,0 +1,71 @@
+---
+import ServantFilterModal from "../common/ServantFilterModal.astro";
+---
+        <div class="servant-modal" id="ceFilterModal" role="dialog" aria-modal="true" aria-labelledby="ceFilterModalTitle">
+          <div class="servant-modal-content">
+            <div class="servant-modal-header">
+              <span class="ascension-modal-title" id="ceFilterModalTitle">Craft Essences</span>
+              <button
+                class="servant-modal-close"
+                id="ceFilterModalClose"
+                type="button"
+                aria-label="Close"
+              >
+                &#10005;
+              </button>
+            </div>
+            <input
+              type="text"
+              class="search-filter"
+              id="ceFilterPickerSearch"
+              aria-label="Search craft essences by ID or name"
+              placeholder="Search by ID or name..."
+              autocomplete="off"
+            />
+            <div class="servant-picker-grid grid-sm servant-picker-grid--ce" id="ceFilterPickerGrid"></div>
+            <div class="cefilter-modal-footer">
+              <div class="cefilter-modal-footer-left">
+                <button type="button" class="cefilter-footer-btn" id="ceFilterDefaultBtn">Default</button>
+              </div>
+              <div class="cefilter-modal-footer-right">
+                <button type="button" class="cefilter-footer-btn" id="ceFilterCancelBtn">Cancel</button>
+                <button type="button" class="cefilter-footer-btn cefilter-footer-btn--primary" id="ceFilterOkBtn">OK</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bond Gain CE Servants Filter Modal -->
+<ServantFilterModal prefix="cefilter" showMatchCount={true} />
+        <div class="servant-modal" id="ceOverlapModal" role="dialog" aria-modal="true" aria-labelledby="ceOverlapTitle">
+          <div class="servant-modal-content">
+            <div class="servant-modal-header">
+              <span class="ascension-modal-title" id="ceOverlapTitle"></span>
+              <button
+                class="servant-modal-close"
+                id="ceOverlapClose"
+                type="button"
+                aria-label="Close"
+              >
+                &#10005;
+              </button>
+            </div>
+            <div class="cefilter-sort-row" id="ceOverlapFilterArea">
+              <button
+                type="button"
+                class="cefilter-filter-btn"
+                id="ceOverlapFilterBtn"
+                aria-haspopup="dialog"
+                aria-label="Open filter settings modal"
+              >
+                Filter
+              </button>
+            </div>
+            <div class="ceoverlap-scroll">
+              <div class="cefilter-combo-grid" id="ceOverlapGrid"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CE Overlap Filter Modal (modal in modal) -->
+<ServantFilterModal prefix="ceOverlap" />
