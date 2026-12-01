@@ -8,7 +8,7 @@ import { DOMFactory } from "./presentation.js";
 const NO_EVENT_OPTION = "No active event";
 let _initialized = false;
 
-export function initEvent() {
+export async function initEvent() {
   if (_initialized) return;
   _initialized = true;
   /* The modal edits a draft of the selected event's plan and commits it whole: applyRequires
@@ -23,7 +23,7 @@ export function initEvent() {
       App.refreshNeeds();
     },
   });
-  EventPlanner.init();
+  await EventPlanner.initAsync();
   App.init();
   bindServerSelect();
   bindEventSelect();
@@ -34,9 +34,9 @@ function bindServerSelect() {
   const select = document.getElementById("eventServerSelect");
   if (!select) return;
   select.value = EventPlanner.server();
-  select.addEventListener("change", () => {
+  select.addEventListener("change", async () => {
     App.flushPlanBoxes();
-    if (!EventPlanner.setServer(select.value)) {
+    if (!(await EventPlanner.setServerAsync(select.value))) {
       select.value = EventPlanner.server();
       return;
     }
@@ -56,10 +56,10 @@ function bindEventSelect() {
   const select = document.getElementById("eventSelect");
   if (!select) return;
   populateEventOptions(select, EventPlanner.events(), EventPlanner.state.selectedEventId);
-  select.addEventListener("change", () => {
+  select.addEventListener("change", async () => {
     /* Flush first, while the old event is still active and the boxes hold the typed figures. */
     App.flushPlanBoxes();
-    if (!EventPlanner.select(Number(select.value))) {
+    if (!(await EventPlanner.selectAsync(Number(select.value)))) {
       select.value = EventPlanner.state.selectedEventId === null ? "" : String(EventPlanner.state.selectedEventId);
       return;
     }

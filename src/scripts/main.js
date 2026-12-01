@@ -1,6 +1,7 @@
 import { ACTIVE_TAB_KEY, VALID_TABS } from "./constants.js";
 import { ServantData } from "./data.js";
 import { TabNavigator } from "./tab-navigator.js";
+import { assetUrl } from "./asset-url.js";
 
 function getSavedActiveTab() {
   try {
@@ -26,29 +27,32 @@ const loadSelectors = () => (_selectorsPromise ||= import("./selectors.js"));
 const loadBond = () => (_bondPromise ||= import("./bond-lazy.js"));
 const loadEvent = () => (_eventPromise ||= import("./event-lazy.js"));
 
-// Kick off active tab module fetch immediately so it overlaps with DOMContentLoaded + ServantData.load()
+// Kick off active tab module fetch + lightweight servant index immediately so it overlaps with DOMContentLoaded
+const indexReady = ServantData.loadIndex().catch((e) => console.warn("Failed to load servant index:", e));
 if (initialActiveTab === "servantinfo") {
   loadServantInfo();
 } else if (initialActiveTab === "bond") {
+  ServantData.loadFullTraits().catch(() => {});
+  ServantData.loadBondGrowth().catch(() => {});
   loadBond();
 } else if (initialActiveTab === "event") {
   loadEvent();
 } else {
+  ServantData.loadFullTraits().catch(() => {});
   loadCEFilter();
   loadSelectors();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  // Load servant/CE data
-  ServantData.load();
-
   // Determine active tab before initializing apps
   const activeTab = getSavedActiveTab();
 
   // CEFilterApp init — loaded on demand when cefilter is active or selected
   const initCEFilter = async () => {
     try {
-      const [{ CEFilterApp }, { CEFilterPicker, CEServantOverlap }] = await Promise.all([
+      const [, , { CEFilterApp }, { CEFilterPicker, CEServantOverlap }] = await Promise.all([
+        indexReady,
+        ServantData.loadFullTraits(),
         loadCEFilter(),
         loadSelectors(),
       ]);
@@ -76,28 +80,33 @@ document.addEventListener("DOMContentLoaded", () => {
   // Lazy-load servant info tab
   const initServantInfo = async () => {
     try {
-      const mod = await loadServantInfo();
+      const [, mod] = await Promise.all([indexReady, loadServantInfo()]);
       mod.initServantInfo();
     } catch (e) {
       console.warn("Failed to load Servant Info module:", e);
     }
   };
 
-  // Lazy-load bond tab (selectors + bond-app ≈ 66KB, ~13KB gzipped)
+  // Lazy-load bond tab
   const initBond = async () => {
     try {
-      const mod = await loadBond();
+      const [, , , mod] = await Promise.all([
+        indexReady,
+        ServantData.loadFullTraits(),
+        ServantData.loadBondGrowth(),
+        loadBond(),
+      ]);
       mod.initBond();
     } catch (e) {
       console.warn("Failed to load Bond Calculator module:", e);
     }
   };
 
-  // Lazy-load event shop (bundles event_shop.js, ~154KB minified; loaded on tab click or eagerly if active)
+  // Lazy-load event shop
   const initEvent = async () => {
     try {
       const mod = await loadEvent();
-      mod.initEvent();
+      await mod.initEvent();
     } catch (e) {
       console.warn("Failed to load Event Shop module:", e);
     }
@@ -143,3 +152,11 @@ document.addEventListener("DOMContentLoaded", () => {
     modal.addEventListener("touchmove", blockBackgroundScroll, { passive: false });
   }
 });
+
+if (typeof window !== "undefined" && !import.meta.env?.DEV && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register(assetUrl("sw.js"), { scope: assetUrl("") }).catch((err) => {
+      console.warn("Service worker registration failed:", err);
+    });
+  });
+}

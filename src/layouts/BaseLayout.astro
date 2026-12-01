@@ -49,8 +49,8 @@ const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop o
     <title>{title}</title>
     <style is:inline set:html={inlineCss} />
     <link rel="manifest" href={`${import.meta.env.BASE_URL}manifest.json`} />
+    <link rel="preload" as="fetch" crossorigin href={`${import.meta.env.BASE_URL}data/servants-index.json`} />
     <script is:inline>if(window.trustedTypes&&window.trustedTypes.createPolicy){window.trustedTypes.createPolicy('default',{createHTML:function(s){return s},createScriptURL:function(s){return s},createScript:function(s){return s}})}</script>
-    <script is:inline>if('serviceWorker'in navigator){navigator.serviceWorker.getRegistrations().then(function(r){for(var i=0;i<r.length;i++){r[i].unregister()}})}if('caches'in window){caches.keys().then(function(k){for(var i=0;i<k.length;i++){caches.delete(k[i])}})}</script>
     <script is:inline>
     (function () {
       try { sessionStorage.removeItem("fgo_build_etag"); } catch (e) {}
