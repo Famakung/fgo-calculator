@@ -682,6 +682,13 @@ if (fs.existsSync(splitDataDir)) {
       errors.push(`public/data/${fname} is missing`);
     }
   }
+} else if (servantKeys.length > 0) {
+  const msg = "public/data/ split chunks directory is missing; run 'node scripts/split_data_chunks.js' before validate_data.js";
+  if (process.env.CI) {
+    errors.push(msg);
+  } else {
+    warnings.push(msg);
+  }
 }
 
 // Summary

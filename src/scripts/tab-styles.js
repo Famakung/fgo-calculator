@@ -43,16 +43,23 @@ export function loadTabStylesheet(tab) {
     link.href = url;
     link.setAttribute("data-tab-css", tab);
     let settled = false;
-    const finish = () => {
+    const finish = (ok) => {
       if (settled) return;
       settled = true;
-      _loadedTabs.add(tab);
+      if (ok) _loadedTabs.add(tab);
       _loadingPromises.delete(tab);
       resolve();
     };
-    link.addEventListener("load", finish, { once: true });
-    link.addEventListener("error", finish, { once: true });
-    setTimeout(finish, 1500);
+    link.addEventListener("load", () => finish(true), { once: true });
+    link.addEventListener(
+      "error",
+      () => {
+        link.remove();
+        finish(false);
+      },
+      { once: true },
+    );
+    setTimeout(() => finish(true), 1500);
     document.head.appendChild(link);
   });
   _loadingPromises.set(tab, promise);

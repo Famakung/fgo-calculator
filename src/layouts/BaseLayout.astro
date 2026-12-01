@@ -81,7 +81,33 @@ const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop o
         var btn = document.createElement("button");
         btn.textContent = "Reload";
         btn.style.cssText = "border:none;background:#fff;color:#4338ca;font:700 0.85rem system-ui,sans-serif;padding:8px 16px;border-radius:8px;cursor:pointer;";
-        btn.onclick = function () { location.reload(); };
+        btn.onclick = function () {
+          if ("serviceWorker" in navigator) {
+            navigator.serviceWorker
+              .getRegistration()
+              .then(function (reg) {
+                if (reg && reg.waiting) {
+                  var reloaded = false;
+                  var doReload = function () {
+                    if (!reloaded) {
+                      reloaded = true;
+                      location.reload();
+                    }
+                  };
+                  navigator.serviceWorker.addEventListener("controllerchange", doReload, { once: true });
+                  reg.waiting.postMessage({ type: "SKIP_WAITING" });
+                  setTimeout(doReload, 500);
+                } else {
+                  location.reload();
+                }
+              })
+              .catch(function () {
+                location.reload();
+              });
+          } else {
+            location.reload();
+          }
+        };
         var x = document.createElement("button");
         x.textContent = "×";
         x.setAttribute("aria-label", "Dismiss");

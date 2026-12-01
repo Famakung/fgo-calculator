@@ -42,13 +42,12 @@ export const CESelector = {
     this._searchQuery = "";
 
     this.buildFilterArea();
-    this.renderGrid(CEList);
-
     const modal = document.getElementById("ceModal");
     if (modal) {
       modal.classList.add("open");
-      this._virtualGrid?.resetScroll();
-      this._virtualGrid?.refresh();
+    }
+    this.renderGrid(CEList);
+    if (modal) {
       ModalFocus.open(modal);
     }
   },
@@ -67,6 +66,7 @@ export const CESelector = {
       modal.classList.remove("open");
       ModalFocus.close(modal);
     }
+    this._virtualGrid?.destroy();
     this.activeSlotIndex = null;
     this.pendingSlot = false;
   },
@@ -99,6 +99,10 @@ export const CESelector = {
   renderGrid(ces) {
     const grid = document.getElementById("cePickerGrid");
     if (!grid) return;
+    if (this._virtualGrid && this._virtualGrid.container !== grid) {
+      this._virtualGrid.destroy();
+      this._virtualGrid = null;
+    }
     if (!this._virtualGrid) {
       this._virtualGrid = createVirtualGrid({
         container: grid,

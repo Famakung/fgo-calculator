@@ -10,6 +10,7 @@ import { computeBondParty } from "../src/scripts/workers/bond-client.js";
 import { EventShop, ServantComboCalculator, computeBondPartyResults } from "../src/scripts/domain.js";
 import { createStore } from "../src/scripts/state.js";
 import { assetUrl } from "../src/scripts/asset-url.js";
+import { createVirtualGrid } from "../src/scripts/selectors/virtual-grid.js";
 import { SERVANT_DATA } from "../src/scripts/data/servants.js";
 import { BOND_TABLES, BOND_TABLE_BY_SVT } from "../src/scripts/data/bond_growth.js";
 import { EVENT_SHOP_DATA } from "../src/scripts/data/event_shop.js";
@@ -152,11 +153,118 @@ test("assetUrl: resolves relative paths safely", () => {
   assert.equal(assetUrl("/sw.js"), "./sw.js");
 });
 
-test("public/sw.js: contains Cache-First, SWR, and no-store bypass", () => {
+test("public/sw.js: contains Cache-First, SWR, no-store bypass, scoped eviction, and SKIP_WAITING", () => {
   const sw = fs.readFileSync(path.join(process.cwd(), "public", "sw.js"), "utf8");
   assert.ok(sw.includes("SW_VERSION"));
   assert.ok(sw.includes('request.cache === "no-store"'));
   assert.ok(sw.includes("cacheFirst"));
   assert.ok(sw.includes("staleWhileRevalidate"));
   assert.ok(sw.includes("self.registration.scope"));
+  assert.ok(sw.includes("CACHE_PREFIXES"));
+  assert.ok(sw.includes("SKIP_WAITING"));
+  assert.ok(sw.includes("FGO_STALE_CHUNK"));
+  const installBlock = sw.slice(sw.indexOf('addEventListener("install"'), sw.indexOf('addEventListener("message"'));
+  assert.ok(!installBlock.includes("skipWaiting"), "install should not call skipWaiting unconditionally");
+});
+
+test("createVirtualGrid: handles 0-height -> visible transition, filter scroll reset, and destroy", () => {
+  const prevWindow = globalThis.window;
+  const prevRO = globalThis.ResizeObserver;
+  const prevDoc = globalThis.document;
+  const prevRAF = globalThis.requestAnimationFrame;
+  const prevCAF = globalThis.cancelAnimationFrame;
+
+  let roCallback = null;
+  let roDisconnected = false;
+  let rafQueue = [];
+
+  class FakeRO {
+    constructor(cb) {
+      roCallback = cb;
+    }
+    observe() {}
+    disconnect() {
+      roDisconnected = true;
+    }
+  }
+
+  const listeners = new Map();
+  let children = [];
+  const container = {
+    clientWidth: 460,
+    clientHeight: 0,
+    scrollTop: 0,
+    getBoundingClientRect: () => ({ width: 460, height: container.clientHeight }),
+    addEventListener(type, fn) {
+      listeners.set(type, fn);
+    },
+    removeEventListener(type, fn) {
+      if (listeners.get(type) === fn) listeners.delete(type);
+    },
+    replaceChildren(frag) {
+      children = frag ? [...frag.children] : [];
+    },
+  };
+
+  globalThis.window = {};
+  globalThis.ResizeObserver = FakeRO;
+  globalThis.requestAnimationFrame = (fn) => {
+    rafQueue.push(fn);
+    return rafQueue.length;
+  };
+  globalThis.cancelAnimationFrame = () => {};
+  globalThis.document = {
+    createElement(tag) {
+      return { tag, style: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+    },
+    createDocumentFragment() {
+      return {
+        children: [],
+        appendChild(node) {
+          this.children.push(node);
+        },
+      };
+    },
+  };
+
+  try {
+    const grid = createVirtualGrid({
+      container,
+      itemHeight: 136,
+      renderItem: (item) => ({ item }),
+    });
+
+    const items = Array.from({ length: 100 }, (_, i) => i);
+    grid.setItems(items);
+    assert.equal(children.length, 40, "0-height fallback renders initial 40 items");
+
+    // Transition from display: none (0x0) to visible (400px tall)
+    container.clientHeight = 400;
+    roCallback();
+    assert.ok(children.length < 40, "visible virtualized window renders fewer than 40 nodes");
+    assert.equal(children[children.length - 1].attrs["aria-hidden"], "true", "bottomSpacer appended");
+
+    // Scroll down then filter to short list -> scrollTop resets and items render
+    container.scrollTop = 3000;
+    grid.setItems([1, 2, 3]);
+    assert.equal(container.scrollTop, 0);
+    assert.equal(children.length, 3);
+
+    // Transition to hidden (0x0) -> ResizeObserver must not re-render
+    const prevChildren = children;
+    container.clientHeight = 0;
+    roCallback();
+    assert.equal(children, prevChildren);
+
+    // Destroy tears down ResizeObserver and scroll listener
+    grid.destroy();
+    assert.equal(roDisconnected, true);
+    assert.equal(listeners.has("scroll"), false);
+  } finally {
+    globalThis.window = prevWindow;
+    globalThis.ResizeObserver = prevRO;
+    globalThis.document = prevDoc;
+    globalThis.requestAnimationFrame = prevRAF;
+    globalThis.cancelAnimationFrame = prevCAF;
+  }
 });

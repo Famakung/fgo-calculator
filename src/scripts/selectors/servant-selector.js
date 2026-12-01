@@ -156,12 +156,12 @@ export const ServantSelector = {
     if (this._resolveLockChanged(newLock)) this.resetFilters();
     this.lockedClasses = newLock;
     this.syncPickerControls();
-    this.renderGrid(this.getFilteredServants());
     const modal = document.getElementById("servantModal");
     if (modal) {
       modal.classList.add("open");
-      this._virtualGrid?.resetScroll();
-      this._virtualGrid?.refresh();
+    }
+    this.renderGrid(this.getFilteredServants());
+    if (modal) {
       ModalFocus.open(modal);
     }
   },
@@ -206,6 +206,7 @@ export const ServantSelector = {
       modal.classList.remove("open");
       ModalFocus.close(modal);
     }
+    this._virtualGrid?.destroy();
     const footer = document.getElementById("servantModalFooter");
     if (footer) footer.hidden = true;
     this.activeSlotIndex = null;
@@ -296,6 +297,10 @@ export const ServantSelector = {
   renderGrid(servants) {
     const grid = document.getElementById("servantPickerGrid");
     if (!grid) return;
+    if (this._virtualGrid && this._virtualGrid.container !== grid) {
+      this._virtualGrid.destroy();
+      this._virtualGrid = null;
+    }
     if (!this._virtualGrid) {
       this._virtualGrid = createVirtualGrid({
         container: grid,

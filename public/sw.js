@@ -3,6 +3,7 @@ const SW_VERSION = "__FGO_SW_VERSION__";
 const VERSION_TAG = SW_VERSION.startsWith("__") ? "dev-v1" : SW_VERSION;
 const STATIC_CACHE = `fgo-static-${VERSION_TAG}`;
 const DATA_CACHE = `fgo-data-${VERSION_TAG}`;
+const CACHE_PREFIXES = ["fgo-static-", "fgo-data-"];
 
 const STATIC_PREFIXES = [
   "_astro/",
@@ -16,7 +17,18 @@ const STATIC_PREFIXES = [
 ];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil(
+    caches
+      .open(STATIC_CACHE)
+      .then((cache) => cache.add(new Request(self.registration.scope, { cache: "reload" })))
+      .catch(() => {}),
+  );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("activate", (event) => {
@@ -26,7 +38,12 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== STATIC_CACHE && key !== DATA_CACHE)
+            .filter(
+              (key) =>
+                CACHE_PREFIXES.some((prefix) => key.startsWith(prefix)) &&
+                key !== STATIC_CACHE &&
+                key !== DATA_CACHE,
+            )
             .map((key) => caches.delete(key)),
         ),
       )
@@ -50,15 +67,24 @@ function isDataJson(relPath) {
   return (relPath.startsWith("data/") || relPath.startsWith("servant_info/")) && relPath.endsWith(".json");
 }
 
-async function cacheFirst(request, cacheName) {
+async function cacheFirst(request, cacheName, relPath = "") {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   if (cached) return cached;
-  const response = await fetch(request);
-  if (response && response.ok) {
-    cache.put(request, response.clone()).catch(() => {});
+  try {
+    const response = await fetch(request);
+    if (response && response.ok) {
+      cache.put(request, response.clone()).catch(() => {});
+    } else if (response && response.status === 404 && relPath.startsWith("_astro/")) {
+      self.clients
+        .matchAll({ type: "window" })
+        .then((clients) => clients.forEach((c) => c.postMessage({ type: "FGO_STALE_CHUNK", url: request.url })))
+        .catch(() => {});
+    }
+    return response;
+  } catch {
+    return new Response("Offline", { status: 503, headers: { "Content-Type": "text/plain" } });
   }
-  return response;
 }
 
 function staleWhileRevalidate(event, request, cacheName) {
@@ -91,7 +117,7 @@ async function networkFirstNavigation(request) {
   const cache = await caches.open(STATIC_CACHE);
   try {
     const response = await fetch(request);
-    if (response && response.ok) {
+    if (response && response.ok && response.type === "basic") {
       cache.put(request, response.clone()).catch(() => {});
     }
     return response;
@@ -117,7 +143,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (isStaticAsset(relPath)) {
-    event.respondWith(cacheFirst(request, STATIC_CACHE));
+    event.respondWith(cacheFirst(request, STATIC_CACHE, relPath));
     return;
   }
 

@@ -22,11 +22,75 @@ let _selectorsPromise = null;
 let _bondPromise = null;
 let _eventPromise = null;
 
-const loadServantInfo = () => (_servantInfoPromise ||= import("./servant-info-lazy.js"));
-const loadCEFilter = () => (_ceFilterPromise ||= import("./ce-filter-app.js"));
-const loadSelectors = () => (_selectorsPromise ||= import("./selectors.js"));
-const loadBond = () => (_bondPromise ||= import("./bond-lazy.js"));
-const loadEvent = () => (_eventPromise ||= import("./event-lazy.js"));
+const loadServantInfo = () =>
+  (_servantInfoPromise ||= import("./servant-info-lazy.js").catch((e) => {
+    _servantInfoPromise = null;
+    throw e;
+  }));
+const loadCEFilter = () =>
+  (_ceFilterPromise ||= import("./ce-filter-app.js").catch((e) => {
+    _ceFilterPromise = null;
+    throw e;
+  }));
+const loadSelectors = () =>
+  (_selectorsPromise ||= import("./selectors.js").catch((e) => {
+    _selectorsPromise = null;
+    throw e;
+  }));
+const loadBond = () =>
+  (_bondPromise ||= import("./bond-lazy.js").catch((e) => {
+    _bondPromise = null;
+    throw e;
+  }));
+const loadEvent = () =>
+  (_eventPromise ||= import("./event-lazy.js").catch((e) => {
+    _eventPromise = null;
+    throw e;
+  }));
+
+let _staleRecovering = false;
+function recoverFromStaleChunk() {
+  if (_staleRecovering || typeof window === "undefined") return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  try {
+    const last = Number(window.sessionStorage.getItem("fgo_chunk_reload_ts") || 0);
+    if (Date.now() - last < 30000) return;
+    window.sessionStorage.setItem("fgo_chunk_reload_ts", String(Date.now()));
+  } catch (_e) {
+    /* ignore */
+  }
+  _staleRecovering = true;
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker
+      .getRegistration()
+      .then((reg) => {
+        if (reg?.waiting) {
+          let reloaded = false;
+          const doReload = () => {
+            if (!reloaded) {
+              reloaded = true;
+              window.location.reload();
+            }
+          };
+          navigator.serviceWorker.addEventListener("controllerchange", doReload, { once: true });
+          reg.waiting.postMessage({ type: "SKIP_WAITING" });
+          setTimeout(doReload, 400);
+        } else {
+          window.location.reload();
+        }
+      })
+      .catch(() => window.location.reload());
+  } else {
+    window.location.reload();
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("vite:preloadError", (event) => {
+    event.preventDefault();
+    recoverFromStaleChunk();
+  });
+}
 
 // Kick off active tab module fetch + lightweight servant index immediately so it overlaps with DOMContentLoaded
 const indexReady = ServantData.loadIndex().catch((e) => console.warn("Failed to load servant index:", e));
@@ -75,6 +139,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     } catch (e) {
       console.warn("Failed to load Bond Gain CE module:", e);
+      recoverFromStaleChunk();
     }
   };
 
@@ -85,6 +150,7 @@ document.addEventListener("DOMContentLoaded", () => {
       mod.initServantInfo();
     } catch (e) {
       console.warn("Failed to load Servant Info module:", e);
+      recoverFromStaleChunk();
     }
   };
 
@@ -100,6 +166,7 @@ document.addEventListener("DOMContentLoaded", () => {
       mod.initBond();
     } catch (e) {
       console.warn("Failed to load Bond Calculator module:", e);
+      recoverFromStaleChunk();
     }
   };
 
@@ -110,6 +177,7 @@ document.addEventListener("DOMContentLoaded", () => {
       await mod.initEvent();
     } catch (e) {
       console.warn("Failed to load Event Shop module:", e);
+      recoverFromStaleChunk();
     }
   };
 
@@ -168,6 +236,11 @@ if (typeof window !== "undefined" && !import.meta.env?.DEV && "serviceWorker" in
   window.addEventListener("load", () => {
     navigator.serviceWorker.register(assetUrl("sw.js"), { scope: assetUrl("") }).catch((err) => {
       console.warn("Service worker registration failed:", err);
+    });
+    navigator.serviceWorker.addEventListener("message", (event) => {
+      if (event.data?.type === "FGO_STALE_CHUNK") {
+        recoverFromStaleChunk();
+      }
     });
   });
 }
