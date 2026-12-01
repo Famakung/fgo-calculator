@@ -1,8 +1,22 @@
 import { TRAIT_DATA } from "./data/traits.js";
-import { SERVANT_DATA } from "./data/servants.js";
 import { CE_DATA } from "./data/craft_essences.js";
-import { BOND_TABLES, BOND_TABLE_BY_SVT } from "./data/bond_growth.js";
 import { IMAGE_VERSION } from "./constants.js";
+import { assetUrl } from "./asset-url.js";
+
+let SERVANT_DATA_MAP = null;
+let BOND_TABLES_MAP = null;
+let BOND_TABLE_BY_SVT_MAP = null;
+
+if (typeof process !== "undefined" && process.versions?.node) {
+  const dataDir = "./data/";
+  const [svtMod, bondMod] = await Promise.all([
+    import(/* @vite-ignore */ `${dataDir}servants.js`),
+    import(/* @vite-ignore */ `${dataDir}bond_growth.js`),
+  ]);
+  SERVANT_DATA_MAP = svtMod.SERVANT_DATA || {};
+  BOND_TABLES_MAP = bondMod.BOND_TABLES || {};
+  BOND_TABLE_BY_SVT_MAP = bondMod.BOND_TABLE_BY_SVT || {};
+}
 
 /* Trait names lookup */
 export const TraitNames = TRAIT_DATA || {};
@@ -116,9 +130,110 @@ export const ServantData = {
   servants: [],
   byId: new Map(),
   byCno: new Map(),
+  _indexPromise: null,
+  _traitsPromise: null,
+  _bondPromise: null,
+  _traitsLoaded: false,
 
-  load() {
-    const map = SERVANT_DATA || {};
+  async loadIndex() {
+    if (this.servants.length > 0) return this.servants;
+    if (SERVANT_DATA_MAP) {
+      this.load(SERVANT_DATA_MAP);
+      this._traitsLoaded = true;
+      return this.servants;
+    }
+    if (!this._indexPromise) {
+      this._indexPromise = fetch(assetUrl("data/servants-index.json"))
+        .then((resp) => {
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          return resp.json();
+        })
+        .then((map) => {
+          this.load(map);
+          return this.servants;
+        })
+        .catch((err) => {
+          this._indexPromise = null;
+          throw err;
+        });
+    }
+    return this._indexPromise;
+  },
+
+  async loadFullTraits() {
+    if (this._traitsLoaded) return;
+    await this.loadIndex();
+    if (this._traitsLoaded) return;
+    if (!this._traitsPromise) {
+      this._traitsPromise = fetch(assetUrl("data/servants-traits.json"))
+        .then((resp) => {
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          return resp.json();
+        })
+        .then((traitsMap) => {
+          for (const servant of this.servants) {
+            const detail = traitsMap[servant.id];
+            if (!detail) continue;
+            const rawTraits = detail.traits || [];
+            const isArray = Array.isArray(rawTraits);
+            const traits = isArray ? rawTraits : rawTraits.base || [];
+            const hasAscensions =
+              !isArray && typeof rawTraits === "object" && Object.keys(rawTraits).some((k) => k !== "base");
+            servant.rawTraits = rawTraits;
+            servant.traits = traits;
+            servant.traitSet = new Set(traits);
+            servant.hasAscensions = hasAscensions;
+            if (detail.optionLabels) servant.optionLabels = detail.optionLabels;
+            delete servant._allTraits;
+            delete servant._allTraitSet;
+            if (hasAscensions) {
+              const base = rawTraits.base || [];
+              const standard = ["000", "001", "002"];
+              const allKeys = Object.keys(rawTraits).filter((k) => k !== "base");
+              const custom = allKeys.filter((k) => !standard.includes(k));
+              const ascTraits = {};
+              const ascTraitSets = {};
+              [...standard, ...custom].forEach((k) => {
+                const merged = [...base, ...(rawTraits[k] || [])];
+                ascTraits[k] = merged;
+                ascTraitSets[k] = new Set(merged);
+              });
+              servant._ascTraits = ascTraits;
+              servant._ascTraitSets = ascTraitSets;
+            }
+          }
+          this._traitsLoaded = true;
+        })
+        .catch((err) => {
+          this._traitsPromise = null;
+          throw err;
+        });
+    }
+    return this._traitsPromise;
+  },
+
+  async loadBondGrowth() {
+    if (BOND_TABLES_MAP && BOND_TABLE_BY_SVT_MAP) return;
+    if (!this._bondPromise) {
+      this._bondPromise = fetch(assetUrl("data/bond-growth.json"))
+        .then((resp) => {
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          return resp.json();
+        })
+        .then((data) => {
+          BOND_TABLES_MAP = data?.tables || {};
+          BOND_TABLE_BY_SVT_MAP = data?.bySvt || {};
+        })
+        .catch((err) => {
+          this._bondPromise = null;
+          throw err;
+        });
+    }
+    return this._bondPromise;
+  },
+
+  load(sourceMap = SERVANT_DATA_MAP) {
+    const map = sourceMap || {};
     this.servants = Object.entries(map)
       .map(([id, data]) => {
         const name = typeof data === "string" ? data : data.name || "";
@@ -236,10 +351,10 @@ export const ServantData = {
   /* Bond point cost per level: index i is the cost of Lv.i -> Lv.i+1 for this servant.
      Merged/split portraits ("467-1") share the base collection's table. Null when the data has none. */
   getBondGrowth(id) {
-    if (!id) return null;
-    const targetId = BOND_TABLE_BY_SVT[id] ? id : this.migrateId(id);
-    const key = BOND_TABLE_BY_SVT[targetId] || BOND_TABLE_BY_SVT[String(id).split("-")[0]];
-    return (key && BOND_TABLES[key]) || null;
+    if (!id || !BOND_TABLE_BY_SVT_MAP || !BOND_TABLES_MAP) return null;
+    const targetId = BOND_TABLE_BY_SVT_MAP[id] ? id : this.migrateId(id);
+    const key = BOND_TABLE_BY_SVT_MAP[targetId] || BOND_TABLE_BY_SVT_MAP[String(id).split("-")[0]];
+    return (key && BOND_TABLES_MAP[key]) || null;
   },
 
   getTraitsForAscension(id, ascension) {

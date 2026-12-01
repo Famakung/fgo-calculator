@@ -10,6 +10,8 @@ export default [
       globals: {
         document: "readonly",
         window: "readonly",
+        navigator: "readonly",
+        process: "readonly",
         localStorage: "readonly",
         requestAnimationFrame: "readonly",
         Worker: "readonly",

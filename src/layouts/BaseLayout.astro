@@ -4,12 +4,19 @@ import { SERVANT_DATA } from "../scripts/data/servants.js";
 import { EVENT_SHOP_DATA } from "../scripts/data/event_shop.js";
 import { EventShop } from "../scripts/domain.js";
 import { snapshotEvents } from "../scripts/event-planner-state.js";
-import cssCore from "../styles/01-core-and-bond.css?raw";
-import cssCeFilter from "../styles/02-ce-filter.css?raw";
-import cssEventShop from "../styles/03-event-shop.css?raw";
-import cssServantInfo from "../styles/04-servant-info.css?raw";
+import cssCore from "../styles/00-core.css?raw";
+import cssBondUrl from "../styles/01-bond.css?url";
+import cssCeFilterUrl from "../styles/02-ce-filter.css?url";
+import cssEventShopUrl from "../styles/03-event-shop.css?url";
+import cssServantInfoUrl from "../styles/04-servant-info.css?url";
 
-const inlineCss = [cssCore, cssCeFilter, cssEventShop, cssServantInfo].join("\n");
+const inlineCss = cssCore;
+const tabCssMap = {
+  bond: cssBondUrl,
+  cefilter: cssCeFilterUrl,
+  event: cssEventShopUrl,
+  servantinfo: cssServantInfoUrl,
+};
 
 interface Props {
   title?: string;
@@ -36,21 +43,22 @@ const raidEventIds = prunedEvents
 
 // One source for the asset cache-buster: the preload script below takes it from define:vars, so a bump here reaches the preloads and the runtime src together.
 const buildId = String(Date.now());
+const baseUrl = import.meta.env.BASE_URL.endsWith("/") ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
 const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop optimizer, Bond Point calculator, and Bond Gain CE for Fate/Grand Order farming.' } = Astro.props;
 ---
 <!doctype html>
 <html lang="en" data-build-id={buildId}>
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href={`${import.meta.env.BASE_URL}favicon.svg`} />
-    <link rel="apple-touch-icon" href={`${import.meta.env.BASE_URL}icons/pwa/apple-touch-icon.png`} />
+    <link rel="icon" type="image/svg+xml" href={`${baseUrl}favicon.svg`} />
+    <link rel="apple-touch-icon" href={`${baseUrl}icons/pwa/apple-touch-icon.png`} />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content={description} />
     <title>{title}</title>
     <style is:inline set:html={inlineCss} />
-    <link rel="manifest" href={`${import.meta.env.BASE_URL}manifest.json`} />
+    <link rel="manifest" href={`${baseUrl}manifest.json`} />
+    <link rel="preload" as="fetch" crossorigin="anonymous" href={`${baseUrl}data/servants-index.json`} />
     <script is:inline>if(window.trustedTypes&&window.trustedTypes.createPolicy){window.trustedTypes.createPolicy('default',{createHTML:function(s){return s},createScriptURL:function(s){return s},createScript:function(s){return s}})}</script>
-    <script is:inline>if('serviceWorker'in navigator){navigator.serviceWorker.getRegistrations().then(function(r){for(var i=0;i<r.length;i++){r[i].unregister()}})}if('caches'in window){caches.keys().then(function(k){for(var i=0;i<k.length;i++){caches.delete(k[i])}})}</script>
     <script is:inline>
     (function () {
       try { sessionStorage.removeItem("fgo_build_etag"); } catch (e) {}
@@ -74,7 +82,33 @@ const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop o
         var btn = document.createElement("button");
         btn.textContent = "Reload";
         btn.style.cssText = "border:none;background:#fff;color:#4338ca;font:700 0.85rem system-ui,sans-serif;padding:8px 16px;border-radius:8px;cursor:pointer;";
-        btn.onclick = function () { location.reload(); };
+        btn.onclick = function () {
+          if ("serviceWorker" in navigator) {
+            navigator.serviceWorker
+              .getRegistration()
+              .then(function (reg) {
+                if (reg && reg.waiting) {
+                  var reloaded = false;
+                  var doReload = function () {
+                    if (!reloaded) {
+                      reloaded = true;
+                      location.reload();
+                    }
+                  };
+                  navigator.serviceWorker.addEventListener("controllerchange", doReload, { once: true });
+                  reg.waiting.postMessage({ type: "SKIP_WAITING" });
+                  setTimeout(doReload, 500);
+                } else {
+                  location.reload();
+                }
+              })
+              .catch(function () {
+                location.reload();
+              });
+          } else {
+            location.reload();
+          }
+        };
         var x = document.createElement("button");
         x.textContent = "×";
         x.setAttribute("aria-label", "Dismiss");
@@ -124,7 +158,13 @@ const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop o
     servant sub-tab shows combo rows instead, so `plain` skips the block in those two states rather than
     warming portraits the page will never render. currentPage, class/rarity filters and search are not
     persisted, so they cannot make the guess wrong. */}
-    <script is:inline define:vars={{ v: IMAGE_VERSION, preloadIds: preloadServantIds, eventIds, serverFirstEventIds, comboEventIds, raidEventIds }}>(function(){try{if(localStorage.getItem("fgo_theme")==="dark")document.documentElement.setAttribute("data-theme","dark");}catch(e){}var t="servantinfo";try{var s=localStorage.getItem("fgo_active_tab");if(s==="servantinfo"||s==="cefilter"||s==="bond"||s==="event")t=s}catch(e){}if(t!=="servantinfo")document.documentElement.setAttribute("data-tab",t);var plain=1;try{var f=JSON.parse(localStorage.getItem("fgo_ce_filter_data"));if(f){if(f.subTab==="servant"){document.documentElement.setAttribute("data-subtab","servant");plain=0}if(f.cePicks&&f.cePicks.length)plain=0}}catch(e){}function p(h){var l=document.createElement("link");l.rel="preload";l.as="image";l.fetchPriority="high";l.href=h;return l}if(eventIds.length){var eid=eventIds[0];var qt="free";try{var es=JSON.parse(localStorage.getItem("fgo_event_shop_data"));if(es){var cand=typeof es.selectedEventId==="number"?es.selectedEventId:es.eventId;if(eventIds.indexOf(cand)>=0){eid=cand}else if(es.selectedServer&&typeof serverFirstEventIds[es.selectedServer]==="number"){eid=serverFirstEventIds[es.selectedServer]}if(es.plans&&es.plans[String(eid)]&&es.plans[String(eid)].questType==="raid")qt="raid"}}catch(e){}if(comboEventIds.indexOf(eid)>=0&&!(qt==="raid"&&raidEventIds.indexOf(eid)>=0))document.documentElement.setAttribute("data-event-combo","1")}if(t==="bond"){var bq="fq";try{var b=JSON.parse(localStorage.getItem("fgo_bond_calculator_data"));if(b){if(b.questMain==="gd"||b.questMain==="rb"){bq=b.questMain;}if(Array.isArray(b.slots)){for(var i=0;i<b.slots.length;i++){if(b.slots[i]&&b.slots[i].servantId){document.head.appendChild(p("servants/"+b.slots[i].servantId+"/"+(b.slots[i].ascension||"000")+".webp?v="+v));break;}}}}}catch(e){}document.documentElement.setAttribute("data-bond-quest",bq);}if(t==="servantinfo"||(t==="cefilter"&&plain)){var mq=window.matchMedia;var cols=mq("(min-width:1120px)").matches?6:mq("(min-width:940px)").matches?5:mq("(min-width:760px)").matches?4:mq("(min-width:580px)").matches?3:2;var f=document.createDocumentFragment();for(var i=0;i<cols&&i<preloadIds.length;i++){f.appendChild(p("servants/"+preloadIds[i]+"/000.webp?v="+v))}document.head.appendChild(f)}})();</script>
+    <script is:inline define:vars={{ v: IMAGE_VERSION, preloadIds: preloadServantIds, eventIds, serverFirstEventIds, comboEventIds, raidEventIds, tabCssMap }}>(function(){window.__FGO_TAB_CSS__=tabCssMap;try{if(localStorage.getItem("fgo_theme")==="dark")document.documentElement.setAttribute("data-theme","dark");}catch(e){}var t="servantinfo";try{var s=localStorage.getItem("fgo_active_tab");if(s==="servantinfo"||s==="cefilter"||s==="bond"||s==="event")t=s}catch(e){}if(tabCssMap[t]){var cl=document.createElement("link");cl.rel="stylesheet";cl.href=tabCssMap[t];cl.setAttribute("data-tab-css",t);cl.onload=function(){cl.setAttribute("data-tab-css-loaded","1")};cl.onerror=function(){cl.remove()};document.head.appendChild(cl);}if(t!=="servantinfo")document.documentElement.setAttribute("data-tab",t);var plain=1;try{var f=JSON.parse(localStorage.getItem("fgo_ce_filter_data"));if(f){if(f.subTab==="servant"){document.documentElement.setAttribute("data-subtab","servant");plain=0}if(f.cePicks&&f.cePicks.length)plain=0}}catch(e){}function p(h){var l=document.createElement("link");l.rel="preload";l.as="image";l.fetchPriority="high";l.href=h;return l}if(eventIds.length){var eid=eventIds[0];var qt="free";try{var es=JSON.parse(localStorage.getItem("fgo_event_shop_data"));if(es){var cand=typeof es.selectedEventId==="number"?es.selectedEventId:es.eventId;if(eventIds.indexOf(cand)>=0){eid=cand}else if(es.selectedServer&&typeof serverFirstEventIds[es.selectedServer]==="number"){eid=serverFirstEventIds[es.selectedServer]}if(es.plans&&es.plans[String(eid)]&&es.plans[String(eid)].questType==="raid")qt="raid"}}catch(e){}if(comboEventIds.indexOf(eid)>=0&&!(qt==="raid"&&raidEventIds.indexOf(eid)>=0))document.documentElement.setAttribute("data-event-combo","1")}var bq="fq";try{var b=JSON.parse(localStorage.getItem("fgo_bond_calculator_data"));if(b){if(b.questMain==="gd"||b.questMain==="rb"){bq=b.questMain;}if(t==="bond"&&Array.isArray(b.slots)){for(var i=0;i<b.slots.length;i++){if(b.slots[i]&&b.slots[i].servantId){document.head.appendChild(p("servants/"+b.slots[i].servantId+"/"+(b.slots[i].ascension||"000")+".webp?v="+v));break;}}}}}catch(e){}document.documentElement.setAttribute("data-bond-quest",bq);if(t==="servantinfo"||(t==="cefilter"&&plain)){var mq=window.matchMedia;var cols=mq("(min-width:1120px)").matches?6:mq("(min-width:940px)").matches?5:mq("(min-width:760px)").matches?4:mq("(min-width:580px)").matches?3:2;var f=document.createDocumentFragment();for(var i=0;i<cols&&i<preloadIds.length;i++){f.appendChild(p("servants/"+preloadIds[i]+"/000.webp?v="+v))}document.head.appendChild(f)}})();</script>
+    <noscript>
+      <link rel="stylesheet" href={cssBondUrl} />
+      <link rel="stylesheet" href={cssCeFilterUrl} />
+      <link rel="stylesheet" href={cssEventShopUrl} />
+      <link rel="stylesheet" href={cssServantInfoUrl} />
+    </noscript>
   </head>
   <body>
     <slot />

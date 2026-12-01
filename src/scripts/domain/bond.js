@@ -1,5 +1,6 @@
 import { TIERS, MAX_ITERATIONS, EPSILON, BOND_CONSTANTS } from "../constants.js";
 import { Validator } from "./schema.js";
+import { TraitMatcher } from "../ce-matcher.js";
 
 export const Calculator = {
   calcDropRate(base, bonus, multiplier) {
@@ -237,3 +238,166 @@ export const SlotCEs = {
     return this.trim({ ces, grand: Boolean(rawGrand) });
   },
 };
+
+/* ============================================
+   PURE BOND PARTY CALCULATION (Worker-safe)
+   ============================================ */
+export function computeBondPartyResults({
+  bondPerRun,
+  teapotStock = 0,
+  maxBondBonus = 0,
+  maxBondServants = [],
+  frontlineSupports = [],
+  partyPool = [],
+  ceMap = {},
+  slots = [],
+}) {
+  const boosted = teapotStock > 0;
+  const slotResults = [];
+
+  for (const slot of slots) {
+    const traitSet = new Set(slot.traits || []);
+    let ceBonusPercent = maxBondBonus;
+    const appliedCEs = [];
+
+    if (slot.isFrontline) {
+      appliedCEs.push({
+        id: "frontline",
+        name: "Frontline",
+        bonus: BOND_CONSTANTS.FRONTLINE_BONUS_PCT,
+        image: "icons/bond_icon.webp",
+      });
+    }
+    frontlineSupports.forEach((fs) => {
+      appliedCEs.push({
+        id: "support_" + fs.servantId,
+        name: fs.name,
+        bonus: 4,
+        image: fs.image,
+        altImage: fs.altImage,
+        altName: fs.altName,
+        isSupport: true,
+      });
+    });
+    maxBondServants.forEach((mb) => {
+      appliedCEs.push({
+        id: "maxbond_" + mb.servantId,
+        name: mb.name,
+        bonus: 25,
+        image: mb.image,
+        altImage: mb.altImage,
+        altName: mb.altName,
+        isMaxBond: true,
+      });
+    });
+
+    let flatBonus = 0;
+    partyPool.forEach((pooled) => {
+      const ceEntry = pooled.entry;
+      let ceId;
+      let optionId;
+      if (typeof ceEntry === "object" && ceEntry.groupId) {
+        ceId = ceEntry.groupId;
+        optionId = ceEntry.optionId;
+      } else {
+        ceId = ceEntry;
+        optionId = null;
+      }
+
+      const ce = ceMap[ceId];
+      if (!ce) return;
+
+      const rate = SlotCEs.rate(ce, pooled.isSupport);
+
+      if (ce.isGroup) {
+        const option = ce.options ? ce.options.find((o) => o.id === optionId) : null;
+        if (option) {
+          if (ce.flatBonus > 0) {
+            flatBonus += ce.flatBonus;
+            appliedCEs.push({
+              id: option.id,
+              name: option.name,
+              flatBonus: ce.flatBonus,
+              image: option.image,
+              thumbImage: option.thumbImage,
+              isFlatBonus: true,
+            });
+          } else if (rate > 0) {
+            ceBonusPercent += rate;
+            appliedCEs.push({
+              id: option.id,
+              name: option.name,
+              bonus: rate,
+              image: option.image,
+              thumbImage: option.thumbImage,
+            });
+          }
+        }
+      } else {
+        const matched = TraitMatcher.matches(traitSet, ce);
+        if (matched) {
+          ceBonusPercent += rate;
+          appliedCEs.push({ ...ce, bonus: rate });
+        }
+      }
+    });
+
+    // Step 1: bonus = base * bonus% rounded down (just the bonus part)
+    let totalBonus = Math.floor((bondPerRun * ceBonusPercent) / 100);
+    // Step 2: apply frontline (+0.2) and support (+0.04 each) to multiplier and flat
+    const supportMult = (frontlineSupports.length * BOND_CONSTANTS.SUPPORT_BONUS_PCT) / 100;
+    const multiplier = 1 + (slot.isFrontline ? BOND_CONSTANTS.FRONTLINE_BONUS_PCT / 100 : 0) + supportMult;
+    if (multiplier > 1) {
+      totalBonus = Math.floor(totalBonus * multiplier);
+    }
+    if (slot.isFrontline) {
+      totalBonus += Math.floor(bondPerRun * BOND_CONSTANTS.FRONTLINE_BONUS_FRACTION);
+    }
+    if (frontlineSupports.length > 0) {
+      totalBonus += Math.floor((bondPerRun * frontlineSupports.length * BOND_CONSTANTS.SUPPORT_BONUS_PCT) / 100);
+    }
+    // Step 3: add flat bonus
+    totalBonus += flatBonus;
+    // Step 4: effectiveBond = base + totalBonus
+    const effectiveBond = bondPerRun + totalBonus;
+    // Step 5: a teapot-powered run pays that whole amount again, until the stock is gone.
+    const perRun = boosted ? effectiveBond * BOND_CONSTANTS.TEAPOT_MULTIPLIER : effectiveBond;
+    // The typed figure prices the level the player stands on; the table prices every one above it.
+    const teapot = Teapot.plan({
+      growth: slot.growth,
+      current: slot.bondLevel || 0,
+      target: slot.targetLevel || 0,
+      onPerRun: perRun,
+      offPerRun: effectiveBond,
+      typedCost: slot.bondNeeded,
+      stock: teapotStock,
+    });
+    const bondPlan = teapot.on;
+    const offPlan = teapot.off;
+    const teapotOut = teapot.out;
+    const runs = teapot.runs;
+    slotResults.push({
+      index: slot.index,
+      servantId: slot.servantId,
+      name: slot.name,
+      image: slot.image,
+      altImage: slot.altImage,
+      altName: slot.altName,
+      bondNeeded: slot.bondNeeded,
+      effectiveBond,
+      totalBonus,
+      runs,
+      bondPlan,
+      teapotRuns: boosted ? runs : 0,
+      teapotOffRuns: offPlan ? offPlan.total : 0,
+      teapotBonus: boosted ? effectiveBond : 0,
+      teapotOut,
+      offPlan,
+      ceBonus: ceBonusPercent,
+      appliedCEs,
+      isFrontline: slot.isFrontline,
+    });
+  }
+
+  return { slotResults };
+}

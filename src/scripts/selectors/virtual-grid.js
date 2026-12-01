@@ -1,0 +1,197 @@
+/**
+ * Windowed virtual grid for large picker modals (#servantPickerGrid, #cePickerGrid).
+ * Falls back to full-list rendering in non-layout environments (e.g. Node unit tests).
+ */
+export function createVirtualGrid({
+  container,
+  itemHeight = 144,
+  minColWidth = 130,
+  gap = 8,
+  overscanRows = 3,
+  renderItem,
+}) {
+  let items = [];
+  let renderedStart = -1;
+  let renderedEnd = -1;
+  let rafId = 0;
+  let retryRafId = 0;
+  let ro = null;
+  let bound = false;
+
+  const isBrowserLayout =
+    typeof window !== "undefined" &&
+    typeof ResizeObserver !== "undefined" &&
+    typeof container?.getBoundingClientRect === "function";
+
+  const makeSpacer = () => {
+    const el = document.createElement("div");
+    el.setAttribute("aria-hidden", "true");
+    if (el.style) {
+      el.style.gridColumn = "1 / -1";
+      el.style.height = "0px";
+      el.style.pointerEvents = "none";
+    }
+    return el;
+  };
+
+  const topSpacer = makeSpacer();
+  const bottomSpacer = makeSpacer();
+
+  const getColumns = () => {
+    if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
+      try {
+        const gtc = window.getComputedStyle(container).gridTemplateColumns;
+        if (gtc && gtc !== "none") {
+          const tracks = gtc.trim().split(/\s+/).filter(Boolean);
+          if (tracks.length >= 2) return tracks.length;
+        }
+      } catch (_e) {
+        /* ignore */
+      }
+    }
+    const width = container.clientWidth || 0;
+    if (width <= 0) return 2;
+    const usable = Math.max(minColWidth, width - 16);
+    return Math.max(2, Math.floor((usable + gap) / (minColWidth + gap)));
+  };
+
+  const cancelScheduled = () => {
+    const caf = globalThis.cancelAnimationFrame;
+    if (rafId && typeof caf === "function") {
+      caf(rafId);
+    }
+    if (retryRafId && typeof caf === "function") {
+      caf(retryRafId);
+    }
+    rafId = 0;
+    retryRafId = 0;
+  };
+
+  const paintWindow = (force = false) => {
+    if (!container) return;
+    container.setAttribute?.("data-total-items", String(items.length));
+    if (items.length === 0) {
+      renderedStart = 0;
+      renderedEnd = 0;
+      container.replaceChildren();
+      return;
+    }
+    if (!isBrowserLayout) {
+      if (!force && renderedStart === 0 && renderedEnd === items.length) return;
+      renderedStart = 0;
+      renderedEnd = items.length;
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < items.length; i++) frag.appendChild(renderItem(items[i], i));
+      container.replaceChildren(frag);
+      return;
+    }
+    if (container.clientHeight === 0) {
+      const limit = Math.min(items.length, 40);
+      if (force || renderedStart !== 0 || renderedEnd !== limit) {
+        renderedStart = 0;
+        renderedEnd = limit;
+        const frag = document.createDocumentFragment();
+        for (let i = 0; i < limit; i++) frag.appendChild(renderItem(items[i], i));
+        container.replaceChildren(frag);
+      }
+      if (!retryRafId && typeof requestAnimationFrame === "function") {
+        retryRafId = requestAnimationFrame(() => {
+          retryRafId = 0;
+          if (container && container.clientHeight > 0) paintWindow(true);
+        });
+      }
+      return;
+    }
+
+    const cols = getColumns();
+    const rowStride = itemHeight + gap;
+    const totalRows = Math.ceil(items.length / cols);
+    const viewHeight = container.clientHeight || itemHeight * 3;
+    const maxScrollTop = Math.max(0, totalRows * rowStride - viewHeight);
+    const scrollTop = Math.max(0, Math.min(container.scrollTop || 0, maxScrollTop));
+    const startRow = Math.max(0, Math.min(totalRows, Math.floor(scrollTop / rowStride) - overscanRows));
+    const endRow = Math.min(totalRows, Math.ceil((scrollTop + viewHeight) / rowStride) + overscanRows);
+    const startIdx = startRow * cols;
+    const endIdx = Math.min(items.length, endRow * cols);
+
+    if (!force && startIdx === renderedStart && endIdx === renderedEnd) return;
+    renderedStart = startIdx;
+    renderedEnd = endIdx;
+
+    const frag = document.createDocumentFragment();
+    if (startRow > 0) {
+      if (topSpacer.style) topSpacer.style.height = `${Math.max(0, startRow * rowStride - gap)}px`;
+      frag.appendChild(topSpacer);
+    }
+    for (let i = startIdx; i < endIdx; i++) {
+      frag.appendChild(renderItem(items[i], i));
+    }
+    if (endRow < totalRows) {
+      if (bottomSpacer.style) bottomSpacer.style.height = `${Math.max(0, (totalRows - endRow) * rowStride - gap)}px`;
+      frag.appendChild(bottomSpacer);
+    }
+    container.replaceChildren(frag);
+  };
+
+  const schedulePaint = () => {
+    if (rafId) return;
+    if (typeof requestAnimationFrame === "function") {
+      rafId = requestAnimationFrame(() => {
+        rafId = 0;
+        paintWindow(false);
+      });
+    } else {
+      paintWindow(false);
+    }
+  };
+
+  const ensureBound = () => {
+    if (bound || !container) return;
+    bound = true;
+    container.addEventListener?.("scroll", schedulePaint, { passive: true });
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(() => {
+        if (!container || container.clientHeight === 0 || container.clientWidth === 0) {
+          renderedStart = -1;
+          renderedEnd = -1;
+          return;
+        }
+        paintWindow(true);
+      });
+      ro.observe(container);
+    }
+  };
+
+  return {
+    container,
+    setItems(nextItems, { resetScroll = true } = {}) {
+      items = Array.isArray(nextItems) ? nextItems : [];
+      renderedStart = -1;
+      renderedEnd = -1;
+      if (resetScroll && container) container.scrollTop = 0;
+      const caf = globalThis.cancelAnimationFrame;
+      if (retryRafId && typeof caf === "function") {
+        caf(retryRafId);
+        retryRafId = 0;
+      }
+      ensureBound();
+      paintWindow(true);
+    },
+    refresh() {
+      ensureBound();
+      paintWindow(true);
+    },
+    resetScroll() {
+      if (container) container.scrollTop = 0;
+    },
+    destroy() {
+      cancelScheduled();
+      container?.removeEventListener?.("scroll", schedulePaint);
+      ro?.disconnect();
+      ro = null;
+      bound = false;
+      renderedStart = -1;
+      renderedEnd = -1;
+    },
+  };
+}

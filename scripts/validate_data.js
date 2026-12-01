@@ -657,6 +657,40 @@ if (!Array.isArray(shop.events) || shop.events.length === 0) {
   validateEventShop(shop);
 }
 
+// 5. Validate split static JSON chunks under public/data/ when present
+const splitDataDir = path.join(ROOT_DIR, "public", "data");
+if (fs.existsSync(splitDataDir)) {
+  console.log("Validating public/data/ split chunks...");
+  const manifestPath = path.join(splitDataDir, "manifest.json");
+  if (!fs.existsSync(manifestPath)) {
+    errors.push("public/data/manifest.json is missing");
+  } else {
+    try {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+      if (manifest.servantCount !== servantKeys.length) {
+        errors.push(`public/data/manifest.json servantCount (${manifest.servantCount}) !== SERVANT_DATA (${servantKeys.length})`);
+      }
+      if (manifest.eventCount !== (shop.events || []).length) {
+        errors.push(`public/data/manifest.json eventCount (${manifest.eventCount}) !== EVENT_SHOP_DATA (${(shop.events || []).length})`);
+      }
+    } catch (e) {
+      errors.push(`Invalid public/data/manifest.json: ${e.message}`);
+    }
+  }
+  for (const fname of ["servants-index.json", "servants-traits.json", "bond-growth.json", "event-shop-index.json"]) {
+    if (!fs.existsSync(path.join(splitDataDir, fname))) {
+      errors.push(`public/data/${fname} is missing`);
+    }
+  }
+} else if (servantKeys.length > 0) {
+  const msg = "public/data/ split chunks directory is missing; run 'node scripts/split_data_chunks.js' before validate_data.js";
+  if (process.env.CI) {
+    errors.push(msg);
+  } else {
+    warnings.push(msg);
+  }
+}
+
 // Summary
 console.log("--------------------------------------------------");
 if (warnings.length > 0) {

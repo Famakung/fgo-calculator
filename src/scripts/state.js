@@ -34,6 +34,47 @@ export const StateManager = {
   },
 };
 
+/* Lightweight pub/sub store for targeted, keyed DOM updates. */
+export function createStore(initialState) {
+  let state = initialState;
+  const listeners = new Map();
+
+  const emit = (topic, payload) => {
+    const set = listeners.get(topic);
+    if (set) {
+      for (const fn of set) fn(state, payload, topic);
+    }
+    if (topic !== "*") {
+      const wild = listeners.get("*");
+      if (wild) {
+        for (const fn of wild) fn(state, payload, topic);
+      }
+    }
+  };
+
+  return {
+    getState() {
+      return state;
+    },
+    setState(nextState, topic = "*", payload = null) {
+      state = nextState;
+      emit(topic, payload);
+    },
+    notify(topic, payload = null) {
+      emit(topic, payload);
+    },
+    subscribe(topic, fn) {
+      let set = listeners.get(topic);
+      if (!set) {
+        set = new Set();
+        listeners.set(topic, set);
+      }
+      set.add(fn);
+      return () => set.delete(fn);
+    },
+  };
+}
+
 export const Persistence = {
   save(state) {
     try {

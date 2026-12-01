@@ -4,9 +4,14 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
 
 function modulepreloadIntegration() {
+  let resolvedBase = "/fgo-calculator/";
   return {
     name: "fgo-modulepreload",
     hooks: {
+      "astro:config:done"({ config }) {
+        const b = config.base || "/";
+        resolvedBase = b.endsWith("/") ? b : `${b}/`;
+      },
       "astro:build:done"({ dir }) {
         const distDir = fileURLToPath(dir);
         const astroDir = path.join(distDir, "_astro");
@@ -14,7 +19,7 @@ function modulepreloadIntegration() {
         if (!fs.existsSync(astroDir) || !fs.existsSync(indexPath)) return;
         const files = fs.readdirSync(astroDir).filter((f) => f.endsWith(".js"));
         const findChunk = (prefix) => files.find((f) => f.startsWith(`${prefix}.`) || f.startsWith(`${prefix}-`));
-        const base = "/fgo-calculator/_astro/";
+        const base = `${resolvedBase}_astro/`;
         const boot = [
           "main-entry",
           "constants-chunk",
@@ -38,6 +43,21 @@ function modulepreloadIntegration() {
         const html = fs.readFileSync(indexPath, "utf8");
         if (html.includes("</head>")) {
           fs.writeFileSync(indexPath, html.replace("</head>", `${links}${tabScript}</head>`));
+        }
+        const swPath = path.join(distDir, "sw.js");
+        const manifestPath = path.join(distDir, "data", "manifest.json");
+        if (fs.existsSync(swPath)) {
+          let swVersion = String(Date.now());
+          if (fs.existsSync(manifestPath)) {
+            try {
+              const m = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+              if (m?.version) swVersion = `${m.version}-${swVersion.slice(-6)}`;
+            } catch {
+              /* ignore */
+            }
+          }
+          const sw = fs.readFileSync(swPath, "utf8").replace("__FGO_SW_VERSION__", swVersion);
+          fs.writeFileSync(swPath, sw);
         }
       },
     },
@@ -70,7 +90,11 @@ export default defineConfig({
               { name: "selectors-chunk", test: /\/selectors(?:\/.*)?\.js$/, priority: 4 },
               { name: "tab-navigator-chunk", test: /\/tab-navigator\.js$/, priority: 3 },
               { name: "ce-filter-chunk", test: /\/ce-filter(?:-app|\/.*)\.js$/, priority: 2 },
-              { name: "servant-info-lazy", test: /\/servant-info(?:-lazy|-app|\/.*)\.js$/, priority: 2 },
+              {
+                name: "servant-info-detail-chunk",
+                test: /\/servant-info\/(?:detail-modal-.*|effect-diff)\.js$/,
+                priority: 3,
+              },
               { name: "main-entry", test: /\/main\.js$/, priority: 1 },
             ],
           },
