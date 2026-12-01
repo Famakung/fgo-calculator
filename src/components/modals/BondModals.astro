@@ -1,0 +1,126 @@
+---
+import ServantFilterModal from "../common/ServantFilterModal.astro";
+---
+        <div class="servant-modal" id="servantModal" role="dialog" aria-modal="true" aria-labelledby="servantModalTitle">
+          <div class="servant-modal-content">
+            <div class="servant-modal-header">
+              <span class="ascension-modal-title" id="servantModalTitle">Select Servant</span>
+              <button
+                class="servant-modal-close"
+                id="servantModalClose"
+                type="button"
+                aria-label="Close"
+              >
+                &#10005;
+              </button>
+            </div>
+            <div class="cefilter-search-container">
+              <input
+                type="text"
+                class="search-filter cefilter-search-input"
+                id="servantPickerSearch"
+                aria-label="Search servants by ID or name"
+                placeholder="Search by ID or name..."
+                autocomplete="off"
+              />
+            </div>
+            <div class="cefilter-sort-row">
+              <button
+                type="button"
+                class="cefilter-filter-btn"
+                id="servantPickerFilterBtn"
+                aria-haspopup="dialog"
+                aria-label="Open filter settings modal"
+              >
+                Filter
+              </button>
+              <select class="select-field cefilter-sort-select" id="servantPickerSortBy" aria-label="Sort by">
+                <option value="id" selected>ID</option>
+                <option value="rarity">Rarity</option>
+                <option value="class">Class</option>
+              </select>
+              <button
+                type="button"
+                class="cefilter-sort-order-btn"
+                id="servantPickerSortOrder"
+                data-order="asc"
+                aria-label="Sort ascending"
+                title="Sort ascending"
+              >
+                <span class="cefilter-sort-order-icon">&#9650;</span>
+              </button>
+            </div>
+            <div class="servant-picker-grid grid-sm servant-picker-grid--servant" id="servantPickerGrid"></div>
+            <div class="cefilter-modal-footer" id="servantModalFooter" hidden>
+              <div class="cefilter-modal-footer-left">
+                <button type="button" class="cefilter-footer-btn" id="servantModalDefaultBtn">Default</button>
+                <button type="button" class="cefilter-footer-btn" id="servantModalSelectAllBtn">Select All</button>
+              </div>
+              <div class="cefilter-modal-footer-right">
+                <button type="button" class="cefilter-footer-btn" id="servantModalCancelBtn">Cancel</button>
+                <button type="button" class="cefilter-footer-btn cefilter-footer-btn--primary" id="servantModalOkBtn">OK</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Servant Picker Filter Modal (nested under #servantModal, so it must come after it to paint on top) -->
+<ServantFilterModal prefix="servant" />
+        <div class="servant-modal" id="ascensionModal" role="dialog" aria-modal="true" aria-labelledby="ascensionModalTitle">
+          <div class="servant-modal-content">
+            <div class="servant-modal-header">
+              <span
+                class="ascension-modal-title"
+                id="ascensionModalTitle"
+              ></span>
+              <button
+                class="servant-modal-close"
+                id="ascensionModalClose"
+                type="button"
+                aria-label="Close"
+              >
+                &#10005;
+              </button>
+            </div>
+            <div class="servant-picker-grid grid-sm servant-picker-grid--servant" id="ascensionPickerGrid"></div>
+          </div>
+        </div>
+
+        <!-- CE Selector Modal -->
+        <div class="servant-modal" id="ceModal" role="dialog" aria-modal="true" aria-labelledby="ceModalTitle">
+          <div class="servant-modal-content">
+            <div class="servant-modal-header">
+              <span class="ascension-modal-title" id="ceModalTitle">Select Craft Essence</span>
+              <button
+                class="servant-modal-close"
+                id="ceModalClose"
+                type="button"
+                aria-label="Close"
+              >
+                &#10005;
+              </button>
+            </div>
+            <div id="ceFilterArea"></div>
+            <div class="servant-picker-grid grid-sm servant-picker-grid--ce" id="cePickerGrid"></div>
+          </div>
+        </div>
+
+        <!-- CE Sub-Selector Modal -->
+        <div class="servant-modal" id="ceSubModal" role="dialog" aria-modal="true" aria-labelledby="ceSubModalTitle">
+          <div class="servant-modal-content">
+            <div class="servant-modal-header">
+              <span class="ascension-modal-title" id="ceSubModalTitle"></span>
+              <button
+                class="servant-modal-close"
+                id="ceSubModalClose"
+                type="button"
+                aria-label="Close"
+              >
+                &#10005;
+              </button>
+            </div>
+            <div class="servant-picker-grid grid-sm servant-picker-grid--ce" id="ceSubPickerGrid"></div>
+          </div>
+        </div>
+
+        <!-- Bond Gain CE Picker Modal -->

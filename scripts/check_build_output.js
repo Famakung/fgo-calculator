@@ -177,16 +177,20 @@ for (let i = 1; i < REQUIRED_HEAD_MARKERS.length; i++) {
   }
 }
 
+const styleFiles = ["01-core-and-bond.css", "02-ce-filter.css", "03-event-shop.css", "04-servant-info.css"].map((f) =>
+  path.join(root, "src", "styles", f),
+);
+
 const expectedPanel = SUBTAB_PANEL_DISPLAY_RULES.map(([sel, display]) => panelEntry(sel, display)).sort();
-for (const [label, file, extract] of [
-  ["dist/index.html", path.join(distDir, "index.html"), styleBodies],
-  ["src/layouts/BaseLayout.astro", path.join(root, "src", "layouts", "BaseLayout.astro"), styleBodies],
+for (const [label, readCss] of [
+  ["dist/index.html", () => styleBodies(fs.readFileSync(path.join(distDir, "index.html"), "utf8"))],
+  ["src/styles/*.css", () => styleFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n")],
 ]) {
   let css;
   try {
-    css = extract(fs.readFileSync(file, "utf8"));
+    css = readCss();
   } catch {
-    assertions.push(`sub-tab restore: cannot read ${file}`);
+    assertions.push(`sub-tab restore: cannot read ${label}`);
     continue;
   }
   const saw = panelDisplayRules(css);
@@ -217,7 +221,9 @@ if (write) {
   };
   fs.writeFileSync(baselinePath, JSON.stringify(baseline, null, 2) + "\n");
   for (const [name, bytes] of Object.entries(m.chunkBytes)) {
-    console.log(`  wrote ${name} ${bytes} B (floor ${baseline.chunkMinBytes[name]}, ceiling ${Math.floor(bytes * MAX_BYTES_RATIO)})`);
+    console.log(
+      `  wrote ${name} ${bytes} B (floor ${baseline.chunkMinBytes[name]}, ceiling ${Math.floor(bytes * MAX_BYTES_RATIO)})`,
+    );
   }
   console.log(`SUCCESS: baseline written to ${path.relative(root, baselinePath)} on astro ${m.astroVersion}`);
   process.exit(0);
@@ -237,7 +243,9 @@ if (!fs.existsSync(baselinePath)) {
     const base = baseline.chunkBytes ? baseline.chunkBytes[name] : undefined;
     if (floor !== undefined && bytes < floor) drift.push(`chunk shrank below floor: ${name} ${bytes} B < ${floor} B`);
     if (base !== undefined && bytes > base * MAX_BYTES_RATIO) {
-      drift.push(`chunk grew past ceiling: ${name} ${bytes} B > ${Math.floor(base * MAX_BYTES_RATIO)} B (baseline ${base} B)`);
+      drift.push(
+        `chunk grew past ceiling: ${name} ${bytes} B > ${Math.floor(base * MAX_BYTES_RATIO)} B (baseline ${base} B)`,
+      );
     }
     notes.push(`${name} ${bytes} B (baseline ${base ?? "n/a"}, floor ${floor ?? "n/a"})`);
   }
