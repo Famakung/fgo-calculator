@@ -58,7 +58,7 @@ export const partySlotMethods = {
     this.flushInputsToState();
     this.state.slots[index] = defaultSlot();
     this.saveState();
-    this.buildServantSlots();
+    this._notifySlots([index]);
   },
 
   /* The bonus line the old CE card printed under each portrait. It now only feeds the chip's title and
@@ -191,7 +191,7 @@ export const partySlotMethods = {
         slotData.grand = grandCheckbox.checked;
         SlotCEs.trim(slotData); // unticking drops the second essence, no confirmation, no restore
         this.saveState();
-        this.buildServantSlots();
+        this._notifySlots([slotIndex]);
       });
     }
 
@@ -212,7 +212,7 @@ export const partySlotMethods = {
     if (!slot || position < 0 || position >= SlotCEs.capacity(slot)) return;
     slot.ces[position] = optionId ? { groupId: ceId, optionId: optionId } : ceId;
     this.saveState();
-    this.buildServantSlots();
+    this._notifySlots([slotIndex]);
   },
 
   removeCE(slotIndex, position) {
@@ -221,7 +221,7 @@ export const partySlotMethods = {
     if (!slot) return;
     slot.ces.splice(position, 1);
     this.saveState();
-    this.buildServantSlots();
+    this._notifySlots([slotIndex]);
   },
 
   /* Pending Slot: the hole is a null in the slot's own list, so partyPool skips it while the picker is
@@ -230,8 +230,44 @@ export const partySlotMethods = {
     const slot = this.state.slots[slotIndex];
     if (!slot) return;
     slot.ces[position] = null;
-    this.buildServantSlots();
+    this._notifySlots([slotIndex]);
     this._refs.CESelector.open(position, true, this._createCECallbacks(slotIndex, position));
+  },
+
+  _notifySlots(indices) {
+    if (this._store) {
+      this._store.notify("party:slots", { indices });
+    } else {
+      this._reconcileSlots(indices);
+    }
+  },
+
+  _reconcileSlots(indices = null) {
+    const grid = document.getElementById("servantGrid");
+    if (!grid) return;
+    const hasShell =
+      typeof grid.querySelectorAll === "function" &&
+      grid.querySelectorAll(".servant-slot[data-slot-index]").length === SERVANT_MAX_SLOTS;
+    if (!hasShell) {
+      this.buildServantSlots();
+      return;
+    }
+    const targets = Array.isArray(indices) ? indices : [0, 1, 2, 3, 4, 5];
+    const portraitQueue = [];
+    const ceQueue = [];
+    const bondTabActive =
+      document.documentElement.getAttribute("data-tab") === "bond" ||
+      document.getElementById("panel-bond")?.classList.contains("active");
+
+    for (const i of targets) {
+      if (i < 0 || i >= SERVANT_MAX_SLOTS) continue;
+      const existing = grid.querySelector(`.servant-slot[data-slot-index="${i}"]`);
+      if (!existing) continue;
+      const nextSlot = this._buildSingleSlot(i, bondTabActive, { count: 0 }, portraitQueue, ceQueue);
+      existing.replaceWith(nextSlot);
+    }
+    this._slotImageLoader ||= createProgressiveLoader(6);
+    this._slotImageLoader.start([...portraitQueue, ...ceQueue]);
   },
 
   flushInputsToState() {
@@ -254,11 +290,9 @@ export const partySlotMethods = {
     const bondTabActive =
       document.documentElement.getAttribute("data-tab") === "bond" ||
       document.getElementById("panel-bond")?.classList.contains("active");
-    let firstPortraitCreated = false;
+    const firstPortraitState = { count: 0 };
 
     for (let i = 0; i < SERVANT_MAX_SLOTS; i++) {
-      const slotData = this.state.slots[i] || defaultSlot();
-
       // Insert group labels before first slot of each group
       if (i === 0) {
         const label = DOMFactory.el("div", "bond-group-label bond-group-label--frontline");
@@ -270,6 +304,16 @@ export const partySlotMethods = {
         frag.appendChild(label);
       }
 
+      frag.appendChild(this._buildSingleSlot(i, bondTabActive, firstPortraitState, portraitQueue, ceQueue));
+    }
+
+    grid.replaceChildren(frag);
+    this._slotImageLoader ||= createProgressiveLoader(6);
+    this._slotImageLoader.start([...portraitQueue, ...ceQueue]);
+  },
+
+  _buildSingleSlot(i, bondTabActive, firstPortraitState, portraitQueue, ceQueue) {
+      const slotData = this.state.slots[i] || defaultSlot();
       const isFrontline = i < BOND_CONSTANTS.FRONTLINE_SIZE;
       const slotClass = isFrontline ? "servant-slot servant-slot--frontline" : "servant-slot servant-slot--backline";
       const slot = DOMFactory.el("div", slotClass);
@@ -285,8 +329,8 @@ export const partySlotMethods = {
         if (servant) {
           const ascension = ServantData.getDefaultAscension(slotData.servantId, slotData.ascension);
           const imgSrc = ServantData.getImageForAscension(servant.id, ascension);
-          const isFirstPortrait = bondTabActive && !firstPortraitCreated;
-          if (isFirstPortrait) firstPortraitCreated = true;
+          const isFirstPortrait = bondTabActive && firstPortraitState.count === 0;
+          if (isFirstPortrait) firstPortraitState.count++;
           const imgAttrs = {
             alt: servant.name,
             draggable: "false",
@@ -611,12 +655,7 @@ export const partySlotMethods = {
         });
       }
 
-      frag.appendChild(slot);
-    }
-
-    grid.replaceChildren(frag);
-    this._slotImageLoader ||= createProgressiveLoader(6);
-    this._slotImageLoader.start([...portraitQueue, ...ceQueue]);
+      return slot;
   },
 
   setServant(slotIndex, servantId, ascension) {
@@ -630,6 +669,6 @@ export const partySlotMethods = {
     const growth = ServantData.getBondGrowth(servantId);
     if (growth) slot.bondNeeded = growth[Math.round(Validator.clamp(slot.bondLevel, 0, growth.length - 1))];
     this.saveState();
-    this.buildServantSlots();
+    this._notifySlots([slotIndex]);
   },
 };

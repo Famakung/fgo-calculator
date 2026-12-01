@@ -5,11 +5,13 @@ import { defaultSlot, partySlotMethods } from "./bond/party-slots.js";
 import { resultsRenderMethods } from "./bond/results-render.js";
 import { persistenceMethods } from "./bond/persistence.js";
 import { cancelBondCompute } from "./workers/bond-client.js";
+import { createStore } from "./state.js";
 
 export const BondApp = {
   state: null,
   elements: {},
   _refs: null,
+  _store: null,
   _calcRequestId: 0,
   /* The teapot count box and its switch live in the page markup, not in buildServantSlots(), so they
      are kept apart from `elements`, which that builder clears on every re-render. */
@@ -75,6 +77,11 @@ export const BondApp = {
 
     this.initQuestSelects();
 
+    this._store = createStore(this.state);
+    this._store.subscribe("party:slots", (_state, payload) => {
+      this._reconcileSlots(payload?.indices);
+    });
+
     // Build servant slots (each card renders its own essences)
     this.buildServantSlots();
 
@@ -127,7 +134,7 @@ export const BondApp = {
         this.state.slots[fromIndex] = this.state.slots[toIndex];
         this.state.slots[toIndex] = temp;
         this.saveState();
-        this.buildServantSlots();
+        this._notifySlots([fromIndex, toIndex]);
       },
     });
 

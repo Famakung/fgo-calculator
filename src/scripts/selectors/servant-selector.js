@@ -4,6 +4,7 @@ import { ServantSort, ServantFilters } from "../domain.js";
 import { FilterModalController } from "../filter-sections.js";
 import { DOMFactory, debounce } from "../presentation.js";
 import { MAX_SEARCH, ModalFocus, bindClickableItem } from "./modal-a11y.js";
+import { createVirtualGrid } from "./virtual-grid.js";
 
 /* ============================================
    SERVANT SELECTOR MODAL
@@ -31,6 +32,7 @@ export const ServantSelector = {
   sortBy: "id",
   sortOrder: "asc",
   _callbacks: null,
+  _virtualGrid: null,
 
   _listenersBound: false,
 
@@ -158,6 +160,8 @@ export const ServantSelector = {
     const modal = document.getElementById("servantModal");
     if (modal) {
       modal.classList.add("open");
+      this._virtualGrid?.resetScroll();
+      this._virtualGrid?.refresh();
       ModalFocus.open(modal);
     }
   },
@@ -292,9 +296,14 @@ export const ServantSelector = {
   renderGrid(servants) {
     const grid = document.getElementById("servantPickerGrid");
     if (!grid) return;
-    const frag = document.createDocumentFragment();
-    servants.forEach((servant) => frag.appendChild(this._createGridItem(servant)));
-    grid.replaceChildren(frag);
+    if (!this._virtualGrid) {
+      this._virtualGrid = createVirtualGrid({
+        container: grid,
+        itemHeight: 136,
+        renderItem: (servant) => this._createGridItem(servant),
+      });
+    }
+    this._virtualGrid.setItems(servants);
   },
 
   filter() {

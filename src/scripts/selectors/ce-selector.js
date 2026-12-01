@@ -1,6 +1,7 @@
 import { CEList } from "../data.js";
 import { DOMFactory, CollapsibleFactory } from "../presentation.js";
 import { ModalFocus, bindClickableItem } from "./modal-a11y.js";
+import { createVirtualGrid } from "./virtual-grid.js";
 
 /* ============================================
    CE SELECTOR MODAL
@@ -10,6 +11,7 @@ export const CESelector = {
   pendingSlot: false,
   _searchQuery: "",
   _callbacks: null,
+  _virtualGrid: null,
 
   init() {
     const closeBtn = document.getElementById("ceModalClose");
@@ -45,6 +47,8 @@ export const CESelector = {
     const modal = document.getElementById("ceModal");
     if (modal) {
       modal.classList.add("open");
+      this._virtualGrid?.resetScroll();
+      this._virtualGrid?.refresh();
       ModalFocus.open(modal);
     }
   },
@@ -67,38 +71,42 @@ export const CESelector = {
     this.pendingSlot = false;
   },
 
+  _createCEItem(ce) {
+    const item = DOMFactory.el("div", "servant-picker-item");
+
+    const img = DOMFactory.createLazyImg(ce.image, null, { alt: ce.name });
+    DOMFactory.addSimpleFallback(img, "servant-slot-portrait-fallback", ce.id);
+
+    const name = DOMFactory.el("div", "servant-picker-name");
+    name.textContent = ce.name;
+    item.appendChild(img);
+    item.appendChild(name);
+
+    bindClickableItem(item, () => {
+      if (ce.isGroup) {
+        const idx = this.activeSlotIndex;
+        CESubSelector.open(ce, idx, this._callbacks);
+        return;
+      }
+      this.pendingSlot = false;
+      this._callbacks?.onSelect?.(this.activeSlotIndex, ce.id, null);
+      this.close();
+    });
+
+    return item;
+  },
+
   renderGrid(ces) {
     const grid = document.getElementById("cePickerGrid");
     if (!grid) return;
-
-    const frag = document.createDocumentFragment();
-
-    ces.forEach((ce) => {
-      const item = DOMFactory.el("div", "servant-picker-item");
-
-      const img = DOMFactory.createLazyImg(ce.image, null, { alt: ce.name });
-      DOMFactory.addSimpleFallback(img, "servant-slot-portrait-fallback", ce.id);
-
-      const name = DOMFactory.el("div", "servant-picker-name");
-      name.textContent = ce.name;
-      item.appendChild(img);
-      item.appendChild(name);
-
-      bindClickableItem(item, () => {
-        if (ce.isGroup) {
-          const idx = this.activeSlotIndex;
-          CESubSelector.open(ce, idx, this._callbacks);
-          return;
-        }
-        this.pendingSlot = false;
-        this._callbacks?.onSelect?.(this.activeSlotIndex, ce.id, null);
-        this.close();
+    if (!this._virtualGrid) {
+      this._virtualGrid = createVirtualGrid({
+        container: grid,
+        itemHeight: 136,
+        renderItem: (ce) => this._createCEItem(ce),
       });
-
-      frag.appendChild(item);
-    });
-
-    grid.replaceChildren(frag);
+    }
+    this._virtualGrid.setItems(ces);
   },
 
   filter() {

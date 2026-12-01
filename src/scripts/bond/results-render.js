@@ -207,7 +207,9 @@ export const resultsRenderMethods = {
     const buildCard = (sr, afterTeapot = false) => {
       const runs = afterTeapot ? sr.teapotOffRuns : sr.teapotOut ? sr.teapotRuns : sr.runs;
       const bonus = afterTeapot ? sr.totalBonus : sr.totalBonus + sr.teapotBonus;
-      const card = DOMFactory.el("div", "bond-result-servant-card");
+      const card = DOMFactory.el("div", "bond-result-servant-card", {
+        "data-result-key": `${sr.index}:${sr.servantId}:${afterTeapot ? "off" : "on"}`,
+      });
 
       // Portrait
       if (sr.image) {
