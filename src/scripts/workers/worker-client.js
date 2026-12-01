@@ -84,10 +84,11 @@ export function createWorkerClient({ createWorker, fallback, terminateOnSupersed
   return {
     run(type, payload) {
       const reqId = ++latestReqId;
+      const wasInFlight = inFlight;
       if (pending) {
         resolvePending({ stale: true, result: null });
       }
-      if (terminateOnSupersede && worker && inFlight) {
+      if (terminateOnSupersede && worker && wasInFlight) {
         terminateWorker();
       }
 
@@ -113,10 +114,11 @@ export function createWorkerClient({ createWorker, fallback, terminateOnSupersed
 
     cancel() {
       latestReqId++;
+      const wasInFlight = inFlight;
       if (pending) {
         resolvePending({ stale: true, result: null });
       }
-      if (terminateOnSupersede && worker && inFlight) {
+      if (terminateOnSupersede && worker && wasInFlight) {
         terminateWorker();
       }
     },

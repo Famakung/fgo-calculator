@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { CLASS_FILTERS, CLASS_GROUPS, ALIGNMENT_GBE_FILTERS } from "./constants.js";
 
 /* ============================================

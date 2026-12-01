@@ -43,10 +43,14 @@ const REQUIRED_CHUNKS = [
   "tab-navigator-chunk",
   "ce-filter-chunk",
   "servant-info-lazy",
+  "servant-info-detail-chunk",
   "main-entry",
   "bond-lazy",
   "event-lazy",
   "ce-match-worker",
+  "event-shop-worker",
+  "combo-worker",
+  "bond-worker",
   "index.astro_astro_type_script_index_0_lang",
 ];
 
@@ -176,7 +180,7 @@ for (let i = 1; i < REQUIRED_HEAD_MARKERS.length; i++) {
   }
 }
 
-const styleFiles = ["01-core-and-bond.css", "02-ce-filter.css", "03-event-shop.css", "04-servant-info.css"].map((f) =>
+const styleFiles = ["00-core.css", "01-bond.css", "02-ce-filter.css", "03-event-shop.css", "04-servant-info.css"].map((f) =>
   path.join(root, "src", "styles", f),
 );
 
@@ -200,6 +204,24 @@ for (const [label, readCss] of [
       )}]. Keep the shipped page and src/styles/*.css in step, and give the un-hide rule the panel's real display value if its layout moved`,
     );
   }
+}
+
+const cssFiles = fs.readdirSync(path.join(distDir, "_astro")).filter((f) => f.endsWith(".css"));
+for (const tabCss of ["01-bond", "02-ce-filter", "03-event-shop", "04-servant-info"]) {
+  if (!cssFiles.some((f) => f.startsWith(`${tabCss}.`) || f.startsWith(`${tabCss}-`))) {
+    assertions.push(`missing lazy tab stylesheet in dist/_astro/: ${tabCss}`);
+  }
+}
+
+const distSwPath = path.join(distDir, "sw.js");
+if (!fs.existsSync(distSwPath)) {
+  assertions.push("missing dist/sw.js");
+} else if (fs.readFileSync(distSwPath, "utf8").includes("__FGO_SW_VERSION__")) {
+  assertions.push("dist/sw.js still contains unstamped __FGO_SW_VERSION__ placeholder");
+}
+
+if (!fs.existsSync(path.join(distDir, "data", "manifest.json"))) {
+  assertions.push("missing dist/data/manifest.json");
 }
 
 if (write) {

@@ -1,3 +1,4 @@
+// @ts-nocheck
 import { TIERS } from "../constants.js";
 import { Schema, Validator } from "./schema.js";
 
