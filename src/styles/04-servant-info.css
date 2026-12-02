@@ -135,6 +135,7 @@
   gap: 8px;
   flex-wrap: wrap;
   min-height: 32px;
+  padding-bottom: 8px;
   border-bottom: 2px solid var(--border);
 }
 .f-section-title {
