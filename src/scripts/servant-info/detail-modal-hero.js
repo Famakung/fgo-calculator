@@ -70,6 +70,7 @@ export const detailModalHeroMethods = {
     title.textContent = "Saint Graph";
     header.appendChild(title);
     card.appendChild(header);
+    card.appendChild(DOMFactory.el("div", "f-section-separator", { "aria-hidden": "true" }));
 
     const viewer = DOMFactory.el("div", "f-sg-viewer");
     const wrap = DOMFactory.el("div", "f-sg-stage-wrap");
@@ -648,6 +649,7 @@ export const detailModalHeroMethods = {
     title.textContent = "Profile & Status";
     header.appendChild(title);
     card.appendChild(header);
+    card.appendChild(DOMFactory.el("div", "f-section-separator", { "aria-hidden": "true" }));
 
     const table = DOMFactory.el("div", "f-profile-table");
     const makeRow = (labelText, initialVal, hidden = false) => {
