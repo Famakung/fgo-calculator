@@ -136,8 +136,8 @@
   min-height: 32px;
 }
 .f-section-separator {
-  height: 2px;
-  background: var(--border);
+  height: 0;
+  border-top: 2px solid var(--border);
   flex-shrink: 0;
 }
 .f-section-title {

@@ -583,3 +583,15 @@ test("_buildSaintGraphCard & _buildProfileCard: place .f-section-separator immed
   );
   assertSeparatorSibling(profileCard, "Profile & Status");
 });
+
+test("f-section-separator uses 2px border-top with height 0 for border-snapping consistency", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../src/styles/04-servant-info.css", import.meta.url), "utf8");
+  const match = css.match(/\.f-section-separator\s*\{([^}]*)\}/);
+  assert.ok(match, ".f-section-separator rule must exist in 04-servant-info.css");
+  const body = match[1];
+  assert.match(body, /\bheight\s*:\s*0\s*;/);
+  assert.match(body, /\bborder-top\s*:\s*2px\s+solid\s+var\(--border\)\s*;/);
+  assert.doesNotMatch(body, /\bheight\s*:\s*2px\s*;/);
+  assert.doesNotMatch(body, /\bbackground\s*:\s*var\(--border\)\s*;/);
+});
