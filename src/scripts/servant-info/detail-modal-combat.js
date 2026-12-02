@@ -156,8 +156,9 @@ export const detailModalCombatMethods = {
 
   _updateCardStrengthenUI(card, slot, formIdx, modalState) {
     const { strengthenWrap } = card._refs;
-    const validTiers = this._getSupportedTiersForForm(slot, formIdx, modalState);
-    if (validTiers.length <= 1) {
+    const sortedTiers = [...this._getSupportedTiersForForm(slot, formIdx, modalState)].sort((a, b) => a - b);
+    const rankUpTiers = sortedTiers.slice(1);
+    if (rankUpTiers.length === 0) {
       strengthenWrap.hidden = true;
       strengthenWrap.style.display = "none";
       strengthenWrap.replaceChildren();
@@ -166,22 +167,36 @@ export const detailModalCombatMethods = {
 
     strengthenWrap.hidden = false;
     strengthenWrap.style.display = "";
+    const iconSrc = slot.type === "np" ? "icons/rankup_np.webp" : "icons/rankup_skill.webp";
     const frag = document.createDocumentFragment();
-    validTiers.forEach((tier) => {
-      const isActive = tier === slot.activeTier;
-      const btn = DOMFactory.el("button", ["f-strengthen-btn", isActive ? "active" : "inactive"], {
+    rankUpTiers.forEach((tier, idx) => {
+      const isColored = slot.activeTier >= tier;
+      const label = rankUpTiers.length === 1 ? "Rank Up" : `Rank Up ${idx + 1}`;
+      const btn = DOMFactory.el("button", ["f-strengthen-btn", isColored ? "active" : "inactive"], {
         type: "button",
-        "aria-pressed": String(isActive),
+        "aria-pressed": String(isColored),
+        "aria-label": label,
+        title: label,
       });
-      btn.textContent = tier === 0 ? "Base" : validTiers.length === 2 ? "Rank Up" : `Rank Up ${tier}`;
+      btn.appendChild(
+        DOMFactory.el("img", "f-strengthen-icon", {
+          src: iconSrc,
+          alt: "",
+          width: "32",
+          height: "32",
+          decoding: "async",
+        }),
+      );
       btn.addEventListener("click", () => {
-        if (slot.activeTier === tier) return;
+        const prevTier = sortedTiers[idx];
+        const nextTier = slot.activeTier >= tier ? prevTier : tier;
+        if (slot.activeTier === nextTier) return;
         const hasServantForms =
           this._slotHasServantForms(slot, modalState) && modalState.servantForms && modalState.servantForms.length > 1;
         const curFormIdx = modalState.activeFormIndex || 0;
-        slot.activeTier = tier;
-        slot.activeTierByForm[curFormIdx] = tier;
-        const variant = getVariantByTier(slot, tier);
+        slot.activeTier = nextTier;
+        slot.activeTierByForm[curFormIdx] = nextTier;
+        const variant = getVariantByTier(slot, nextTier);
         if (slot.type === "np") {
           card.dataset.activeNpEffectOption = "0";
           card.dataset.activeNpEffectSubOption = "0";

@@ -370,7 +370,7 @@ test("_renderDetailModal updates NP and Skill titles from active Saint Graph sta
 
   // Switch Skill 1 strengthen tier to Base on Stage 2: stage override persists
   const s1StrengthenBtns = slotCards[1]._refs.strengthenWrap.querySelectorAll(".f-strengthen-btn");
-  assert.equal(s1StrengthenBtns.length, 2);
+  assert.equal(s1StrengthenBtns.length, 1);
   s1StrengthenBtns[0].click();
   assert.equal(s1Title.textContent, "Skill 1 (Pretty & Cutie EX)");
 
