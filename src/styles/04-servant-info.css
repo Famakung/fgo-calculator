@@ -136,7 +136,6 @@
   flex-wrap: wrap;
   min-height: 32px;
   border-bottom: 2px solid var(--border);
-  padding-bottom: 6px;
 }
 .f-section-title {
   font-size: 0.9rem;
