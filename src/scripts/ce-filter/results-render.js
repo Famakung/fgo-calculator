@@ -52,15 +52,17 @@ export const ceFilterRenderMethods = {
     const portraitQueue = [];
     const badgeQueue = [];
     const imageQueues = { portraits: portraitQueue, badges: badgeQueue };
+    const eagerCount = cols * 2;
 
     pageSlice.forEach(
       ({ servant, matchingCEs, allTraitNames, matchedAscensions, baseMatchesAll, primaryAscension }, idx) => {
         const cardAttrs = isFirstPage && idx < cols ? { fetchpriority: "high" } : {};
+        const cardQueues = idx < eagerCount ? imageQueues : null;
         frag.appendChild(
           this._buildCard(
             { servant, matchingCEs, allTraitNames, matchedAscensions, baseMatchesAll, primaryAscension },
             cardAttrs,
-            imageQueues,
+            cardQueues,
           ),
         );
       },
@@ -160,12 +162,10 @@ export const ceFilterRenderMethods = {
           ? DOMFactory.createDeferredImg("cefilter-match-badge", {
               alt: ce.name,
               title: ce.name,
-              ...eagerAttrs,
             })
           : DOMFactory.createLazyImg(ce.thumbImage, "cefilter-match-badge", {
               alt: ce.name,
               title: ce.name,
-              ...eagerAttrs,
             });
         DOMFactory.addSimpleFallback(badge, "cefilter-match-badge-fallback", ce.id);
         if (imageQueues) imageQueues.badges.push({ img: badge, src: ce.thumbImage });

@@ -527,3 +527,145 @@ test("ServantInfoGrid.render() marks only first cols*2 portraits eager and lazy-
     globalThis.window = prevWin;
   }
 });
+
+test("BaseLayout version poller skips boot fetch, throttles, and uses cache: no-cache", () => {
+  const layout = fs.readFileSync(path.join(process.cwd(), "src", "layouts", "BaseLayout.astro"), "utf8");
+  assert.ok(layout.includes("fgo_build_etag"), "must preserve fgo_build_etag cleanup marker");
+  assert.ok(layout.includes("data-build-id"), "must preserve data-build-id check");
+  assert.ok(layout.includes('fetch(url, { cache: "no-cache" })'), "must use cache: no-cache for ETag revalidation");
+  assert.ok(!layout.includes('cache: "no-store"'), "must not use cache: no-store");
+  assert.ok(!layout.includes('"If-None-Match"'), "must not send manual If-None-Match header");
+  assert.ok(!/^\s*check\(\);\s*$/m.test(layout), "must not fire immediate check() on boot");
+  assert.ok(layout.includes("CHECK_INTERVAL_MS = 300000"), "must throttle checks to >= 5 minutes");
+  assert.ok(layout.includes('"visibilitychange"'), "must check on visibilitychange");
+});
+
+test("DOMFactory.createLazyImg sets loading and decoding before src", async () => {
+  const { DOMFactory } = await import("../src/scripts/presentation.js");
+  const prevDoc = globalThis.document;
+  const setOrder = [];
+  globalThis.document = {
+    createElement(tag) {
+      return {
+        tagName: tag.toUpperCase(),
+        className: "",
+        dataset: {},
+        setAttribute(k) {
+          setOrder.push(k);
+        },
+      };
+    },
+  };
+  try {
+    const img = DOMFactory.createLazyImg("servants/100100/000.webp", "test-img", { alt: "Artoria" });
+    assert.equal(img.loading, "lazy");
+    assert.equal(img.decoding, "async");
+    assert.ok(setOrder.indexOf("loading") < setOrder.indexOf("src"), "loading must be set before src");
+    assert.ok(setOrder.indexOf("decoding") < setOrder.indexOf("src"), "decoding must be set before src");
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});
+
+test("CEFilterApp.renderResults marks only first cols*2 cards eager and lazy-loads the rest", async () => {
+  const { ceFilterRenderMethods } = await import("../src/scripts/ce-filter/results-render.js");
+  const { ServantData } = await import("../src/scripts/data.js");
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevServants = ServantData.servants;
+
+  const createdImgs = [];
+  const makeEl = (tag) => {
+    const attrs = {};
+    const el = {
+      tagName: tag.toUpperCase(),
+      className: "",
+      dataset: {},
+      style: {},
+      textContent: "",
+      children: [],
+      classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+      setAttribute(k, v) {
+        attrs[k] = String(v);
+      },
+      getAttribute: (k) => attrs[k] ?? null,
+      addEventListener() {},
+      appendChild(c) {
+        this.children.push(c);
+        return c;
+      },
+      replaceChildren(...nodes) {
+        this.children = nodes;
+      },
+    };
+    if (tag === "img") createdImgs.push(el);
+    return el;
+  };
+  const gridEl = makeEl("div");
+  const noopEl = makeEl("div");
+
+  globalThis.window = { innerWidth: 1200 };
+  globalThis.document = {
+    createElement: makeEl,
+    createDocumentFragment: () => ({
+      children: [],
+      appendChild(c) {
+        this.children.push(c);
+      },
+    }),
+    getElementById: (id) => (id === "cefilterResults" ? gridEl : noopEl),
+    querySelector: () => noopEl,
+  };
+
+  const fakeCE = { id: "9407740", name: "Test CE", thumbImage: "craft_essences/9407740.webp?v=4" };
+  const entries = Array.from({ length: 18 }, (_, i) => ({
+    servant: {
+      id: String(100100 + i),
+      collectionNo: i + 1,
+      name: `Servant ${i + 1}`,
+      traits: [],
+      image: `servants/${100100 + i}/000.webp?v=4`,
+    },
+    matchingCEs: [fakeCE],
+    allTraitNames: [],
+    matchedAscensions: [],
+    baseMatchesAll: true,
+    primaryAscension: null,
+  }));
+
+  const queued = [];
+  const app = {
+    ...ceFilterRenderMethods,
+    state: { currentPage: 1, selectedCEs: [], matchCounts: [], sortBy: "collection", sortOrder: "asc" },
+    _callbacks: {},
+    _getCols: () => 6,
+    _getPageSize: () => 20,
+    _computeAvail: () => ({}),
+    _pruneActiveFilters: () => {},
+    _renderFilterRows: () => {},
+    _syncFilterButtons: () => {},
+    _applyFilters: (x) => x,
+    _sortEntries: (x) => x,
+    _filterEntries: (x) => x,
+    _imageLoader: { start: (q) => queued.push(...q) },
+  };
+
+  try {
+    app.renderResults(entries);
+    // 18 portraits + 18 badges = 36 img elements; first cols*2 (12) cards -> 24 queued eagerly
+    assert.equal(createdImgs.length, 36);
+    assert.equal(queued.length, 24, "first cols*2 (12) cards should queue 12 portraits + 12 badges eagerly");
+    const row1Badges = createdImgs.filter((img, idx) => idx < 12 && img.className.includes("cefilter-match-badge"));
+    assert.ok(
+      row1Badges.every((img) => !img.fetchPriority),
+      "CE badges must not receive fetchpriority=high",
+    );
+    const lazyImgs = createdImgs.slice(24);
+    assert.ok(lazyImgs.every((img) => img.loading === "lazy" && Boolean(img.getAttribute("src"))));
+  } finally {
+    ServantData.servants = prevServants;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
+  }
+});
