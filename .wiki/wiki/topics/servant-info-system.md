@@ -6,7 +6,7 @@ sources:
   - raw/notes/2026-11-24-legacy-data-rules.md
   - raw/notes/2026-11-24-legacy-claude-md.md
 created: 2026-11-24
-updated: 2026-11-27
+updated: 2026-12-02
 tags: [servant-info, python-converter, saint-graph, skill-icons, enemy-filtering]
 aliases: [Servant Info, Servant Info Converter, Saint Graph Viewer]
 confidence: high
@@ -27,7 +27,7 @@ summary: "Specifies the Servant Info tab architecture, the Python static convert
   - `parseSkillOptions`: extracts `[Nth Time]` usage-cycle headers (final button labeled `Nth Time -> 1st Time`), `[XX% Chance]` random-weight headers (`.f-effects-container` supports 2-layer choice selection), `Select N Options (...)`, and `OPTION_TRANSLATIONS`.
   - `EMPTY_EFFECTS_FALLBACK`: `"No class passives."`, `"No append skills."`, `"No skill effects."`, `"No Noble Phantasm effects."`.
 - **Stage & Form Synchronization**: `_syncAllCardsToForm`, `_setServantAscensionStage`, `_applyStageSlotNames`, and `_applyStageIdentity` synchronize the Saint Graph stage, `.f-form-selector-bar` (for non-Mash multi-form Servants; clicks on already-active `.f-option-btn` are ignored), hero face icon, skill/NP Rank Up icon toggles, and stage-overwritten NP/skill names (`modalState.activeSgEntry`). Selecting a Spiritron Dress Saint Graph resolves `targetStage = entry.ascensionStage || (entry.kind === "costume" ? "1" : null)` so ascension buttons stay synced.
-- **Rank Up Icon Toggles**: `_updateCardStrengthenUI()` in `src/scripts/servant-info/detail-modal-combat.js` renders 1 or 2 toggleable `32×32px` icon buttons (`.f-strengthen-btn` wrapping `.f-strengthen-icon` with local lossless WebP `public/icons/rankup_skill.webp` or `public/icons/rankup_np.webp`) for `sortedTiers.slice(1)`, defaulting all tiers ON (colored) and toggling cumulatively between colored (`active`, `slot.activeTier >= tier`) and monochrome (`inactive`, grayscale + reduced opacity; clicking an active tier steps down to the previous supported tier in `sortedTiers`, while clicking an inactive tier activates up to that tier).
+- **Rank Up Icon Toggles**: `_updateCardStrengthenUI()` in `src/scripts/servant-info/detail-modal-combat.js` renders 1 or 2 toggleable `24×24px` icon buttons (`.f-strengthen-btn` wrapping `.f-strengthen-icon` with local lossless WebP `public/icons/rankup_skill.webp` or `public/icons/rankup_np.webp`) inside a `32px` vertically centered `.f-section-header` row (`box-sizing: content-box; min-height: 32px`) for `sortedTiers.slice(1)`, defaulting all tiers ON (colored) and toggling cumulatively between colored (`active`, `slot.activeTier >= tier`) and monochrome (`inactive`, grayscale + reduced opacity; clicking an active tier steps down to the previous supported tier in `sortedTiers`, while clicking an inactive tier activates up to that tier).
 - **Tier-Colored Rank Up Markers**: `annotateRankUpEffects()`, `diffInlineTokens()`, `advancePastEffectNote()` (advances past adjacent `{{icon:...}}` tokens so icons display before `[▲1]`/`[▲2]`), `formatAnnotatedEffectLine()`, and `getCooldownRankUpTiers()` in `src/scripts/servant-info-app.js` render `.f-rankup-marks` / `.f-rankup-mark` (`--rankup-1`, `--rankup-2` in `BaseLayout.astro`) on upgraded effect values (including both Special Attack and NP damage multipliers) and skill cooldown reductions.
 
 ## Python Converter Package & Static JSON Schema

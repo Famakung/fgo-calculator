@@ -182,8 +182,8 @@ export const detailModalCombatMethods = {
         DOMFactory.el("img", "f-strengthen-icon", {
           src: iconSrc,
           alt: "",
-          width: "32",
-          height: "32",
+          width: "24",
+          height: "24",
           decoding: "async",
         }),
       );

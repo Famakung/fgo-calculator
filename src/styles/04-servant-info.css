@@ -127,11 +127,14 @@
   gap: 8px;
 }
 .f-section-header {
+  box-sizing: content-box;
   display: flex;
   align-items: center;
+  align-content: center;
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  min-height: 32px;
   border-bottom: 2px solid var(--border);
   padding-bottom: 6px;
 }
@@ -184,8 +187,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   border-radius: 6px;
@@ -196,8 +199,8 @@
 }
 .f-strengthen-icon {
   display: block;
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
   object-fit: contain;
   transition:
     filter 0.15s ease,
@@ -216,7 +219,7 @@
   align-items: center;
   gap: 4px;
   font-size: 0.82rem;
-  line-height: 1.45;
+  line-height: 1.25;
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -410,6 +413,7 @@
 .f-rankup-marks {
   display: inline-flex;
   align-items: center;
+  line-height: 1;
 }
 .f-rankup-mark {
   color: var(--rankup-1);

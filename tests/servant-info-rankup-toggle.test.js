@@ -320,12 +320,12 @@ function assertBtnState(btn, { colored, src, label }) {
   const img = btn.querySelector("img.f-strengthen-icon");
   assert.ok(img, "expected .f-strengthen-icon inside button");
   assert.equal(img.getAttribute("src"), src);
-  assert.equal(img.getAttribute("width"), "32");
-  assert.equal(img.getAttribute("height"), "32");
+  assert.equal(img.getAttribute("width"), "24");
+  assert.equal(img.getAttribute("height"), "24");
   assert.equal(img.getAttribute("alt"), "");
 }
 
-test("1-rank-up Skill and NP render single 32px icon toggle defaulting ON", async () => {
+test("1-rank-up Skill and NP render single 24px icon toggle defaulting ON", async () => {
   const { ServantInfoGrid: ServantInfoApp } = await import("../src/scripts/servant-info-grid.js");
   await ServantInfoApp._ensureDetailModalLoaded();
 
