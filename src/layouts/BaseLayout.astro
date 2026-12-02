@@ -70,6 +70,8 @@ const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop o
       var lastEtag = null;
       var dismissedBuild = 0;
       var inFlight = false;
+      var CHECK_INTERVAL_MS = 300000;
+      var lastCheckAt = Date.now();
       function showBanner(targetBuild) {
         if (!document.body) { setTimeout(function () { showBanner(targetBuild); }, 100); return; }
         if (document.getElementById("fgo-newver")) return;
@@ -121,12 +123,16 @@ const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop o
         document.body.appendChild(bar);
       }
       function check() {
-        if (inFlight) return;
+        if (inFlight || document.visibilityState === "hidden") return;
+        var now = Date.now();
+        if (now - lastCheckAt < CHECK_INTERVAL_MS) return;
+        lastCheckAt = now;
         inFlight = true;
-        fetch(url, { cache: "no-store", headers: lastEtag ? { "If-None-Match": lastEtag } : {} })
+        fetch(url, { cache: "no-cache" })
           .then(function (r) {
-            if (r.status === 304 || !r.ok) return null;
+            if (!r.ok) return null;
             var etag = r.headers.get("ETag");
+            if (etag && etag === lastEtag) return null;
             if (etag) lastEtag = etag;
             return r.text();
           })
@@ -141,8 +147,10 @@ const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop o
           .catch(function () {})
           .finally(function () { inFlight = false; });
       }
-      check();
-      setInterval(check, 30000);
+      setInterval(check, CHECK_INTERVAL_MS);
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") check();
+      });
       window.addEventListener("focus", check);
     })();
     </script>

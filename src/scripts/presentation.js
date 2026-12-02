@@ -24,11 +24,10 @@ export const DOMFactory = {
   },
 
   createLazyImg(src, className, attrs = {}) {
-    const img = this.el("img", className, { src, ...attrs });
-    if (!attrs.loading) {
-      img.loading = "lazy";
-    }
-    img.decoding = "async";
+    const { loading = "lazy", decoding = "async", ...rest } = attrs;
+    const img = this.el("img", className, { loading, decoding, ...rest, src });
+    img.loading = loading;
+    img.decoding = decoding;
     return img;
   },
 
