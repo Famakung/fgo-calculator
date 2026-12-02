@@ -116,6 +116,7 @@ export const TabNavigator = {
       triggerPrefetch(tab, "switch");
 
       const revealPanel = () => {
+        document.documentElement.removeAttribute("data-tab-css-pending");
         document.querySelectorAll(".tab-panel").forEach((p) => {
           p.classList.remove("active");
           p.removeAttribute?.("aria-busy");

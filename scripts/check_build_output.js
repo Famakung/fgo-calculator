@@ -242,6 +242,7 @@ const FORBIDDEN_STATIC_IMPORTS = {
   "main-entry": ["selectors-chunk", "domain-chunk", "servant-info-detail-chunk", "ce-data-chunk"],
   "servant-info-lazy": ["servant-info-detail-chunk", "selectors-chunk", "domain-chunk", "ce-data-chunk"],
   "bond-lazy": ["selectors-chunk"],
+  "ce-filter-chunk": ["selectors-chunk"],
   "event-lazy": ["selectors-chunk", "ce-data-chunk", "event-shop-modal-chunk"],
 };
 
