@@ -9,13 +9,6 @@
   justify-items: start;
   text-align: left;
 }
-@media (width < 380px) {
-  #ceOverlapModal .cefilter-combo-grid,
-  .cefilter-combo-grid {
-    grid-template-columns: minmax(0, 1fr);
-    padding: 4px;
-  }
-}
 
 /* === Moved from 00-core.css: CE Filter rules === */
 .cefilter-subtabs {
@@ -313,4 +306,11 @@
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-light);
+}
+@media (width < 380px) {
+  #ceOverlapModal .cefilter-combo-grid,
+  .cefilter-combo-grid {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 4px;
+  }
 }

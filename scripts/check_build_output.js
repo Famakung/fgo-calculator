@@ -208,7 +208,7 @@ for (const [label, readCss] of [
 }
 
 const cssFiles = fs.readdirSync(path.join(distDir, "_astro")).filter((f) => f.endsWith(".css"));
-for (const tabCss of ["01-bond", "02-ce-filter", "03-event-shop", "04-servant-info"]) {
+for (const tabCss of ["01-bond", "02-ce-filter", "03-event-shop", "04-servant-info", "05-modals"]) {
   if (!cssFiles.some((f) => f.startsWith(`${tabCss}.`) || f.startsWith(`${tabCss}-`))) {
     assertions.push(`missing lazy tab stylesheet in dist/_astro/: ${tabCss}`);
   }

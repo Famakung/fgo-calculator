@@ -1,6 +1,6 @@
 import { CEList } from "../data.js";
 import { DOMFactory, CollapsibleFactory } from "../presentation.js";
-import { ModalFocus, bindClickableItem } from "./modal-a11y.js";
+import { ModalFocus, bindClickableItem, revealModalWithStyles, cancelModalReveal } from "./modal-a11y.js";
 import { createVirtualGrid } from "./virtual-grid.js";
 
 /* ============================================
@@ -44,11 +44,13 @@ export const CESelector = {
     this.buildFilterArea();
     const modal = document.getElementById("ceModal");
     if (modal) {
-      modal.classList.add("open");
-    }
-    this.renderGrid(CEList);
-    if (modal) {
-      ModalFocus.open(modal);
+      revealModalWithStyles(modal, () => {
+        modal.classList.add("open");
+        this.renderGrid(CEList);
+        ModalFocus.open(modal);
+      });
+    } else {
+      this.renderGrid(CEList);
     }
   },
 
@@ -63,6 +65,7 @@ export const CESelector = {
     }
     const modal = document.getElementById("ceModal");
     if (modal) {
+      cancelModalReveal(modal);
       modal.classList.remove("open");
       ModalFocus.close(modal);
     }

@@ -371,6 +371,21 @@ test("Bond selectors load dynamically, CE match worker uses createWorkerClient, 
   const bondLazy = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "bond-lazy.js"), "utf8");
   assert.ok(!bondLazy.includes("./selectors.js"), "bond-lazy.js must not statically import selectors.js");
 
+  const bondApp = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "bond-app.js"), "utf8");
+  assert.ok(
+    !bondApp.includes("requestIdleCallback") && bondApp.includes('addEventListener("pointerenter", warmSelectors'),
+    "bond-app.js must warm selectors on grid interaction rather than requestIdleCallback",
+  );
+
+  const virtualGrid = fs.readFileSync(
+    path.join(process.cwd(), "src", "scripts", "selectors", "virtual-grid.js"),
+    "utf8",
+  );
+  assert.ok(
+    virtualGrid.includes("renderedCols") && virtualGrid.includes("paintWindow(false)"),
+    "virtual-grid.js must track renderedCols and call paintWindow(false) in ResizeObserver",
+  );
+
   const astroCfg = fs.readFileSync(path.join(process.cwd(), "astro.config.mjs"), "utf8");
   assert.ok(
     astroCfg.includes('bond: [findChunk("bond-lazy"), findChunk("domain-chunk")]') &&
@@ -402,6 +417,11 @@ test("Bond selectors load dynamically, CE match worker uses createWorkerClient, 
     "00-core.css must have balanced braces",
   );
   assert.ok(bondCss.includes(".ce-badges {\n  width: 100%;\n}"), "01-bond.css must include .ce-badges width");
+  const ceFilterCss = fs.readFileSync(path.join(process.cwd(), "src", "styles", "02-ce-filter.css"), "utf8");
+  assert.ok(
+    ceFilterCss.lastIndexOf("@media (width < 380px)") > ceFilterCss.indexOf("\n.cefilter-combo-grid {"),
+    "02-ce-filter.css must place @media (width < 380px) after .cefilter-combo-grid",
+  );
 
   for (const rel of [
     "src/scripts/servant-info-grid.js",

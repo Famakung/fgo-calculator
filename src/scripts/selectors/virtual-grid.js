@@ -13,6 +13,8 @@ export function createVirtualGrid({
   let items = [];
   let renderedStart = -1;
   let renderedEnd = -1;
+  let renderedCols = -1;
+  const renderedNodes = new Map();
   let rafId = 0;
   let retryRafId = 0;
   let ro = null;
@@ -67,12 +69,28 @@ export function createVirtualGrid({
     retryRafId = 0;
   };
 
+  const getNode = (i) => {
+    let node = renderedNodes.get(i);
+    if (!node) {
+      node = renderItem(items[i], i);
+      renderedNodes.set(i, node);
+    }
+    return node;
+  };
+  const pruneNodes = (start, end) => {
+    for (const key of renderedNodes.keys()) {
+      if (key < start || key >= end) renderedNodes.delete(key);
+    }
+  };
+
   const paintWindow = (force = false) => {
     if (!container) return;
     container.setAttribute?.("data-total-items", String(items.length));
     if (items.length === 0) {
       renderedStart = 0;
       renderedEnd = 0;
+      renderedCols = -1;
+      renderedNodes.clear();
       container.replaceChildren();
       return;
     }
@@ -80,8 +98,10 @@ export function createVirtualGrid({
       if (!force && renderedStart === 0 && renderedEnd === items.length) return;
       renderedStart = 0;
       renderedEnd = items.length;
+      renderedCols = -1;
+      pruneNodes(0, items.length);
       const frag = document.createDocumentFragment();
-      for (let i = 0; i < items.length; i++) frag.appendChild(renderItem(items[i], i));
+      for (let i = 0; i < items.length; i++) frag.appendChild(getNode(i));
       container.replaceChildren(frag);
       return;
     }
@@ -90,14 +110,16 @@ export function createVirtualGrid({
       if (force || renderedStart !== 0 || renderedEnd !== limit) {
         renderedStart = 0;
         renderedEnd = limit;
+        renderedCols = -1;
+        pruneNodes(0, limit);
         const frag = document.createDocumentFragment();
-        for (let i = 0; i < limit; i++) frag.appendChild(renderItem(items[i], i));
+        for (let i = 0; i < limit; i++) frag.appendChild(getNode(i));
         container.replaceChildren(frag);
       }
       if (!retryRafId && typeof requestAnimationFrame === "function") {
         retryRafId = requestAnimationFrame(() => {
           retryRafId = 0;
-          if (container && container.clientHeight > 0) paintWindow(true);
+          if (container && container.clientHeight > 0) paintWindow(false);
         });
       }
       return;
@@ -114,9 +136,19 @@ export function createVirtualGrid({
     const startIdx = startRow * cols;
     const endIdx = Math.min(items.length, endRow * cols);
 
-    if (!force && startIdx === renderedStart && endIdx === renderedEnd) return;
+    if (
+      !force &&
+      startIdx === renderedStart &&
+      endIdx === renderedEnd &&
+      (cols === renderedCols || (startRow === 0 && endRow === totalRows))
+    ) {
+      renderedCols = cols;
+      return;
+    }
+    renderedCols = cols;
     renderedStart = startIdx;
     renderedEnd = endIdx;
+    pruneNodes(startIdx, endIdx);
 
     const frag = document.createDocumentFragment();
     if (startRow > 0) {
@@ -124,7 +156,7 @@ export function createVirtualGrid({
       frag.appendChild(topSpacer);
     }
     for (let i = startIdx; i < endIdx; i++) {
-      frag.appendChild(renderItem(items[i], i));
+      frag.appendChild(getNode(i));
     }
     if (endRow < totalRows) {
       if (bottomSpacer.style) bottomSpacer.style.height = `${Math.max(0, (totalRows - endRow) * rowStride - gap)}px`;
@@ -154,9 +186,10 @@ export function createVirtualGrid({
         if (!container || container.clientHeight === 0 || container.clientWidth === 0) {
           renderedStart = -1;
           renderedEnd = -1;
+          renderedCols = -1;
           return;
         }
-        paintWindow(true);
+        paintWindow(false);
       });
       ro.observe(container);
     }
@@ -168,6 +201,8 @@ export function createVirtualGrid({
       items = Array.isArray(nextItems) ? nextItems : [];
       renderedStart = -1;
       renderedEnd = -1;
+      renderedCols = -1;
+      renderedNodes.clear();
       if (resetScroll && container) container.scrollTop = 0;
       const caf = globalThis.cancelAnimationFrame;
       if (retryRafId && typeof caf === "function") {
@@ -178,6 +213,7 @@ export function createVirtualGrid({
       paintWindow(true);
     },
     refresh() {
+      renderedNodes.clear();
       ensureBound();
       paintWindow(true);
     },
@@ -192,6 +228,8 @@ export function createVirtualGrid({
       bound = false;
       renderedStart = -1;
       renderedEnd = -1;
+      renderedCols = -1;
+      renderedNodes.clear();
     },
   };
 }

@@ -6,6 +6,7 @@ import { resultsRenderMethods } from "./bond/results-render.js";
 import { persistenceMethods } from "./bond/persistence.js";
 import { cancelBondCompute } from "./workers/bond-client.js";
 import { createStore } from "./state.js";
+import { loadTabStylesheet } from "./tab-styles.js";
 
 export const BondApp = {
   state: null,
@@ -43,8 +44,8 @@ export const BondApp = {
             this._refs = mod;
             return mod;
           });
-      this._selectorsPromise = loader
-        .then((refs) => {
+      this._selectorsPromise = Promise.all([loader, loadTabStylesheet("modals")])
+        .then(([refs]) => {
           if (!this._selectorsInitialized) {
             refs.ServantSelector.init();
             refs.AscensionSelector.init();
@@ -169,17 +170,11 @@ export const BondApp = {
       const warmSelectors = () => {
         void this._loadSelectors();
       };
+      servantGrid.addEventListener("pointerenter", warmSelectors, { once: true });
+      servantGrid.addEventListener("focusin", warmSelectors, { once: true });
       servantGrid.addEventListener("pointerdown", warmSelectors, { once: true });
       servantGrid.addEventListener("dragstart", warmSelectors, { once: true });
       servantGrid.setAttribute("data-hydrated", "1");
-    }
-    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(
-        () => {
-          void this._loadSelectors();
-        },
-        { timeout: 2500 },
-      );
     }
   },
 

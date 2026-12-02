@@ -23,6 +23,7 @@
 
 import puppeteer from "puppeteer";
 import { SERVANT_DATA } from "../src/scripts/data/servants.js";
+import { ServantSort } from "../src/scripts/servant-filters.js";
 
 const url = process.argv[2] || "http://localhost:3000/fgo-calculator/";
 const errors = [];
@@ -156,8 +157,22 @@ try {
   } catch {
     errors.push("ce filter: #cefilterResults never filled with .cefilter-servant-card");
   }
+  await page
+    .waitForFunction(
+      () =>
+        (self.__workerMessages || []).some((d) => {
+          const list = Array.isArray(d?.results) ? d.results : d?.result?.results;
+          return Array.isArray(list) && list.length > 0;
+        }),
+      { timeout: 5000 },
+    )
+    .catch(() => {});
   const workerResults = await page.evaluate(
-    () => (self.__workerMessages || []).filter((d) => d && Array.isArray(d.results) && d.results.length > 0).length,
+    () =>
+      (self.__workerMessages || []).filter((d) => {
+        const list = Array.isArray(d?.results) ? d.results : d?.result?.results;
+        return Array.isArray(list) && list.length > 0;
+      }).length,
   );
   console.log(`NOTE: ${cards} Bond Gain CE card(s), ${workerResults} worker result message(s)`);
   if (workerResults === 0) errors.push("ce filter: worker sent no message carrying a non-empty results array");
@@ -1223,6 +1238,7 @@ try {
   }
 
   await page.click('.tab-btn[data-tab="event"]');
+  await page.waitForSelector("#panel-event.active", { timeout: 15000 });
   const eventBtn = await page.evaluate(() => {
     const btn = document.getElementById("calculateBtn");
     const actions = btn.parentElement;
@@ -1240,6 +1256,7 @@ try {
     };
   });
   await page.click('.tab-btn[data-tab="bond"]');
+  await page.waitForSelector("#panel-bond.active", { timeout: 15000 });
   if (!eventBtn.inActions || eventBtn.card !== "Shop Requirements")
     errors.push(
       `event tab(K5): #calculateBtn is not inside the Shop Requirements .bond-card-actions--end — ${JSON.stringify(eventBtn)}`,
@@ -1390,12 +1407,19 @@ try {
       box.dispatchEvent(new Event("change"));
     }, n);
 
+  const waitBondCalcDone = () =>
+    page.waitForFunction(
+      () => document.getElementById("bondCalculateBtn")?.getAttribute("aria-busy") !== "true",
+      { timeout: 15000 },
+    );
+
   await setTeapotCount(1);
   await page.click("#teapotToggle");
   if (!(await page.evaluate(() => document.getElementById("teapotToggle").checked))) {
     errors.push("teapot: clicking the switch did not leave #teapotToggle checked");
   }
   await page.click("#bondCalculateBtn");
+  await waitBondCalcDone();
   await page.waitForSelector("#bondResultContent .bond-result-servant-card", { timeout: 15000 });
   const teapotSplit = await readTeapot();
   if (teapotSplit.grids !== 2) {
@@ -1443,6 +1467,7 @@ try {
 
   await page.click("#teapotToggle");
   await page.click("#bondCalculateBtn");
+  await waitBondCalcDone();
   const teapotRemoved = await readTeapot();
   const afterRemove = await page.evaluate(() => ({
     checked: document.getElementById("teapotToggle").checked,
@@ -1478,6 +1503,7 @@ try {
   /* A stock that reaches the end of the plan pays every run, so one boosted block, its own level
      breakdown, and no Remove row — but only once Calculate is clicked. */
   await page.click("#bondCalculateBtn");
+  await waitBondCalcDone();
   const enough = await readTeapot();
   if (
     enough.grids !== 1 ||
@@ -1763,6 +1789,11 @@ try {
   /* The sort row beside the Filter button: the grid re-orders on it, the choice is remembered with the rest
      of the picker row, and a Grand Duel group that names one class greys Class out and falls back to ID. */
   const cnoOf = (id) => (SERVANT_DATA[id] ? SERVANT_DATA[id].collectionNo : 0);
+  const rarityOf = (id) => {
+    const t = SERVANT_DATA[id]?.traits;
+    return ServantSort.rarity(Array.isArray(t) ? t : Object.values(t || {}).flat());
+  };
+  const isSortedBy = (ids, cmp) => ids.every((id, i) => i === 0 || cmp(ids[i - 1], id) <= 0);
   const gridIds = () =>
     page.evaluate(() =>
       [...document.querySelectorAll("#servantPickerGrid .servant-picker-item")].map((item) => {
@@ -1865,7 +1896,9 @@ try {
     rarityAsc.join() === ascIds.join() ||
     rarityFlags.by !== "rarity" ||
     rarityFlags.order !== "desc" ||
-    rarityDesc.join() !== rarityAsc.slice().reverse().join() ||
+    !isSortedBy(rarityAsc, (a, b) => rarityOf(a) - rarityOf(b) || cnoOf(a) - cnoOf(b)) ||
+    !isSortedBy(rarityDesc, (a, b) => rarityOf(b) - rarityOf(a) || cnoOf(b) - cnoOf(a)) ||
+    rarityOf(rarityDesc[0]) <= rarityOf(rarityAsc[0]) ||
     reopened.by !== "rarity" ||
     reopened.order !== "desc" ||
     classAsc.length !== ascIds.length ||
@@ -1960,6 +1993,7 @@ try {
     );
   }
   await page.click("#bondCalculateBtn");
+  await waitBondCalcDone();
   const gdPlan = await readTeapot();
   if (!gdPlan.boosted || !/^3,164\(/.test(gdPlan.boosted.info)) {
     errors.push(
