@@ -490,6 +490,7 @@
 #servantInfoModal .servant-modal-content {
   height: calc(var(--screen-h) - 32px);
   max-height: calc(var(--screen-h) - 32px);
+  width: min(95%, calc(var(--screen-h) - 32px));
 }
 #servantInfoModal .servant-info-modal-body {
   flex: 1;
@@ -516,6 +517,9 @@
   opacity: 0.75;
 }
 @media (width >= 580px) {
+  #servantInfoModal .servant-modal-content {
+    width: min(90%, calc(var(--screen-h) - 32px));
+  }
   .f-profile-table {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
