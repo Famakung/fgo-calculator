@@ -131,9 +131,12 @@ export const partySlotMethods = {
       chip.appendChild(fb);
     }
 
-    const openSelector = () => {
+    const openSelector = async () => {
+      const seq = ++this._selectorOpenSeq;
       const callbacks = this._createCECallbacks(slotIndex, position);
-      this._refs.CESelector.open(position, false, callbacks);
+      const refs = await this._loadSelectors();
+      if (seq !== this._selectorOpenSeq) return;
+      refs.CESelector.open(position, false, callbacks);
     };
     // Click to re-pick this position via main CE selector.
     chip.addEventListener("click", openSelector);
@@ -226,12 +229,15 @@ export const partySlotMethods = {
 
   /* Pending Slot: the hole is a null in the slot's own list, so partyPool skips it while the picker is
      open and cancelling splices it back out. */
-  addCE(slotIndex, position) {
+  async addCE(slotIndex, position) {
+    const seq = ++this._selectorOpenSeq;
+    const refs = await this._loadSelectors();
+    if (seq !== this._selectorOpenSeq) return;
     const slot = this.state.slots[slotIndex];
     if (!slot) return;
     slot.ces[position] = null;
     this._notifySlots([slotIndex]);
-    this._refs.CESelector.open(position, true, this._createCECallbacks(slotIndex, position));
+    refs.CESelector.open(position, true, this._createCECallbacks(slotIndex, position));
   },
 
   _notifySlots(indices) {
@@ -313,349 +319,355 @@ export const partySlotMethods = {
   },
 
   _buildSingleSlot(i, bondTabActive, firstPortraitState, portraitQueue, ceQueue) {
-      const slotData = this.state.slots[i] || defaultSlot();
-      const isFrontline = i < BOND_CONSTANTS.FRONTLINE_SIZE;
-      const slotClass = isFrontline ? "servant-slot servant-slot--frontline" : "servant-slot servant-slot--backline";
-      const slot = DOMFactory.el("div", slotClass);
-      slot.dataset.slotIndex = i;
+    const slotData = this.state.slots[i] || defaultSlot();
+    const isFrontline = i < BOND_CONSTANTS.FRONTLINE_SIZE;
+    const slotClass = isFrontline ? "servant-slot servant-slot--frontline" : "servant-slot servant-slot--backline";
+    const slot = DOMFactory.el("div", slotClass);
+    slot.dataset.slotIndex = i;
 
-      if (slotData.servantId) {
-        // --- Filled slot ---
-        slot.style.cursor = "grab";
+    if (slotData.servantId) {
+      // --- Filled slot ---
+      slot.style.cursor = "grab";
 
-        // Portrait area (clickable to open selector)
-        const portraitArea = DOMFactory.el("div", "servant-slot-select-btn");
-        const servant = ServantData.getServant(slotData.servantId);
-        if (servant) {
-          const ascension = ServantData.getDefaultAscension(slotData.servantId, slotData.ascension);
-          const imgSrc = ServantData.getImageForAscension(servant.id, ascension);
-          const isFirstPortrait = bondTabActive && firstPortraitState.count === 0;
-          if (isFirstPortrait) firstPortraitState.count++;
-          const imgAttrs = {
-            alt: servant.name,
-            draggable: "false",
-            ...(isFirstPortrait ? { fetchpriority: "high" } : {}),
-          };
-          let portraitEl;
-          if (servant.altImage && !servant.hasAscensions) {
-            const { wrap, imgA, imgB } = DOMFactory.createDeferredSwapImg({
-              className: "servant-slot-portrait",
-              attrs: imgAttrs,
-              fallbackId: servant.id,
-            });
-            portraitEl = wrap;
-            portraitQueue.push({ img: imgA, src: imgSrc, altImg: imgB, altSrc: servant.altImage });
-          } else {
-            portraitEl = DOMFactory.createDeferredImg("servant-slot-portrait", imgAttrs);
-            DOMFactory.addAscensionFallback(portraitEl, servant.id);
-            portraitQueue.push({ img: portraitEl, src: imgSrc });
-          }
-          portraitArea.appendChild(portraitEl);
+      // Portrait area (clickable to open selector)
+      const portraitArea = DOMFactory.el("div", "servant-slot-select-btn");
+      const servant = ServantData.getServant(slotData.servantId);
+      if (servant) {
+        const ascension = ServantData.getDefaultAscension(slotData.servantId, slotData.ascension);
+        const imgSrc = ServantData.getImageForAscension(servant.id, ascension);
+        const isFirstPortrait = bondTabActive && firstPortraitState.count === 0;
+        if (isFirstPortrait) firstPortraitState.count++;
+        const imgAttrs = {
+          alt: servant.name,
+          draggable: "false",
+          ...(isFirstPortrait ? { fetchpriority: "high" } : {}),
+        };
+        let portraitEl;
+        if (servant.altImage && !servant.hasAscensions) {
+          const { wrap, imgA, imgB } = DOMFactory.createDeferredSwapImg({
+            className: "servant-slot-portrait",
+            attrs: imgAttrs,
+            fallbackId: servant.id,
+          });
+          portraitEl = wrap;
+          portraitQueue.push({ img: imgA, src: imgSrc, altImg: imgB, altSrc: servant.altImage });
         } else {
-          const fb = DOMFactory.el("div", "servant-slot-portrait-fallback");
-          fb.textContent = slotData.servantId;
-          portraitArea.appendChild(fb);
+          portraitEl = DOMFactory.createDeferredImg("servant-slot-portrait", imgAttrs);
+          DOMFactory.addAscensionFallback(portraitEl, servant.id);
+          portraitQueue.push({ img: portraitEl, src: imgSrc });
         }
-
-        const selectorSlotIndex = i;
-        portraitArea.addEventListener("click", () => {
-          this._refs.ServantSelector.open(
-            selectorSlotIndex,
-            false,
-            this._createServantCallbacks(selectorSlotIndex),
-            this._pickerOptions(),
-          );
-        });
-        portraitArea.style.cursor = "pointer";
-
-        // Badges: Frontline bonus and/or Bond >= 15 bonus (placed at top-left outside servant portrait)
-        const slotType = slotData.type || "normal";
-        const hasFrontlineBadge = isFrontline;
-        const hasBond15Badge = slotType === "normal" && !!slotData.bond15;
-
-        if (hasFrontlineBadge || hasBond15Badge) {
-          const badgeContainer = DOMFactory.el("div", "servant-slot-frontline-badge");
-
-          const createBadge = (isAll, percentText, titleText, altText) => {
-            const item = DOMFactory.el("div", "servant-slot-badge-item");
-            const badgeImg = DOMFactory.el("img", "", {
-              src: "icons/bond_icon.webp",
-              alt: altText,
-              title: titleText,
-              draggable: "false",
-            });
-            item.appendChild(badgeImg);
-
-            const overlay = DOMFactory.el("div", "servant-slot-badge-overlay");
-            if (isAll) {
-              const scope = DOMFactory.el("span", "servant-slot-badge-scope");
-              scope.textContent = "All";
-              overlay.appendChild(scope);
-            }
-            const percent = DOMFactory.el(
-              "span",
-              isAll ? "servant-slot-badge-percent" : "servant-slot-badge-percent servant-slot-badge-percent--single",
-            );
-            percent.textContent = percentText;
-            overlay.appendChild(percent);
-
-            item.appendChild(overlay);
-            return item;
-          };
-
-          // 1. Frontline bonus badge (Starting Member: +20% self for normal, +4% All for support)
-          if (hasFrontlineBadge) {
-            const isAll = slotType === "support";
-            const percentText = isAll ? "+4%" : "+20%";
-            const titleText = isAll ? "Starting member support: +4% Bond (All)" : "Starting member: +20% Bond (Self)";
-            const altText = isAll ? "Support (+4% All)" : "Frontline (+20%)";
-            badgeContainer.appendChild(createBadge(isAll, percentText, titleText, altText));
-          }
-
-          // 2. Bond >= 15 bonus badge (+25% All)
-          // Always present in any slot if Bond >= 15 is checked; displayed below +self 20% when in starting member
-          if (hasBond15Badge) {
-            badgeContainer.appendChild(
-              createBadge(true, "+25%", "Bond \u226515: +25% Bond (All)", "Bond \u226515 (+25% All)"),
-            );
-          }
-
-          slot.appendChild(badgeContainer);
-        }
-
-        slot.appendChild(portraitArea);
-
-        // Info area: name + type dropdown + bond input
-        const info = DOMFactory.el("div", "servant-slot-info");
-
-        const nameEl = DOMFactory.el("div", "servant-slot-name");
-        const primaryName = servant ? ServantData.getAscensionName(servant.id, slotData.ascension) : slotData.servantId;
-        DOMFactory.fillSwapName(nameEl, primaryName, servant?.altName);
-        info.appendChild(nameEl);
-
-        // Type dropdown
-        const typeRow = DOMFactory.el("div", "input-row");
-        const typeSelect = DOMFactory.el("select", "select-field", { id: `slotType_${i}` });
-        const typeOpts = [
-          { value: "normal", text: "Normal Servant" },
-          { value: "support", text: "Support Servant" },
-        ];
-        typeOpts.forEach((opt) => {
-          const o = DOMFactory.el("option", null, { value: opt.value });
-          o.textContent = opt.text;
-          if (opt.value === (slotData.type || "normal")) o.selected = true;
-          typeSelect.appendChild(o);
-        });
-        typeRow.appendChild(typeSelect);
-        info.appendChild(typeRow);
-
-        const typeSlotIndex = i;
-        typeSelect.addEventListener("change", () => {
-          this.flushInputsToState();
-          this.state.slots[typeSlotIndex].type = typeSelect.value;
-          if (typeSelect.value === "support") {
-            this.state.slots[typeSlotIndex].maxBond = false;
-            this.state.slots[typeSlotIndex].bond15 = false;
-          }
-          this.saveState();
-          this._notifySlots([typeSlotIndex]);
-        });
-
-        // Controls: checkboxes + bond required input
-        const isSupport = slotType === "support";
-        const isBondHidden = isSupport || !!slotData.maxBond;
-
-        /* Checkboxes row: "Max Bond" and "Bond >=15". A support servant has neither, so the row is not
-           built at all; it used to sit here invisible, holding the height of a row nobody can reach. */
-        if (!isSupport) {
-          const checkboxRow = DOMFactory.el("div", "bond-checkbox-row");
-
-          const maxBondLabel = DOMFactory.el("label", "bond-checkbox-label");
-          const maxBondCheckbox = DOMFactory.el("input", "bond-checkbox", {
-            type: "checkbox",
-            id: `slotMaxBond_${i}`,
-          });
-          if (slotData.maxBond) maxBondCheckbox.checked = true;
-          const maxBondText = DOMFactory.el("span");
-          maxBondText.textContent = "Max Bond";
-          maxBondLabel.appendChild(maxBondCheckbox);
-          maxBondLabel.appendChild(maxBondText);
-          checkboxRow.appendChild(maxBondLabel);
-
-          const bond15Label = DOMFactory.el("label", "bond-checkbox-label");
-          const bond15Checkbox = DOMFactory.el("input", "bond-checkbox", {
-            type: "checkbox",
-            id: `slotBond15_${i}`,
-          });
-          if (slotData.bond15) bond15Checkbox.checked = true;
-          const bond15Text = DOMFactory.el("span");
-          bond15Text.textContent = "Bond \u226515";
-          bond15Label.appendChild(bond15Checkbox);
-          bond15Label.appendChild(bond15Text);
-          checkboxRow.appendChild(bond15Label);
-
-          info.appendChild(checkboxRow);
-
-          maxBondCheckbox.addEventListener("change", () => {
-            this.flushInputsToState();
-            slotData.maxBond = maxBondCheckbox.checked;
-            this.saveState();
-            this._notifySlots([i]);
-          });
-
-          bond15Checkbox.addEventListener("change", () => {
-            this.flushInputsToState();
-            slotData.bond15 = bond15Checkbox.checked;
-            this.saveState();
-            this._notifySlots([i]);
-          });
-        }
-
-        /* Bond level selects, then the point box the player reads off the in-game bond screen. A support
-           or Max Bond slot prices nothing level by level, so those fields are never built for it — and
-           the essence block below moves up into the space they used to reserve. */
-        const bondGrowth = ServantData.getBondGrowth(slotData.servantId);
-        const maxLevel = bondGrowth ? bondGrowth.length - 1 : BOND_CONSTANTS.MAX_BOND_LEVEL - 1;
-        const currentLevel = Math.min(Validator.clamp(slotData.bondLevel, 0, maxLevel), maxLevel);
-        const targetLevel = Math.round(Validator.clamp(slotData.targetLevel, currentLevel + 1, maxLevel + 1));
-        // A slot with an empty box (fresh pick, or an old save) starts on its own level's cost. The
-        // player's own figure and their own tick are left alone here; only the controls set those.
-        if (bondGrowth && !slotData.bondNeeded) {
-          slotData.bondNeeded = bondGrowth[currentLevel];
-          this.saveState();
-        }
-
-        const levelValues = (from, to) => {
-          const out = [];
-          for (let v = from; v <= to; v++) out.push(v);
-          return out;
-        };
-
-        if (!isBondHidden) {
-          const levelBox = (refKey, labelText, id, values, selected, onChange) => {
-            const box = DOMFactory.el("div", "bond-input-box");
-            const label = DOMFactory.el("label", "bond-input-box-label", { for: id });
-            label.textContent = labelText;
-            const select = DOMFactory.el("select", "bond-input-box-field bond-level-select", { id });
-            values.forEach((value) => {
-              const opt = DOMFactory.el("option", null, { value: String(value) });
-              opt.textContent = String(value);
-              if (value === selected) opt.selected = true;
-              select.appendChild(opt);
-            });
-            select.addEventListener("change", () => onChange(select.value));
-            this.elements[refKey] = select;
-            box.appendChild(label);
-            box.appendChild(select);
-            return box;
-          };
-
-          // Moving off a level always re-prices the box from the table — the old level's figure is stale.
-          const currentBox = levelBox(
-            `slotBondLv_${i}`,
-            "Current Lv.",
-            `slotBondLv_${i}`,
-            levelValues(0, maxLevel),
-            currentLevel,
-            (value) => {
-              this.flushInputsToState();
-              const next = Math.round(Validator.clamp(value, 0, maxLevel));
-              slotData.bondLevel = next;
-              if (slotData.targetLevel <= next) slotData.targetLevel = next + 1;
-              if (bondGrowth) slotData.bondNeeded = bondGrowth[next];
-              // The +25% all-servant bonus belongs to bond 15+, so the box follows the level both ways.
-              slotData.bond15 = next >= BOND_CONSTANTS.BOND_BONUS_LEVEL;
-              this.saveState();
-              this._notifySlots([i]);
-            },
-          );
-
-          const targetBox = levelBox(
-            `slotBondTgt_${i}`,
-            "Target Lv.",
-            `slotBondTgt_${i}`,
-            levelValues(currentLevel + 1, maxLevel + 1),
-            targetLevel,
-            (value) => {
-              this.flushInputsToState();
-              slotData.targetLevel = Math.round(Validator.clamp(value, currentLevel + 1, maxLevel + 1));
-              this.saveState();
-            },
-          );
-
-          const levelRow = DOMFactory.el("div", "bond-level-row");
-          levelRow.appendChild(currentBox);
-          levelRow.appendChild(targetBox);
-          info.appendChild(levelRow);
-
-          // Bond input box with border label
-          const inputBox = DOMFactory.el("div", "bond-input-box");
-          const inputLabel = DOMFactory.el("label", "bond-input-box-label", { for: `slotBond_${i}` });
-          inputLabel.textContent = "Next Lv. Required";
-          const input = DOMFactory.el("input", "bond-input-box-field", {
-            type: "number",
-            id: `slotBond_${i}`,
-            min: "0",
-            max: String(BOND_CONSTANTS.MAX_BOND_NEEDED),
-            value: String(slotData.bondNeeded || 0),
-          });
-          inputBox.appendChild(inputLabel);
-          inputBox.appendChild(input);
-          info.appendChild(inputBox);
-          this.elements[`slotBond_${i}`] = input;
-        }
-
-        // The essences belong to this card, so they follow the point box — or take its place.
-        info.appendChild(this._buildSlotCEs(slotData, i, ceQueue));
-
-        // Remove button
-        const removeSlotIndex = i;
-        const removeBtn = DOMFactory.el("button", "servant-remove-btn", { type: "button" });
-        removeBtn.textContent = "\u2715";
-        removeBtn.title = "Remove servant";
-        removeBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.removeSlot(removeSlotIndex);
-        });
-        slot.appendChild(removeBtn);
-
-        slot.appendChild(info);
+        portraitArea.appendChild(portraitEl);
       } else {
-        // --- Empty slot (Add Servant) ---
-        slot.classList.add("servant-add-slot");
-        slot.setAttribute("role", "button");
-        slot.setAttribute("tabindex", "0");
+        const fb = DOMFactory.el("div", "servant-slot-portrait-fallback");
+        fb.textContent = slotData.servantId;
+        portraitArea.appendChild(fb);
+      }
 
-        const addPortrait = DOMFactory.el("div", "servant-slot-portrait-fallback");
-        addPortrait.textContent = "+";
-        slot.appendChild(addPortrait);
+      const selectorSlotIndex = i;
+      portraitArea.addEventListener("click", async () => {
+        const seq = ++this._selectorOpenSeq;
+        const refs = await this._loadSelectors();
+        if (seq !== this._selectorOpenSeq) return;
+        refs.ServantSelector.open(
+          selectorSlotIndex,
+          false,
+          this._createServantCallbacks(selectorSlotIndex),
+          this._pickerOptions(),
+        );
+      });
+      portraitArea.style.cursor = "pointer";
 
-        const addInfo = DOMFactory.el("div");
-        const addLabel = DOMFactory.el("div", "servant-slot-name");
-        addLabel.textContent = "Add Servant";
-        addInfo.appendChild(addLabel);
-        slot.appendChild(addInfo);
+      // Badges: Frontline bonus and/or Bond >= 15 bonus (placed at top-left outside servant portrait)
+      const slotType = slotData.type || "normal";
+      const hasFrontlineBadge = isFrontline;
+      const hasBond15Badge = slotType === "normal" && !!slotData.bond15;
 
-        const selectorSlotIndex = i;
-        const openServantSelector = () => {
-          this._refs.ServantSelector.open(
-            selectorSlotIndex,
-            true,
-            this._createServantCallbacks(selectorSlotIndex),
-            this._pickerOptions(),
-          );
-        };
-        slot.addEventListener("click", openServantSelector);
-        slot.addEventListener("keydown", (e) => {
-          if (e.target !== slot) return;
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            openServantSelector();
+      if (hasFrontlineBadge || hasBond15Badge) {
+        const badgeContainer = DOMFactory.el("div", "servant-slot-frontline-badge");
+
+        const createBadge = (isAll, percentText, titleText, altText) => {
+          const item = DOMFactory.el("div", "servant-slot-badge-item");
+          const badgeImg = DOMFactory.el("img", "", {
+            src: "icons/bond_icon.webp",
+            alt: altText,
+            title: titleText,
+            draggable: "false",
+          });
+          item.appendChild(badgeImg);
+
+          const overlay = DOMFactory.el("div", "servant-slot-badge-overlay");
+          if (isAll) {
+            const scope = DOMFactory.el("span", "servant-slot-badge-scope");
+            scope.textContent = "All";
+            overlay.appendChild(scope);
           }
+          const percent = DOMFactory.el(
+            "span",
+            isAll ? "servant-slot-badge-percent" : "servant-slot-badge-percent servant-slot-badge-percent--single",
+          );
+          percent.textContent = percentText;
+          overlay.appendChild(percent);
+
+          item.appendChild(overlay);
+          return item;
+        };
+
+        // 1. Frontline bonus badge (Starting Member: +20% self for normal, +4% All for support)
+        if (hasFrontlineBadge) {
+          const isAll = slotType === "support";
+          const percentText = isAll ? "+4%" : "+20%";
+          const titleText = isAll ? "Starting member support: +4% Bond (All)" : "Starting member: +20% Bond (Self)";
+          const altText = isAll ? "Support (+4% All)" : "Frontline (+20%)";
+          badgeContainer.appendChild(createBadge(isAll, percentText, titleText, altText));
+        }
+
+        // 2. Bond >= 15 bonus badge (+25% All)
+        // Always present in any slot if Bond >= 15 is checked; displayed below +self 20% when in starting member
+        if (hasBond15Badge) {
+          badgeContainer.appendChild(
+            createBadge(true, "+25%", "Bond \u226515: +25% Bond (All)", "Bond \u226515 (+25% All)"),
+          );
+        }
+
+        slot.appendChild(badgeContainer);
+      }
+
+      slot.appendChild(portraitArea);
+
+      // Info area: name + type dropdown + bond input
+      const info = DOMFactory.el("div", "servant-slot-info");
+
+      const nameEl = DOMFactory.el("div", "servant-slot-name");
+      const primaryName = servant ? ServantData.getAscensionName(servant.id, slotData.ascension) : slotData.servantId;
+      DOMFactory.fillSwapName(nameEl, primaryName, servant?.altName);
+      info.appendChild(nameEl);
+
+      // Type dropdown
+      const typeRow = DOMFactory.el("div", "input-row");
+      const typeSelect = DOMFactory.el("select", "select-field", { id: `slotType_${i}` });
+      const typeOpts = [
+        { value: "normal", text: "Normal Servant" },
+        { value: "support", text: "Support Servant" },
+      ];
+      typeOpts.forEach((opt) => {
+        const o = DOMFactory.el("option", null, { value: opt.value });
+        o.textContent = opt.text;
+        if (opt.value === (slotData.type || "normal")) o.selected = true;
+        typeSelect.appendChild(o);
+      });
+      typeRow.appendChild(typeSelect);
+      info.appendChild(typeRow);
+
+      const typeSlotIndex = i;
+      typeSelect.addEventListener("change", () => {
+        this.flushInputsToState();
+        this.state.slots[typeSlotIndex].type = typeSelect.value;
+        if (typeSelect.value === "support") {
+          this.state.slots[typeSlotIndex].maxBond = false;
+          this.state.slots[typeSlotIndex].bond15 = false;
+        }
+        this.saveState();
+        this._notifySlots([typeSlotIndex]);
+      });
+
+      // Controls: checkboxes + bond required input
+      const isSupport = slotType === "support";
+      const isBondHidden = isSupport || !!slotData.maxBond;
+
+      /* Checkboxes row: "Max Bond" and "Bond >=15". A support servant has neither, so the row is not
+           built at all; it used to sit here invisible, holding the height of a row nobody can reach. */
+      if (!isSupport) {
+        const checkboxRow = DOMFactory.el("div", "bond-checkbox-row");
+
+        const maxBondLabel = DOMFactory.el("label", "bond-checkbox-label");
+        const maxBondCheckbox = DOMFactory.el("input", "bond-checkbox", {
+          type: "checkbox",
+          id: `slotMaxBond_${i}`,
+        });
+        if (slotData.maxBond) maxBondCheckbox.checked = true;
+        const maxBondText = DOMFactory.el("span");
+        maxBondText.textContent = "Max Bond";
+        maxBondLabel.appendChild(maxBondCheckbox);
+        maxBondLabel.appendChild(maxBondText);
+        checkboxRow.appendChild(maxBondLabel);
+
+        const bond15Label = DOMFactory.el("label", "bond-checkbox-label");
+        const bond15Checkbox = DOMFactory.el("input", "bond-checkbox", {
+          type: "checkbox",
+          id: `slotBond15_${i}`,
+        });
+        if (slotData.bond15) bond15Checkbox.checked = true;
+        const bond15Text = DOMFactory.el("span");
+        bond15Text.textContent = "Bond \u226515";
+        bond15Label.appendChild(bond15Checkbox);
+        bond15Label.appendChild(bond15Text);
+        checkboxRow.appendChild(bond15Label);
+
+        info.appendChild(checkboxRow);
+
+        maxBondCheckbox.addEventListener("change", () => {
+          this.flushInputsToState();
+          slotData.maxBond = maxBondCheckbox.checked;
+          this.saveState();
+          this._notifySlots([i]);
+        });
+
+        bond15Checkbox.addEventListener("change", () => {
+          this.flushInputsToState();
+          slotData.bond15 = bond15Checkbox.checked;
+          this.saveState();
+          this._notifySlots([i]);
         });
       }
 
-      return slot;
+      /* Bond level selects, then the point box the player reads off the in-game bond screen. A support
+           or Max Bond slot prices nothing level by level, so those fields are never built for it — and
+           the essence block below moves up into the space they used to reserve. */
+      const bondGrowth = ServantData.getBondGrowth(slotData.servantId);
+      const maxLevel = bondGrowth ? bondGrowth.length - 1 : BOND_CONSTANTS.MAX_BOND_LEVEL - 1;
+      const currentLevel = Math.min(Validator.clamp(slotData.bondLevel, 0, maxLevel), maxLevel);
+      const targetLevel = Math.round(Validator.clamp(slotData.targetLevel, currentLevel + 1, maxLevel + 1));
+      // A slot with an empty box (fresh pick, or an old save) starts on its own level's cost. The
+      // player's own figure and their own tick are left alone here; only the controls set those.
+      if (bondGrowth && !slotData.bondNeeded) {
+        slotData.bondNeeded = bondGrowth[currentLevel];
+        this.saveState();
+      }
+
+      const levelValues = (from, to) => {
+        const out = [];
+        for (let v = from; v <= to; v++) out.push(v);
+        return out;
+      };
+
+      if (!isBondHidden) {
+        const levelBox = (refKey, labelText, id, values, selected, onChange) => {
+          const box = DOMFactory.el("div", "bond-input-box");
+          const label = DOMFactory.el("label", "bond-input-box-label", { for: id });
+          label.textContent = labelText;
+          const select = DOMFactory.el("select", "bond-input-box-field bond-level-select", { id });
+          values.forEach((value) => {
+            const opt = DOMFactory.el("option", null, { value: String(value) });
+            opt.textContent = String(value);
+            if (value === selected) opt.selected = true;
+            select.appendChild(opt);
+          });
+          select.addEventListener("change", () => onChange(select.value));
+          this.elements[refKey] = select;
+          box.appendChild(label);
+          box.appendChild(select);
+          return box;
+        };
+
+        // Moving off a level always re-prices the box from the table — the old level's figure is stale.
+        const currentBox = levelBox(
+          `slotBondLv_${i}`,
+          "Current Lv.",
+          `slotBondLv_${i}`,
+          levelValues(0, maxLevel),
+          currentLevel,
+          (value) => {
+            this.flushInputsToState();
+            const next = Math.round(Validator.clamp(value, 0, maxLevel));
+            slotData.bondLevel = next;
+            if (slotData.targetLevel <= next) slotData.targetLevel = next + 1;
+            if (bondGrowth) slotData.bondNeeded = bondGrowth[next];
+            // The +25% all-servant bonus belongs to bond 15+, so the box follows the level both ways.
+            slotData.bond15 = next >= BOND_CONSTANTS.BOND_BONUS_LEVEL;
+            this.saveState();
+            this._notifySlots([i]);
+          },
+        );
+
+        const targetBox = levelBox(
+          `slotBondTgt_${i}`,
+          "Target Lv.",
+          `slotBondTgt_${i}`,
+          levelValues(currentLevel + 1, maxLevel + 1),
+          targetLevel,
+          (value) => {
+            this.flushInputsToState();
+            slotData.targetLevel = Math.round(Validator.clamp(value, currentLevel + 1, maxLevel + 1));
+            this.saveState();
+          },
+        );
+
+        const levelRow = DOMFactory.el("div", "bond-level-row");
+        levelRow.appendChild(currentBox);
+        levelRow.appendChild(targetBox);
+        info.appendChild(levelRow);
+
+        // Bond input box with border label
+        const inputBox = DOMFactory.el("div", "bond-input-box");
+        const inputLabel = DOMFactory.el("label", "bond-input-box-label", { for: `slotBond_${i}` });
+        inputLabel.textContent = "Next Lv. Required";
+        const input = DOMFactory.el("input", "bond-input-box-field", {
+          type: "number",
+          id: `slotBond_${i}`,
+          min: "0",
+          max: String(BOND_CONSTANTS.MAX_BOND_NEEDED),
+          value: String(slotData.bondNeeded || 0),
+        });
+        inputBox.appendChild(inputLabel);
+        inputBox.appendChild(input);
+        info.appendChild(inputBox);
+        this.elements[`slotBond_${i}`] = input;
+      }
+
+      // The essences belong to this card, so they follow the point box — or take its place.
+      info.appendChild(this._buildSlotCEs(slotData, i, ceQueue));
+
+      // Remove button
+      const removeSlotIndex = i;
+      const removeBtn = DOMFactory.el("button", "servant-remove-btn", { type: "button" });
+      removeBtn.textContent = "\u2715";
+      removeBtn.title = "Remove servant";
+      removeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.removeSlot(removeSlotIndex);
+      });
+      slot.appendChild(removeBtn);
+
+      slot.appendChild(info);
+    } else {
+      // --- Empty slot (Add Servant) ---
+      slot.classList.add("servant-add-slot");
+      slot.setAttribute("role", "button");
+      slot.setAttribute("tabindex", "0");
+
+      const addPortrait = DOMFactory.el("div", "servant-slot-portrait-fallback");
+      addPortrait.textContent = "+";
+      slot.appendChild(addPortrait);
+
+      const addInfo = DOMFactory.el("div");
+      const addLabel = DOMFactory.el("div", "servant-slot-name");
+      addLabel.textContent = "Add Servant";
+      addInfo.appendChild(addLabel);
+      slot.appendChild(addInfo);
+
+      const selectorSlotIndex = i;
+      const openServantSelector = async () => {
+        const seq = ++this._selectorOpenSeq;
+        const refs = await this._loadSelectors();
+        if (seq !== this._selectorOpenSeq) return;
+        refs.ServantSelector.open(
+          selectorSlotIndex,
+          true,
+          this._createServantCallbacks(selectorSlotIndex),
+          this._pickerOptions(),
+        );
+      };
+      slot.addEventListener("click", openServantSelector);
+      slot.addEventListener("keydown", (e) => {
+        if (e.target !== slot) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openServantSelector();
+        }
+      });
+    }
+
+    return slot;
   },
 
   setServant(slotIndex, servantId, ascension) {

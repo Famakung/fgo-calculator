@@ -3,6 +3,7 @@ import { ServantFilters } from "../domain.js";
 import { FilterModalController } from "../filter-sections.js";
 import { DOMFactory, ComboCardRenderer } from "../presentation.js";
 import { ModalFocus } from "./modal-a11y.js";
+import { isTabStylesheetLoaded, loadTabStylesheet } from "../tab-styles.js";
 import { computeServantOverlapGroups, cancelComboCompute } from "../workers/combo-client.js";
 
 /* ============================================
@@ -108,6 +109,10 @@ export const CEServantOverlap = {
     this._groups = [];
     const grid = document.getElementById("ceOverlapGrid");
     if (grid) grid.replaceChildren();
+    if (!isTabStylesheetLoaded("modals")) {
+      await loadTabStylesheet("modals");
+      if (reqId !== this._overlapRequestId) return;
+    }
     this._modal.classList.add("open");
     ModalFocus.open(this._modal);
 

@@ -3,7 +3,7 @@ import { DEBOUNCE_MS } from "../constants.js";
 import { ServantSort, ServantFilters } from "../domain.js";
 import { FilterModalController } from "../filter-sections.js";
 import { DOMFactory, debounce } from "../presentation.js";
-import { MAX_SEARCH, ModalFocus, bindClickableItem } from "./modal-a11y.js";
+import { MAX_SEARCH, ModalFocus, bindClickableItem, revealModalWithStyles, cancelModalReveal } from "./modal-a11y.js";
 import { createVirtualGrid } from "./virtual-grid.js";
 
 /* ============================================
@@ -158,11 +158,13 @@ export const ServantSelector = {
     this.syncPickerControls();
     const modal = document.getElementById("servantModal");
     if (modal) {
-      modal.classList.add("open");
-    }
-    this.renderGrid(this.getFilteredServants());
-    if (modal) {
-      ModalFocus.open(modal);
+      revealModalWithStyles(modal, () => {
+        modal.classList.add("open");
+        this.renderGrid(this.getFilteredServants());
+        ModalFocus.open(modal);
+      });
+    } else {
+      this.renderGrid(this.getFilteredServants());
     }
   },
 
@@ -203,6 +205,7 @@ export const ServantSelector = {
     }
     const modal = document.getElementById("servantModal");
     if (modal) {
+      cancelModalReveal(modal);
       modal.classList.remove("open");
       ModalFocus.close(modal);
     }

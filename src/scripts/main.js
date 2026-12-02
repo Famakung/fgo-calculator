@@ -93,16 +93,24 @@ if (typeof window !== "undefined") {
 }
 
 // Kick off active tab module fetch + lightweight servant index immediately so it overlaps with DOMContentLoaded
-const indexReady = ServantData.loadIndex().catch((e) => console.warn("Failed to load servant index:", e));
+let _indexPromise = null;
+const ensureIndex = () =>
+  (_indexPromise ||= ServantData.loadIndex().catch((e) => {
+    _indexPromise = null;
+    console.warn("Failed to load servant index:", e);
+  }));
 if (initialActiveTab === "servantinfo") {
+  ensureIndex();
   loadServantInfo();
 } else if (initialActiveTab === "bond") {
+  ensureIndex();
   ServantData.loadFullTraits().catch(() => {});
   ServantData.loadBondGrowth().catch(() => {});
   loadBond();
 } else if (initialActiveTab === "event") {
   loadEvent();
 } else {
+  ensureIndex();
   ServantData.loadFullTraits().catch(() => {});
   loadCEFilter();
   loadSelectors();
@@ -116,7 +124,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const initCEFilter = async () => {
     try {
       const [, , { CEFilterApp }, { CEFilterPicker, CEServantOverlap }] = await Promise.all([
-        indexReady,
+        ensureIndex(),
         ServantData.loadFullTraits(),
         loadCEFilter(),
         loadSelectors(),
@@ -146,7 +154,7 @@ document.addEventListener("DOMContentLoaded", () => {
   // Lazy-load servant info tab
   const initServantInfo = async () => {
     try {
-      const [, mod] = await Promise.all([indexReady, loadServantInfo()]);
+      const [, mod] = await Promise.all([ensureIndex(), loadServantInfo()]);
       mod.initServantInfo();
     } catch (e) {
       console.warn("Failed to load Servant Info module:", e);
@@ -158,7 +166,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const initBond = async () => {
     try {
       const [, , , mod] = await Promise.all([
-        indexReady,
+        ensureIndex(),
         ServantData.loadFullTraits(),
         ServantData.loadBondGrowth(),
         loadBond(),
@@ -190,13 +198,14 @@ document.addEventListener("DOMContentLoaded", () => {
     servantinfo: (intent) => {
       if (intent === "hover" && isConstrainedConnection()) return false;
       if (intent === "hover") prefetchTabStylesheet("servantinfo", { allowPreload: true });
+      if (intent === "switch") ensureIndex();
       return loadServantInfo();
     },
     cefilter: (intent) => {
       if (intent === "hover" && isConstrainedConnection()) return false;
       if (intent === "hover") prefetchTabStylesheet("cefilter", { allowPreload: true });
       const tasks = [loadCEFilter(), loadSelectors()];
-      if (intent === "switch") tasks.push(ServantData.loadFullTraits?.());
+      if (intent === "switch") tasks.push(ensureIndex(), ServantData.loadFullTraits?.());
       return Promise.all(tasks);
     },
     bond: (intent) => {
@@ -204,7 +213,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (intent === "hover") prefetchTabStylesheet("bond", { allowPreload: true });
       const tasks = [loadBond()];
       if (intent === "switch") {
-        tasks.push(ServantData.loadFullTraits?.(), ServantData.loadBondGrowth?.());
+        tasks.push(ensureIndex(), ServantData.loadFullTraits?.(), ServantData.loadBondGrowth?.());
       }
       return Promise.all(tasks);
     },
@@ -235,6 +244,7 @@ document.addEventListener("DOMContentLoaded", () => {
       for (const tab of VALID_TABS) {
         if (tab !== activeTab) prefetchTabStylesheet(tab, { allowPreload: true });
       }
+      prefetchTabStylesheet("modals", { allowPreload: true });
     };
     if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
       window.requestIdleCallback(run, { timeout: 2000 });

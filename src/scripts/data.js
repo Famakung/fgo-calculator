@@ -143,7 +143,10 @@ export const ServantData = {
       return this.servants;
     }
     if (!this._indexPromise) {
-      this._indexPromise = fetch(assetUrl("data/servants-index.json"))
+      this._indexPromise = fetch(assetUrl("data/servants-index.json"), {
+        mode: "cors",
+        credentials: "same-origin",
+      })
         .then((resp) => {
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           return resp.json();

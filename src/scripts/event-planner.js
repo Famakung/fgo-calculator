@@ -82,10 +82,8 @@ export const EventPlanner = {
       ...this.state,
       plans: {
         ...this.state.plans,
-        [key]: EventShop.sanitizePlans(
-          { selectedEventId: eventId, plans: { [key]: this.state.plans[key] } },
-          [snap],
-        ).plans[key],
+        [key]: EventShop.sanitizePlans({ selectedEventId: eventId, plans: { [key]: this.state.plans[key] } }, [snap])
+          .plans[key],
       },
     };
     return snap;

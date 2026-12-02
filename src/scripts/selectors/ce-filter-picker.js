@@ -1,7 +1,7 @@
 import { TraitCEs } from "../data.js";
 import { DEBOUNCE_MS } from "../constants.js";
 import { DOMFactory, debounce } from "../presentation.js";
-import { ModalFocus, bindClickableItem } from "./modal-a11y.js";
+import { ModalFocus, bindClickableItem, revealModalWithStyles, cancelModalReveal } from "./modal-a11y.js";
 
 /* ============================================
    BOND GAIN CE PICKER
@@ -67,18 +67,22 @@ export const CEFilterPicker = {
     this._callbacks?.getCEMatches?.();
     this._ceMatchEntries = this._callbacks?.getCEMatchEntries?.() || {};
 
-    this.renderGrid(traitCEs);
-
     const modal = document.getElementById("ceFilterModal");
     if (modal) {
-      modal.classList.add("open");
-      ModalFocus.open(modal);
+      revealModalWithStyles(modal, () => {
+        this.renderGrid(traitCEs);
+        modal.classList.add("open");
+        ModalFocus.open(modal);
+      });
+    } else {
+      this.renderGrid(traitCEs);
     }
   },
 
   close() {
     const modal = document.getElementById("ceFilterModal");
     if (modal) {
+      cancelModalReveal(modal);
       modal.classList.remove("open");
       ModalFocus.close(modal);
     }

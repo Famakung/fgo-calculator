@@ -633,7 +633,7 @@ input.eshop-require-display {
   cursor: pointer;
   user-select: none;
 } /* The modal's own scroll list: `.cefilter-modal-body` (markup) carries the house scroll lock whitelist, this carries the 4px row rhythm of a shop list and the flex floor that stops 19 draft rows from squashing inside `max-height`. */
-.eshop-modal-list {
+.cefilter-modal-body.eshop-modal-list {
   gap: 4px;
   min-width: 0;
 }

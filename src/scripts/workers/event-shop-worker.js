@@ -1,11 +1,11 @@
-import { EventShop } from "../domain/event-shop.js";
+import { farmPlan } from "../domain/event-shop-solver.js";
 import { Calculator } from "../domain/bond.js";
 
 self.onmessage = function (e) {
   const { type, reqId, payload } = e.data || {};
   try {
     if (type === "farmPlan") {
-      const result = EventShop.farmPlan(payload);
+      const result = farmPlan(payload);
       self.postMessage({ type: "result", reqId, result });
       return;
     }

@@ -87,25 +87,41 @@ async function cacheFirst(request, cacheName, relPath = "") {
   }
 }
 
+const SWR_DEDUP_MS = 3000;
+const _swrInflight = new Map();
+const _swrLastFetched = new Map();
+
 function staleWhileRevalidate(event, request, cacheName) {
   return caches.open(cacheName).then(async (cache) => {
+    const url = request.url;
     const cached = await cache.match(request);
-    const networkPromise = fetch(request)
-      .then((response) => {
-        if (response && response.ok) {
-          cache.put(request, response.clone()).catch(() => {});
-        }
-        return response;
-      })
-      .catch(() => null);
+    const revalidate = () => {
+      if (_swrInflight.has(url)) return _swrInflight.get(url);
+      const p = fetch(request)
+        .then((response) => {
+          if (response && response.ok) {
+            _swrLastFetched.set(url, Date.now());
+            cache.put(request, response.clone()).catch(() => {});
+          }
+          return response;
+        })
+        .catch(() => null)
+        .finally(() => {
+          _swrInflight.delete(url);
+        });
+      _swrInflight.set(url, p);
+      return p;
+    };
 
     if (cached) {
-      event.waitUntil(networkPromise);
+      if (!_swrInflight.has(url) && Date.now() - (_swrLastFetched.get(url) || 0) >= SWR_DEDUP_MS) {
+        event.waitUntil(revalidate());
+      }
       return cached;
     }
 
-    const networkResponse = await networkPromise;
-    if (networkResponse) return networkResponse;
+    const networkResponse = await revalidate();
+    if (networkResponse) return networkResponse.clone();
     return new Response(JSON.stringify({ error: "Offline and not cached" }), {
       status: 503,
       headers: { "Content-Type": "application/json" },

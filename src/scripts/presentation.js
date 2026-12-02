@@ -298,4 +298,8 @@ export function createProgressiveLoader(concurrency = 6) {
   };
 }
 
+export function formatServantNo(collectionNo, id) {
+  return collectionNo > 0 ? `No.${String(collectionNo).padStart(3, "0")}` : `ID.${id}`;
+}
+
 export { debounce };

@@ -29,6 +29,24 @@ export function createWorkerClient({ createWorker, fallback, terminateOnSupersed
     inFlight = false;
   };
 
+  const resolveFallback = (reqId, reqType, reqPayload) => {
+    Promise.resolve()
+      .then(() => fallback(reqType, reqPayload))
+      .then(
+        (result) => {
+          if (reqId === latestReqId) {
+            resolvePending({ stale: false, result });
+          }
+        },
+        (err) => {
+          console.warn("Worker fallback failed:", err);
+          if (reqId === latestReqId) {
+            resolvePending({ stale: false, result: null });
+          }
+        },
+      );
+  };
+
   const ensureWorker = () => {
     if (worker) return worker;
     if (typeof Worker === "undefined") return null;
@@ -49,13 +67,7 @@ export function createWorkerClient({ createWorker, fallback, terminateOnSupersed
         console.warn("Worker computation error:", data.message);
         const reqPayload = pending ? pending.payload : undefined;
         const reqType = pending ? pending.type : undefined;
-        try {
-          const result = fallback(reqType, reqPayload);
-          resolvePending(data.reqId === latestReqId ? { stale: false, result } : { stale: true, result: null });
-        } catch (err) {
-          console.warn("Worker fallback failed:", err);
-          resolvePending({ stale: false, result: null });
-        }
+        resolveFallback(data.reqId, reqType, reqPayload);
       }
     };
 
@@ -66,13 +78,7 @@ export function createWorkerClient({ createWorker, fallback, terminateOnSupersed
       const reqType = pending ? pending.type : undefined;
       terminateWorker();
       if (reqId === latestReqId && pending) {
-        try {
-          const result = fallback(reqType, reqPayload);
-          resolvePending(reqId === latestReqId ? { stale: false, result } : { stale: true, result: null });
-        } catch (err) {
-          console.warn("Worker fallback failed:", err);
-          resolvePending({ stale: false, result: null });
-        }
+        resolveFallback(reqId, reqType, reqPayload);
       } else {
         resolvePending({ stale: true, result: null });
       }
@@ -94,8 +100,15 @@ export function createWorkerClient({ createWorker, fallback, terminateOnSupersed
 
       const activeWorker = ensureWorker();
       if (!activeWorker) {
-        const result = fallback(type, payload);
-        return Promise.resolve(reqId === latestReqId ? { stale: false, result } : { stale: true, result: null });
+        return Promise.resolve()
+          .then(() => fallback(type, payload))
+          .then(
+            (result) => (reqId === latestReqId ? { stale: false, result } : { stale: true, result: null }),
+            (err) => {
+              console.warn("Worker fallback failed:", err);
+              return reqId === latestReqId ? { stale: false, result: null } : { stale: true, result: null };
+            },
+          );
       }
 
       return new Promise((resolve) => {
@@ -106,8 +119,7 @@ export function createWorkerClient({ createWorker, fallback, terminateOnSupersed
         } catch (e) {
           console.warn("Worker postMessage failed:", e);
           terminateWorker();
-          const result = fallback(type, payload);
-          resolvePending(reqId === latestReqId ? { stale: false, result } : { stale: true, result: null });
+          resolveFallback(reqId, type, payload);
         }
       });
     },
