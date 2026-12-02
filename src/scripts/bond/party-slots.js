@@ -1,6 +1,7 @@
 import { BOND_CONSTANTS, SERVANT_MAX_SLOTS } from "../constants.js";
 import { Validator, SlotCEs } from "../domain.js";
-import { ServantData, CEById, TraitNames } from "../data.js";
+import { ServantData } from "../data.js";
+import { CEById, TraitNames } from "../ce-data.js";
 import { DOMFactory, createProgressiveLoader } from "../presentation.js";
 
 /* One servant slot's shape. Every place a slot is created or cleared goes through here, so a new

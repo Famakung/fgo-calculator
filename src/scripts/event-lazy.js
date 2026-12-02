@@ -2,7 +2,7 @@
 import { EventShop } from "./domain.js";
 import { App } from "./event-shop.js";
 import { EventPlanner } from "./event-planner.js";
-import { EventShopModal } from "./event-shop-modal.js";
+import { configureEventShopModal } from "./event-shop-modal-loader.js";
 import { DOMFactory } from "./presentation.js";
 
 const NO_EVENT_OPTION = "No active event";
@@ -14,7 +14,7 @@ export async function initEvent() {
   /* The modal edits a draft of the selected event's plan and commits it whole: applyRequires
      persists, refreshNeeds folds the new totals into the tier cards (event mode only). Planner is
      inited before App so App.init already reads the loaded plan. */
-  EventShopModal.configure({
+  configureEventShopModal({
     itemsOf: (currencyId) => EventPlanner.itemsFor(currencyId),
     requiresOf: () => EventPlanner.activePlan().requires,
     currenciesOf: () => EventPlanner.currenciesForActive(),

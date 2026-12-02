@@ -1,8 +1,8 @@
 import { ServantData } from "./data.js";
 import { Validator } from "./domain.js";
 import { CEFILTER_STORAGE_KEY } from "./constants.js";
-import { DOMFactory, ComboCardRenderer, createProgressiveLoader } from "./presentation.js";
-import { ServantSelector } from "./selectors.js";
+import { DOMFactory, createProgressiveLoader } from "./presentation.js";
+import { ComboCardRenderer } from "./combo-card-renderer.js";
 import { computeSharedCEGroups, cancelComboCompute } from "./workers/combo-client.js";
 
 /* ============================================
@@ -58,12 +58,16 @@ export const ServantSelect = {
     const addBtn = document.getElementById("cefilterServantAddBtn");
     if (addBtn) {
       addBtn.addEventListener("click", () => {
-        ServantSelector.open(
-          0,
-          false,
-          { onApply: (ids) => this.setServants(ids) },
-          { skipAscension: true, multi: true, selected: this.state.pickedIds },
-        );
+        const opts = { skipAscension: true, multi: true, selected: this.state.pickedIds };
+        const onApply = (ids) => this.setServants(ids);
+        if (this._deps?.openServantPicker) {
+          this._deps.openServantPicker({ ...opts, onApply });
+          return;
+        }
+        void import("./selectors.js").then(({ ServantSelector }) => {
+          ServantSelector.init();
+          ServantSelector.open(0, false, { onApply }, opts);
+        });
       });
     }
     const clearBtn = document.getElementById("cefilterServantClearBtn");
@@ -74,7 +78,6 @@ export const ServantSelect = {
     if (this._initialized) return;
     this._initialized = true;
     this._deps = deps || {};
-    ServantSelector.init();
     this._bindEvents();
     this.state.pickedIds = this._loadPicks();
     this.renderChips();
@@ -207,20 +210,13 @@ export const ServantSelect = {
     const { groups, unshared, truncated } = result;
     this._lastGroups = groups;
 
-    const paint = () => {
-      this._paintResults();
-      this._paintNotes(groups.length, unshared, truncated);
-    };
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => requestAnimationFrame(paint));
-    } else {
-      paint();
-    }
+    this._paintResults();
+    this._paintNotes(groups.length, unshared, truncated);
   },
 
-  _buildGrid(shown, queue = null) {
+  _buildGrid(shown, queue = null, eagerCount = shown.length) {
     const grid = DOMFactory.el("div", "cefilter-combo-grid");
-    shown.forEach((group) => grid.appendChild(this._buildCard(group, queue)));
+    shown.forEach((group, idx) => grid.appendChild(this._buildCard(group, idx < eagerCount ? queue : null)));
     return grid;
   },
 
@@ -238,7 +234,8 @@ export const ServantSelect = {
     if (this.state.currentPage > totalPages) this.state.currentPage = totalPages;
     const start = (this.state.currentPage - 1) * pageSize;
     const queue = [];
-    wrapper.replaceChildren(this._buildGrid(groups.slice(start, start + pageSize), queue));
+    const eagerCount = this._getCols() * 2;
+    wrapper.replaceChildren(this._buildGrid(groups.slice(start, start + pageSize), queue, eagerCount));
     this._renderPagination(totalPages);
     this._imageLoader.start(queue);
   },

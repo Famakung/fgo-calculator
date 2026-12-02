@@ -697,3 +697,68 @@ input.eshop-require-display:active {
     width: 72px;
   }
 }
+
+.deficit-item {
+  background: var(--bg);
+  border: 2px solid var(--border);
+  text-align: center;
+  padding: 16px;
+  border-radius: var(--radius-sm);
+}
+.deficit-label {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-bottom: 4px;
+}
+.deficit-value {
+  font-family: ui-monospace, monospace;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.quest-results {
+  background: var(--bg);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 24px;
+  margin-top: 12px;
+}
+.quest-title {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-align: center;
+  margin-bottom: 20px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.quest-item {
+  background: var(--card);
+  padding: 20px 16px;
+  border-radius: var(--radius-sm);
+  text-align: center;
+  border: 2px solid var(--border);
+}
+.quest-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.quest-count {
+  font-family: ui-monospace, monospace;
+  font-size: 2.5rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+.quest-label {
+  font-size: 0.7rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}

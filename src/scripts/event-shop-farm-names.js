@@ -58,7 +58,21 @@ export function applySlidingName(container, text) {
 export function refreshSlidingNames(root) {
   installResizeWatcher();
   const scope = root || document;
-  scope.querySelectorAll(SLIDING_NAME_SELECTOR).forEach(measureName);
+  const names = [...scope.querySelectorAll(SLIDING_NAME_SELECTOR)];
+  if (!names.length) return;
+  for (const name of names) clearSlide(name);
+  const overflowing = [];
+  for (const name of names) {
+    const inner = name.querySelector("." + NAME_TEXT_CLASS);
+    if (!inner) continue;
+    const nameWidth = name.scrollWidth;
+    if (nameWidth - name.clientWidth > 0) {
+      overflowing.push({ name, text: inner.textContent, nameWidth });
+    }
+  }
+  for (const item of overflowing) {
+    startLoop(item.name, item.text, item.nameWidth);
+  }
 }
 
 function buildNameText(text) {
@@ -83,15 +97,6 @@ export function buildNameTrack(text) {
    animation at rest, so the measurement never sees a transformed or doubled box. A container
    without the inner span (a legacy name that never went through the restructure) has nothing to
    animate — skip it. */
-function measureName(name) {
-  clearSlide(name);
-  const inner = name.querySelector("." + NAME_TEXT_CLASS);
-  if (!inner) return;
-  const nameWidth = name.scrollWidth;
-  if (nameWidth - name.clientWidth <= 0) return;
-  startLoop(name, inner.textContent, nameWidth);
-}
-
 function startLoop(name, text, nameWidth) {
   name.replaceChildren(buildNameTrack(text));
   name.classList.add(SLIDING_CLASS);
@@ -126,10 +131,17 @@ function installResizeWatcher() {
    re-measures the live DOM. One guard flag, one observer, one never-replaced node: nothing
    accumulates across replaceChildren re-renders. Browsers without ResizeObserver keep the
    pre-R29 behavior — correct measurement whenever a render happens while the panel is visible. */
+let lastPanelWidth = -1;
 function observePanelReveal() {
   if (typeof ResizeObserver !== "function") return;
   const panel = document.getElementById(PANEL_EVENT_ID);
-  if (panel) new ResizeObserver(scheduleReslide).observe(panel);
+  if (!panel) return;
+  new ResizeObserver((entries) => {
+    const width = Math.round(entries?.[0]?.contentRect?.width ?? panel.clientWidth ?? 0);
+    if (width === lastPanelWidth) return;
+    lastPanelWidth = width;
+    if (width > 0) scheduleReslide();
+  }).observe(panel);
 }
 
 function scheduleReslide() {

@@ -1,25 +1,21 @@
 /* Versioned Service Worker for FGO Calculator (GitHub Pages subpath-safe) */
 const SW_VERSION = "__FGO_SW_VERSION__";
+const MEDIA_VERSION = "__FGO_MEDIA_VERSION__";
 const VERSION_TAG = SW_VERSION.startsWith("__") ? "dev-v1" : SW_VERSION;
-const STATIC_CACHE = `fgo-static-${VERSION_TAG}`;
+const MEDIA_TAG = MEDIA_VERSION.startsWith("__") ? "dev-v1" : MEDIA_VERSION;
+const APP_CACHE = `fgo-app-${VERSION_TAG}`;
 const DATA_CACHE = `fgo-data-${VERSION_TAG}`;
-const CACHE_PREFIXES = ["fgo-static-", "fgo-data-"];
+const MEDIA_CACHE = `fgo-media-${MEDIA_TAG}`;
+const SG_CACHE = `fgo-sg-${MEDIA_TAG}`;
+const SG_MAX_ENTRIES = 50;
+const CACHE_PREFIXES = ["fgo-static-", "fgo-app-", "fgo-data-", "fgo-media-", "fgo-sg-"];
 
-const STATIC_PREFIXES = [
-  "_astro/",
-  "icons/",
-  "buff_icons/",
-  "skill_icons/",
-  "event_shop/",
-  "servants/",
-  "craft_essences/",
-  "saint_graphs/",
-];
+const MEDIA_PREFIXES = ["icons/", "buff_icons/", "skill_icons/", "event_shop/", "servants/", "craft_essences/"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
-      .open(STATIC_CACHE)
+      .open(APP_CACHE)
       .then((cache) => cache.add(new Request(self.registration.scope, { cache: "reload" })))
       .catch(() => {}),
   );
@@ -41,8 +37,10 @@ self.addEventListener("activate", (event) => {
             .filter(
               (key) =>
                 CACHE_PREFIXES.some((prefix) => key.startsWith(prefix)) &&
-                key !== STATIC_CACHE &&
-                key !== DATA_CACHE,
+                key !== APP_CACHE &&
+                key !== DATA_CACHE &&
+                key !== MEDIA_CACHE &&
+                key !== SG_CACHE,
             )
             .map((key) => caches.delete(key)),
         ),
@@ -59,22 +57,28 @@ function getRelativePath(requestUrl) {
   return url.pathname.slice(scopePath.length).replace(/^\/+/, "");
 }
 
-function isStaticAsset(relPath) {
-  return STATIC_PREFIXES.some((prefix) => relPath.startsWith(prefix));
+function isMediaAsset(relPath) {
+  return MEDIA_PREFIXES.some((prefix) => relPath.startsWith(prefix));
 }
 
 function isDataJson(relPath) {
   return (relPath.startsWith("data/") || relPath.startsWith("servant_info/")) && relPath.endsWith(".json");
 }
 
-async function cacheFirst(request, cacheName, relPath = "") {
+async function cacheFirst(request, cacheName, relPath = "", maxEntries = 0) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   if (cached) return cached;
   try {
     const response = await fetch(request);
     if (response && response.ok) {
-      cache.put(request, response.clone()).catch(() => {});
+      await cache.put(request, response.clone()).catch(() => {});
+      if (maxEntries > 0) {
+        const keys = await cache.keys();
+        if (keys.length > maxEntries) {
+          await Promise.all(keys.slice(0, keys.length - maxEntries).map((k) => cache.delete(k)));
+        }
+      }
     } else if (response && response.status === 404 && relPath.startsWith("_astro/")) {
       self.clients
         .matchAll({ type: "window" })
@@ -130,7 +134,7 @@ function staleWhileRevalidate(event, request, cacheName) {
 }
 
 async function networkFirstNavigation(request) {
-  const cache = await caches.open(STATIC_CACHE);
+  const cache = await caches.open(APP_CACHE);
   try {
     const response = await fetch(request);
     if (response && response.ok && response.type === "basic") {
@@ -158,8 +162,18 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (isStaticAsset(relPath)) {
-    event.respondWith(cacheFirst(request, STATIC_CACHE, relPath));
+  if (relPath.startsWith("_astro/")) {
+    event.respondWith(cacheFirst(request, APP_CACHE, relPath));
+    return;
+  }
+
+  if (relPath.startsWith("saint_graphs/")) {
+    event.respondWith(cacheFirst(request, SG_CACHE, relPath, SG_MAX_ENTRIES));
+    return;
+  }
+
+  if (isMediaAsset(relPath)) {
+    event.respondWith(cacheFirst(request, MEDIA_CACHE, relPath));
     return;
   }
 

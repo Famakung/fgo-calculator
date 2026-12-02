@@ -1,7 +1,7 @@
 import { TIERS, QUEST_DROPS, IMAGE_VERSION } from "./constants.js";
 import { EventShop } from "./domain.js";
 import { DOMFactory } from "./presentation.js";
-import { EventShopModal } from "./event-shop-modal.js";
+import { openEventShopModal } from "./event-shop-modal-loader.js";
 import { applySlidingName, refreshSlidingNames } from "./event-shop-farm-names.js";
 
 /* ===...=== Event-native tier cards (Amendment A, per-event since Amendment G) ===...=== */
@@ -70,7 +70,7 @@ export function bindCurrencyModalOpen(node) {
   if (node.dataset.modalBound === "1") return;
   node.dataset.modalBound = "1";
   const openModal = () => {
-    if (node.dataset.currencyId) EventShopModal.open(node.dataset.currencyId);
+    if (node.dataset.currencyId) void openEventShopModal(node.dataset.currencyId);
   };
   node.addEventListener("click", openModal);
   node.addEventListener("keydown", (e) => {

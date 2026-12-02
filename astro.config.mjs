@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "astro/config";
+import { IMAGE_VERSION } from "./src/scripts/constants.js";
 
 function modulepreloadIntegration() {
   let resolvedBase = "/fgo-calculator/";
@@ -33,10 +34,12 @@ function modulepreloadIntegration() {
         const links = boot.map((f) => `<link rel="modulepreload" href="${base}${f}" />`).join("");
         const byTab = {
           servantinfo: [findChunk("servant-info-lazy")].filter(Boolean).map((f) => `${base}${f}`),
-          cefilter: [findChunk("ce-filter-chunk"), findChunk("selectors-chunk"), findChunk("domain-chunk")]
+          cefilter: [findChunk("ce-filter-chunk"), findChunk("ce-data-chunk"), findChunk("domain-chunk")]
             .filter(Boolean)
             .map((f) => `${base}${f}`),
-          bond: [findChunk("bond-lazy"), findChunk("domain-chunk")].filter(Boolean).map((f) => `${base}${f}`),
+          bond: [findChunk("bond-lazy"), findChunk("ce-data-chunk"), findChunk("domain-chunk")]
+            .filter(Boolean)
+            .map((f) => `${base}${f}`),
           event: [findChunk("event-lazy"), findChunk("domain-chunk")].filter(Boolean).map((f) => `${base}${f}`),
         };
         const tabScript = `<script>(function(){var t=document.documentElement.getAttribute("data-tab")||"servantinfo",m=${JSON.stringify(byTab)};(m[t]||[]).forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.href=h;document.head.appendChild(l);});})();</script>`;
@@ -56,7 +59,10 @@ function modulepreloadIntegration() {
               /* ignore */
             }
           }
-          const sw = fs.readFileSync(swPath, "utf8").replace("__FGO_SW_VERSION__", swVersion);
+          const sw = fs
+            .readFileSync(swPath, "utf8")
+            .replace("__FGO_SW_VERSION__", swVersion)
+            .replace("__FGO_MEDIA_VERSION__", `v${IMAGE_VERSION}`);
           fs.writeFileSync(swPath, sw);
         }
       },
@@ -84,16 +90,19 @@ export default defineConfig({
           // `priority` preserves the old function's first-match-wins order.
           codeSplitting: {
             groups: [
-              { name: "constants-chunk", test: /\/constants\.js$/, priority: 6 },
+              { name: "constants-chunk", test: /\/(?:constants|asset-url)\.js$/, priority: 6 },
+              { name: "ce-data-chunk", test: /\/(?:ce-data|data\/(?:craft_essences|traits))\.js$/, priority: 5 },
               { name: "data-chunk", test: /\/data\.js$/, priority: 5 },
               { name: "tab-navigator-chunk", test: /\/(?:tab-navigator|tab-styles)\.js$/, priority: 5 },
               { name: "shared-ui-chunk", test: /\/(?:servant-filters|filter-sections|presentation)\.js$/, priority: 4 },
+              { name: "combo-card-chunk", test: /\/combo-card-renderer\.js$/, priority: 4 },
               {
                 name: "domain-chunk",
                 test: /\/(?:domain\.js|domain\/(?:schema|bond|combo|quest|event-shop-helpers)\.js|ce-matcher\.js|workers\/worker-client\.js)$/,
                 priority: 4,
               },
               { name: "selectors-chunk", test: /\/selectors(?:\/.*)?\.js$/, priority: 4 },
+              { name: "event-shop-modal-chunk", test: /\/(?:event-shop-modal|event-planner-parts)\.js$/, priority: 3 },
               { name: "ce-filter-chunk", test: /\/ce-filter(?:-app|\/.*)\.js$/, priority: 2 },
               {
                 name: "servant-info-detail-chunk",

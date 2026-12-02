@@ -1,4 +1,4 @@
-import { TraitCEs } from "../data.js";
+import { TraitCEs } from "../ce-data.js";
 import { DEBOUNCE_MS } from "../constants.js";
 import { DOMFactory, debounce } from "../presentation.js";
 import { ModalFocus, bindClickableItem, revealModalWithStyles, cancelModalReveal } from "./modal-a11y.js";

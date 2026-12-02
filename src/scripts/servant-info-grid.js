@@ -286,7 +286,11 @@ export const ServantInfoGrid = {
       (s) => ServantData.getAllTraits(s.id),
     );
     this._lastFiltered = filtered;
+    this._renderPage();
+  },
 
+  _renderPage() {
+    const filtered = this._lastFiltered || [];
     const grid = document.getElementById("servantInfoResults");
     if (!grid) return;
 
@@ -398,7 +402,7 @@ export const ServantInfoGrid = {
       else {
         prevBtn.addEventListener("click", () => {
           this.state.currentPage = currentPage - 1;
-          this.render();
+          this._renderPage();
         });
       }
       frag.appendChild(prevBtn);
@@ -416,7 +420,7 @@ export const ServantInfoGrid = {
       else {
         nextBtn.addEventListener("click", () => {
           this.state.currentPage = currentPage + 1;
-          this.render();
+          this._renderPage();
         });
       }
       frag.appendChild(nextBtn);

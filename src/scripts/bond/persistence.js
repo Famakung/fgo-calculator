@@ -8,7 +8,8 @@ import {
   BOND_STORAGE_KEY,
 } from "../constants.js";
 import { Validator, SlotCEs } from "../domain.js";
-import { CEData, ServantData } from "../data.js";
+import { ServantData } from "../data.js";
+import { CEData } from "../ce-data.js";
 import { defaultSlot } from "./party-slots.js";
 
 export const persistenceMethods = {

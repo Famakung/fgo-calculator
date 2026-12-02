@@ -38,6 +38,7 @@ const baselinePath = path.join(root, "scripts", "build_baseline.json");
 // tab imports and the Bond Gain CE worker resolve to.
 const REQUIRED_CHUNKS = [
   "constants-chunk",
+  "ce-data-chunk",
   "data-chunk",
   "domain-chunk",
   "selectors-chunk",
@@ -45,13 +46,12 @@ const REQUIRED_CHUNKS = [
   "ce-filter-chunk",
   "servant-info-lazy",
   "servant-info-detail-chunk",
+  "event-shop-modal-chunk",
   "main-entry",
   "bond-lazy",
   "event-lazy",
-  "ce-match-worker",
   "event-shop-worker",
   "combo-worker",
-  "bond-worker",
   "index.astro_astro_type_script_index_0_lang",
 ];
 
@@ -217,8 +217,14 @@ for (const tabCss of ["01-bond", "02-ce-filter", "03-event-shop", "04-servant-in
 const distSwPath = path.join(distDir, "sw.js");
 if (!fs.existsSync(distSwPath)) {
   assertions.push("missing dist/sw.js");
-} else if (fs.readFileSync(distSwPath, "utf8").includes("__FGO_SW_VERSION__")) {
-  assertions.push("dist/sw.js still contains unstamped __FGO_SW_VERSION__ placeholder");
+} else {
+  const swSrc = fs.readFileSync(distSwPath, "utf8");
+  if (swSrc.includes("__FGO_SW_VERSION__")) {
+    assertions.push("dist/sw.js still contains unstamped __FGO_SW_VERSION__ placeholder");
+  }
+  if (swSrc.includes("__FGO_MEDIA_VERSION__")) {
+    assertions.push("dist/sw.js still contains unstamped __FGO_MEDIA_VERSION__ placeholder");
+  }
 }
 
 function staticImportsOf(chunkName) {
@@ -233,10 +239,10 @@ function staticImportsOf(chunkName) {
 }
 
 const FORBIDDEN_STATIC_IMPORTS = {
-  "main-entry": ["selectors-chunk", "domain-chunk", "servant-info-detail-chunk"],
-  "servant-info-lazy": ["servant-info-detail-chunk", "selectors-chunk", "domain-chunk"],
+  "main-entry": ["selectors-chunk", "domain-chunk", "servant-info-detail-chunk", "ce-data-chunk"],
+  "servant-info-lazy": ["servant-info-detail-chunk", "selectors-chunk", "domain-chunk", "ce-data-chunk"],
   "bond-lazy": ["selectors-chunk"],
-  "event-lazy": ["selectors-chunk"],
+  "event-lazy": ["selectors-chunk", "ce-data-chunk", "event-shop-modal-chunk"],
 };
 
 for (const [chunkName, forbidden] of Object.entries(FORBIDDEN_STATIC_IMPORTS)) {

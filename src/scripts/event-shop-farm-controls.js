@@ -2,7 +2,7 @@ import { DEBOUNCE_MS, TIERS } from "./constants.js";
 import { EventShop, Schema } from "./domain.js";
 import { DOMFactory, debounce } from "./presentation.js";
 import { EventPlanner } from "./event-planner.js";
-import { EventShopModal } from "./event-shop-modal.js";
+import { openEventShopModal } from "./event-shop-modal-loader.js";
 
 /* ===...=== Farm-card currency controls (Amendment H, I7, L4, N) ===...=== */
 /* The controls a farm card owns but a tier card never shows for the same currency: a currency with
@@ -117,7 +117,7 @@ export function buildShopItemsTrigger(currency) {
     "aria-label": `${currency.name} shop items`,
   });
   btn.textContent = "Shop Items";
-  btn.addEventListener("click", () => EventShopModal.open(currency.id));
+  btn.addEventListener("click", () => void openEventShopModal(currency.id));
   return btn;
 }
 

@@ -1,4 +1,4 @@
-import { CEList } from "../data.js";
+import { CEList } from "../ce-data.js";
 import { DOMFactory, CollapsibleFactory } from "../presentation.js";
 import { ModalFocus, bindClickableItem, revealModalWithStyles, cancelModalReveal } from "./modal-a11y.js";
 import { createVirtualGrid } from "./virtual-grid.js";

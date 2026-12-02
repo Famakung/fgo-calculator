@@ -1,0 +1,94 @@
+import { CEById } from "./ce-data.js";
+import { ServantData } from "./data.js";
+import { DOMFactory } from "./presentation.js";
+
+export const ComboCardRenderer = {
+  buildServantCell(entry, rowCEs, queue = null) {
+    const servant = entry.servant;
+    const { imgSrc, altImgSrc, fullName } = ServantData.resolveEntryDisplay(entry, rowCEs);
+    const cell = DOMFactory.el("div", "cefilter-combo-servant");
+    const title = servant.altName ? `${fullName} / ${servant.altName}` : fullName;
+    const badgeClasses = ["cefilter-match-badge", "cefilter-combo-servant-badge"];
+    let element;
+    if (queue) {
+      if (altImgSrc) {
+        const { wrap, imgA, imgB } = DOMFactory.createDeferredSwapImg({
+          className: badgeClasses,
+          attrs: { alt: fullName, title },
+          fallbackId: servant.id,
+        });
+        element = wrap;
+        queue.push({ img: imgA, src: imgSrc, altImg: imgB, altSrc: altImgSrc });
+      } else {
+        element = DOMFactory.createDeferredImg(badgeClasses, { alt: fullName, title });
+        DOMFactory.addAscensionFallback(element, servant.id);
+        queue.push({ img: element, src: imgSrc });
+      }
+    } else {
+      element = altImgSrc
+        ? DOMFactory.createSwapImg({
+            src: imgSrc,
+            altSrc: altImgSrc,
+            className: badgeClasses,
+            attrs: { alt: fullName, title },
+            fallbackId: servant.id,
+          })
+        : DOMFactory.createLazyImg(imgSrc, badgeClasses, { alt: fullName, title });
+      if (!altImgSrc) DOMFactory.addAscensionFallback(element, servant.id);
+    }
+    cell.appendChild(element);
+    return cell;
+  },
+
+  buildCard(group, options = {}) {
+    const { onSelectCE, membersKey = "members", queue = null } = options;
+    const card = DOMFactory.el("div", ["cefilter-servant-card", "cefilter-combo-card"]);
+
+    const ceRow = DOMFactory.el("div", ["ce-badges", "cefilter-combo-ce-row"]);
+    group.ceIds.forEach((ceId) => {
+      const ce = CEById.get(ceId);
+      if (!ce) return;
+      const isInteractive = typeof onSelectCE === "function";
+      const cell = DOMFactory.el(
+        isInteractive ? "button" : "div",
+        "cefilter-combo-ce",
+        isInteractive
+          ? {
+              type: "button",
+              "aria-label": `Select ${ce.name} in Craft Essence Select`,
+              title: ce.name,
+            }
+          : { title: ce.name },
+      );
+      let img;
+      if (queue) {
+        img = DOMFactory.createDeferredImg("cefilter-combo-ce-img", { alt: ce.name, title: ce.name });
+        DOMFactory.addSimpleFallback(img, "cefilter-match-badge-fallback", ce.id);
+        queue.push({ img, src: ce.thumbImage });
+      } else {
+        img = DOMFactory.createLazyImg(ce.thumbImage, "cefilter-combo-ce-img", { alt: ce.name, title: ce.name });
+        DOMFactory.addSimpleFallback(img, "cefilter-match-badge-fallback", ce.id);
+      }
+      cell.appendChild(img);
+      if (isInteractive) {
+        cell.addEventListener("click", (e) => {
+          e.stopPropagation();
+          onSelectCE(ceId);
+        });
+      }
+      ceRow.appendChild(cell);
+    });
+    card.appendChild(ceRow);
+
+    const servantRow = DOMFactory.el("div", ["ce-badges", "cefilter-combo-servant-row"]);
+    const rowCEs = group.ceIds.map((ceId) => CEById.get(ceId)).filter(Boolean);
+    const members = group[membersKey] || [];
+    members.forEach((entry) => {
+      if (!entry || !entry.servant) return;
+      servantRow.appendChild(this.buildServantCell(entry, rowCEs, queue));
+    });
+    card.appendChild(servantRow);
+
+    return card;
+  },
+};

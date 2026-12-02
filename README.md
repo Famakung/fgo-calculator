@@ -138,7 +138,7 @@ fgo-calculator/
 │   └── scripts/
 │       ├── main.js            # Entry: DOMContentLoaded → lazy tab init (dynamic import())
 │       ├── servant-info-lazy.js # Lazy entry: ServantInfoApp (on Servant Info tab switch)
-│       ├── servant-info-app.js # ServantInfoApp facade (servant browser, detail modal, Saint Graph viewer)
+│       ├── servant-info-grid.js # ServantInfoGrid controller (servant browser, detail modal, Saint Graph viewer)
 │       ├── servant-info/      # formatters, effect-diff, detail-modal-hero, detail-modal-combat
 │       ├── bond-lazy.js       # Lazy entry: BondApp + selectors (on Bond tab switch)
 │       ├── event-lazy.js      # Lazy entry: EventShop init (on Event tab switch)
