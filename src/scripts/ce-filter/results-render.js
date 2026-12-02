@@ -1,5 +1,6 @@
 import { ServantSort, computeCEMatchMatrix } from "../domain.js";
-import { ServantData, CEById, TraitCEs, TraitNames } from "../data.js";
+import { ServantData } from "../data.js";
+import { CEById, TraitCEs, TraitNames } from "../ce-data.js";
 import { DOMFactory, createProgressiveLoader } from "../presentation.js";
 
 export const ceFilterRenderMethods = {
@@ -36,7 +37,14 @@ export const ceFilterRenderMethods = {
     }
 
     // Apply sorting
-    filtered = this._sortEntries(filtered);
+    this._lastSorted = this._sortEntries(filtered);
+    this._renderPage();
+  },
+
+  _renderPage() {
+    const grid = document.getElementById("cefilterResults");
+    if (!grid) return;
+    const filtered = this._lastSorted || [];
 
     const pageSize = this._getPageSize();
     const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
@@ -203,7 +211,7 @@ export const ceFilterRenderMethods = {
       } else {
         prevBtn.addEventListener("click", () => {
           this.state.currentPage = currentPage - 1;
-          this.renderResults(this._lastCEFiltered);
+          this._renderPage();
         });
       }
       frag.appendChild(prevBtn);
@@ -220,7 +228,7 @@ export const ceFilterRenderMethods = {
       } else {
         nextBtn.addEventListener("click", () => {
           this.state.currentPage = currentPage + 1;
-          this.renderResults(this._lastCEFiltered);
+          this._renderPage();
         });
       }
       frag.appendChild(nextBtn);

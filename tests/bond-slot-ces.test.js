@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SlotCEs } from "../src/scripts/domain.js";
-import { CEData } from "../src/scripts/data.js";
+import { CEData } from "../src/scripts/ce-data.js";
 
 /* bond-app.js pulls in the data and DOM modules but only touches them inside its render methods, so a
    Map-backed localStorage is enough to drive loadState()/saveState(). */

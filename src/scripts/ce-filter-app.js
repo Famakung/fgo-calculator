@@ -1,10 +1,10 @@
 import { DEBOUNCE_MS, CLASS_GROUPS } from "./constants.js";
 import { Validator, ServantFilters } from "./domain.js";
 import { FilterSections, FilterModalController } from "./filter-sections.js";
-import { ServantData, CEData, CEById } from "./data.js";
+import { ServantData } from "./data.js";
+import { CEData, CEById } from "./ce-data.js";
 import { DOMFactory, debounce } from "./presentation.js";
 import { ServantSelect, CEFilterStore } from "./ce-servant-select.js";
-import { computeCEMatchInWorker } from "./ce-filter/worker-client.js";
 import { ceFilterRenderMethods } from "./ce-filter/results-render.js";
 import { isTabStylesheetLoaded, loadTabStylesheet } from "./tab-styles.js";
 
@@ -113,8 +113,17 @@ export const CEFilterApp = {
       });
     }
 
-    if (this._callbacks.initFilterPicker) this._callbacks.initFilterPicker();
-    if (this._callbacks.initOverlap) this._callbacks.initOverlap();
+    const warmSelectors = () => {
+      this._callbacks.warmSelectors?.();
+    };
+    [addBtn, document.getElementById("cefilterServantAddBtn"), document.getElementById("cefilterResults")].forEach(
+      (el) => {
+        if (!el) return;
+        el.addEventListener("pointerenter", warmSelectors, { once: true });
+        el.addEventListener("focusin", warmSelectors, { once: true });
+        el.addEventListener("pointerdown", warmSelectors, { once: true });
+      },
+    );
 
     // Search input
     const searchInput = document.getElementById("cefilterSearchInput");
@@ -182,11 +191,10 @@ export const CEFilterApp = {
     ServantSelect.init({
       getEntries: () => this.computeAllCEMatches(),
       onSelectCE: (ceId) => this.selectCEFromCombo(ceId),
+      openServantPicker: (opts) => this._callbacks.openServantPicker?.(opts),
     });
 
     this._renderFilterRows();
-
-    this._warmWorker();
 
     // Render immediately (synchronous computation) for faster first paint. Going through
     // _switchSubTab also restores the saved sub-tab — the markup ships with "ce" visible.
@@ -254,16 +262,6 @@ export const CEFilterApp = {
     this.state.subTab = stored.subTab === "servant" ? "servant" : "ce";
   },
 
-  _warmWorker() {
-    return computeCEMatchInWorker().then(({ stale, result }) => {
-      if (!stale && result) this._processWorkerResults(result);
-    });
-  },
-
-  warmWorker() {
-    return this._warmWorker();
-  },
-
   _hydrateMatchResults({ results, index }) {
     results.forEach((entry) => {
       if (!(entry.matchingCEIds instanceof Set)) {
@@ -276,10 +274,6 @@ export const CEFilterApp = {
       this._ceMatchEntriesIndex[ceId] = index[ceId] instanceof Set ? index[ceId] : new Set(index[ceId]);
     }
     return results;
-  },
-
-  _processWorkerResults(data) {
-    this._hydrateMatchResults(data);
   },
 
   _finishRender(allMatches) {

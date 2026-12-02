@@ -4,7 +4,6 @@ import { questSelectorMethods } from "./bond/quest-selector.js";
 import { defaultSlot, partySlotMethods } from "./bond/party-slots.js";
 import { resultsRenderMethods } from "./bond/results-render.js";
 import { persistenceMethods } from "./bond/persistence.js";
-import { cancelBondCompute } from "./workers/bond-client.js";
 import { createStore } from "./state.js";
 import { loadTabStylesheet } from "./tab-styles.js";
 
@@ -23,7 +22,6 @@ export const BondApp = {
 
   cancelPendingCalculation() {
     this._calcRequestId++;
-    cancelBondCompute();
     const calcBtn = document.getElementById("bondCalculateBtn");
     if (calcBtn) calcBtn.removeAttribute?.("aria-busy");
   },

@@ -143,7 +143,7 @@ try {
   console.log(`NOTE: event tab shows ${questRows} quest-grid node(s), event-lazy responded ${eventStatus}`);
   if (eventStatus !== 200) errors.push(`event tab: event-lazy was not fetched successfully (status ${eventStatus})`);
 
-  // Bond Gain CE tab: the worker computes, the results grid fills.
+  // Bond Gain CE tab: the results grid fills.
   await page.click('.tab-btn[data-tab="cefilter"]');
   let cards = 0;
   try {
@@ -157,25 +157,8 @@ try {
   } catch {
     errors.push("ce filter: #cefilterResults never filled with .cefilter-servant-card");
   }
-  await page
-    .waitForFunction(
-      () =>
-        (self.__workerMessages || []).some((d) => {
-          const list = Array.isArray(d?.results) ? d.results : d?.result?.results;
-          return Array.isArray(list) && list.length > 0;
-        }),
-      { timeout: 5000 },
-    )
-    .catch(() => {});
-  const workerResults = await page.evaluate(
-    () =>
-      (self.__workerMessages || []).filter((d) => {
-        const list = Array.isArray(d?.results) ? d.results : d?.result?.results;
-        return Array.isArray(list) && list.length > 0;
-      }).length,
-  );
-  console.log(`NOTE: ${cards} Bond Gain CE card(s), ${workerResults} worker result message(s)`);
-  if (workerResults === 0) errors.push("ce filter: worker sent no message carrying a non-empty results array");
+  console.log(`NOTE: ${cards} Bond Gain CE card(s)`);
+  if (cards === 0) errors.push("ce filter: #cefilterResults rendered 0 cards");
 
   /* The frozen card geometry: rows equalize by grid stretch, content stays flush to the top, every card edge
      carries 8px, the result card carries no 208px floor, and the tallest card of each row therefore shows

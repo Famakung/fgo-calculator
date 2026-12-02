@@ -191,6 +191,7 @@ import { QUEST_TIERS, GRAND_CLASSES, GRAND_DIFFICULTIES } from "../../scripts/co
               </dl>
 
               <script is:inline define:vars={{ tiers: QUEST_TIERS, gdDiffs: GRAND_DIFFICULTIES }}>(function () {
+                if (document.documentElement.getAttribute("data-tab") !== "bond") return;
                 var b = null;
                 try {
                   var raw = localStorage.getItem("fgo_bond_calculator_data");

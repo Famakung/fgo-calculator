@@ -211,7 +211,8 @@ function getOptionBarsAndBullets(effectsContainer) {
 }
 
 test("random-weight skill renders duplicate percentage buttons and switches branch while keeping shared effects", async () => {
-  const { ServantInfoApp } = await import("../src/scripts/servant-info-app.js");
+  const { ServantInfoGrid: ServantInfoApp } = await import("../src/scripts/servant-info-grid.js");
+  await ServantInfoApp._ensureDetailModalLoaded();
   const bodyEl = getMockElement("servantInfoModalBody");
   const titleEl = getMockElement("servantInfoModalTitle");
 
@@ -275,7 +276,8 @@ test("random-weight skill renders duplicate percentage buttons and switches bran
 });
 
 test("random-weight NP renders percentage buttons and switches branch while keeping shared NP effects", async () => {
-  const { ServantInfoApp } = await import("../src/scripts/servant-info-app.js");
+  const { ServantInfoGrid: ServantInfoApp } = await import("../src/scripts/servant-info-grid.js");
+  await ServantInfoApp._ensureDetailModalLoaded();
   const bodyEl = getMockElement("servantInfoModalBody");
   const titleEl = getMockElement("servantInfoModalTitle");
 
@@ -349,7 +351,8 @@ test("random-weight NP renders percentage buttons and switches branch while keep
 });
 
 test("usage-cycle looping skill renders 2-layer multi-choice and resets layer 2 when returning to 1st Time", async () => {
-  const { ServantInfoApp } = await import("../src/scripts/servant-info-app.js");
+  const { ServantInfoGrid: ServantInfoApp } = await import("../src/scripts/servant-info-grid.js");
+  await ServantInfoApp._ensureDetailModalLoaded();
   const bodyEl = getMockElement("servantInfoModalBody");
   const titleEl = getMockElement("servantInfoModalTitle");
 
@@ -464,7 +467,8 @@ test("usage-cycle looping skill renders 2-layer multi-choice and resets layer 2 
 });
 
 test("existing Select N Options skills continue to work identically", async () => {
-  const { ServantInfoApp } = await import("../src/scripts/servant-info-app.js");
+  const { ServantInfoGrid: ServantInfoApp } = await import("../src/scripts/servant-info-grid.js");
+  await ServantInfoApp._ensureDetailModalLoaded();
   const bodyEl = getMockElement("servantInfoModalBody");
   const titleEl = getMockElement("servantInfoModalTitle");
 

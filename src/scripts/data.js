@@ -1,5 +1,3 @@
-import { TRAIT_DATA } from "./data/traits.js";
-import { CE_DATA } from "./data/craft_essences.js";
 import { IMAGE_VERSION } from "./constants.js";
 import { assetUrl } from "./asset-url.js";
 
@@ -17,113 +15,6 @@ if (typeof process !== "undefined" && process.versions?.node) {
   BOND_TABLES_MAP = bondMod.BOND_TABLES || {};
   BOND_TABLE_BY_SVT_MAP = bondMod.BOND_TABLE_BY_SVT || {};
 }
-
-/* Trait names lookup */
-export const TraitNames = TRAIT_DATA || {};
-
-/* CE data parsed from CE_DATA */
-export const CEList = (() => {
-  const map = CE_DATA || {};
-  return Object.entries(map)
-    .map(([id, data]) => {
-      const isGroup = !!data.isGroup;
-      const img = `craft_essences/${id}.webp?v=${IMAGE_VERSION}`;
-      const name = data.name || `CE ${id}`;
-      const collectionNo = typeof data.collectionNo === "number" ? data.collectionNo : 0;
-      const cnoStr = collectionNo > 0 ? String(collectionNo) : "";
-      const cnoPad = collectionNo > 0 ? cnoStr.padStart(4, "0") : "";
-      const base = {
-        id,
-        collectionNo,
-        name,
-        bonus: data.bonus || 0,
-        supportBonus: data.supportBonus || 0,
-        traits: Array.isArray(data.traits) ? data.traits : [],
-        matchAll: !!data.matchAll,
-        traitGroups: Array.isArray(data.traitGroups) ? data.traitGroups : [],
-        alsoMatch: Array.isArray(data.alsoMatch) ? data.alsoMatch : [],
-        isGroup,
-        flatBonus: isGroup ? data.flatBonus || 0 : 0,
-        image: img,
-        thumbImage: img,
-        _search: [cnoStr, cnoPad, id, name].filter(Boolean).join("\n").toLowerCase(),
-      };
-      if (isGroup && data.options) {
-        base.options = Object.entries(data.options)
-          .map(([optId, opt]) => {
-            const optImg = `craft_essences/${optId}.webp?v=${IMAGE_VERSION}`;
-            const optName = opt.name || `CE ${optId}`;
-            const optCno = typeof opt.collectionNo === "number" ? opt.collectionNo : 0;
-            const optCnoStr = optCno > 0 ? String(optCno) : "";
-            const optCnoPad = optCno > 0 ? optCnoStr.padStart(4, "0") : "";
-            return {
-              id: optId,
-              collectionNo: optCno,
-              name: optName,
-              image: optImg,
-              thumbImage: optImg,
-              _search: [optCnoStr, optCnoPad, optId, optName].filter(Boolean).join("\n").toLowerCase(),
-            };
-          })
-          .sort((a, b) => a.collectionNo - b.collectionNo || a.id.localeCompare(b.id));
-
-        const groupOpt = data.groupImage
-          ? base.options.find((o) => o.id === data.groupImage)
-          : base.options.find((o) => o.id === id) || base.options[0];
-        if (groupOpt) {
-          base.image = groupOpt.image;
-          base.thumbImage = groupOpt.thumbImage;
-        }
-      }
-      return base;
-    })
-    .sort((a, b) => a.collectionNo - b.collectionNo || a.id.localeCompare(b.id));
-})();
-
-/* O(1) CE lookup by ID */
-export const CEById = new Map(CEList.map((ce) => [ce.id, ce]));
-
-/* Map legacy collectionNo to Atlas equip IDs (top-level and group options) */
-const cnoToId = (() => {
-  const map = new Map();
-  for (const ce of CEList) {
-    if (ce.collectionNo > 0) map.set(ce.collectionNo, ce.id);
-    if (ce.isGroup && Array.isArray(ce.options)) {
-      for (const opt of ce.options) {
-        if (opt.collectionNo > 0) map.set(opt.collectionNo, opt.id);
-      }
-    }
-  }
-  return map;
-})();
-
-export const CEData = {
-  migrateId(oldId) {
-    if (!oldId) return oldId;
-    const raw = String(oldId).trim();
-    if (CEById.has(raw)) return raw;
-    if (/^\d+$/.test(raw)) {
-      const mapped = cnoToId.get(parseInt(raw, 10));
-      if (mapped) return mapped;
-    }
-    return raw;
-  },
-
-  migrateEntry(entry) {
-    if (typeof entry === "string" || typeof entry === "number") return this.migrateId(entry);
-    if (entry && typeof entry === "object" && entry.groupId) {
-      return {
-        ...entry,
-        groupId: this.migrateId(entry.groupId),
-        ...(entry.optionId ? { optionId: this.migrateId(entry.optionId) } : {}),
-      };
-    }
-    return entry;
-  },
-};
-
-/* Pre-computed list of trait-bearing CEs (cached once) */
-export const TraitCEs = CEList.filter((ce) => ce.traits.length > 0 || ce.traitGroups.length > 0);
 
 /* Servant data with performance optimizations */
 export const ServantData = {
@@ -165,15 +56,17 @@ export const ServantData = {
 
   async loadFullTraits() {
     if (this._traitsLoaded) return;
-    await this.loadIndex();
-    if (this._traitsLoaded) return;
     if (!this._traitsPromise) {
-      this._traitsPromise = fetch(assetUrl("data/servants-traits.json"))
-        .then((resp) => {
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          return resp.json();
-        })
-        .then((traitsMap) => {
+      const traitsFetch = fetch(assetUrl("data/servants-traits.json"), {
+        mode: "cors",
+        credentials: "same-origin",
+      }).then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.json();
+      });
+      this._traitsPromise = Promise.all([this.loadIndex(), traitsFetch])
+        .then(([, traitsMap]) => {
+          if (this._traitsLoaded) return;
           for (const servant of this.servants) {
             const detail = traitsMap[servant.id];
             if (!detail) continue;
@@ -218,7 +111,10 @@ export const ServantData = {
   async loadBondGrowth() {
     if (BOND_TABLES_MAP && BOND_TABLE_BY_SVT_MAP) return;
     if (!this._bondPromise) {
-      this._bondPromise = fetch(assetUrl("data/bond-growth.json"))
+      this._bondPromise = fetch(assetUrl("data/bond-growth.json"), {
+        mode: "cors",
+        credentials: "same-origin",
+      })
         .then((resp) => {
           if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
           return resp.json();

@@ -21,7 +21,7 @@ globalThis.document = globalThis.document || {
 };
 
 const { annotateRankUpEffects, appendHighlightedEffect, getCooldownRankUpCount, getCooldownRankUpTiers } =
-  await import("../src/scripts/servant-info-app.js");
+  await import("../src/scripts/servant-info/effect-diff.js");
 
 test("base tier only produces no rank up marks", () => {
   const res = annotateRankUpEffects([["Increase Arts Card effectiveness by 21-35% (1 turn) for yourself"]]);

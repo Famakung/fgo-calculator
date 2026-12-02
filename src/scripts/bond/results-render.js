@@ -1,8 +1,8 @@
 import { BOND_CONSTANTS, GRAND_CLASSES } from "../constants.js";
-import { Validator, SlotCEs, Quest } from "../domain.js";
-import { ServantData, CEById } from "../data.js";
+import { Validator, SlotCEs, Quest, computeBondPartyResults } from "../domain.js";
+import { ServantData } from "../data.js";
+import { CEById } from "../ce-data.js";
 import { DOMFactory, createProgressiveLoader } from "../presentation.js";
-import { computeBondParty } from "../workers/bond-client.js";
 
 export const resultsRenderMethods = {
   async calculate() {
@@ -172,10 +172,7 @@ export const resultsRenderMethods = {
     }
 
     const reqId = ++this._calcRequestId;
-    const calcBtn = document.getElementById("bondCalculateBtn");
-    if (calcBtn) calcBtn.setAttribute?.("aria-busy", "true");
-
-    const { stale, result } = await computeBondParty({
+    const result = computeBondPartyResults({
       bondPerRun,
       teapotStock,
       maxBondBonus,
@@ -186,8 +183,7 @@ export const resultsRenderMethods = {
       slots: serializableSlots,
     });
 
-    if (stale || reqId !== this._calcRequestId) return;
-    if (calcBtn) calcBtn.removeAttribute?.("aria-busy");
+    if (reqId !== this._calcRequestId) return;
     const slotResults = result?.slotResults || [];
     if (slotResults.length === 0) {
       alert("Please select servants and enter bond required.");

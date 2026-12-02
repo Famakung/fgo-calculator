@@ -6,8 +6,7 @@ import path from "node:path";
 import { createWorkerClient } from "../src/scripts/workers/worker-client.js";
 import { computeFarmPlan } from "../src/scripts/workers/event-shop-client.js";
 import { computeSharedCEGroups } from "../src/scripts/workers/combo-client.js";
-import { computeBondParty } from "../src/scripts/workers/bond-client.js";
-import { ServantComboCalculator, computeBondPartyResults } from "../src/scripts/domain.js";
+import { ServantComboCalculator } from "../src/scripts/domain.js";
 import { EventShop } from "../src/scripts/domain/event-shop.js";
 import { createStore } from "../src/scripts/state.js";
 import { assetUrl } from "../src/scripts/asset-url.js";
@@ -78,36 +77,6 @@ test("Worker clients: sync fallback matches domain parity", async () => {
   assert.equal(workerCombo.stale, false);
   assert.deepEqual(workerCombo.result.groups.length, directCombo.groups.length);
   assert.deepEqual(workerCombo.result.unshared, directCombo.unshared);
-
-  const bondPayload = {
-    bondPerRun: 855,
-    teapotStock: 0,
-    maxBondBonus: 0,
-    maxBondServants: [],
-    frontlineSupports: [],
-    partyPool: [],
-    ceMap: {},
-    slots: [
-      {
-        index: 0,
-        servantId: "100100",
-        bondNeeded: 1000,
-        bondLevel: 0,
-        targetLevel: 1,
-        isFrontline: true,
-        name: "Altria Pendragon",
-        image: "servants/100100/000.webp",
-        altImage: null,
-        altName: null,
-        traits: ["0002", "0100"],
-        growth: BOND_TABLES[BOND_TABLE_BY_SVT["100100"]],
-      },
-    ],
-  };
-  const directBond = computeBondPartyResults(bondPayload);
-  const workerBond = await computeBondParty(bondPayload);
-  assert.equal(workerBond.stale, false);
-  assert.deepEqual(workerBond.result, directBond);
 });
 
 test("Split data JSONs match canonical JS datasets", () => {
@@ -154,9 +123,14 @@ test("assetUrl: resolves relative paths safely", () => {
   assert.equal(assetUrl("/sw.js"), "./sw.js");
 });
 
-test("public/sw.js: contains Cache-First, SWR, no-store bypass, scoped eviction, and SKIP_WAITING", () => {
+test("public/sw.js: contains Cache-First, SWR, split media/SG caches, scoped eviction, and SKIP_WAITING", () => {
   const sw = fs.readFileSync(path.join(process.cwd(), "public", "sw.js"), "utf8");
   assert.ok(sw.includes("SW_VERSION"));
+  assert.ok(sw.includes("MEDIA_VERSION"));
+  assert.ok(sw.includes("fgo-app-"));
+  assert.ok(sw.includes("fgo-media-"));
+  assert.ok(sw.includes("fgo-sg-"));
+  assert.ok(sw.includes("SG_MAX_ENTRIES"));
   assert.ok(sw.includes('request.cache === "no-store"'));
   assert.ok(sw.includes("cacheFirst"));
   assert.ok(sw.includes("staleWhileRevalidate"));
@@ -313,11 +287,11 @@ test("Servant Info skeleton CLS rules live in inlined 00-core.css and index prel
   );
 
   assert.ok(
-    layout.includes('if(t!=="event")') &&
-      layout.includes(
-        'dl.rel="preload";dl.as="fetch";dl.crossOrigin="anonymous";dl.href=baseUrl+"data/servants-index.json"',
-      ),
-    "BaseLayout.astro must conditionally preload servants-index.json when t !== 'event'",
+    layout.includes('if(t!=="event")pf("data/servants-index.json")') &&
+      layout.includes('if(t==="cefilter"||t==="bond")pf("data/servants-traits.json")') &&
+      layout.includes('if(t==="bond")pf("data/bond-growth.json")') &&
+      layout.includes('if(t==="event"){pf("data/event-shop-index.json");if(eid)pf("data/events/"+eid+".json")}'),
+    "BaseLayout.astro must preload per-tab data JSONs",
   );
 });
 
@@ -367,9 +341,12 @@ test("EventShop main-thread barrel excludes solver and createWorkerClient guards
   }
 });
 
-test("Bond selectors load dynamically, CE match worker uses createWorkerClient, and modals CSS is lazy", async () => {
+test("Redundant workers removed, selectors lazy on cefilter, and modals CSS is lazy", async () => {
   const bondLazy = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "bond-lazy.js"), "utf8");
   assert.ok(!bondLazy.includes("./selectors.js"), "bond-lazy.js must not statically import selectors.js");
+
+  assert.equal(fs.existsSync(path.join(process.cwd(), "src", "scripts", "workers", "ce-match-worker.js")), false);
+  assert.equal(fs.existsSync(path.join(process.cwd(), "src", "scripts", "workers", "bond-worker.js")), false);
 
   const bondApp = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "bond-app.js"), "utf8");
   assert.ok(
@@ -382,28 +359,19 @@ test("Bond selectors load dynamically, CE match worker uses createWorkerClient, 
     "utf8",
   );
   assert.ok(
-    virtualGrid.includes("renderedCols") && virtualGrid.includes("paintWindow(false)"),
-    "virtual-grid.js must track renderedCols and call paintWindow(false) in ResizeObserver",
+    virtualGrid.includes("renderedCols") &&
+      virtualGrid.includes("paintWindow(false)") &&
+      virtualGrid.includes("cachedCols"),
+    "virtual-grid.js must track renderedCols, cache cols, and call paintWindow(false) in ResizeObserver",
   );
 
   const astroCfg = fs.readFileSync(path.join(process.cwd(), "astro.config.mjs"), "utf8");
   assert.ok(
-    astroCfg.includes('bond: [findChunk("bond-lazy"), findChunk("domain-chunk")]') &&
-      astroCfg.includes('event: [findChunk("event-lazy"), findChunk("domain-chunk")]'),
-    "astro.config.mjs must preload domain-chunk (not selectors-chunk) on bond and event tabs",
+    astroCfg.includes('bond: [findChunk("bond-lazy"), findChunk("ce-data-chunk"), findChunk("domain-chunk")]') &&
+      astroCfg.includes('event: [findChunk("event-lazy"), findChunk("domain-chunk")]') &&
+      !astroCfg.includes('cefilter: [findChunk("ce-filter-chunk"), findChunk("selectors-chunk")'),
+    "astro.config.mjs must not preload selectors-chunk on cefilter, bond, or event tabs",
   );
-
-  const { computeCEMatchInWorker } = await import("../src/scripts/ce-filter/worker-client.js");
-  const { ServantData } = await import("../src/scripts/data.js");
-  const prevServants = ServantData.servants;
-  ServantData.servants = [{ id: "100100", name: "Altria Pendragon", hasAscensions: false, traits: ["0002", "0100"] }];
-  try {
-    const res = await computeCEMatchInWorker();
-    assert.equal(res.stale, false);
-    assert.ok(Array.isArray(res.result.results) && res.result.results.length === 1);
-  } finally {
-    ServantData.servants = prevServants;
-  }
 
   const coreCss = fs.readFileSync(path.join(process.cwd(), "src", "styles", "00-core.css"), "utf8");
   const bondCss = fs.readFileSync(path.join(process.cwd(), "src", "styles", "01-bond.css"), "utf8");
@@ -668,4 +636,38 @@ test("CEFilterApp.renderResults marks only first cols*2 cards eager and lazy-loa
     globalThis.document = prevDoc;
     globalThis.window = prevWin;
   }
+});
+
+test("BondTab.astro inline script guards on data-tab === 'bond'", () => {
+  const bondTab = fs.readFileSync(path.join(process.cwd(), "src", "components", "tabs", "BondTab.astro"), "utf8");
+  assert.ok(
+    bondTab.includes('if (document.documentElement.getAttribute("data-tab") !== "bond") return;'),
+    "BondTab.astro inline script must exit early when data-tab !== 'bond'",
+  );
+});
+
+test("ServantInfoGrid pagination does not re-filter or re-sort", async () => {
+  const { ServantInfoGrid } = await import("../src/scripts/servant-info-grid.js");
+  const src = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "servant-info-grid.js"), "utf8");
+  assert.ok(src.includes("_renderPage()"), "ServantInfoGrid must define _renderPage()");
+  assert.ok(!src.includes("this.state.currentPage = currentPage - 1;\n          this.render()"));
+  assert.equal(typeof ServantInfoGrid._renderPage, "function");
+});
+
+test("CEFilterApp pagination calls _renderPage() without re-filtering", () => {
+  const src = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "ce-filter", "results-render.js"), "utf8");
+  assert.ok(src.includes("_renderPage()"), "ceFilterRenderMethods must define _renderPage()");
+  assert.ok(!src.includes("this.renderResults(this._lastCEFiltered)"), "pagination must call _renderPage()");
+});
+
+test("ServantSelect paints without double-rAF and caps eager queue to cols * 2", () => {
+  const src = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "ce-servant-select.js"), "utf8");
+  assert.ok(!src.includes("requestAnimationFrame(() => requestAnimationFrame"), "must not double-rAF after worker");
+  assert.ok(src.includes("const eagerCount = this._getCols() * 2;"), "must cap eager combo images to cols * 2");
+});
+
+test("refreshSlidingNames batches write-read-write and ResizeObserver ignores height-only changes", () => {
+  const src = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "event-shop-farm-names.js"), "utf8");
+  assert.ok(src.includes("for (const name of names) clearSlide(name);"), "must batch clearSlide writes before reads");
+  assert.ok(src.includes("lastPanelWidth"), "ResizeObserver must track lastPanelWidth to skip height-only changes");
 });

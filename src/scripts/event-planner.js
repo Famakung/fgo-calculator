@@ -32,6 +32,7 @@ export const EventPlanner = {
   _retired: {},
   _revision: 0,
   _snapshotCache: new Map(),
+  _snapshotPromises: new Map(),
   _selectReqId: 0,
 
   revision() {
@@ -50,8 +51,20 @@ export const EventPlanner = {
     if (this._initialized) return;
     this._initialized = true;
     const saved = this._loadSaved();
+    const predictedId =
+      typeof saved?.selectedEventId === "number"
+        ? saved.selectedEventId
+        : typeof saved?.eventId === "number"
+          ? saved.eventId
+          : null;
+    if (predictedId !== null && Number.isFinite(predictedId) && predictedId > 0) {
+      void this._prefetchSnapshotJson(predictedId).catch(() => {});
+    }
     try {
-      const resp = await fetch(assetUrl("data/event-shop-index.json"));
+      const resp = await fetch(assetUrl("data/event-shop-index.json"), {
+        mode: "cors",
+        credentials: "same-origin",
+      });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const indexData = await resp.json();
       this.load(saved, indexData);
@@ -64,14 +77,33 @@ export const EventPlanner = {
     }
   },
 
+  _prefetchSnapshotJson(eventId) {
+    const key = String(eventId);
+    if (this._snapshotCache.has(key)) return Promise.resolve(this._snapshotCache.get(key));
+    if (this._snapshotPromises.has(key)) return this._snapshotPromises.get(key);
+    const p = fetch(assetUrl(`data/events/${encodeURIComponent(key)}.json`), {
+      mode: "cors",
+      credentials: "same-origin",
+    })
+      .then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        return resp.json();
+      })
+      .then((snap) => {
+        this._snapshotCache.set(key, snap);
+        return snap;
+      })
+      .finally(() => {
+        this._snapshotPromises.delete(key);
+      });
+    this._snapshotPromises.set(key, p);
+    return p;
+  },
+
   async _fetchSnapshot(eventId) {
     if (eventId === null || eventId === undefined) return null;
     const key = String(eventId);
-    if (this._snapshotCache.has(key)) return this._snapshotCache.get(key);
-    const resp = await fetch(assetUrl(`data/events/${encodeURIComponent(key)}.json`));
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const snap = await resp.json();
-    this._snapshotCache.set(key, snap);
+    const snap = await this._prefetchSnapshotJson(eventId);
     const idx = this._events.findIndex((e) => e?.event?.id === eventId);
     if (idx >= 0) this._events[idx] = snap;
     for (const list of Object.values(this._servers)) {

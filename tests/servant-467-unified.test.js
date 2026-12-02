@@ -254,7 +254,8 @@ test("servant 467: search and filter behavior in modal picker", async () => {
 });
 
 test("servant 467: combo and overlap calculations never form single-servant group", async () => {
-  const { ServantData, TraitCEs } = await import("../src/scripts/data.js");
+  const { ServantData } = await import("../src/scripts/data.js");
+  const { TraitCEs } = await import("../src/scripts/ce-data.js");
   const { ServantComboCalculator, computeCEMatchMatrix } = await import("../src/scripts/domain.js");
   ServantData.load();
 
@@ -306,9 +307,10 @@ test("servant 467: legacy localStorage migration in ServantSelect._loadPicks vs 
 });
 
 test("servant 467: DOM presentation, swap image, and overlap modal title", async () => {
-  const { ServantData, TraitCEs } = await import("../src/scripts/data.js");
+  const { ServantData } = await import("../src/scripts/data.js");
+  const { TraitCEs } = await import("../src/scripts/ce-data.js");
   const { computeCEMatchMatrix } = await import("../src/scripts/domain.js");
-  const { ComboCardRenderer } = await import("../src/scripts/presentation.js");
+  const { ComboCardRenderer } = await import("../src/scripts/combo-card-renderer.js");
   const { CEServantOverlap } = await import("../src/scripts/selectors.js");
   ServantData.load();
 
@@ -556,7 +558,7 @@ test("BondApp: party setup slot and result card render swap display for 467", as
 
 test("CEFilterApp, ServantSelect chip, and ComboCardRenderer: render swap display for 467", async () => {
   const { CEFilterApp } = await import("../src/scripts/ce-filter-app.js");
-  const { ComboCardRenderer } = await import("../src/scripts/presentation.js");
+  const { ComboCardRenderer } = await import("../src/scripts/combo-card-renderer.js");
   const { ServantSelect } = await import("../src/scripts/ce-servant-select.js");
   const { ServantData } = await import("../src/scripts/data.js");
   ServantData.load();

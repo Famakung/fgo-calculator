@@ -113,7 +113,6 @@ if (initialActiveTab === "servantinfo") {
   ensureIndex();
   ServantData.loadFullTraits().catch(() => {});
   loadCEFilter();
-  loadSelectors();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -123,14 +122,36 @@ document.addEventListener("DOMContentLoaded", () => {
   // CEFilterApp init — loaded on demand when cefilter is active or selected
   const initCEFilter = async () => {
     try {
-      const [, , { CEFilterApp }, { CEFilterPicker, CEServantOverlap }] = await Promise.all([
-        ensureIndex(),
-        ServantData.loadFullTraits(),
-        loadCEFilter(),
-        loadSelectors(),
-      ]);
+      const [, , { CEFilterApp }] = await Promise.all([ensureIndex(), ServantData.loadFullTraits(), loadCEFilter()]);
+      let selectorsReady = null;
+      let selectorOpenSeq = 0;
+      const ensureSelectors = () => {
+        if (!selectorsReady) {
+          selectorsReady = Promise.all([
+            loadSelectors(),
+            import("./tab-styles.js").then((m) => m.loadTabStylesheet("modals")),
+          ])
+            .then(([mod]) => {
+              mod.CEFilterPicker.init();
+              mod.CEServantOverlap.init(() => CEFilterApp.computeAllCEMatches());
+              mod.ServantSelector.init();
+              return mod;
+            })
+            .catch((err) => {
+              selectorsReady = null;
+              throw err;
+            });
+        }
+        return selectorsReady;
+      };
       CEFilterApp.init({
-        openFilterPicker: () =>
+        warmSelectors: () => {
+          void ensureSelectors().catch(() => {});
+        },
+        openFilterPicker: async () => {
+          const seq = ++selectorOpenSeq;
+          const { CEFilterPicker } = await ensureSelectors();
+          if (seq !== selectorOpenSeq) return;
           CEFilterPicker.open({
             onApply: (selectedCEs) => {
               CEFilterApp.state.selectedCEs = selectedCEs;
@@ -140,10 +161,20 @@ document.addEventListener("DOMContentLoaded", () => {
             getSelectedCEs: () => CEFilterApp.state.selectedCEs,
             getCEMatches: () => CEFilterApp.computeAllCEMatches(),
             getCEMatchEntries: () => CEFilterApp._ceMatchEntriesIndex,
-          }),
-        initFilterPicker: () => CEFilterPicker.init(),
-        initOverlap: () => CEServantOverlap.init(() => CEFilterApp.computeAllCEMatches()),
-        openOverlap: (entry) => CEServantOverlap.open(entry),
+          });
+        },
+        openOverlap: async (entry) => {
+          const seq = ++selectorOpenSeq;
+          const { CEServantOverlap } = await ensureSelectors();
+          if (seq !== selectorOpenSeq) return;
+          CEServantOverlap.open(entry);
+        },
+        openServantPicker: async (opts) => {
+          const seq = ++selectorOpenSeq;
+          const { ServantSelector } = await ensureSelectors();
+          if (seq !== selectorOpenSeq) return;
+          ServantSelector.open(0, false, { onApply: opts.onApply }, opts);
+        },
       });
     } catch (e) {
       console.warn("Failed to load Bond Gain CE module:", e);
@@ -204,7 +235,7 @@ document.addEventListener("DOMContentLoaded", () => {
     cefilter: (intent) => {
       if (intent === "hover" && isConstrainedConnection()) return false;
       if (intent === "hover") prefetchTabStylesheet("cefilter", { allowPreload: true });
-      const tasks = [loadCEFilter(), loadSelectors()];
+      const tasks = [loadCEFilter()];
       if (intent === "switch") tasks.push(ensureIndex(), ServantData.loadFullTraits?.());
       return Promise.all(tasks);
     },

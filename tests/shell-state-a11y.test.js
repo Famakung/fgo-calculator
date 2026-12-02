@@ -32,55 +32,6 @@ describe("ce-matcher guards (B4)", () => {
   });
 });
 
-describe("ce-match-worker guards (B4)", () => {
-  test("posts error when compute runs before init, and handles valid compute payload with reqId", async () => {
-    const posted = [];
-    const prevSelf = globalThis.self;
-    globalThis.self = {
-      postMessage: (msg) => posted.push(msg),
-      onmessage: null,
-    };
-    try {
-      await import("../src/scripts/workers/ce-match-worker.js");
-      assert.equal(typeof globalThis.self.onmessage, "function");
-
-      // Compute before init -> clean error message
-      globalThis.self.onmessage({ data: { type: "compute", reqId: 1 } });
-      assert.equal(posted.length, 1);
-      assert.equal(posted[0].type, "error");
-      assert.equal(posted[0].reqId, 1);
-
-      // Malformed event -> caught cleanly
-      globalThis.self.onmessage({ data: null });
-      assert.equal(posted.length, 2);
-      assert.equal(posted[1].type, "error");
-
-      // Valid compute with payload
-      globalThis.self.onmessage({
-        data: {
-          type: "compute",
-          reqId: 2,
-          payload: {
-            servants: [{ id: "001", name: "A", hasAscensions: false, traits: ["1001"] }],
-            traitCEs: [{ id: "ce1", traits: ["1001"] }],
-            traitNames: { 1001: "Female" },
-          },
-        },
-      });
-      assert.equal(posted.length, 3);
-      assert.equal(posted[2].type, "result");
-      assert.equal(posted[2].reqId, 2);
-      assert.equal(posted[2].result.results.length, 1);
-    } finally {
-      if (prevSelf === undefined) {
-        delete globalThis.self;
-      } else {
-        globalThis.self = prevSelf;
-      }
-    }
-  });
-});
-
 describe("TabNavigator whitelist and roving keyboard nav (B2, S2, A3)", () => {
   function makeClassList(initial = []) {
     const set = new Set(initial);

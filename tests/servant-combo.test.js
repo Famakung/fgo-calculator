@@ -594,7 +594,8 @@ test("bitset engine: _isSubsetMask handles bit 31 (0x80000000) correctly without
 });
 
 test("benchmark & verification: bitset engine on real live servant dataset", async () => {
-  const { ServantData, TraitCEs } = await import("../src/scripts/data.js");
+  const { ServantData } = await import("../src/scripts/data.js");
+  const { TraitCEs } = await import("../src/scripts/ce-data.js");
   const { computeCEMatchMatrix } = await import("../src/scripts/domain.js");
   ServantData.load();
 
@@ -634,7 +635,8 @@ test("benchmark & verification: bitset engine on real live servant dataset", asy
 });
 
 test("servant 467: unified François & Francesca Prélat traits, lookup fallback and combo grouping", async () => {
-  const { ServantData, TraitCEs } = await import("../src/scripts/data.js");
+  const { ServantData } = await import("../src/scripts/data.js");
+  const { TraitCEs } = await import("../src/scripts/ce-data.js");
   const { computeCEMatchMatrix } = await import("../src/scripts/domain.js");
   ServantData.load();
 

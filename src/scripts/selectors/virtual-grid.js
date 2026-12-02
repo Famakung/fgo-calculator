@@ -14,6 +14,7 @@ export function createVirtualGrid({
   let renderedStart = -1;
   let renderedEnd = -1;
   let renderedCols = -1;
+  let cachedCols = -1;
   const renderedNodes = new Map();
   let rafId = 0;
   let retryRafId = 0;
@@ -40,12 +41,16 @@ export function createVirtualGrid({
   const bottomSpacer = makeSpacer();
 
   const getColumns = () => {
+    if (cachedCols >= 2) return cachedCols;
     if (typeof window !== "undefined" && typeof window.getComputedStyle === "function") {
       try {
         const gtc = window.getComputedStyle(container).gridTemplateColumns;
         if (gtc && gtc !== "none") {
           const tracks = gtc.trim().split(/\s+/).filter(Boolean);
-          if (tracks.length >= 2) return tracks.length;
+          if (tracks.length >= 2) {
+            cachedCols = tracks.length;
+            return cachedCols;
+          }
         }
       } catch (_e) {
         /* ignore */
@@ -54,7 +59,8 @@ export function createVirtualGrid({
     const width = container.clientWidth || 0;
     if (width <= 0) return 2;
     const usable = Math.max(minColWidth, width - 16);
-    return Math.max(2, Math.floor((usable + gap) / (minColWidth + gap)));
+    cachedCols = Math.max(2, Math.floor((usable + gap) / (minColWidth + gap)));
+    return cachedCols;
   };
 
   const cancelScheduled = () => {
@@ -145,9 +151,57 @@ export function createVirtualGrid({
       renderedCols = cols;
       return;
     }
+    const prevStart = renderedStart;
+    const prevEnd = renderedEnd;
     renderedCols = cols;
     renderedStart = startIdx;
     renderedEnd = endIdx;
+
+    const canPatchInPlace =
+      !force &&
+      typeof container.insertBefore === "function" &&
+      typeof topSpacer.remove === "function" &&
+      prevStart >= 0 &&
+      prevEnd > prevStart &&
+      prevStart < endIdx &&
+      startIdx < prevEnd;
+
+    if (canPatchInPlace) {
+      for (const [key, node] of renderedNodes) {
+        if (key < startIdx || key >= endIdx) {
+          node.remove?.();
+          renderedNodes.delete(key);
+        }
+      }
+      if (startRow > 0) {
+        if (topSpacer.style) topSpacer.style.height = `${Math.max(0, startRow * rowStride - gap)}px`;
+        if (container.firstChild !== topSpacer) {
+          container.insertBefore(topSpacer, container.firstChild || null);
+        }
+      } else {
+        topSpacer.remove();
+      }
+      const firstKept = renderedNodes.get(Math.max(startIdx, prevStart)) || null;
+      for (let i = startIdx; i < prevStart; i++) {
+        container.insertBefore(getNode(i), firstKept);
+      }
+      if (endRow < totalRows) {
+        if (bottomSpacer.style) bottomSpacer.style.height = `${Math.max(0, (totalRows - endRow) * rowStride - gap)}px`;
+        if (container.lastChild !== bottomSpacer) {
+          container.appendChild(bottomSpacer);
+        }
+        for (let i = prevEnd; i < endIdx; i++) {
+          container.insertBefore(getNode(i), bottomSpacer);
+        }
+      } else {
+        bottomSpacer.remove();
+        for (let i = prevEnd; i < endIdx; i++) {
+          container.appendChild(getNode(i));
+        }
+      }
+      return;
+    }
+
     pruneNodes(startIdx, endIdx);
 
     const frag = document.createDocumentFragment();
@@ -183,6 +237,7 @@ export function createVirtualGrid({
     container.addEventListener?.("scroll", schedulePaint, { passive: true });
     if (typeof ResizeObserver !== "undefined") {
       ro = new ResizeObserver(() => {
+        cachedCols = -1;
         if (!container || container.clientHeight === 0 || container.clientWidth === 0) {
           renderedStart = -1;
           renderedEnd = -1;
@@ -202,6 +257,7 @@ export function createVirtualGrid({
       renderedStart = -1;
       renderedEnd = -1;
       renderedCols = -1;
+      cachedCols = -1;
       renderedNodes.clear();
       if (resetScroll && container) container.scrollTop = 0;
       const caf = globalThis.cancelAnimationFrame;
@@ -213,6 +269,7 @@ export function createVirtualGrid({
       paintWindow(true);
     },
     refresh() {
+      cachedCols = -1;
       renderedNodes.clear();
       ensureBound();
       paintWindow(true);
@@ -229,6 +286,7 @@ export function createVirtualGrid({
       renderedStart = -1;
       renderedEnd = -1;
       renderedCols = -1;
+      cachedCols = -1;
       renderedNodes.clear();
     },
   };

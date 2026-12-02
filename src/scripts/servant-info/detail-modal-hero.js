@@ -80,14 +80,36 @@ export const detailModalHeroMethods = {
     const errorEl = DOMFactory.el("div", "f-sg-error");
     errorEl.hidden = true;
 
+    const prefetchedSg = new Set();
+    const prefetchNextSg = () => {
+      if (typeof Image !== "function" || navigator?.connection?.saveData) return;
+      const nextEntry = activeEntries[idx + 1];
+      if (!nextEntry?.file) return;
+      const nextUrl = `saint_graphs/${nextEntry.file}?v=${IMAGE_VERSION}`;
+      if (prefetchedSg.has(nextUrl)) return;
+      prefetchedSg.add(nextUrl);
+      const pre = new Image();
+      pre.decoding = "async";
+      pre.src = nextUrl;
+    };
+
     const mountImg = (src, alt) => {
       const nextImg = DOMFactory.el("img", "f-sg-img", {
         width: "512",
         height: "724",
         fetchpriority: "high",
+        decoding: "async",
         alt,
         src,
       });
+      nextImg.decoding = "async";
+      nextImg.addEventListener(
+        "load",
+        () => {
+          if (nextImg === img) prefetchNextSg();
+        },
+        { once: true },
+      );
       nextImg.addEventListener("error", () => {
         if (nextImg !== img) return;
         slot.hidden = true;

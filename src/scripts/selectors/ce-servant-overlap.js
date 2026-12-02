@@ -1,7 +1,8 @@
 import { ServantData } from "../data.js";
 import { ServantFilters } from "../domain.js";
 import { FilterModalController } from "../filter-sections.js";
-import { DOMFactory, ComboCardRenderer } from "../presentation.js";
+import { DOMFactory } from "../presentation.js";
+import { ComboCardRenderer } from "../combo-card-renderer.js";
 import { ModalFocus } from "./modal-a11y.js";
 import { isTabStylesheetLoaded, loadTabStylesheet } from "../tab-styles.js";
 import { computeServantOverlapGroups, cancelComboCompute } from "../workers/combo-client.js";

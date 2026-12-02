@@ -134,7 +134,8 @@ globalThis.document = {
 
 test("_openDetailModal: awaits only JSON, loads only visible images on-demand, and guards against stale renders", async () => {
   const { IMAGE_VERSION } = await import("../src/scripts/constants.js");
-  const { ServantInfoApp } = await import("../src/scripts/servant-info-app.js");
+  const { ServantInfoGrid: ServantInfoApp } = await import("../src/scripts/servant-info-grid.js");
+  await ServantInfoApp._ensureDetailModalLoaded();
 
   ServantInfoApp._infoCache.clear();
   createdImages.length = 0;
@@ -256,7 +257,8 @@ test("_openDetailModal: awaits only JSON, loads only visible images on-demand, a
 
 test("_buildSlotCard & _renderSkillContent: renders 32px skill icon before Skill X, updates on strengthen tier and form switch, and hides when absent", async () => {
   const { IMAGE_VERSION } = await import("../src/scripts/constants.js");
-  const { ServantInfoApp } = await import("../src/scripts/servant-info-app.js");
+  const { ServantInfoGrid: ServantInfoApp } = await import("../src/scripts/servant-info-grid.js");
+  await ServantInfoApp._ensureDetailModalLoaded();
 
   const modalState = {
     svt: { formatted: {} },
@@ -368,7 +370,8 @@ test("_buildSlotCard & _renderSkillContent: renders 32px skill icon before Skill
 });
 
 test("parseSkillOptions, OPTION_TRANSLATIONS, and appendHighlightedEffect: ignores [unknown ...] lines, translates JP option labels, and highlights scaling notes", async () => {
-  const { ServantInfoApp } = await import("../src/scripts/servant-info-app.js");
+  const { ServantInfoGrid: ServantInfoApp } = await import("../src/scripts/servant-info-grid.js");
+  await ServantInfoApp._ensureDetailModalLoaded();
 
   const modalState = {
     svt: { formatted: {} },

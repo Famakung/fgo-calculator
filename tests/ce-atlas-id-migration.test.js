@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { CEList, CEById, CEData, TraitCEs } from "../src/scripts/data.js";
+import { CEList, CEById, CEData, TraitCEs } from "../src/scripts/ce-data.js";
 import { SlotCEs, Validator } from "../src/scripts/domain.js";
 
 /* Mock localStorage for BondApp and CEFilterStore */

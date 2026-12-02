@@ -209,7 +209,8 @@ globalThis.document = {
 };
 
 test("_renderDetailModal updates NP and Skill titles from active Saint Graph stage and reverts when stage has no override", async () => {
-  const { ServantInfoApp } = await import("../src/scripts/servant-info-app.js");
+  const { ServantInfoGrid: ServantInfoApp } = await import("../src/scripts/servant-info-grid.js");
+  await ServantInfoApp._ensureDetailModalLoaded();
 
   const bodyEl = getMockElement("servantInfoModalBody");
   const titleEl = getMockElement("servantInfoModalTitle");
@@ -387,7 +388,8 @@ test("_renderDetailModal updates NP and Skill titles from active Saint Graph sta
 });
 
 test("Spiritron Dress without ascensionStage syncs Profile and Skill back to 1st&2nd Ascension", async () => {
-  const { ServantInfoApp } = await import("../src/scripts/servant-info-app.js");
+  const { ServantInfoGrid: ServantInfoApp } = await import("../src/scripts/servant-info-grid.js");
+  await ServantInfoApp._ensureDetailModalLoaded();
 
   const bodyEl = getMockElement("servantInfoModalBody");
   const titleEl = getMockElement("servantInfoModalTitle");
