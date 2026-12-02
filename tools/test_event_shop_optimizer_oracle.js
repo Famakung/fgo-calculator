@@ -39,7 +39,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { EventShop } from "../src/scripts/domain.js";
+import { EventShop } from "../src/scripts/domain/event-shop.js";
 /* The exhaustive kernel, the app-plan audit and the shipped-data access live in
    scripts/test_event_shop_oracle_kernel.js (verbatim extract, shared with the R30 over-farm repro
    script). The kernel bodies were moved without edits; these bindings are this file's own

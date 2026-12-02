@@ -36,7 +36,7 @@ function modulepreloadIntegration() {
           cefilter: [findChunk("ce-filter-chunk"), findChunk("selectors-chunk")]
             .filter(Boolean)
             .map((f) => `${base}${f}`),
-          bond: [findChunk("bond-lazy"), findChunk("selectors-chunk")].filter(Boolean).map((f) => `${base}${f}`),
+          bond: [findChunk("bond-lazy")].filter(Boolean).map((f) => `${base}${f}`),
           event: [findChunk("event-lazy"), findChunk("selectors-chunk")].filter(Boolean).map((f) => `${base}${f}`),
         };
         const tabScript = `<script>(function(){var t=document.documentElement.getAttribute("data-tab")||"servantinfo",m=${JSON.stringify(byTab)};(m[t]||[]).forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.href=h;document.head.appendChild(l);});})();</script>`;

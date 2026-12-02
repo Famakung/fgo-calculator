@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
 import { EVENT_SHOP_DATA } from "../src/scripts/data/event_shop.js";
-import { EventShop, Schema } from "../src/scripts/domain.js";
+import { Schema } from "../src/scripts/domain.js";
+import { EventShop } from "../src/scripts/domain/event-shop.js";
 import { snapshotEvents } from "../src/scripts/event-planner-state.js";
 
 const CE_GOLD = 9409660;

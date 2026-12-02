@@ -44,7 +44,7 @@ import {
   snapshot,
   A_KEYS,
 } from "./test_event_shop_oracle_kernel.js";
-import { EventShop } from "../src/scripts/domain.js";
+import { EventShop } from "../src/scripts/domain/event-shop.js";
 
 /* ---------- the pinned farmer-rule space, priced by the FROZEN kernel ----------
    Amendment M6 lets a USABLE per-currency pick (a quest the dominance pool keeps) raise the minimum

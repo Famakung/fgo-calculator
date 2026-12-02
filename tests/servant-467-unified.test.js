@@ -592,7 +592,14 @@ test("CEFilterApp, ServantSelect chip, and ComboCardRenderer: render swap displa
 test("CSS verification: src/styles/*.css contains all required swap layout selectors", async () => {
   const fs = await import("node:fs");
   const path = await import("node:path");
-  const styleFiles = ["00-core.css", "01-bond.css", "02-ce-filter.css", "03-event-shop.css", "04-servant-info.css"];
+  const styleFiles = [
+    "00-core.css",
+    "01-bond.css",
+    "02-ce-filter.css",
+    "03-event-shop.css",
+    "04-servant-info.css",
+    "05-modals.css",
+  ];
   const content = styleFiles.map((f) => fs.readFileSync(path.join(process.cwd(), "src/styles", f), "utf8")).join("\n");
   const flatContent = content.replace(/\s+/g, " ");
 

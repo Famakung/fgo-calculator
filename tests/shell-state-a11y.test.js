@@ -33,7 +33,7 @@ describe("ce-matcher guards (B4)", () => {
 });
 
 describe("ce-match-worker guards (B4)", () => {
-  test("posts error when compute runs before init, and handles valid init + compute with reqId", async () => {
+  test("posts error when compute runs before init, and handles valid compute payload with reqId", async () => {
     const posted = [];
     const prevSelf = globalThis.self;
     globalThis.self = {
@@ -41,7 +41,7 @@ describe("ce-match-worker guards (B4)", () => {
       onmessage: null,
     };
     try {
-      await import("../src/scripts/ce-match-worker.js");
+      await import("../src/scripts/workers/ce-match-worker.js");
       assert.equal(typeof globalThis.self.onmessage, "function");
 
       // Compute before init -> clean error message
@@ -50,24 +50,27 @@ describe("ce-match-worker guards (B4)", () => {
       assert.equal(posted[0].type, "error");
       assert.equal(posted[0].reqId, 1);
 
-      // Malformed event -> caught by try/catch
+      // Malformed event -> caught cleanly
       globalThis.self.onmessage({ data: null });
-      assert.equal(posted.length, 1);
+      assert.equal(posted.length, 2);
+      assert.equal(posted[1].type, "error");
 
-      // Valid init + compute
+      // Valid compute with payload
       globalThis.self.onmessage({
         data: {
-          type: "init",
-          servants: [{ id: "001", name: "A", hasAscensions: false, traits: ["1001"] }],
-          traitCEs: [{ id: "ce1", traits: ["1001"] }],
-          traitNames: { 1001: "Female" },
+          type: "compute",
+          reqId: 2,
+          payload: {
+            servants: [{ id: "001", name: "A", hasAscensions: false, traits: ["1001"] }],
+            traitCEs: [{ id: "ce1", traits: ["1001"] }],
+            traitNames: { 1001: "Female" },
+          },
         },
       });
-      globalThis.self.onmessage({ data: { type: "compute", reqId: 2 } });
-      assert.equal(posted.length, 2);
-      assert.equal(posted[1].type, "result");
-      assert.equal(posted[1].reqId, 2);
-      assert.equal(posted[1].results.length, 1);
+      assert.equal(posted.length, 3);
+      assert.equal(posted[2].type, "result");
+      assert.equal(posted[2].reqId, 2);
+      assert.equal(posted[2].result.results.length, 1);
     } finally {
       if (prevSelf === undefined) {
         delete globalThis.self;
@@ -324,7 +327,8 @@ describe("TabNavigator whitelist and roving keyboard nav (B2, S2, A3)", () => {
       querySelector: (sel) => {
         if (sel === ".navbar") return navbar;
         if (sel === "main") return mainEl;
-        if (sel === ".tab-panel.active") return Object.values(panels).find((p) => p.classList.contains("active")) || null;
+        if (sel === ".tab-panel.active")
+          return Object.values(panels).find((p) => p.classList.contains("active")) || null;
         return headNodes.find((n) => matchesSel(n, sel)) || null;
       },
       querySelectorAll: (sel) => (sel === ".tab-panel" ? Object.values(panels) : []),
@@ -360,7 +364,11 @@ describe("TabNavigator whitelist and roving keyboard nav (B2, S2, A3)", () => {
       // 1. Deferred reveal on bond: button & aria-selected update immediately while panel waits for CSS
       navbar.dispatch("click", { target: { closest: (s) => (s.includes(".tab-btn") ? tabs[2] : null) } });
       assert.equal(tabs[2].classList.contains("active"), true, "tab-btn highlights immediately on click");
-      assert.equal(tabs[2].getAttribute("aria-selected"), "true", "aria-selected updates immediately with focus/active");
+      assert.equal(
+        tabs[2].getAttribute("aria-selected"),
+        "true",
+        "aria-selected updates immediately with focus/active",
+      );
       assert.equal(tabs[0].getAttribute("aria-selected"), "false");
       assert.deepEqual(calls, [], "tab init waits until panel becomes active");
       assert.equal(panels["panel-bond"].classList.contains("active"), false, "panel stays hidden until CSS loads");
@@ -433,8 +441,16 @@ describe("TabNavigator whitelist and roving keyboard nav (B2, S2, A3)", () => {
       assert.equal(tabs[1].focused, true, "ArrowRight moves focus immediately");
       assert.equal(tabs[1].tabIndex, 0, "focused tab gets tabIndex=0");
       assert.equal(tabs[1].getAttribute("aria-selected"), "true", "aria-selected updates immediately on roving nav");
-      assert.equal(panels["panel-servantinfo"].getAttribute("aria-busy"), "true", "unloaded cefilter tab triggers async aria-busy");
-      assert.equal(panels["panel-servantinfo"].getAttribute("inert"), "", "unloaded cefilter tab sets inert on active panel");
+      assert.equal(
+        panels["panel-servantinfo"].getAttribute("aria-busy"),
+        "true",
+        "unloaded cefilter tab triggers async aria-busy",
+      );
+      assert.equal(
+        panels["panel-servantinfo"].getAttribute("inert"),
+        "",
+        "unloaded cefilter tab sets inert on active panel",
+      );
       tabs[1].dispatch("keydown", { key: "ArrowRight", preventDefault: () => {} });
       assert.equal(tabs[2].focused, true, "second ArrowRight traverses past unloaded cefilter tab");
       assert.equal(tabs[2].tabIndex, 0);

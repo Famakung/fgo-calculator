@@ -16,3 +16,301 @@
     padding: 4px;
   }
 }
+
+/* === Moved from 00-core.css: CE Filter rules === */
+.cefilter-subtabs {
+  display: flex;
+  width: 100%;
+  background: var(--bg);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 4px;
+  gap: 4px;
+  margin-bottom: 12px;
+  overflow-x: auto;
+  box-sizing: border-box;
+}
+.cefilter-subtab-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  justify-content: center;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  padding: 8px 4px;
+  border-radius: calc(var(--radius-sm) - 2px);
+}
+#cefilterSubtabs .cefilter-subtab-btn.active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+.cefilter-combo-results {
+  display: block;
+}
+.cefilter-combo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 320px));
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+}
+.cefilter-combo-empty,
+.cefilter-combo-unshared,
+.cefilter-combo-truncated {
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+.cefilter-combo-truncated {
+  margin-top: 8px;
+  color: var(--warning);
+}
+.cefilter-combo-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 208px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 208px;
+}
+.cefilter-combo-ce-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: 100%;
+  padding: 0;
+  justify-content: center;
+}
+.cefilter-combo-ce {
+  padding: 0;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.cefilter-combo-ce-img {
+  height: var(--servant-portrait-h);
+  width: auto;
+  aspect-ratio: 142 / 155;
+  border: none;
+  border-radius: 4px;
+  object-fit: contain;
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease;
+}
+.cefilter-combo-servant-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+}
+.cefilter-combo-servant {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: var(--ce-badge-w);
+  max-width: 96px;
+}
+.cefilter-combo-servant-badge {
+  cursor: default;
+  transition: none;
+}
+.cefilter-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+.cefilter-add-btn {
+  padding: 8px 16px;
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.cefilter-add-btn--clear {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
+.cefilter-mode-row {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cefilter-mode-label {
+  font-size: 0.75rem;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.cefilter-custom-count {
+  display: none;
+  align-items: center;
+  gap: 4px;
+}
+.cefilter-custom-count.visible {
+  display: flex;
+}
+.cefilter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cefilter-chip {
+  gap: 6px;
+  padding: 4px 12px;
+  background: var(--accent-light);
+  border: 2px solid var(--accent);
+  border-radius: 20px;
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--accent);
+}
+.cefilter-chip img {
+  width: auto;
+  height: var(--ce-badge-h);
+  aspect-ratio: 142 / 155;
+  border-radius: 4px;
+  border: none;
+  object-fit: contain;
+}
+.cefilter-chip-remove {
+  background: none;
+  border: none;
+  color: var(--accent);
+  cursor: pointer;
+  font-size: 0.8rem;
+  padding: 0;
+  line-height: 1;
+  min-width: 24px;
+  min-height: 24px;
+  justify-content: center;
+}
+.ce-badges {
+  width: 100%;
+}
+.cefilter-servant-card .ce-badges.grid-micro {
+  padding: 0;
+}
+.cefilter-match-badge {
+  width: auto;
+  height: var(--ce-badge-h);
+  aspect-ratio: 142 / 155;
+  border-radius: 4px;
+  border: none;
+  object-fit: contain;
+  cursor: pointer;
+  transition:
+    transform 0.15s ease,
+    opacity 0.15s ease;
+}
+.cefilter-match-badge-fallback {
+  width: auto;
+  height: var(--ce-badge-h);
+  aspect-ratio: 142 / 155;
+  border-radius: 4px;
+  background: var(--accent-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+.cefilter-ascension-label {
+  font-size: 0.6rem;
+  color: var(--accent);
+  font-weight: 500;
+  width: 100%;
+  white-space: pre-line;
+}
+@media (hover: hover) {
+  .cefilter-add-btn:hover {
+    background: var(--accent-hover);
+  }
+  .cefilter-add-btn--clear:hover {
+    background: var(--accent-light);
+    color: var(--accent);
+  }
+  .cefilter-chip-remove:hover {
+    color: var(--error);
+  }
+  .cefilter-match-badge:hover {
+    transform: scale(1.15);
+    opacity: 0.8;
+  }
+  .cefilter-combo-ce-img:hover {
+    transform: scale(1.15);
+    opacity: 0.8;
+  }
+  .cefilter-combo-servant-badge:hover {
+    transform: none;
+    opacity: 1;
+  }
+  #ceOverlapModal .cefilter-combo-ce {
+    cursor: default;
+  }
+  #ceOverlapModal .cefilter-combo-ce-img {
+    cursor: default;
+    pointer-events: none;
+  }
+  #ceOverlapModal .cefilter-combo-ce-img:hover {
+    transform: none;
+    opacity: 1;
+  }
+}
+@media (width < 580px) {
+  .cefilter-combo-ce-img {
+    height: var(--slot-ce-h);
+  }
+}
+@media (width >= 760px) {
+  #panel-cefilter > .card:first-child .card-inner {
+    position: relative;
+  }
+  #panel-cefilter > .card:first-child .cefilter-subtabs {
+    position: absolute;
+    top: -11px;
+    right: 0;
+    margin-bottom: 0;
+    overflow-x: visible;
+    width: auto;
+  }
+  .cefilter-subtab-btn {
+    flex: initial;
+    padding: 6px 14px;
+    font-size: 0.85rem;
+    border-radius: calc(var(--radius-sm) - 2px);
+  }
+}
+.cefilter-combo-servant .servant-swap-wrap {
+  width: auto;
+  height: var(--ce-badge-h);
+  aspect-ratio: 142 / 155;
+}
+.cefilter-combo-servant .servant-swap-wrap img {
+  width: 100%;
+  height: 100%;
+}
+.cefilter-chip .servant-swap-wrap {
+  width: auto;
+  height: var(--ce-badge-h);
+  aspect-ratio: 142 / 155;
+}
+.cefilter-chip .servant-swap-wrap img {
+  width: 100%;
+  height: 100%;
+}
+.cefilter-add-btn:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-light);
+}

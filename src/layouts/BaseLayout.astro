@@ -9,6 +9,7 @@ import cssBondUrl from "../styles/01-bond.css?url";
 import cssCeFilterUrl from "../styles/02-ce-filter.css?url";
 import cssEventShopUrl from "../styles/03-event-shop.css?url";
 import cssServantInfoUrl from "../styles/04-servant-info.css?url";
+import cssModalsUrl from "../styles/05-modals.css?url";
 
 const inlineCss = cssCore;
 const tabCssMap = {
@@ -16,6 +17,7 @@ const tabCssMap = {
   cefilter: cssCeFilterUrl,
   event: cssEventShopUrl,
   servantinfo: cssServantInfoUrl,
+  modals: cssModalsUrl,
 };
 
 interface Props {
@@ -164,6 +166,7 @@ const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop o
       <link rel="stylesheet" href={cssCeFilterUrl} />
       <link rel="stylesheet" href={cssEventShopUrl} />
       <link rel="stylesheet" href={cssServantInfoUrl} />
+      <link rel="stylesheet" href={cssModalsUrl} />
     </noscript>
   </head>
   <body>

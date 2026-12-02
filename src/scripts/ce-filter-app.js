@@ -4,8 +4,9 @@ import { FilterSections, FilterModalController } from "./filter-sections.js";
 import { ServantData, CEData, CEById } from "./data.js";
 import { DOMFactory, debounce } from "./presentation.js";
 import { ServantSelect, CEFilterStore } from "./ce-servant-select.js";
-import { initWorker } from "./ce-filter/worker-client.js";
+import { computeCEMatchInWorker } from "./ce-filter/worker-client.js";
 import { ceFilterRenderMethods } from "./ce-filter/results-render.js";
+import { isTabStylesheetLoaded, loadTabStylesheet } from "./tab-styles.js";
 
 /* The #cefilterMode select's option values; a stored mode outside this list is ignored. */
 const CE_MODES = ["all", "any", "custom"];
@@ -185,7 +186,7 @@ export const CEFilterApp = {
 
     this._renderFilterRows();
 
-    initWorker((data) => this._processWorkerResults(data));
+    this._warmWorker();
 
     // Render immediately (synchronous computation) for faster first paint. Going through
     // _switchSubTab also restores the saved sub-tab — the markup ships with "ce" visible.
@@ -253,8 +254,14 @@ export const CEFilterApp = {
     this.state.subTab = stored.subTab === "servant" ? "servant" : "ce";
   },
 
+  _warmWorker() {
+    return computeCEMatchInWorker().then(({ stale, result }) => {
+      if (!stale && result) this._processWorkerResults(result);
+    });
+  },
+
   warmWorker() {
-    initWorker((data) => this._processWorkerResults(data));
+    return this._warmWorker();
   },
 
   _hydrateMatchResults({ results, index }) {
@@ -449,7 +456,13 @@ export const CEFilterApp = {
     if (!filterModal) return;
     this.draftFilters = FilterModalController.clone(this.state, ["matchCounts"]);
     this._renderFilterRows(this.draftFilters);
-    filterModal.classList.add("open");
+    if (isTabStylesheetLoaded("modals")) {
+      filterModal.classList.add("open");
+    } else {
+      void loadTabStylesheet("modals").then(() => {
+        if (this.draftFilters) filterModal.classList.add("open");
+      });
+    }
   },
 
   _cancelFilterModal() {

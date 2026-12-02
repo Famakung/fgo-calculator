@@ -1,6 +1,7 @@
 import { EventShop } from "./domain.js";
 import { DOMFactory, createProgressiveLoader } from "./presentation.js";
 import { buildDraftRow, fmt } from "./event-planner-parts.js";
+import { isTabStylesheetLoaded, loadTabStylesheet } from "./tab-styles.js";
 
 /* ===...=== Event Shop currency modal (draft editor) ===...=== */
 /* House modal controller (selectors.js pattern): the player edits a throwaway draft of ONE
@@ -98,13 +99,15 @@ export const EventShopModal = {
   _items: [],
   _draft: {},
   _opener: null,
+  _openSeq: 0,
 
   configure(config) {
     this._config = config;
     this._bindChrome();
   },
 
-  open(currencyId) {
+  async open(currencyId) {
+    const seq = ++this._openSeq;
     const modal = document.getElementById(MODAL_ELEMENT_ID);
     const list = document.getElementById(LIST_ELEMENT_ID);
     if (!modal || !list || !this._config) return;
@@ -125,11 +128,16 @@ export const EventShopModal = {
     this._renderRows(list);
     this._syncFooterButtons();
     list.scrollTop = 0;
+    if (!isTabStylesheetLoaded("modals")) {
+      await loadTabStylesheet("modals");
+      if (seq !== this._openSeq) return;
+    }
     modal.classList.add("open");
     focusModalInitial(modal);
   },
 
   close() {
+    this._openSeq++;
     const modal = document.getElementById(MODAL_ELEMENT_ID);
     if (modal) modal.classList.remove("open");
     const opener = this._opener;

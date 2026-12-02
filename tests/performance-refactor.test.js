@@ -7,7 +7,8 @@ import { createWorkerClient } from "../src/scripts/workers/worker-client.js";
 import { computeFarmPlan } from "../src/scripts/workers/event-shop-client.js";
 import { computeSharedCEGroups } from "../src/scripts/workers/combo-client.js";
 import { computeBondParty } from "../src/scripts/workers/bond-client.js";
-import { EventShop, ServantComboCalculator, computeBondPartyResults } from "../src/scripts/domain.js";
+import { ServantComboCalculator, computeBondPartyResults } from "../src/scripts/domain.js";
+import { EventShop } from "../src/scripts/domain/event-shop.js";
 import { createStore } from "../src/scripts/state.js";
 import { assetUrl } from "../src/scripts/asset-url.js";
 import { createVirtualGrid } from "../src/scripts/selectors/virtual-grid.js";
@@ -215,7 +216,14 @@ test("createVirtualGrid: handles 0-height -> visible transition, filter scroll r
   globalThis.cancelAnimationFrame = () => {};
   globalThis.document = {
     createElement(tag) {
-      return { tag, style: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
+      return {
+        tag,
+        style: {},
+        attrs: {},
+        setAttribute(k, v) {
+          this.attrs[k] = v;
+        },
+      };
     },
     createDocumentFragment() {
       return {
@@ -282,19 +290,31 @@ test("Servant Info skeleton CLS rules live in inlined 00-core.css and index prel
 
   for (const cutoff of ["n + 11", "n + 16", "n + 21", "n + 26"]) {
     assert.ok(
-      coreCss.includes(`#servantInfoResults:not([data-hydrated="1"]) > .servant-info-card-placeholder:nth-child(${cutoff})`),
+      coreCss.includes(
+        `#servantInfoResults:not([data-hydrated="1"]) > .servant-info-card-placeholder:nth-child(${cutoff})`,
+      ),
       `00-core.css missing #servantInfoResults ${cutoff} rule`,
     );
     assert.ok(
-      coreCss.includes(`#cefilterResults:not([data-hydrated="1"]) > .servant-info-card-placeholder:nth-child(${cutoff})`),
+      coreCss.includes(
+        `#cefilterResults:not([data-hydrated="1"]) > .servant-info-card-placeholder:nth-child(${cutoff})`,
+      ),
       `00-core.css missing #cefilterResults ${cutoff} rule`,
     );
   }
 
-  assert.ok(!siCss.includes(".servant-info-card-placeholder"), "04-servant-info.css should not duplicate placeholder rules");
-  assert.ok(!siCss.includes(".servant-info-portrait-slot"), "04-servant-info.css should not duplicate portrait-slot rules");
+  assert.ok(
+    !siCss.includes(".servant-info-card-placeholder"),
+    "04-servant-info.css should not duplicate placeholder rules",
+  );
+  assert.ok(
+    !siCss.includes(".servant-info-portrait-slot"),
+    "04-servant-info.css should not duplicate portrait-slot rules",
+  );
 
-  assert.ok(layout.includes('rel="preload" as="fetch" crossorigin="anonymous" href={`${baseUrl}data/servants-index.json`}'));
+  assert.ok(
+    layout.includes('rel="preload" as="fetch" crossorigin="anonymous" href={`${baseUrl}data/servants-index.json`}'),
+  );
 });
 
 test("BaseLayout sets data-bond-quest unconditionally and lazy CSS avoids duplicate critical rules", () => {
@@ -312,4 +332,79 @@ test("BaseLayout sets data-bond-quest unconditionally and lazy CSS avoids duplic
     !eventCss.includes('html[data-event-combo="1"]'),
     "03-event-shop.css should not duplicate html[data-event-combo='1']",
   );
+});
+
+test("EventShop main-thread barrel excludes solver and createWorkerClient guards async fallback races", async () => {
+  const domainMod = await import("../src/scripts/domain.js");
+  assert.equal(domainMod.EventShop.farmPlan, undefined, "domain.js must not bundle farmPlan solver");
+  assert.equal(typeof domainMod.EventShop.totals, "function");
+
+  const prevWorker = globalThis.Worker;
+  globalThis.Worker = undefined;
+  try {
+    const client = createWorkerClient({
+      createWorker: () => {
+        throw new Error("no worker");
+      },
+      fallback: (_type, payload) =>
+        new Promise((resolve) => {
+          setTimeout(() => resolve(payload * 10), payload === 1 ? 25 : 5);
+        }),
+    });
+    const p1 = client.run("calc", 1);
+    const p2 = client.run("calc", 2);
+    const [r1, r2] = await Promise.all([p1, p2]);
+    assert.equal(r1.stale, true);
+    assert.equal(r1.result, null);
+    assert.equal(r2.stale, false);
+    assert.equal(r2.result, 20);
+  } finally {
+    globalThis.Worker = prevWorker;
+  }
+});
+
+test("Bond selectors load dynamically, CE match worker uses createWorkerClient, and modals CSS is lazy", async () => {
+  const bondLazy = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "bond-lazy.js"), "utf8");
+  assert.ok(!bondLazy.includes("./selectors.js"), "bond-lazy.js must not statically import selectors.js");
+
+  const astroCfg = fs.readFileSync(path.join(process.cwd(), "astro.config.mjs"), "utf8");
+  assert.ok(
+    astroCfg.includes('bond: [findChunk("bond-lazy")]'),
+    "astro.config.mjs must not modulepreload selectors-chunk on bond tab",
+  );
+
+  const { computeCEMatchInWorker } = await import("../src/scripts/ce-filter/worker-client.js");
+  const { ServantData } = await import("../src/scripts/data.js");
+  const prevServants = ServantData.servants;
+  ServantData.servants = [{ id: "100100", name: "Altria Pendragon", hasAscensions: false, traits: ["0002", "0100"] }];
+  try {
+    const res = await computeCEMatchInWorker();
+    assert.equal(res.stale, false);
+    assert.ok(Array.isArray(res.result.results) && res.result.results.length === 1);
+  } finally {
+    ServantData.servants = prevServants;
+  }
+
+  const coreCss = fs.readFileSync(path.join(process.cwd(), "src", "styles", "00-core.css"), "utf8");
+  const bondCss = fs.readFileSync(path.join(process.cwd(), "src", "styles", "01-bond.css"), "utf8");
+  const modalsCss = fs.readFileSync(path.join(process.cwd(), "src", "styles", "05-modals.css"), "utf8");
+  assert.ok(!coreCss.includes(".cefilter-subtabs {"), "00-core.css must not contain CE Filter subtab rules");
+  assert.ok(!coreCss.includes(".servant-modal-content {"), "00-core.css must not contain modal content rules");
+  assert.ok(modalsCss.includes(".servant-modal-content {"), "05-modals.css must own modal content rules");
+  assert.equal(
+    (coreCss.match(/\{/g) || []).length,
+    (coreCss.match(/\}/g) || []).length,
+    "00-core.css must have balanced braces",
+  );
+  assert.ok(bondCss.includes(".ce-badges {\n  width: 100%;\n}"), "01-bond.css must include .ce-badges width");
+
+  for (const rel of [
+    "src/scripts/servant-info-grid.js",
+    "src/scripts/ce-filter-app.js",
+    "src/scripts/event-shop-modal.js",
+    "src/scripts/selectors/modal-a11y.js",
+  ]) {
+    const src = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+    assert.ok(src.includes('loadTabStylesheet("modals")'), `${rel} must load modals stylesheet`);
+  }
 });

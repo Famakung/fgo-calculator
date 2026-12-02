@@ -1,3 +1,5 @@
+import { isTabStylesheetLoaded, loadTabStylesheet } from "../tab-styles.js";
+
 /* Longest search the servant picker keeps. Names top out well under this, so it only trims a paste someone
    has no hope of matching, and the box itself is left free to hold what the player typed. */
 export const MAX_SEARCH = 40;
@@ -88,7 +90,15 @@ export const ModalFocus = {
       }
     }
     this._stack.push({ modal, opener });
-    focusModalInitial(modal);
+    if (isTabStylesheetLoaded("modals")) {
+      focusModalInitial(modal);
+    } else {
+      void loadTabStylesheet("modals").then(() => {
+        if (modal.classList?.contains("open") && this._stack[this._stack.length - 1]?.modal === modal) {
+          focusModalInitial(modal);
+        }
+      });
+    }
   },
 
   close(modal, { restore = true } = {}) {

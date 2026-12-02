@@ -670,3 +670,10 @@
     font-size: 0.85rem;
   }
 }
+
+.ce-badges {
+  width: 100%;
+}
+.bond-result-servant-card .ce-badges.grid-micro {
+  padding: 0;
+}

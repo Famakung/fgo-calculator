@@ -5,6 +5,7 @@ import { FilterSections, FilterModalController } from "./filter-sections.js";
 import { DOMFactory, createProgressiveLoader, debounce } from "./presentation.js";
 import { formatServantNo } from "./servant-info/formatters.js";
 import { assetUrl } from "./asset-url.js";
+import { isTabStylesheetLoaded, loadTabStylesheet } from "./tab-styles.js";
 
 const INFO_CACHE_MAX = 24;
 let _detailModalPromise = null;
@@ -173,7 +174,13 @@ export const ServantInfoGrid = {
     if (!modal) return;
     this._draftFilters = FilterModalController.clone(this.state, ["npTypeFilters", "npEffectFilters"]);
     this._renderFilterRows(this._draftFilters);
-    modal.classList.add("open");
+    if (isTabStylesheetLoaded("modals")) {
+      modal.classList.add("open");
+    } else {
+      void loadTabStylesheet("modals").then(() => {
+        if (this._draftFilters) modal.classList.add("open");
+      });
+    }
   },
 
   _cancelFilterModal() {
@@ -447,6 +454,10 @@ export const ServantInfoGrid = {
     const loadingEl = DOMFactory.el("div", "servant-info-loading");
     loadingEl.textContent = `Loading ${servant.name} info...`;
     bodyEl.replaceChildren(loadingEl);
+    if (!isTabStylesheetLoaded("modals")) {
+      await loadTabStylesheet("modals");
+      if (reqId !== this._activeRequestId) return;
+    }
     modal.classList.add("open");
 
     const closeBtn = document.getElementById("servantInfoModalClose");

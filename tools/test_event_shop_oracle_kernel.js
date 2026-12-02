@@ -11,7 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { EventShop } from "../src/scripts/domain.js";
+import { EventShop } from "../src/scripts/domain/event-shop.js";
 
 export const SCALE = 10000; // 1 currency unit = 10^4 micro-units; dropExpected is 4dp, so rates are integers
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

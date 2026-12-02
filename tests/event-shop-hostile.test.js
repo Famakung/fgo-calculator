@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EventShop, Schema } from "../src/scripts/domain.js";
+import { Schema } from "../src/scripts/domain.js";
+import { EventShop } from "../src/scripts/domain/event-shop.js";
 import { EVENT_SHOP_DATA } from "../src/scripts/data/event_shop.js";
 
 /* Adversarial companion to tests/event-shop.test.js: hostile Require values and hostile storage blobs

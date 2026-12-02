@@ -1,11 +1,16 @@
-import { EventShop, Calculator } from "../domain.js";
 import { createWorkerClient } from "./worker-client.js";
 
 const client = createWorkerClient({
   createWorker: () => new Worker(new URL("./event-shop-worker.js", import.meta.url), { type: "module" }),
-  fallback: (type, payload) => {
-    if (type === "farmPlan") return EventShop.farmPlan(payload);
-    if (type === "legacyRuns") return Calculator.calcOptimalRuns(payload.deficits, payload.dropRates);
+  fallback: async (type, payload) => {
+    if (type === "farmPlan") {
+      const { farmPlan } = await import("../domain/event-shop-solver.js");
+      return farmPlan(payload);
+    }
+    if (type === "legacyRuns") {
+      const { Calculator } = await import("../domain/bond.js");
+      return Calculator.calcOptimalRuns(payload.deficits, payload.dropRates);
+    }
     return null;
   },
   terminateOnSupersede: true,

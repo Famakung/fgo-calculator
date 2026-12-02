@@ -164,7 +164,14 @@ test("_openDetailModal: awaits only JSON, loads only visible images on-demand, a
       { key: "1", label: "1st Ascension", file: "100100a@1.webp", kind: "ascension", form: 0, face: "100100/000.webp" },
       { key: "2", label: "2nd Ascension", file: "100100a@2.webp", kind: "ascension", form: 0, face: "100100/001.webp" },
       { key: "3", label: "3rd Ascension", file: "100100a@3.webp", kind: "ascension", form: 0, face: "100100/002.webp" },
-      { key: "4", label: "Final Ascension", file: "100100b@1.webp", kind: "ascension", form: 0, face: "100100/003.webp" },
+      {
+        key: "4",
+        label: "Final Ascension",
+        file: "100100b@1.webp",
+        kind: "ascension",
+        form: 0,
+        face: "100100/003.webp",
+      },
     ],
     formatted: { profile: { forms: [] }, slots: [] },
   };
@@ -210,7 +217,10 @@ test("_openDetailModal: awaits only JSON, loads only visible images on-demand, a
       "icons/classes/saber.webp",
       `saint_graphs/100100a@1.webp?v=${IMAGE_VERSION}`,
     ]);
-    assert.equal(requestedSrcs.some((s) => s.includes("100100a@2") || s.includes("100100/001")), false);
+    assert.equal(
+      requestedSrcs.some((s) => s.includes("100100a@2") || s.includes("100100/001")),
+      false,
+    );
 
     // Repeat open with warm _infoCache renders synchronously without calling fetch() again
     ServantInfoApp._closeDetailModal();

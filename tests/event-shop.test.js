@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Calculator, EventShop, Schema, cascadeYields, spendSurplusUpChain } from "../src/scripts/domain.js";
+import { Calculator, Schema } from "../src/scripts/domain.js";
+import { EventShop, cascadeYields, spendSurplusUpChain } from "../src/scripts/domain/event-shop.js";
 import { EVENT_SHOP_DATA } from "../src/scripts/data/event_shop.js";
 
 /* A limited coin row from the 2026-11 event shop: 10 YAKIまんじゅう per purchase, 3 allowed. */

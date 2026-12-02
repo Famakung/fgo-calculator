@@ -438,11 +438,17 @@ describe("tab-styles lifecycle and readiness", () => {
       const link = env.headNodes[1];
       t.mock.timers.tick(1500);
       await p;
-      assert.equal(env.headNodes.some((n) => n.getAttribute("data-tab-css-preload") === "bond"), true);
+      assert.equal(
+        env.headNodes.some((n) => n.getAttribute("data-tab-css-preload") === "bond"),
+        true,
+      );
 
       link.sheet = {};
       link.dispatch("load");
-      assert.equal(env.headNodes.some((n) => n.getAttribute("data-tab-css-preload") === "bond"), false);
+      assert.equal(
+        env.headNodes.some((n) => n.getAttribute("data-tab-css-preload") === "bond"),
+        false,
+      );
       assert.equal(isTabStylesheetLoaded("bond"), true);
     } finally {
       env.restore();

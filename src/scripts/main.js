@@ -2,7 +2,7 @@ import { ACTIVE_TAB_KEY, VALID_TABS } from "./constants.js";
 import { ServantData } from "./data.js";
 import { TabNavigator } from "./tab-navigator.js";
 import { assetUrl } from "./asset-url.js";
-import { prefetchTabStylesheet } from "./tab-styles.js";
+import { loadTabStylesheet, prefetchTabStylesheet } from "./tab-styles.js";
 
 function getSavedActiveTab() {
   try {
@@ -235,6 +235,7 @@ document.addEventListener("DOMContentLoaded", () => {
       for (const tab of VALID_TABS) {
         if (tab !== activeTab) prefetchTabStylesheet(tab, { allowPreload: true });
       }
+      void loadTabStylesheet("modals");
     };
     if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
       window.requestIdleCallback(run, { timeout: 2000 });

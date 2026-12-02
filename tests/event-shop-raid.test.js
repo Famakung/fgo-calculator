@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { EventShop, cascadeYields } from "../src/scripts/domain.js";
+import { EventShop, cascadeYields } from "../src/scripts/domain/event-shop.js";
 
 function fakeStorage(initial) {
   const data = new Map(Object.entries(initial || {}));

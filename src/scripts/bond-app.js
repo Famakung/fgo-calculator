@@ -11,6 +11,9 @@ export const BondApp = {
   state: null,
   elements: {},
   _refs: null,
+  _selectorsPromise: null,
+  _selectorsInitialized: false,
+  _selectorOpenSeq: 0,
   _store: null,
   _calcRequestId: 0,
   /* The teapot count box and its switch live in the page markup, not in buildServantSlots(), so they
@@ -27,6 +30,46 @@ export const BondApp = {
   configure(refs) {
     // refs = { ServantSelector, AscensionSelector, CESelector, CESubSelector, ServantDrag }
     this._refs = refs;
+    this._selectorsPromise = null;
+    this._selectorsInitialized = false;
+  },
+
+  async _loadSelectors() {
+    if (this._refs && this._selectorsInitialized) return this._refs;
+    if (!this._selectorsPromise) {
+      const loader = this._refs
+        ? Promise.resolve(this._refs)
+        : import("./selectors.js").then((mod) => {
+            this._refs = mod;
+            return mod;
+          });
+      this._selectorsPromise = loader
+        .then((refs) => {
+          if (!this._selectorsInitialized) {
+            refs.ServantSelector.init();
+            refs.AscensionSelector.init();
+            refs.ServantDrag.init({
+              onSwap: (fromIndex, toIndex) => {
+                this.flushInputsToState();
+                const temp = this.state.slots[fromIndex];
+                this.state.slots[fromIndex] = this.state.slots[toIndex];
+                this.state.slots[toIndex] = temp;
+                this.saveState();
+                this._notifySlots([fromIndex, toIndex]);
+              },
+            });
+            refs.CESelector.init();
+            refs.CESubSelector.init();
+            this._selectorsInitialized = true;
+          }
+          return refs;
+        })
+        .catch((err) => {
+          this._selectorsPromise = null;
+          throw err;
+        });
+    }
+    return this._selectorsPromise;
   },
 
   _createServantCallbacks(slotIndex) {
@@ -38,8 +81,9 @@ export const BondApp = {
         this.saveState();
         this.buildServantSlots();
       },
-      onBack: (backIdx) => {
-        this._refs.ServantSelector.open(backIdx, false, this._createServantCallbacks(backIdx), this._pickerOptions());
+      onBack: async (backIdx) => {
+        const refs = await this._loadSelectors();
+        refs.ServantSelector.open(backIdx, false, this._createServantCallbacks(backIdx), this._pickerOptions());
       },
     };
   },
@@ -120,28 +164,23 @@ export const BondApp = {
       teapotToggle.addEventListener("change", syncTeapot);
     }
 
-    // Init servant selector
-    this._refs.ServantSelector.init();
-
-    // Init ascension selector
-    this._refs.AscensionSelector.init();
-
-    // Init servant drag reorder
-    this._refs.ServantDrag.init({
-      onSwap: (fromIndex, toIndex) => {
-        this.flushInputsToState();
-        const temp = this.state.slots[fromIndex];
-        this.state.slots[fromIndex] = this.state.slots[toIndex];
-        this.state.slots[toIndex] = temp;
-        this.saveState();
-        this._notifySlots([fromIndex, toIndex]);
-      },
-    });
-
-    // Init CE selector
-    this._refs.CESelector.init();
-    this._refs.CESubSelector.init();
-    document.getElementById("servantGrid")?.setAttribute("data-hydrated", "1");
+    const servantGrid = document.getElementById("servantGrid");
+    if (servantGrid) {
+      const warmSelectors = () => {
+        void this._loadSelectors();
+      };
+      servantGrid.addEventListener("pointerdown", warmSelectors, { once: true });
+      servantGrid.addEventListener("dragstart", warmSelectors, { once: true });
+      servantGrid.setAttribute("data-hydrated", "1");
+    }
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(
+        () => {
+          void this._loadSelectors();
+        },
+        { timeout: 2500 },
+      );
+    }
   },
 
   ...questSelectorMethods,
