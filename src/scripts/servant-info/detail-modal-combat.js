@@ -118,6 +118,7 @@ export const detailModalCombatMethods = {
     cooldownText.style.display = "none";
     header.append(titleWrap, cooldownText);
     card.appendChild(header);
+    card.appendChild(DOMFactory.el("div", "f-section-separator", { "aria-hidden": "true" }));
 
     const npOptionsBar = DOMFactory.el("div", ["f-np-options-bar", "f-option-selector-bar"]);
     npOptionsBar.hidden = true;

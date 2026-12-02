@@ -321,8 +321,20 @@ test("_buildSlotCard & _renderSkillContent: renders 32px skill icon before Skill
   assert.equal(skillIconEl.getAttribute("height"), "32");
 
   // Verify skillIconEl is placed immediately before titleText inside .f-section-title
-  const header = card.children.find((c) => c.classList && c.classList.contains("f-section-header"));
-  assert.ok(header);
+  const headerIdx = card.children.findIndex((c) => c.classList && c.classList.contains("f-section-header"));
+  assert.notEqual(headerIdx, -1);
+  const header = card.children[headerIdx];
+  const separator = card.children[headerIdx + 1];
+  assert.ok(
+    separator && separator.classList.contains("f-section-separator"),
+    "separator must immediately follow header",
+  );
+  assert.equal(separator.getAttribute("aria-hidden"), "true");
+  assert.equal(
+    header.children.some((c) => c.classList && c.classList.contains("f-section-separator")),
+    false,
+    "separator must not be nested inside .f-section-header",
+  );
   const titleWrap = header.children[0];
   assert.equal(titleWrap.children[0], skillIconEl, "skillIconEl must be the first child before titleText");
   assert.equal(titleWrap.children[1], titleText, "titleText must immediately follow skillIconEl");
@@ -522,4 +534,52 @@ test("parseSkillOptions, OPTION_TRANSLATIONS, and appendHighlightedEffect: ignor
     (c) => c.tagName === "EM" && c.classList.contains("f-overcharge-note"),
   );
   assert.equal(li3Notes.length, 0, "<Apply a state ...> and <Change NP Card type ...> must not be italicized");
+});
+
+test("_buildSaintGraphCard & _buildProfileCard: place .f-section-separator immediately after .f-section-header", async () => {
+  const { ServantInfoGrid: ServantInfoApp } = await import("../src/scripts/servant-info-grid.js");
+  await ServantInfoApp._ensureDetailModalLoaded();
+
+  const assertSeparatorSibling = (card, label) => {
+    const headerIdx = card.children.findIndex((c) => c.classList && c.classList.contains("f-section-header"));
+    assert.notEqual(headerIdx, -1, `${label}: .f-section-header must exist`);
+    const header = card.children[headerIdx];
+    const separator = card.children[headerIdx + 1];
+    assert.ok(
+      separator && separator.classList.contains("f-section-separator"),
+      `${label}: .f-section-separator must immediately follow .f-section-header`,
+    );
+    assert.equal(separator.getAttribute("aria-hidden"), "true");
+    assert.equal(
+      header.children.some((c) => c.classList && c.classList.contains("f-section-separator")),
+      false,
+      `${label}: .f-section-separator must not be nested inside .f-section-header`,
+    );
+  };
+
+  const sgCard = ServantInfoApp._buildSaintGraphCard(
+    [{ label: "1st Ascension", file: "100100_01.webp", ascensionStage: "1" }],
+    "Artoria Pendragon",
+    null,
+  );
+  assertSeparatorSibling(sgCard, "Saint Graph");
+
+  const profileCard = ServantInfoApp._buildProfileCard(
+    {
+      id: 100100,
+      className: "Saber",
+      rarity: 5,
+      cost: 16,
+      hpBase: 2222,
+      hpMax: 15150,
+      atkBase: 1734,
+      atkMax: 11221,
+      formatted: { profile: {} },
+    },
+    [{ className: "Saber", alignment: "Lawful Good", subAttr: "Earth", traits: ["King"], voice: "Ayako Kawasumi" }],
+    false,
+    false,
+    null,
+  );
+  assertSeparatorSibling(profileCard, "Profile & Status");
 });

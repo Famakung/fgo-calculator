@@ -127,7 +127,6 @@
   gap: 8px;
 }
 .f-section-header {
-  box-sizing: content-box;
   display: flex;
   align-items: center;
   align-content: center;
@@ -135,8 +134,11 @@
   gap: 8px;
   flex-wrap: wrap;
   min-height: 32px;
-  padding-bottom: 8px;
-  border-bottom: 2px solid var(--border);
+}
+.f-section-separator {
+  height: 2px;
+  background: var(--border);
+  flex-shrink: 0;
 }
 .f-section-title {
   font-size: 0.9rem;
