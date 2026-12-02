@@ -446,7 +446,7 @@ export const ServantInfoGrid = {
         getMatchingButtonForStage: mod.getMatchingButtonForStage,
         getVariantByTier: mod.getVariantByTier,
       };
-      Object.assign(this, mod.detailModalHeroMethods, mod.detailModalCombatMethods);
+      Object.assign(this, mod.detailModalHeroMethods, mod.detailModalCombatMethods, mod.detailModalCaptureMethods);
     }
     return this._detailHelpers;
   },
@@ -501,6 +501,7 @@ export const ServantInfoGrid = {
     if (!modal) return;
     this._activeRequestId++;
     this._modalState = null;
+    if (typeof this._closeCaptureMenu === "function") this._closeCaptureMenu();
     modal.classList.remove("open");
     if (this._modalOpener && this._modalOpener.isConnected && typeof this._modalOpener.focus === "function") {
       this._modalOpener.focus();

@@ -20,7 +20,8 @@
     "check:build": "node scripts/check_build_output.js"
   },
   "dependencies": {
-    "astro": "^7.4.5"
+    "astro": "^7.4.5",
+    "modern-screenshot": "^4.7.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
