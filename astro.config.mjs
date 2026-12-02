@@ -34,7 +34,12 @@ function modulepreloadIntegration() {
         const links = boot.map((f) => `<link rel="modulepreload" href="${base}${f}" />`).join("");
         const byTab = {
           servantinfo: [findChunk("servant-info-lazy")].filter(Boolean).map((f) => `${base}${f}`),
-          cefilter: [findChunk("ce-filter-chunk"), findChunk("ce-data-chunk"), findChunk("domain-chunk")]
+          cefilter: [
+            findChunk("ce-filter-chunk"),
+            findChunk("ce-data-chunk"),
+            findChunk("domain-chunk"),
+            findChunk("combo-card-chunk"),
+          ]
             .filter(Boolean)
             .map((f) => `${base}${f}`),
           bond: [findChunk("bond-lazy"), findChunk("ce-data-chunk"), findChunk("domain-chunk")]
@@ -90,26 +95,26 @@ export default defineConfig({
           // `priority` preserves the old function's first-match-wins order.
           codeSplitting: {
             groups: [
-              { name: "constants-chunk", test: /\/(?:constants|asset-url)\.js$/, priority: 6 },
-              { name: "ce-data-chunk", test: /\/(?:ce-data|data\/(?:craft_essences|traits))\.js$/, priority: 5 },
-              { name: "data-chunk", test: /\/data\.js$/, priority: 5 },
-              { name: "tab-navigator-chunk", test: /\/(?:tab-navigator|tab-styles)\.js$/, priority: 5 },
-              { name: "shared-ui-chunk", test: /\/(?:servant-filters|filter-sections|presentation)\.js$/, priority: 4 },
-              { name: "combo-card-chunk", test: /\/combo-card-renderer\.js$/, priority: 4 },
+              { name: "constants-chunk", test: /\/(?:constants|asset-url)\.js$/, priority: 7 },
+              { name: "ce-data-chunk", test: /\/(?:ce-data|data\/(?:craft_essences|traits))\.js$/, priority: 6 },
+              { name: "data-chunk", test: /\/data\.js$/, priority: 6 },
+              { name: "tab-navigator-chunk", test: /\/(?:tab-navigator|tab-styles)\.js$/, priority: 6 },
+              { name: "shared-ui-chunk", test: /\/(?:servant-filters|filter-sections|presentation)\.js$/, priority: 5 },
               {
                 name: "domain-chunk",
                 test: /\/(?:domain\.js|domain\/(?:schema|bond|combo|quest|event-shop-helpers)\.js|ce-matcher\.js|workers\/worker-client\.js)$/,
                 priority: 4,
               },
-              { name: "selectors-chunk", test: /\/selectors(?:\/.*)?\.js$/, priority: 4 },
-              { name: "event-shop-modal-chunk", test: /\/(?:event-shop-modal|event-planner-parts)\.js$/, priority: 3 },
-              { name: "ce-filter-chunk", test: /\/ce-filter(?:-app|\/.*)\.js$/, priority: 2 },
+              { name: "combo-card-chunk", test: /\/(?:combo-card-renderer|workers\/combo-client)\.js$/, priority: 3 },
+              { name: "selectors-chunk", test: /\/selectors(?:\/.*)?\.js$/, priority: 2 },
+              { name: "event-shop-modal-chunk", test: /\/(?:event-shop-modal|event-planner-parts)\.js$/, priority: 2 },
               {
                 name: "servant-info-detail-chunk",
                 test: /\/servant-info\/(?:detail-modal-.*|effect-diff|formatters)\.js$/,
-                priority: 3,
+                priority: 2,
               },
-              { name: "main-entry", test: /\/main\.js$/, priority: 1 },
+              { name: "ce-filter-chunk", test: /\/ce-filter(?:-app|\/.*)\.js$/, priority: 1 },
+              { name: "main-entry", test: /\/main\.js$/, priority: 0 },
             ],
           },
         },

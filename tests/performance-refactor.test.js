@@ -671,3 +671,22 @@ test("refreshSlidingNames batches write-read-write and ResizeObserver ignores he
   assert.ok(src.includes("for (const name of names) clearSlide(name);"), "must batch clearSlide writes before reads");
   assert.ok(src.includes("lastPanelWidth"), "ResizeObserver must track lastPanelWidth to skip height-only changes");
 });
+
+test("CLS & chunk decoupling: data-tab-css-pending guard and combo-client chunking", () => {
+  const coreCss = fs.readFileSync(path.join(process.cwd(), "src/styles/00-core.css"), "utf8");
+  assert.match(coreCss, /html\[data-tab-css-pending="1"\]\s+#main-content\s*\{\s*visibility:\s*hidden;/);
+
+  const baseLayout = fs.readFileSync(path.join(process.cwd(), "src/layouts/BaseLayout.astro"), "utf8");
+  const cssInjectIdx = baseLayout.indexOf("tabCssMap[t]");
+  const jsonPreloadIdx = baseLayout.indexOf('pf("data/');
+  assert.ok(cssInjectIdx > 0 && jsonPreloadIdx > cssInjectIdx, "tab CSS injection must precede JSON preloads");
+  assert.ok(baseLayout.includes('cl.fetchPriority="high"'));
+  assert.ok(baseLayout.includes("data-tab-css-pending"));
+  assert.ok(baseLayout.includes("clearTimeout(pt)"));
+
+  const tabNav = fs.readFileSync(path.join(process.cwd(), "src/scripts/tab-navigator.js"), "utf8");
+  assert.ok(tabNav.includes('removeAttribute("data-tab-css-pending")'));
+
+  const astroCfg = fs.readFileSync(path.join(process.cwd(), "astro.config.mjs"), "utf8");
+  assert.ok(astroCfg.includes("combo-card-chunk") && astroCfg.includes("workers\\/combo-client"));
+});
