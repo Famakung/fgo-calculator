@@ -2,8 +2,7 @@ import { DEBOUNCE_MS, NP_TYPE_FILTERS, NP_EFFECT_FILTERS } from "./constants.js"
 import { ServantData } from "./data.js";
 import { ServantFilters, ServantSort } from "./servant-filters.js";
 import { FilterSections, FilterModalController } from "./filter-sections.js";
-import { DOMFactory, createProgressiveLoader, debounce } from "./presentation.js";
-import { formatServantNo } from "./servant-info/formatters.js";
+import { DOMFactory, createProgressiveLoader, debounce, formatServantNo } from "./presentation.js";
 import { isTabStylesheetLoaded, loadTabStylesheet } from "./tab-styles.js";
 import {
   appendHighlightedEffect,

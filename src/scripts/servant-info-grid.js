@@ -2,8 +2,7 @@ import { DEBOUNCE_MS, NP_TYPE_FILTERS, NP_EFFECT_FILTERS } from "./constants.js"
 import { ServantData } from "./data.js";
 import { ServantFilters, ServantSort } from "./servant-filters.js";
 import { FilterSections, FilterModalController } from "./filter-sections.js";
-import { DOMFactory, createProgressiveLoader, debounce } from "./presentation.js";
-import { formatServantNo } from "./servant-info/formatters.js";
+import { DOMFactory, createProgressiveLoader, debounce, formatServantNo } from "./presentation.js";
 import { assetUrl } from "./asset-url.js";
 import { isTabStylesheetLoaded, loadTabStylesheet } from "./tab-styles.js";
 
@@ -299,6 +298,7 @@ export const ServantInfoGrid = {
     const pageSlice = filtered.slice(pageStart, pageStart + pageSize);
     const isFirstPage = this.state.currentPage === 1;
     const cols = this._getCols();
+    const eagerCount = cols * 2;
 
     const frag = document.createDocumentFragment();
     const queue = [];
@@ -308,9 +308,9 @@ export const ServantInfoGrid = {
       frag.appendChild(empty);
     } else {
       pageSlice.forEach((servant, idx) => {
-        const { card, loadTask } = this._buildCard(servant, isFirstPage && idx < cols);
+        const { card, loadTask } = this._buildCard(servant, isFirstPage && idx < cols, idx < eagerCount);
         frag.appendChild(card);
-        queue.push(loadTask);
+        if (loadTask) queue.push(loadTask);
       });
     }
 
@@ -320,7 +320,7 @@ export const ServantInfoGrid = {
     this._portraitLoader.start(queue);
   },
 
-  _buildCard(servant, isPriority) {
+  _buildCard(servant, isPriority, isEager = true) {
     const card = DOMFactory.el("div", ["cefilter-servant-card", "servant-info-card"], {
       role: "button",
       tabindex: "0",
@@ -337,18 +337,26 @@ export const ServantInfoGrid = {
         alt: servant.name,
         "aria-hidden": "true",
       });
-      imgA.loading = "eager";
-      imgB.loading = "eager";
+      imgA.loading = isEager ? "eager" : "lazy";
+      imgB.loading = isEager ? "eager" : "lazy";
+      imgA.decoding = "async";
+      imgB.decoding = "async";
       if (isPriority) imgA.fetchPriority = "high";
       DOMFactory.addAscensionFallback(imgA, servant.id);
+      if (!isEager) {
+        imgA.src = servant.image;
+        imgB.src = servant.altImage;
+      }
       wrap.appendChild(imgA);
       wrap.appendChild(imgB);
       slot.appendChild(wrap);
     } else {
       imgA = DOMFactory.el("img", "servant-slot-portrait", { alt: servant.name });
-      imgA.loading = "eager";
+      imgA.loading = isEager ? "eager" : "lazy";
+      imgA.decoding = "async";
       if (isPriority) imgA.fetchPriority = "high";
       DOMFactory.addAscensionFallback(imgA, servant.id);
+      if (!isEager) imgA.src = servant.image;
       slot.appendChild(imgA);
     }
     card.appendChild(slot);
@@ -369,7 +377,7 @@ export const ServantInfoGrid = {
 
     return {
       card,
-      loadTask: { img: imgA, src: servant.image, altImg: imgB, altSrc: servant.altImage || null },
+      loadTask: isEager ? { img: imgA, src: servant.image, altImg: imgB, altSrc: servant.altImage || null } : null,
     };
   },
 

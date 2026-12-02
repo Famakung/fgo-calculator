@@ -39,6 +39,7 @@ const baselinePath = path.join(root, "scripts", "build_baseline.json");
 const REQUIRED_CHUNKS = [
   "constants-chunk",
   "data-chunk",
+  "domain-chunk",
   "selectors-chunk",
   "tab-navigator-chunk",
   "ce-filter-chunk",
@@ -218,6 +219,33 @@ if (!fs.existsSync(distSwPath)) {
   assertions.push("missing dist/sw.js");
 } else if (fs.readFileSync(distSwPath, "utf8").includes("__FGO_SW_VERSION__")) {
   assertions.push("dist/sw.js still contains unstamped __FGO_SW_VERSION__ placeholder");
+}
+
+function staticImportsOf(chunkName) {
+  const file = fs.readdirSync(path.join(distDir, "_astro")).find((f) => chunkBase(f) === chunkName && f.endsWith(".js"));
+  if (!file) return [];
+  const src = fs.readFileSync(path.join(distDir, "_astro", file), "utf8");
+  const deps = [];
+  for (const match of src.matchAll(/\bimport(?:\s*[^"']*?\s*from\s*)?["']\.\/([^"']+\.js)["']/g)) {
+    deps.push(chunkBase(match[1]));
+  }
+  return deps;
+}
+
+const FORBIDDEN_STATIC_IMPORTS = {
+  "main-entry": ["selectors-chunk", "domain-chunk", "servant-info-detail-chunk"],
+  "servant-info-lazy": ["servant-info-detail-chunk", "selectors-chunk", "domain-chunk"],
+  "bond-lazy": ["selectors-chunk"],
+  "event-lazy": ["selectors-chunk"],
+};
+
+for (const [chunkName, forbidden] of Object.entries(FORBIDDEN_STATIC_IMPORTS)) {
+  const deps = staticImportsOf(chunkName);
+  for (const dep of forbidden) {
+    if (deps.includes(dep)) {
+      assertions.push(`${chunkName} must not statically import ${dep}`);
+    }
+  }
 }
 
 if (!fs.existsSync(path.join(distDir, "data", "manifest.json"))) {

@@ -33,11 +33,11 @@ function modulepreloadIntegration() {
         const links = boot.map((f) => `<link rel="modulepreload" href="${base}${f}" />`).join("");
         const byTab = {
           servantinfo: [findChunk("servant-info-lazy")].filter(Boolean).map((f) => `${base}${f}`),
-          cefilter: [findChunk("ce-filter-chunk"), findChunk("selectors-chunk")]
+          cefilter: [findChunk("ce-filter-chunk"), findChunk("selectors-chunk"), findChunk("domain-chunk")]
             .filter(Boolean)
             .map((f) => `${base}${f}`),
-          bond: [findChunk("bond-lazy")].filter(Boolean).map((f) => `${base}${f}`),
-          event: [findChunk("event-lazy"), findChunk("selectors-chunk")].filter(Boolean).map((f) => `${base}${f}`),
+          bond: [findChunk("bond-lazy"), findChunk("domain-chunk")].filter(Boolean).map((f) => `${base}${f}`),
+          event: [findChunk("event-lazy"), findChunk("domain-chunk")].filter(Boolean).map((f) => `${base}${f}`),
         };
         const tabScript = `<script>(function(){var t=document.documentElement.getAttribute("data-tab")||"servantinfo",m=${JSON.stringify(byTab)};(m[t]||[]).forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.href=h;document.head.appendChild(l);});})();</script>`;
         const html = fs.readFileSync(indexPath, "utf8");
@@ -86,13 +86,18 @@ export default defineConfig({
             groups: [
               { name: "constants-chunk", test: /\/constants\.js$/, priority: 6 },
               { name: "data-chunk", test: /\/data\.js$/, priority: 5 },
+              { name: "tab-navigator-chunk", test: /\/(?:tab-navigator|tab-styles)\.js$/, priority: 5 },
               { name: "shared-ui-chunk", test: /\/(?:servant-filters|filter-sections|presentation)\.js$/, priority: 4 },
+              {
+                name: "domain-chunk",
+                test: /\/(?:domain\.js|domain\/(?:schema|bond|combo|quest|event-shop-helpers)\.js|ce-matcher\.js|workers\/worker-client\.js)$/,
+                priority: 4,
+              },
               { name: "selectors-chunk", test: /\/selectors(?:\/.*)?\.js$/, priority: 4 },
-              { name: "tab-navigator-chunk", test: /\/tab-navigator\.js$/, priority: 3 },
               { name: "ce-filter-chunk", test: /\/ce-filter(?:-app|\/.*)\.js$/, priority: 2 },
               {
                 name: "servant-info-detail-chunk",
-                test: /\/servant-info\/(?:detail-modal-.*|effect-diff)\.js$/,
+                test: /\/servant-info\/(?:detail-modal-.*|effect-diff|formatters)\.js$/,
                 priority: 3,
               },
               { name: "main-entry", test: /\/main\.js$/, priority: 1 },

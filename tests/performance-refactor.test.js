@@ -313,7 +313,11 @@ test("Servant Info skeleton CLS rules live in inlined 00-core.css and index prel
   );
 
   assert.ok(
-    layout.includes('rel="preload" as="fetch" crossorigin="anonymous" href={`${baseUrl}data/servants-index.json`}'),
+    layout.includes('if(t!=="event")') &&
+      layout.includes(
+        'dl.rel="preload";dl.as="fetch";dl.crossOrigin="anonymous";dl.href=baseUrl+"data/servants-index.json"',
+      ),
+    "BaseLayout.astro must conditionally preload servants-index.json when t !== 'event'",
   );
 });
 
@@ -369,8 +373,9 @@ test("Bond selectors load dynamically, CE match worker uses createWorkerClient, 
 
   const astroCfg = fs.readFileSync(path.join(process.cwd(), "astro.config.mjs"), "utf8");
   assert.ok(
-    astroCfg.includes('bond: [findChunk("bond-lazy")]'),
-    "astro.config.mjs must not modulepreload selectors-chunk on bond tab",
+    astroCfg.includes('bond: [findChunk("bond-lazy"), findChunk("domain-chunk")]') &&
+      astroCfg.includes('event: [findChunk("event-lazy"), findChunk("domain-chunk")]'),
+    "astro.config.mjs must preload domain-chunk (not selectors-chunk) on bond and event tabs",
   );
 
   const { computeCEMatchInWorker } = await import("../src/scripts/ce-filter/worker-client.js");
@@ -406,5 +411,99 @@ test("Bond selectors load dynamically, CE match worker uses createWorkerClient, 
   ]) {
     const src = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
     assert.ok(src.includes('loadTabStylesheet("modals")'), `${rel} must load modals stylesheet`);
+  }
+});
+
+test("formatServantNo is decoupled from servant-info-detail-chunk and main.js defers index/modals", async () => {
+  const pres = await import("../src/scripts/presentation.js");
+  const fmt = await import("../src/scripts/servant-info/formatters.js");
+  assert.equal(pres.formatServantNo(2, "100100"), "No.002");
+  assert.equal(fmt.formatServantNo(0, "990001"), "ID.990001");
+
+  const gridSrc = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "servant-info-grid.js"), "utf8");
+  assert.ok(!gridSrc.includes("./servant-info/formatters.js"), "servant-info-grid.js must not import formatters.js");
+
+  const mainSrc = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "main.js"), "utf8");
+  assert.ok(mainSrc.includes('prefetchTabStylesheet("modals", { allowPreload: true })'));
+  assert.ok(!mainSrc.includes('void loadTabStylesheet("modals")'));
+  assert.ok(mainSrc.includes('initialActiveTab === "event"'));
+
+  const swSrc = fs.readFileSync(path.join(process.cwd(), "public", "sw.js"), "utf8");
+  assert.ok(swSrc.includes("_swrInflight"), "sw.js must deduplicate concurrent SWR revalidations");
+});
+
+test("ServantInfoGrid.render() marks only first cols*2 portraits eager and lazy-loads the rest", async () => {
+  const { ServantInfoGrid } = await import("../src/scripts/servant-info-grid.js");
+  const { ServantData } = await import("../src/scripts/data.js");
+
+  const prevDoc = globalThis.document;
+  const prevWin = globalThis.window;
+  const prevServants = ServantData.servants;
+
+  const createdImgs = [];
+  const makeEl = (tag) => {
+    const attrs = {};
+    const el = {
+      tagName: tag.toUpperCase(),
+      className: "",
+      dataset: {},
+      style: {},
+      textContent: "",
+      children: [],
+      classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+      setAttribute(k, v) {
+        attrs[k] = String(v);
+      },
+      getAttribute: (k) => attrs[k] ?? null,
+      addEventListener() {},
+      appendChild(c) {
+        this.children.push(c);
+        return c;
+      },
+      replaceChildren(...nodes) {
+        this.children = nodes;
+      },
+    };
+    if (tag === "img") createdImgs.push(el);
+    return el;
+  };
+  const gridEl = makeEl("div");
+  const noopEl = makeEl("div");
+
+  globalThis.window = { innerWidth: 1200 };
+  globalThis.document = {
+    createElement: makeEl,
+    createDocumentFragment: () => ({
+      children: [],
+      appendChild(c) {
+        this.children.push(c);
+      },
+    }),
+    getElementById: (id) => (id === "servantInfoResults" ? gridEl : noopEl),
+  };
+  ServantData.servants = Array.from({ length: 18 }, (_, i) => ({
+    id: String(100100 + i),
+    collectionNo: i + 1,
+    name: `Servant ${i + 1}`,
+    traits: [],
+    np: [],
+    image: `servants/${100100 + i}/000.webp?v=4`,
+  }));
+
+  const queued = [];
+  const origLoader = ServantInfoGrid._portraitLoader;
+  ServantInfoGrid._portraitLoader = { start: (q) => queued.push(...q) };
+  try {
+    ServantInfoGrid.state.currentPage = 1;
+    ServantInfoGrid.render();
+    assert.equal(createdImgs.length, 18);
+    assert.equal(queued.length, 12, "first cols*2 (6*2=12) portraits should be queued eagerly");
+    assert.ok(createdImgs.slice(0, 12).every((img) => img.loading === "eager"));
+    assert.ok(createdImgs.slice(12).every((img) => img.loading === "lazy" && Boolean(img.src)));
+  } finally {
+    ServantInfoGrid._portraitLoader = origLoader;
+    ServantData.servants = prevServants;
+    globalThis.document = prevDoc;
+    globalThis.window = prevWin;
   }
 });

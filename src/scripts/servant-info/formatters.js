@@ -87,9 +87,7 @@ export function resolveClassIconKey(className) {
   return KNOWN_CLASS_ICONS.has(key) ? key : null;
 }
 
-export function formatServantNo(collectionNo, id) {
-  return collectionNo > 0 ? `No.${String(collectionNo).padStart(3, "0")}` : `ID.${id}`;
-}
+export { formatServantNo } from "../presentation.js";
 
 export function translateOptionLabel(rawLabel) {
   if (!rawLabel) return rawLabel;
