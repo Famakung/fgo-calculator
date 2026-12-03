@@ -17,9 +17,11 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
-# sync_atlas_data imports PIL at module top; this probe never touches images, so
-# stub it out to keep the suite runnable without Pillow installed.
-if "PIL" not in sys.modules:
+# sync_atlas_data imports PIL at module top; this probe never touches images, so stub it
+# out only when Pillow is genuinely absent (never shadow a real install in a shared process).
+try:
+    import PIL.Image  # noqa: F401
+except ImportError:
     _pil = types.ModuleType("PIL")
     _pil.Image = types.ModuleType("PIL.Image")
     sys.modules["PIL"] = _pil
