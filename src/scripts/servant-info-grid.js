@@ -1,5 +1,5 @@
 import { DEBOUNCE_MS, NP_TYPE_FILTERS, NP_EFFECT_FILTERS } from "./constants.js";
-import { ServantData } from "./data.js";
+import { ServantData, fetchJsonWithRetry } from "./data.js";
 import { ServantFilters, ServantSort } from "./servant-filters.js";
 import { FilterSections, FilterModalController } from "./filter-sections.js";
 import { DOMFactory, createProgressiveLoader, debounce, formatServantNo } from "./presentation.js";
@@ -481,10 +481,7 @@ export const ServantInfoGrid = {
         this._ensureDetailModalLoaded(),
         this._infoCache.has(svtId)
           ? Promise.resolve(this._infoCache.get(svtId))
-          : fetch(dataUrl(`servant_info/${encodeURIComponent(svtId)}.json`)).then((resp) => {
-              if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-              return resp.json();
-            }),
+          : fetchJsonWithRetry(dataUrl(`servant_info/${encodeURIComponent(svtId)}.json`)),
       ]);
       this._cacheSet(svtId, data);
       if (reqId !== this._activeRequestId || !modal.classList.contains("open")) return;

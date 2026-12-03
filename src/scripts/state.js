@@ -90,6 +90,7 @@ export const Persistence = {
         secondaryMultiplier: state.secondaryMultiplier,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      localStorage.removeItem?.(`${STORAGE_KEY}_corrupt_backup`);
       return true;
     } catch (e) {
       console.warn("Failed to save:", e);

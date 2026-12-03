@@ -38,6 +38,7 @@ export const CEFilterStore = {
   write(patch) {
     try {
       localStorage.setItem(CEFILTER_STORAGE_KEY, JSON.stringify({ ...CEFilterStore.read(), ...patch, _v: 1 }));
+      localStorage.removeItem?.(`${CEFILTER_STORAGE_KEY}_corrupt_backup`);
     } catch (_e) {
       /* private mode / quota — nothing to recover */
     }
