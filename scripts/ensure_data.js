@@ -46,10 +46,22 @@ export async function ensureData({ rootDir = baseDir } = {}) {
     process.stderr.write("Local game dataset missing. Auto-generating from Atlas Academy API...\n");
     execSync("python3 scripts/sync_atlas_data.py", { cwd: rootDir, stdio: "inherit" });
   } else if (!state.hasServantInfo || !state.hasSkillIcons || !state.hasBuffIcons) {
-    process.stderr.write("Local servant info JSON or icons missing. Auto-generating via sync_atlas_data.py --servant-info-only...\n");
+    process.stderr.write(
+      "Local servant info JSON or icons missing. Auto-generating via sync_atlas_data.py --servant-info-only...\n",
+    );
     execSync("python3 scripts/sync_atlas_data.py --servant-info-only", { cwd: rootDir, stdio: "inherit" });
   }
-  if (process.env.FGO_SKIP_SPLIT === "1") return;
+  if (process.env.FGO_SKIP_SPLIT === "1") {
+    const manifestPath = path.join(rootDir, "public", "data", "manifest.json");
+    try {
+      JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    } catch (error) {
+      throw new Error(
+        `FGO_SKIP_SPLIT=1 but ${path.relative(rootDir, manifestPath) || manifestPath} is missing or unreadable (${error.message}); run node scripts/split_data_chunks.js first`,
+      );
+    }
+    return;
+  }
   const { splitDataChunks } = await import("./split_data_chunks.js");
   await splitDataChunks({ outDir: path.join(rootDir, "public", "data") });
 }

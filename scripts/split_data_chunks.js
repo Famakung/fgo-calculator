@@ -27,6 +27,37 @@ The summary goes to stderr; stdout stays empty.`;
 
 const CORE_FILTER_PREFIXES = ["00", "01", "02", "03", "04"];
 
+// Top-level chunks that seed manifest.version, in the same order they are written.
+export const MANIFEST_CHUNK_FILES = [
+  "servants-index.json",
+  "servants-traits.json",
+  "bond-growth.json",
+  "event-shop-index.json",
+];
+
+/* Deterministic manifest version over IMAGE_VERSION, every split chunk and every
+   public/servant_info JSON, so a servant-info-only regen busts ?v=<dataVersion>. */
+export function computeManifestVersion({ imageVersion, chunks, servantInfoDir }) {
+  const hash = crypto.createHash("sha256");
+  hash.update(String(imageVersion || "1"));
+  hash.update("\0");
+  const feed = (name, content) => {
+    hash.update(name);
+    hash.update("\0");
+    hash.update(content);
+    hash.update("\0");
+  };
+  for (const name of Object.keys(chunks).sort()) feed(name, chunks[name]);
+  if (servantInfoDir && fs.existsSync(servantInfoDir)) {
+    const names = fs
+      .readdirSync(servantInfoDir)
+      .filter((name) => name.endsWith(".json"))
+      .sort();
+    for (const name of names) feed(`servant_info/${name}`, fs.readFileSync(path.join(servantInfoDir, name)));
+  }
+  return hash.digest("hex").slice(0, 12);
+}
+
 function isCoreFilterTrait(traitId) {
   const s = String(traitId);
   return CORE_FILTER_PREFIXES.some((p) => s.startsWith(p));
@@ -62,6 +93,14 @@ function atomicWriteFileSync(filePath, content) {
   }
 }
 
+// A crashed split can leave `<file>.tmp.<pid>` behind; Astro would copy it into dist/.
+function removeStrayTempFiles(dir) {
+  if (!fs.existsSync(dir)) return;
+  for (const name of fs.readdirSync(dir)) {
+    if (name.includes(".tmp.")) fs.rmSync(path.join(dir, name), { force: true });
+  }
+}
+
 export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
   const OUT_DIR = outDir;
   const EVENTS_DIR = path.join(OUT_DIR, "events");
@@ -74,6 +113,8 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
     ]);
 
   fs.mkdirSync(EVENTS_DIR, { recursive: true });
+  removeStrayTempFiles(OUT_DIR);
+  removeStrayTempFiles(EVENTS_DIR);
 
   const servantsIndex = {};
   const servantsTraits = {};
@@ -113,33 +154,36 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
         Array.isArray(snap.currencies) &&
         snap.currencies.length > 0 &&
         Array.isArray(snap.farm?.quests) &&
-        snap.farm.quests.some((q) =>
-          q?.drops && snap.currencies.every((c) => Number(q.drops[String(c.id)]?.dropExpected) > 0 && Number(q.drops[String(c.id)]?.num) > 0),
+        snap.farm.quests.some(
+          (q) =>
+            q?.drops &&
+            snap.currencies.every(
+              (c) => Number(q.drops[String(c.id)]?.dropExpected) > 0 && Number(q.drops[String(c.id)]?.num) > 0,
+            ),
         ),
-      hasRaids: Array.isArray(snap.farm?.raids) && snap.farm.raids.some((b) => Array.isArray(b?.quests) && b.quests.length > 0),
+      hasRaids:
+        Array.isArray(snap.farm?.raids) && snap.farm.raids.some((b) => Array.isArray(b?.quests) && b.quests.length > 0),
     })),
   };
 
-  const hash = crypto.createHash("sha256");
-  hash.update(String(IMAGE_VERSION || "1"));
-
-  const writeJson = (filePath, data) => {
+  const chunks = {};
+  const writeJson = (rel, data) => {
     const raw = JSON.stringify(data);
-    atomicWriteFileSync(filePath, raw);
-    hash.update(raw);
+    atomicWriteFileSync(path.join(OUT_DIR, rel), raw);
+    chunks[rel] = raw;
   };
 
-  writeJson(path.join(OUT_DIR, "servants-index.json"), servantsIndex);
-  writeJson(path.join(OUT_DIR, "servants-traits.json"), servantsTraits);
-  writeJson(path.join(OUT_DIR, "bond-growth.json"), bondGrowth);
-  writeJson(path.join(OUT_DIR, "event-shop-index.json"), eventIndex);
+  writeJson("servants-index.json", servantsIndex);
+  writeJson("servants-traits.json", servantsTraits);
+  writeJson("bond-growth.json", bondGrowth);
+  writeJson("event-shop-index.json", eventIndex);
 
   const liveEventFiles = new Set();
   for (const snap of eventSnapshots) {
     if (!snap?.event?.id) continue;
     const fname = `${snap.event.id}.json`;
     liveEventFiles.add(fname);
-    writeJson(path.join(EVENTS_DIR, fname), snap);
+    writeJson(`events/${fname}`, snap);
   }
   for (const existing of fs.readdirSync(EVENTS_DIR)) {
     if (existing.endsWith(".json") && !liveEventFiles.has(existing)) {
@@ -147,8 +191,15 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
     }
   }
 
+  removeStrayTempFiles(OUT_DIR);
+  removeStrayTempFiles(EVENTS_DIR);
+
   const manifest = {
-    version: hash.digest("hex").slice(0, 12),
+    version: computeManifestVersion({
+      imageVersion: IMAGE_VERSION,
+      chunks,
+      servantInfoDir: path.join(ROOT_DIR, "public", "servant_info"),
+    }),
     servantCount: Object.keys(servantsIndex).length,
     eventCount: eventSnapshots.length,
   };

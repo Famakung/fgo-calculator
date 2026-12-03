@@ -16,6 +16,7 @@ export const persistenceMethods = {
   saveState() {
     try {
       localStorage.setItem(BOND_STORAGE_KEY, JSON.stringify({ ...this.state, _v: 1 }));
+      localStorage.removeItem?.(`${BOND_STORAGE_KEY}_corrupt_backup`);
     } catch (e) {
       console.warn("Failed to save bond state:", e);
     }

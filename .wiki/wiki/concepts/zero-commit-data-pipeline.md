@@ -11,7 +11,7 @@ sources:
   - raw/notes/archive/2026-10-21-atlas-baseline-cache-fix.md
   - raw/notes/plans/2026-11-11-atlas-cron-slots.md
 created: 2026-11-24
-updated: 2026-12-03
+updated: 2026-12-04
 tags: [zero-commit, atlas-academy, github-actions, etag-caching, ci-pipeline, webp]
 aliases: [Atlas Sync Pipeline, CI Version Gate, Zero-Commit Architecture]
 confidence: high
@@ -68,18 +68,19 @@ Originally configured as `*/10 * * * *`, GitHub throttled the 10-minute cron to 
   - `npm run check:build` (`scripts/check_build_output.js` against `scripts/build_baseline.json`) asserts chunk names, 25% byte floors, 3× byte ceilings, `<head>` marker order, raw vs normalised visible-text SHAs, and `.cefilter-subpanel` CSS rules.
   - `self-test` job runs 7 public Python suites (`test_check_data_version.py`, `test_deploy_workflow.py`, `test_drift.py`, `test_sync_event_shop.py`, `test_sync_event_shop_adversarial.py`, `test_image_webp_lossless.py`, `test_repro_action_versions.py`).
 
-- **Atomic generated writes**: `scripts/sync_atlas_data.py` and `scripts/servant_info_converter/export_servant_info.py` write datasets through `atomic_write_text` (`<path>.tmp.<pid>` + flush + `os.replace`, cleaned up on error), and `scripts/split_data_chunks.js` writes each `public/data/` chunk with `atomicWriteFileSync` and writes `manifest.json` last, so an interrupted sync or build never publishes a half-written dataset.
-- **Deep validation & CI split skip**: `scripts/validate_data.js` now `JSON.parse`s the manifest and every split chunk (servants index/traits/bond-growth/event-index shapes, each `public/data/events/*.json`, plus CE `traits`/`traitGroups`/`bonus` type checks) instead of trusting file presence. `scripts/ensure_data.js` honours `FGO_SKIP_SPLIT=1`, which `deploy.yml` sets on the `Build` step so CI consumes the already-split `public/data/` chunks rather than re-splitting.
+- **Atomic generated writes**: `scripts/sync_atlas_data.py` and `scripts/servant_info_converter/export_servant_info.py` write datasets through `atomic_write_text` (`<path>.tmp.<pid>` + flush + `os.replace`, cleaned up on error), and `scripts/split_data_chunks.js` writes each `public/data/` chunk with `atomicWriteFileSync` and writes `manifest.json` last, so an interrupted sync or build never publishes a half-written dataset. The split also unlinks stray `*.tmp.*` files in `public/data/` and `public/data/events/` so crashed temp files are never copied into `dist/`.
+- **Deep validation & CI split skip**: `scripts/validate_data.js` now `JSON.parse`s the manifest and every split chunk (servants index/traits/bond-growth/event-index shapes, each `public/data/events/*.json`, plus CE `traits`/`traitGroups`/`bonus` type checks and registration of every CE trait ID in `TRAIT_DATA`) instead of trusting file presence, and recomputes `manifest.version` with `computeManifestVersion(...)` from the written chunks plus `public/servant_info/*.json`. `scripts/ensure_data.js` honours `FGO_SKIP_SPLIT=1`, which `deploy.yml` sets on the `Build` step so CI consumes the already-split `public/data/` chunks rather than re-splitting; it refuses to skip when `public/data/manifest.json` is missing or unreadable.
+- **Versioned data fetches & storage backups**: `manifest.version` (served as `<html data-data-version>` and appended by `dataUrl()`) hashes `IMAGE_VERSION`, the four index chunks, every `public/data/events/*.json` and every `public/servant_info/*.json`, so a servant-info-only regeneration also busts the `?v=` cache key. All runtime JSON loaders — including `event-planner.js` and `servant-info-grid.js` — go through `fetchJsonWithRetry` (`data.js`), and each `localStorage` save removes its stale `<key>_corrupt_backup` after a successful write.
 
 ## Key Files & Gates
 
-| Role | Target |
-|---|---|
-| CI workflow & caches | `.github/workflows/deploy.yml` (`DO_WORK`, `DEPLOY`, `run_label`, `.ci-baselines/`) |
-| Version & hash gate | `scripts/check_data_version.py` (`fetch_latest`, `decide`, `compute_data_hash`, `check_shop_probe`) |
-| Data sync & bootstrap | `scripts/sync_atlas_data.py`, `scripts/ensure_data.js`, `scripts/validate_data.js` |
-| Build baseline gate | `scripts/check_build_output.js`, `scripts/build_baseline.json` |
-| Public CI tests | `scripts/test_check_data_version.py`, `scripts/test_deploy_workflow.py`, `scripts/test_drift.py`, `scripts/test_sync_event_shop*.py`, `scripts/test_image_webp_lossless.py`, `scripts/test_repro_action_versions.py` |
+| Role                  | Target                                                                                                                                                                                                               |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| CI workflow & caches  | `.github/workflows/deploy.yml` (`DO_WORK`, `DEPLOY`, `run_label`, `.ci-baselines/`)                                                                                                                                  |
+| Version & hash gate   | `scripts/check_data_version.py` (`fetch_latest`, `decide`, `compute_data_hash`, `check_shop_probe`)                                                                                                                  |
+| Data sync & bootstrap | `scripts/sync_atlas_data.py`, `scripts/ensure_data.js`, `scripts/validate_data.js`                                                                                                                                   |
+| Build baseline gate   | `scripts/check_build_output.js`, `scripts/build_baseline.json`                                                                                                                                                       |
+| Public CI tests       | `scripts/test_check_data_version.py`, `scripts/test_deploy_workflow.py`, `scripts/test_drift.py`, `scripts/test_sync_event_shop*.py`, `scripts/test_image_webp_lossless.py`, `scripts/test_repro_action_versions.py` |
 
 ## See Also
 

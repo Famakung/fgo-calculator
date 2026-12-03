@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { EX_ERROR, EX_OK, parseCliArgs, wantsHelp } from "./cli_utils.js";
+import { computeManifestVersion, MANIFEST_CHUNK_FILES } from "./split_data_chunks.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -25,14 +26,21 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
   const ROOT_DIR = rootDir;
 
   // Dynamic imports from src/scripts/data/
-  const [{ SERVANT_DATA }, { CE_DATA }, { TRAIT_DATA }, { BOND_TABLES, BOND_TABLE_BY_SVT }, { EVENT_SHOP_DATA }] =
-    await Promise.all([
-      import(path.join(ROOT_DIR, "src/scripts/data/servants.js")),
-      import(path.join(ROOT_DIR, "src/scripts/data/craft_essences.js")),
-      import(path.join(ROOT_DIR, "src/scripts/data/traits.js")),
-      import(path.join(ROOT_DIR, "src/scripts/data/bond_growth.js")),
-      import(path.join(ROOT_DIR, "src/scripts/data/event_shop.js")),
-    ]);
+  const [
+    { SERVANT_DATA },
+    { CE_DATA },
+    { TRAIT_DATA },
+    { BOND_TABLES, BOND_TABLE_BY_SVT },
+    { EVENT_SHOP_DATA },
+    { IMAGE_VERSION },
+  ] = await Promise.all([
+    import(path.join(ROOT_DIR, "src/scripts/data/servants.js")),
+    import(path.join(ROOT_DIR, "src/scripts/data/craft_essences.js")),
+    import(path.join(ROOT_DIR, "src/scripts/data/traits.js")),
+    import(path.join(ROOT_DIR, "src/scripts/data/bond_growth.js")),
+    import(path.join(ROOT_DIR, "src/scripts/data/event_shop.js")),
+    import(path.join(ROOT_DIR, "src/scripts/constants.js")),
+  ]);
 
   const errors = [];
   const warnings = [];
@@ -51,6 +59,13 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
     const s = String(tid);
     if (!(s in TRAIT_DATA)) {
       warnings.push(`${context}: Trait ID "${s}" is not explicitly registered in TRAIT_DATA`);
+    }
+  }
+
+  function requireRegisteredTrait(tid, context) {
+    const s = String(tid);
+    if (!(s in TRAIT_DATA)) {
+      errors.push(`${context}: Trait ID "${s}" is not registered in TRAIT_DATA`);
     }
   }
 
@@ -185,7 +200,9 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
         }
         const info = JSON.parse(raw);
         if (info.collectionNo !== svt.collectionNo) {
-          errors.push(`Servant ${id}: servant_info collectionNo mismatch (${info.collectionNo} !== ${svt.collectionNo})`);
+          errors.push(
+            `Servant ${id}: servant_info collectionNo mismatch (${info.collectionNo} !== ${svt.collectionNo})`,
+          );
         }
         if ("convertedText" in info || "charaGraphs" in info || "faceUrl" in info || "borderedFaceUrl" in info) {
           errors.push(`Servant ${id}: servant_info contains disallowed raw/media keys`);
@@ -288,6 +305,8 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
     if (ce.traits !== undefined) {
       if (!Array.isArray(ce.traits) || ce.traits.some((t) => typeof t !== "string" || !t)) {
         errors.push(`${ctx}: traits must be an array of non-empty trait-id strings`);
+      } else {
+        for (const tid of ce.traits) requireRegisteredTrait(tid, ctx);
       }
     }
     if (ce.traitGroups !== undefined) {
@@ -296,6 +315,8 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
         ce.traitGroups.some((g) => !Array.isArray(g) || g.length === 0 || g.some((t) => typeof t !== "string" || !t));
       if (badGroup) {
         errors.push(`${ctx}: traitGroups must be a non-empty array of non-empty trait-id arrays`);
+      } else {
+        for (const group of ce.traitGroups) for (const tid of group) requireRegisteredTrait(tid, ctx);
       }
     }
     if (ce.bonus !== undefined && (typeof ce.bonus !== "number" || !Number.isFinite(ce.bonus) || ce.bonus <= 0)) {
@@ -723,22 +744,56 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
       } else {
         if (typeof manifest.version !== "string" || !manifest.version) {
           errors.push("public/data/manifest.json version must be a non-empty string");
+        } else {
+          try {
+            const chunks = {};
+            for (const rel of MANIFEST_CHUNK_FILES) {
+              const p = path.join(splitDataDir, rel);
+              if (fs.existsSync(p)) chunks[rel] = fs.readFileSync(p, "utf8");
+            }
+            const eventsDir = path.join(splitDataDir, "events");
+            if (fs.existsSync(eventsDir)) {
+              for (const fname of fs.readdirSync(eventsDir).sort()) {
+                if (fname.endsWith(".json")) {
+                  chunks[`events/${fname}`] = fs.readFileSync(path.join(eventsDir, fname), "utf8");
+                }
+              }
+            }
+            const expected = computeManifestVersion({ imageVersion: IMAGE_VERSION, chunks, servantInfoDir });
+            if (manifest.version !== expected) {
+              errors.push(
+                `public/data/manifest.json version (${manifest.version}) does not match the current chunks + public/servant_info (${expected}); rerun node scripts/split_data_chunks.js`,
+              );
+            }
+          } catch (e) {
+            errors.push(`Cannot recompute public/data/manifest.json version: ${e.message}`);
+          }
         }
         if (!Number.isInteger(manifest.servantCount)) {
-          errors.push(`public/data/manifest.json servantCount must be an integer (got ${JSON.stringify(manifest.servantCount)})`);
+          errors.push(
+            `public/data/manifest.json servantCount must be an integer (got ${JSON.stringify(manifest.servantCount)})`,
+          );
         } else if (manifest.servantCount !== servantKeys.length) {
-          errors.push(`public/data/manifest.json servantCount (${manifest.servantCount}) !== SERVANT_DATA (${servantKeys.length})`);
+          errors.push(
+            `public/data/manifest.json servantCount (${manifest.servantCount}) !== SERVANT_DATA (${servantKeys.length})`,
+          );
         }
         if (!Number.isInteger(manifest.eventCount)) {
-          errors.push(`public/data/manifest.json eventCount must be an integer (got ${JSON.stringify(manifest.eventCount)})`);
+          errors.push(
+            `public/data/manifest.json eventCount must be an integer (got ${JSON.stringify(manifest.eventCount)})`,
+          );
         } else if (manifest.eventCount !== (shop.events || []).length) {
-          errors.push(`public/data/manifest.json eventCount (${manifest.eventCount}) !== EVENT_SHOP_DATA (${(shop.events || []).length})`);
+          errors.push(
+            `public/data/manifest.json eventCount (${manifest.eventCount}) !== EVENT_SHOP_DATA (${(shop.events || []).length})`,
+          );
         }
       }
     }
 
     checkChunkObject("servants-index.json", readChunkJson("servants-index.json"), { nonEmpty: servantKeys.length > 0 });
-    checkChunkObject("servants-traits.json", readChunkJson("servants-traits.json"), { nonEmpty: servantKeys.length > 0 });
+    checkChunkObject("servants-traits.json", readChunkJson("servants-traits.json"), {
+      nonEmpty: servantKeys.length > 0,
+    });
 
     const bondChunk = readChunkJson("bond-growth.json");
     if (checkChunkObject("bond-growth.json", bondChunk)) {
@@ -749,7 +804,8 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
     const eventIndex = readChunkJson("event-shop-index.json");
     if (checkChunkObject("event-shop-index.json", eventIndex)) {
       if (!Array.isArray(eventIndex.events)) errors.push("public/data/event-shop-index.json events must be an array");
-      if (!isPlainObject(eventIndex.servers)) errors.push("public/data/event-shop-index.json servers must be an object");
+      if (!isPlainObject(eventIndex.servers))
+        errors.push("public/data/event-shop-index.json servers must be an object");
     }
 
     const eventsDir = path.join(splitDataDir, "events");
@@ -764,7 +820,8 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
       }
     }
   } else if (servantKeys.length > 0) {
-    const msg = "public/data/ split chunks directory is missing; run 'node scripts/split_data_chunks.js' before validate_data.js";
+    const msg =
+      "public/data/ split chunks directory is missing; run 'node scripts/split_data_chunks.js' before validate_data.js";
     if (process.env.CI) {
       errors.push(msg);
     } else {

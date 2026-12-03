@@ -1,6 +1,7 @@
 import { DEFAULT_EVENT_SERVER, EVENT_SHOP_STORAGE_KEY } from "./constants.js";
 import { EventShop, Schema } from "./domain.js";
 import { dataUrl } from "./asset-url.js";
+import { fetchJsonWithRetry } from "./data.js";
 import {
   planOf,
   snapshotEvents,
@@ -61,12 +62,7 @@ export const EventPlanner = {
       void this._prefetchSnapshotJson(predictedId).catch(() => {});
     }
     try {
-      const resp = await fetch(dataUrl("data/event-shop-index.json"), {
-        mode: "cors",
-        credentials: "same-origin",
-      });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const indexData = await resp.json();
+      const indexData = await fetchJsonWithRetry(dataUrl("data/event-shop-index.json"));
       this.load(saved, indexData);
       if (this.state.selectedEventId !== null) {
         await this._fetchSnapshot(this.state.selectedEventId);
@@ -81,14 +77,7 @@ export const EventPlanner = {
     const key = String(eventId);
     if (this._snapshotCache.has(key)) return Promise.resolve(this._snapshotCache.get(key));
     if (this._snapshotPromises.has(key)) return this._snapshotPromises.get(key);
-    const p = fetch(dataUrl(`data/events/${encodeURIComponent(key)}.json`), {
-      mode: "cors",
-      credentials: "same-origin",
-    })
-      .then((resp) => {
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        return resp.json();
-      })
+    const p = fetchJsonWithRetry(dataUrl(`data/events/${encodeURIComponent(key)}.json`))
       .then((snap) => {
         this._snapshotCache.set(key, snap);
         return snap;
@@ -407,6 +396,7 @@ export const EventPlanner = {
         plans,
       });
       localStorage.setItem(EVENT_SHOP_STORAGE_KEY, payload);
+      localStorage.removeItem?.(`${EVENT_SHOP_STORAGE_KEY}_corrupt_backup`);
     } catch (e) {
       console.warn("Event shop planner save failed:", e);
     }
