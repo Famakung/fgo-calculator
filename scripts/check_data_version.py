@@ -4,7 +4,6 @@ Run in CI before the sync so idle schedule runs can stop after one ~230-byte fet
 Never fails the workflow: any network/parse problem yields CHECK=UNKNOWN (continue).
 """
 
-import argparse
 import concurrent.futures
 from email.utils import parsedate_to_datetime
 import gzip
@@ -15,6 +14,11 @@ import sys
 import time
 import urllib.error
 import urllib.request
+
+try:
+    from cli_utils import CliArgumentParser
+except ImportError:
+    from scripts.cli_utils import CliArgumentParser
 
 DEFAULT_URL = "https://api.atlasacademy.io/info"
 DEFAULT_API_BASE = "https://api.atlasacademy.io"
@@ -285,7 +289,7 @@ def check_shop_probe(probe_path, api_base=DEFAULT_API_BASE, now=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Check Atlas Academy data version (JP + NA) via /info")
+    parser = CliArgumentParser(description="Check Atlas Academy data version (JP + NA) via /info")
     parser.add_argument("--version-file", default=DEFAULT_VERSION_FILE)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--check-shop", action="store_true")

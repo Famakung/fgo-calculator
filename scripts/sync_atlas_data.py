@@ -20,7 +20,6 @@ Fetches data from Atlas Academy API:
     list stub so the build never dies.
 """
 
-import argparse
 import hashlib
 import io
 import json
@@ -30,6 +29,7 @@ import shutil
 import sys
 import threading
 import time
+import traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Optional, Set, Tuple, Union
 from PIL import Image
@@ -43,6 +43,11 @@ try:
     from translations import ASCENSION_NAMES, CE_NAMES, COSTUME_LABELS, SERIES_NAMES, SERVANT_NAMES
 except ImportError:
     from scripts.translations import ASCENSION_NAMES, CE_NAMES, COSTUME_LABELS, SERIES_NAMES, SERVANT_NAMES
+
+try:
+    from cli_utils import CliArgumentParser, EX_ERROR, EX_OK
+except ImportError:
+    from scripts.cli_utils import CliArgumentParser, EX_ERROR, EX_OK
 
 try:
     from servant_info_converter.np_formatter import DAMAGE_FUNC_TYPES
@@ -283,7 +288,7 @@ def get_cached_json(cache_dir: str, filename: str, url: str, force: bool = False
                     _json_mem_cache[mem_key] = data
                 return data
             except Exception as e:
-                print(f"  [INFO] Offline/network error ({e}), using cached {filename}.")
+                print(f"  [INFO] Offline/network error ({e}), using cached {filename}.", file=sys.stderr)
                 with _json_mem_lock:
                     _json_mem_cache[mem_key] = cached
                 return cached
@@ -499,7 +504,7 @@ def download_face_icon(folder_id: str, long_id: int, stage: Union[int, str] = "0
         return True
 
     if dry_run:
-        print(f"  [DRY-RUN] Would download face icon for {folder_id}/{stage_str} -> {dest_file}")
+        print(f"  [DRY-RUN] Would download face icon for {folder_id}/{stage_str} -> {dest_file}", file=sys.stderr)
         return True
 
     os.makedirs(dest_dir, exist_ok=True)
@@ -694,9 +699,9 @@ def update_servants_js(new_entries: Dict[str, str], dry_run: bool = False):
         header, body, footer = match.groups()
 
     if dry_run:
-        print(f"[DRY-RUN] Would append {len(new_entries)} new servants into servants.js:")
+        print(f"[DRY-RUN] Would append {len(new_entries)} new servants into servants.js:", file=sys.stderr)
         for k, v in new_entries.items():
-            print(v)
+            print(v, file=sys.stderr)
         return
 
     addition = "\n" + "\n".join(new_entries.values()) + "\n"
@@ -709,7 +714,7 @@ def update_servants_js(new_entries: Dict[str, str], dry_run: bool = False):
     with open(SERVANTS_JS, "w", encoding="utf-8") as f:
         f.write(updated_content)
 
-    print(f"Successfully added {len(new_entries)} new servants to {SERVANTS_JS}")
+    print(f"Successfully added {len(new_entries)} new servants to {SERVANTS_JS}", file=sys.stderr)
 
 
 def update_servants_js_full(replace_entries: Dict[str, str], dry_run: bool = False):
@@ -776,13 +781,13 @@ def update_servants_js_full(replace_entries: Dict[str, str], dry_run: bool = Fal
     new_body = "\n" + "\n".join(entries[k] for k in sorted(entries, key=_sort_key))
 
     if dry_run:
-        print(f"[DRY-RUN] Would replace {len(replaced)} servant entries in servants.js: {replaced}")
+        print(f"[DRY-RUN] Would replace {len(replaced)} servant entries in servants.js: {replaced}", file=sys.stderr)
         return
 
     with open(SERVANTS_JS, "w", encoding="utf-8") as f:
         f.write(header + new_body + footer + tail)
 
-    print(f"Successfully replaced {len(replaced)} servant entries in {SERVANTS_JS}")
+    print(f"Successfully replaced {len(replaced)} servant entries in {SERVANTS_JS}", file=sys.stderr)
 
 
 def _parse_servant_entries() -> Dict[str, str]:
@@ -867,7 +872,7 @@ def revalidate_servant_traits(playable_by_cno: Dict[int, dict], nice_servants: L
         if cno == 467:
             fresh = format_467_split(s, svt_by_id)
             if "467-1" in existing or "467-2" in existing or "467" in existing or fresh["505600"] != existing.get("505600"):
-                print(f"  Entry change detected for servant 467 (split traits differ)")
+                print(f"  Entry change detected for servant 467 (split traits differ)", file=sys.stderr)
                 changed.append(cno)
             continue
         long_id = s.get("id")
@@ -882,10 +887,10 @@ def revalidate_servant_traits(playable_by_cno: Dict[int, dict], nice_servants: L
             np_tags=extract_servant_np_tags(s, svt_by_id),
         )
         if key not in existing or fresh != existing[key]:
-            print(f"  Entry change detected for servant {key} (traits/ascensions/labels differ)")
+            print(f"  Entry change detected for servant {key} (traits/ascensions/labels differ)", file=sys.stderr)
             changed.append(cno)
     if changed:
-        print(f"Trait revalidation: {len(changed)} servant(s) drifted, will re-sync: {changed}")
+        print(f"Trait revalidation: {len(changed)} servant(s) drifted, will re-sync: {changed}", file=sys.stderr)
     return changed
 
 
@@ -988,16 +993,16 @@ def migrate_servant_image_folders(playable_by_cno: Dict[int, dict], dry_run: boo
                     pass
 
     if migrated > 0:
-        print(f"Migrated {migrated} servant image folder(s) to Atlas IDs.")
+        print(f"Migrated {migrated} servant image folder(s) to Atlas IDs.", file=sys.stderr)
 
 
 def sync_servants(args):
     """Check for new servants and sync traits and face icons."""
-    print("Checking Atlas Academy API for latest servant data...")
+    print("Checking Atlas Academy API for latest servant data...", file=sys.stderr)
     basic_data = get_cached_json(args.cache_dir, "basic_servant.json", BASIC_SERVANT_URL, force=args.force)
 
     existing_keys = load_existing_servant_keys()
-    print(f"Current local dataset contains {len(existing_keys)} servants.")
+    print(f"Current local dataset contains {len(existing_keys)} servants.", file=sys.stderr)
 
     playable = [s for s in basic_data if s.get("type") in ("normal", "heroine")]
     playable_by_cno = {}
@@ -1017,10 +1022,10 @@ def sync_servants(args):
     bulk_svt_map = {}
     if not args.dry_run:
         try:
-            print("Loading bulk servant lore export (nice_servant_lore_lang_en.json)...", flush=True)
+            print("Loading bulk servant lore export (nice_servant_lore_lang_en.json)...", flush=True, file=sys.stderr)
             nice_servants = get_cached_json(args.cache_dir, "nice_servant_lore_lang_en.json", NICE_SERVANT_URL, force=args.force)
             bulk_svt_map = {s.get("id"): s for s in nice_servants if s.get("id")}
-            print(f"Loaded bulk servant lore export ({len(nice_servants)} entries).", flush=True)
+            print(f"Loaded bulk servant lore export ({len(nice_servants)} entries).", flush=True, file=sys.stderr)
         except Exception as e:
             print(f"Bulk nice_servant_lore_lang_en.json fetch failed ({e}), trait revalidation skipped.", file=sys.stderr)
 
@@ -1070,10 +1075,10 @@ def sync_servants(args):
             target_cnos = list(target_cnos) + sorted(drifted_cnos - set(target_cnos))
 
     if not target_cnos:
-        print("Servant dataset is already 100% up-to-date with Atlas Academy.")
+        print("Servant dataset is already 100% up-to-date with Atlas Academy.", file=sys.stderr)
         return
 
-    print(f"Found {len(target_cnos)} servant(s) to synchronize: {target_cnos}")
+    print(f"Found {len(target_cnos)} servant(s) to synchronize: {target_cnos}", file=sys.stderr)
 
     new_entries = {}
     icon_tasks = []
@@ -1088,7 +1093,7 @@ def sync_servants(args):
         if not has_existing:
             svt_payload = bulk_svt_map.get(long_id)
             if svt_payload is None and not args.dry_run:
-                print(f"Fetching new Servant {cno} (ID: {svt_id})...")
+                print(f"Fetching new Servant {cno} (ID: {svt_id})...", file=sys.stderr)
                 svt_url = f"{API_BASE}/nice/JP/svt/{long_id}?lore=true&lang=en"
                 svt_payload = get_cached_json(
                     os.path.join(args.cache_dir, "svt"),
@@ -1097,7 +1102,7 @@ def sync_servants(args):
                     force=args.force
                 )
             if svt_payload is None:
-                print(f"  [DRY-RUN] Skipping new servant {svt_id} (bulk detail unavailable)")
+                print(f"  [DRY-RUN] Skipping new servant {svt_id} (bulk detail unavailable)", file=sys.stderr)
                 continue
 
             name = (
@@ -1167,7 +1172,7 @@ def sync_servants(args):
 
     if icon_tasks:
         total_icons = len(icon_tasks)
-        print(f"Synchronizing {total_icons} servant face icon(s)...", flush=True)
+        print(f"Synchronizing {total_icons} servant face icon(s)...", flush=True, file=sys.stderr)
         t0 = time.monotonic()
         last_log = t0
         done = 0
@@ -1196,9 +1201,10 @@ def sync_servants(args):
                     print(
                         f"  Servant icons: {done}/{total_icons} ({pct:.1f}%) | ok={ok} | elapsed {elapsed:.0f}s",
                         flush=True,
+                        file=sys.stderr,
                     )
                     last_log = now
-        print(f"Servant icons: {ok}/{total_icons} synchronized.", flush=True)
+        print(f"Servant icons: {ok}/{total_icons} synchronized.", flush=True, file=sys.stderr)
 
     if new_entries:
         if full_replacement:
@@ -1221,14 +1227,14 @@ def sync_saint_graphs(url_by_filename: Dict[str, str], force: bool = False, dry_
         if force or not _nonempty_file(os.path.join(PUBLIC_SAINT_GRAPHS_DIR, fn))
     }
     if not todo:
-        print(f"Saint Graphs ({len(url_by_filename)} files) are already up-to-date.", flush=True)
+        print(f"Saint Graphs ({len(url_by_filename)} files) are already up-to-date.", flush=True, file=sys.stderr)
         return 0
     if dry_run:
-        print(f"[dry-run] Would download {len(todo)} Saint Graph image(s).")
+        print(f"[dry-run] Would download {len(todo)} Saint Graph image(s).", file=sys.stderr)
         return 0
     os.makedirs(PUBLIC_SAINT_GRAPHS_DIR, exist_ok=True)
     total = len(todo)
-    print(f"Downloading {total} Saint Graph image(s)...", flush=True)
+    print(f"Downloading {total} Saint Graph image(s)...", flush=True, file=sys.stderr)
 
     def _one(item):
         fn, url = item
@@ -1268,9 +1274,10 @@ def sync_saint_graphs(url_by_filename: Dict[str, str], force: bool = False, dry_
                 print(
                     f"  Saint Graphs: {done}/{total} ({pct:.1f}%) | ok={ok} | {rate:.2f} img/s | elapsed {elapsed:.0f}s | ETA {eta:.0f}s",
                     flush=True,
+                    file=sys.stderr,
                 )
                 last_log = now
-    print(f"Saint Graphs: {ok}/{total} saved to {PUBLIC_SAINT_GRAPHS_DIR}.", flush=True)
+    print(f"Saint Graphs: {ok}/{total} saved to {PUBLIC_SAINT_GRAPHS_DIR}.", flush=True, file=sys.stderr)
     return ok
 
 
@@ -1282,13 +1289,13 @@ def sync_servant_faces(face_urls: Dict[str, str], force: bool = False, dry_run: 
         if force or not _nonempty_file(os.path.join(PUBLIC_SERVANTS_DIR, rel))
     }
     if not todo:
-        print(f"Servant faces ({len(face_urls or {})} files) are already up-to-date.", flush=True)
+        print(f"Servant faces ({len(face_urls or {})} files) are already up-to-date.", flush=True, file=sys.stderr)
         return 0
     if dry_run:
-        print(f"[dry-run] Would download {len(todo)} servant face icon(s).")
+        print(f"[dry-run] Would download {len(todo)} servant face icon(s).", file=sys.stderr)
         return 0
     total = len(todo)
-    print(f"Downloading {total} servant face icon(s)...", flush=True)
+    print(f"Downloading {total} servant face icon(s)...", flush=True, file=sys.stderr)
 
     def _one(item):
         rel, url = item
@@ -1350,9 +1357,10 @@ def sync_servant_faces(face_urls: Dict[str, str], force: bool = False, dry_run: 
                 print(
                     f"  Servant faces: {done}/{total} ({pct:.1f}%) | ok={ok} | {rate:.2f} img/s | elapsed {elapsed:.0f}s | ETA {eta:.0f}s",
                     flush=True,
+                    file=sys.stderr,
                 )
                 last_log = now
-    print(f"Servant faces: {ok}/{total} saved to {PUBLIC_SERVANTS_DIR}.", flush=True)
+    print(f"Servant faces: {ok}/{total} saved to {PUBLIC_SERVANTS_DIR}.", flush=True, file=sys.stderr)
     return ok
 
 
@@ -1370,14 +1378,14 @@ def _sync_webp_icons(
         if force or not _nonempty_file(os.path.join(dest_dir, fn))
     }
     if not todo:
-        print(f"{label} ({len(url_by_filename or {})} files) are already up-to-date.", flush=True)
+        print(f"{label} ({len(url_by_filename or {})} files) are already up-to-date.", flush=True, file=sys.stderr)
         return 0
     if dry_run:
-        print(f"[dry-run] Would download {len(todo)} {label.lower()}(s).")
+        print(f"[dry-run] Would download {len(todo)} {label.lower()}(s).", file=sys.stderr)
         return 0
     os.makedirs(dest_dir, exist_ok=True)
     total = len(todo)
-    print(f"Downloading {total} {label.lower()}(s)...", flush=True)
+    print(f"Downloading {total} {label.lower()}(s)...", flush=True, file=sys.stderr)
 
     def _one(item):
         fn, url = item
@@ -1417,9 +1425,10 @@ def _sync_webp_icons(
                 print(
                     f"  {label}: {done}/{total} ({pct:.1f}%) | ok={ok} | {rate:.2f} img/s | elapsed {elapsed:.0f}s | ETA {eta:.0f}s",
                     flush=True,
+                    file=sys.stderr,
                 )
                 last_log = now
-    print(f"{label}: {ok}/{total} saved to {dest_dir}.", flush=True)
+    print(f"{label}: {ok}/{total} saved to {dest_dir}.", flush=True, file=sys.stderr)
     return ok
 
 
@@ -1455,14 +1464,14 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         with _json_mem_lock:
             nice_servants = _json_mem_cache.get(lore_mem_key)
     if nice_servants is None:
-        print("Loading bulk servant lore export (nice_servant_lore_lang_en.json)...", flush=True)
+        print("Loading bulk servant lore export (nice_servant_lore_lang_en.json)...", flush=True, file=sys.stderr)
         nice_servants = get_cached_json(
             args.cache_dir,
             "nice_servant_lore_lang_en.json",
             NICE_SERVANT_URL,
             force=args.force,
         )
-        print(f"Loaded bulk servant lore export ({len(nice_servants)} entries).", flush=True)
+        print(f"Loaded bulk servant lore export ({len(nice_servants)} entries).", flush=True, file=sys.stderr)
 
     target_ids = None
     if getattr(args, "ids", None):
@@ -1513,7 +1522,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
             break
 
         total_skills = len(to_fetch)
-        print(f"Fetching {total_skills} missing inner trigger skill(s) from Atlas Academy...", flush=True)
+        print(f"Fetching {total_skills} missing inner trigger skill(s) from Atlas Academy...", flush=True, file=sys.stderr)
 
         def _fetch_one_skill(sid: str):
             url = f"{API_BASE}/nice/JP/skill/{sid}?lang=en"
@@ -1542,9 +1551,10 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
                     print(
                         f"  Inner skills: {done_skills}/{total_skills} ({pct:.1f}%) | ok={ok_skills}",
                         flush=True,
+                        file=sys.stderr,
                     )
                     last_log = now
-        print(f"Inner trigger skills: {ok_skills}/{total_skills} fetched.", flush=True)
+        print(f"Inner trigger skills: {ok_skills}/{total_skills} fetched.", flush=True, file=sys.stderr)
 
     if fetched_new_skills and not args.dry_run:
         os.makedirs(args.cache_dir, exist_ok=True)
@@ -1576,7 +1586,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
             skip_skill_icons = getattr(args, "skip_skill_icons", False)
             skip_buff_icons = getattr(args, "skip_buff_icons", False)
             if skip_sg and skip_faces and skip_skill_icons and skip_buff_icons:
-                print(f"Servant info JSONs ({len(expected_ids)} files) are already up-to-date.")
+                print(f"Servant info JSONs ({len(expected_ids)} files) are already up-to-date.", file=sys.stderr)
                 return
             try:
                 from servant_info_converter.export_servant_info import (
@@ -1613,7 +1623,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
                 _nonempty_file(os.path.join(PUBLIC_BUFF_ICONS_DIR, fn)) for fn in buff_icon_urls
             )
             if sg_ok and faces_ok and skill_icons_ok and buff_icons_ok:
-                print(f"Servant info JSONs ({len(expected_ids)} files) are already up-to-date.")
+                print(f"Servant info JSONs ({len(expected_ids)} files) are already up-to-date.", file=sys.stderr)
                 return
 
     playable_count = (
@@ -1621,7 +1631,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         if target_ids is not None
         else sum(1 for s in nice_servants if s.get("type") in ("normal", "heroine") and s.get("collectionNo", 0) > 0)
     )
-    print(f"Exporting {playable_count} servant info JSON file(s)...", flush=True)
+    print(f"Exporting {playable_count} servant info JSON file(s)...", flush=True, file=sys.stderr)
     res = export_all_servant_info(
         nice_servants,
         output_dir=PUBLIC_SERVANT_INFO_DIR,
@@ -1630,7 +1640,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         name_overrides=UNOFFICIAL_SERVANT_TRANSLATIONS,
         dry_run=args.dry_run,
     )
-    print(f"Exported {res['exported']} servant info JSON file(s) to {PUBLIC_SERVANT_INFO_DIR}.")
+    print(f"Exported {res['exported']} servant info JSON file(s) to {PUBLIC_SERVANT_INFO_DIR}.", file=sys.stderr)
     if res["errors"]:
         for err in res["errors"]:
             print(f"  [WARN] {err}", file=sys.stderr)
@@ -1693,13 +1703,13 @@ def sync_bond_growth(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas"),
     content = "\n".join(lines)
 
     if dry_run:
-        print(f"[DRY-RUN] Would write {len(by_svt)} servants over {len(tables)} bond tables to {BOND_GROWTH_JS}")
+        print(f"[DRY-RUN] Would write {len(by_svt)} servants over {len(tables)} bond tables to {BOND_GROWTH_JS}", file=sys.stderr)
         return
 
     os.makedirs(os.path.dirname(BOND_GROWTH_JS), exist_ok=True)
     with open(BOND_GROWTH_JS, "w", encoding="utf-8") as f:
         f.write(content)
-    print(f"Successfully synchronized {len(by_svt)} servants over {len(tables)} bond tables into {BOND_GROWTH_JS}")
+    print(f"Successfully synchronized {len(by_svt)} servants over {len(tables)} bond tables into {BOND_GROWTH_JS}", file=sys.stderr)
 
 
 # ==============================================================================
@@ -1937,7 +1947,7 @@ def extract_special_traits_from_ce_skills(cache_dir: str, equips: List[dict], fo
     unique_ids = list(dict.fromkeys(long_id for long_id, _ in pending))
     na_ce_by_id: Dict[int, dict] = {}
     total_ces = len(unique_ids)
-    print(f"Scanning {total_ces} NA Craft Essence skill detail(s) for special traits...", flush=True)
+    print(f"Scanning {total_ces} NA Craft Essence skill detail(s) for special traits...", flush=True, file=sys.stderr)
 
     def _fetch_na_ce(eid: int) -> Optional[dict]:
         try:
@@ -1963,9 +1973,10 @@ def extract_special_traits_from_ce_skills(cache_dir: str, equips: List[dict], fo
                 print(
                     f"  NA CE trait skills: {done_ces}/{total_ces} ({pct:.1f}%) | loaded={len(na_ce_by_id)}",
                     flush=True,
+                    file=sys.stderr,
                 )
                 last_log = now
-    print(f"Scanned {len(na_ce_by_id)}/{total_ces} NA Craft Essence skill detail(s).", flush=True)
+    print(f"Scanned {len(na_ce_by_id)}/{total_ces} NA Craft Essence skill detail(s).", flush=True, file=sys.stderr)
 
     extracted = {}
     for long_id, target_tids in pending:
@@ -1985,7 +1996,7 @@ def extract_special_traits_from_ce_skills(cache_dir: str, equips: List[dict], fo
 
 def fetch_and_build_trait_data(cache_dir: str, equips: List[dict], force: bool = False) -> Dict[str, str]:
     """Dynamically fetch traits from Atlas Academy API and extract bracketed names from CE skills."""
-    print("Fetching trait definitions from Atlas Academy API...")
+    print("Fetching trait definitions from Atlas Academy API...", file=sys.stderr)
     try:
         api_traits = get_cached_json(cache_dir, "na_nice_trait.json", NA_NICE_TRAIT_URL, force=force)
     except Exception as e:
@@ -2043,13 +2054,13 @@ def sync_traits_js(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas"), e
     content = "\n".join(lines)
 
     if dry_run:
-        print(f"[DRY-RUN] Would write {len(sorted_keys)} traits to {TRAITS_JS}")
+        print(f"[DRY-RUN] Would write {len(sorted_keys)} traits to {TRAITS_JS}", file=sys.stderr)
         return
 
     os.makedirs(os.path.dirname(TRAITS_JS), exist_ok=True)
     with open(TRAITS_JS, "w", encoding="utf-8") as f:
         f.write(content)
-    print(f"Successfully synchronized {len(sorted_keys)} traits into {TRAITS_JS}")
+    print(f"Successfully synchronized {len(sorted_keys)} traits into {TRAITS_JS}", file=sys.stderr)
 
 
 def update_craft_essences_js(ce_entries: List[dict], dry_run: bool = False):
@@ -2098,19 +2109,19 @@ def update_craft_essences_js(ce_entries: List[dict], dry_run: bool = False):
     content = "\n".join(lines)
 
     if dry_run:
-        print(f"[DRY-RUN] Would write {len(ce_entries)} CE entries to {CE_DATA_JS}")
+        print(f"[DRY-RUN] Would write {len(ce_entries)} CE entries to {CE_DATA_JS}", file=sys.stderr)
         return
 
     os.makedirs(os.path.dirname(CE_DATA_JS), exist_ok=True)
     with open(CE_DATA_JS, "w", encoding="utf-8") as f:
         f.write(content)
 
-    print(f"Successfully synchronized {len(ce_entries)} Craft Essences into {CE_DATA_JS}")
+    print(f"Successfully synchronized {len(ce_entries)} Craft Essences into {CE_DATA_JS}", file=sys.stderr)
 
 
 def sync_craft_essences(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas"), force: bool = False, dry_run: bool = False):
     """Synchronize all permanent Craft Essences, trait registry, and their icons."""
-    print("Checking Atlas Academy API for latest Craft Essence data...")
+    print("Checking Atlas Academy API for latest Craft Essence data...", file=sys.stderr)
     na_url = NA_BASIC_EQUIP_EXPORT_URL
     na_names = {}
     try:
@@ -2126,9 +2137,9 @@ def sync_craft_essences(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas
     except Exception as e:
         print(f"  [WARN] NA basic_equip fetch failed, falling back to JP names/overrides: {e}", file=sys.stderr)
 
-    print("Loading bulk Craft Essence export (nice_equip_lang_en.json)...", flush=True)
+    print("Loading bulk Craft Essence export (nice_equip_lang_en.json)...", flush=True, file=sys.stderr)
     equip_data = get_cached_json(cache_dir, "nice_equip_lang_en.json", EQUIP_EXPORT_URL, force=force)
-    print(f"Loaded bulk Craft Essence export ({len(equip_data)} entries).", flush=True)
+    print(f"Loaded bulk Craft Essence export ({len(equip_data)} entries).", flush=True, file=sys.stderr)
     ce_entries = extract_bond_craft_essences(equip_data, na_names=na_names)
     update_craft_essences_js(ce_entries, dry_run=dry_run)
 
@@ -2288,10 +2299,11 @@ def _latest_past_farm_event(
             print(
                 f"  Past farm event scan: selected event {event.get('id')} (checked {idx}/{len(candidates)} ended event(s)).",
                 flush=True,
+                file=sys.stderr,
             )
             return event
         if idx % 10 == 0 or (now_mono - last_log) >= 5.0:
-            print(f"  Past farm event scan: checked {idx}/{len(candidates)} ended event(s)...", flush=True)
+            print(f"  Past farm event scan: checked {idx}/{len(candidates)} ended event(s)...", flush=True, file=sys.stderr)
             last_log = now_mono
     return None
 
@@ -2531,6 +2543,7 @@ def _collect_farm_quests(
                         print(
                             f"  Event war quests: {done_q}/{total_q} ({(done_q * 100.0) / total_q:.1f}%) fetched...",
                             flush=True,
+                            file=sys.stderr,
                         )
                         last_log = now
         _farm_quests_results[key] = quests
@@ -2837,7 +2850,7 @@ def _make_event_icon(asset_path: str, dest: str, kind: str):
             # like f_94045200 contain "404", which would misread a bordered 5xx/timeout as a 404.
             if "HTTP Error 404" not in str(e):
                 raise
-            print(f"  [INFO] plain-variant fallback for {asset_path}")
+            print(f"  [INFO] plain-variant fallback for {asset_path}", file=sys.stderr)
             raw, _ = fetch_url(_atlas_asset_url(asset_path), timeout=10, retries=2)
     img = Image.open(io.BytesIO(raw)).convert("RGBA")
     if kind == "item":
@@ -2858,7 +2871,7 @@ def _event_icon_file(kind: str, ident: int, asset_path: Optional[str], force: bo
         with _event_icon_lock:
             if cache_key in _event_icon_results:
                 return _event_icon_results[cache_key]
-        print(f"  [DRY-RUN] Would fetch {asset_path} -> event_shop/{cache_key}.webp")
+        print(f"  [DRY-RUN] Would fetch {asset_path} -> event_shop/{cache_key}.webp", file=sys.stderr)
         return f"event_shop/{cache_key}.webp"
 
     with _event_icon_lock:
@@ -3272,7 +3285,7 @@ def _collect_event_shops(cache_dir: str, event_id: Optional[int] = None, force: 
     if event_id is not None:
         events = select_events(basic, event_id)
         region_selected["JP"] = events
-        print(f"  Selected override event id {event_id} ({len(events)} match(es)).", flush=True)
+        print(f"  Selected override event id {event_id} ({len(events)} match(es)).", flush=True, file=sys.stderr)
     else:
         jp_events = _select_farm_events(cache_dir, basic, force=force)
         region_selected["JP"] = jp_events
@@ -3314,6 +3327,7 @@ def _collect_event_shops(cache_dir: str, event_id: Optional[int] = None, force: 
         print(
             f"  Scanned event lists across {len(EVENT_SERVERS)} region(s) ({region_counts}) -> {len(events)} farmable candidate(s).",
             flush=True,
+            file=sys.stderr,
         )
     if not events:
         if event_id is None and not dry_run:
@@ -3340,6 +3354,7 @@ def _collect_event_shops(cache_dir: str, event_id: Optional[int] = None, force: 
                 f"  Snapshotted event {ev_meta.get('id')} ({ev_meta.get('shortName') or ev_meta.get('name')}): "
                 f"{len(snapshot.get('items', []))} shop item(s), {len(snapshot.get('bonusCes', []))} bonus CE(s).",
                 flush=True,
+                file=sys.stderr,
             )
     if failures and not snapshots:
         raise RuntimeError(f"all {failures} open event shop fetch(es) failed")
@@ -3365,13 +3380,13 @@ def _write_event_shop_js(data: dict, dry_run: bool = False):
     snapshots = data.get("events") or []
     item_count = sum(len(snap.get("items", [])) for snap in snapshots)
     if dry_run:
-        print(f"[DRY-RUN] Would write {len(snapshots)} event shops / {item_count} items to {EVENT_SHOP_JS}")
+        print(f"[DRY-RUN] Would write {len(snapshots)} event shops / {item_count} items to {EVENT_SHOP_JS}", file=sys.stderr)
         return
     os.makedirs(os.path.dirname(EVENT_SHOP_JS), exist_ok=True)
     with open(EVENT_SHOP_JS, "w", encoding="utf-8") as f:
         f.write(_event_shop_js_text(data))
     listed = ", ".join(str((snap.get("event") or {}).get("id")) for snap in snapshots) or "(empty)"
-    print(f"Successfully synchronized {len(snapshots)} event shop(s) [{listed}] / {item_count} items into {EVENT_SHOP_JS}")
+    print(f"Successfully synchronized {len(snapshots)} event shop(s) [{listed}] / {item_count} items into {EVENT_SHOP_JS}", file=sys.stderr)
 
 
 def sync_event_shop(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas"), event_id: Optional[int] = None, force: bool = False, dry_run: bool = False):
@@ -3379,13 +3394,13 @@ def sync_event_shop(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas"), 
 
     Outage policy: a fetch failure keeps the previously generated file; with none, an empty stub is
     written so `ensure_data.js` sees the file as present and the build never dies on an API hiccup."""
-    print("Checking Atlas Academy API for the open event shops...")
+    print("Checking Atlas Academy API for the open event shops...", file=sys.stderr)
     try:
         data = _collect_event_shops(cache_dir, event_id, force=force, dry_run=dry_run)
     except Exception as e:
         print(f"  [WARN] Event shop sync failed: {e}", file=sys.stderr)
         if os.path.exists(EVENT_SHOP_JS):
-            print("  [INFO] Keeping the existing event_shop.js.")
+            print("  [INFO] Keeping the existing event_shop.js.", file=sys.stderr)
             return
         data = json.loads(json.dumps(EVENT_SHOP_STUB))
     _write_event_shop_js(data, dry_run=dry_run)
@@ -3401,44 +3416,21 @@ def cleanup_cache_dir(cache_dir: str):
                 os.rmdir(parent)
         except Exception:
             pass
-        print("Local cache cleaned.")
+        print("Local cache cleaned.", file=sys.stderr)
 
 
-def main():
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(line_buffering=True)
-    if hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(line_buffering=True)
-
-    parser = argparse.ArgumentParser(description="Incremental Atlas Academy Data Sync for FGO Calculator")
-    parser.add_argument("--cache-dir", default=os.path.join(BASE_DIR, ".cache", "atlas"), help="Path to cache directory")
-    parser.add_argument("--ids", nargs="+", help="Specific collection numbers to process (e.g. 482 481)")
-    parser.add_argument("--delay", type=float, default=0.0, help="Polite delay between requests in seconds (default: 0.0s)")
-    parser.add_argument("--clean-cache", action="store_true", help="Remove cache directory on finish to keep local files clean")
-    parser.add_argument("--force", action="store_true", help="Force re-fetching and overwriting assets")
-    parser.add_argument("--dry-run", action="store_true", help="Perform dry run without writing files")
-    parser.add_argument("--skip-servants", action="store_true", help="Skip servant synchronization")
-    parser.add_argument("--servant-info-only", action="store_true", help="Export only public/servant_info/*.json from bulk servant/skill data")
-    parser.add_argument("--skip-saint-graphs", action="store_true", help="Skip Saint Graph WebP downloads")
-    parser.add_argument("--skip-faces", action="store_true", help="Skip servant modal face icon WebP downloads")
-    parser.add_argument("--skip-skill-icons", action="store_true", help="Skip active skill icon WebP downloads")
-    parser.add_argument("--skip-buff-icons", action="store_true", help="Skip buff icon WebP downloads")
-    parser.add_argument("--skip-ces", action="store_true", help="Skip Craft Essence synchronization")
-    parser.add_argument("--skip-traits", action="store_true", help="Skip trait synchronization")
-    parser.add_argument("--skip-event-shop", action="store_true", help="Skip event shop synchronization")
-    parser.add_argument("--event-id", type=int, help="Snapshot only this event id (default: every event shop open now)")
-    args = parser.parse_args()
-
+def run_sync(args) -> None:
+    """Execute the sync stages selected by a parsed argument namespace."""
     # Configure global rate limiter delay
     rate_limiter.delay = max(0.0, args.delay)
     if rate_limiter.delay > 0:
-        print(f"Polite rate limiter active: minimum {rate_limiter.delay}s delay between requests.")
+        print(f"Polite rate limiter active: minimum {rate_limiter.delay}s delay between requests.", file=sys.stderr)
 
     if args.servant_info_only:
         sync_servant_info(args)
         if args.clean_cache:
             cleanup_cache_dir(args.cache_dir)
-        print("Sync process completed.")
+        print("Sync process completed.", file=sys.stderr)
         return
 
     # 1. Sync Servants
@@ -3460,8 +3452,41 @@ def main():
     if args.clean_cache:
         cleanup_cache_dir(args.cache_dir)
 
-    print("Sync process completed.")
+    print("Sync process completed.", file=sys.stderr)
+
+
+def main(argv=None) -> int:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(line_buffering=True)
+
+    parser = CliArgumentParser(description="Incremental Atlas Academy Data Sync for FGO Calculator")
+    parser.add_argument("--cache-dir", default=os.path.join(BASE_DIR, ".cache", "atlas"), help="Path to cache directory")
+    parser.add_argument("--ids", nargs="+", help="Specific collection numbers to process (e.g. 482 481)")
+    parser.add_argument("--delay", type=float, default=0.0, help="Polite delay between requests in seconds (default: 0.0s)")
+    parser.add_argument("--clean-cache", action="store_true", help="Remove cache directory on finish to keep local files clean")
+    parser.add_argument("--force", action="store_true", help="Force re-fetching and overwriting assets")
+    parser.add_argument("--dry-run", action="store_true", help="Perform dry run without writing files")
+    parser.add_argument("--skip-servants", action="store_true", help="Skip servant synchronization")
+    parser.add_argument("--servant-info-only", action="store_true", help="Export only public/servant_info/*.json from bulk servant/skill data")
+    parser.add_argument("--skip-saint-graphs", action="store_true", help="Skip Saint Graph WebP downloads")
+    parser.add_argument("--skip-faces", action="store_true", help="Skip servant modal face icon WebP downloads")
+    parser.add_argument("--skip-skill-icons", action="store_true", help="Skip active skill icon WebP downloads")
+    parser.add_argument("--skip-buff-icons", action="store_true", help="Skip buff icon WebP downloads")
+    parser.add_argument("--skip-ces", action="store_true", help="Skip Craft Essence synchronization")
+    parser.add_argument("--skip-traits", action="store_true", help="Skip trait synchronization")
+    parser.add_argument("--skip-event-shop", action="store_true", help="Skip event shop synchronization")
+    parser.add_argument("--event-id", type=int, help="Snapshot only this event id (default: every event shop open now)")
+    args = parser.parse_args(argv)
+
+    try:
+        run_sync(args)
+    except Exception:
+        traceback.print_exc()
+        return EX_ERROR
+    return EX_OK
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

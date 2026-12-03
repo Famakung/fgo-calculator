@@ -28,10 +28,15 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { EX_ERROR, EX_OK, parseCliArgs, wantsHelp } from "./cli_utils.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const distDir = path.join(root, "dist");
-const baselinePath = path.join(root, "scripts", "build_baseline.json");
+const DEFAULT_DIST_DIR = path.join(root, "dist");
+const DEFAULT_BASELINE_PATH = path.join(root, "scripts", "build_baseline.json");
+
+const USAGE = `Usage: node scripts/check_build_output.js [--write] [--baseline <path>] [--dist-dir <path>] [--help]
+Compare dist/ against scripts/build_baseline.json; --write re-captures the measurements.
+The report goes to stderr; stdout stays empty.`;
 
 // Chunk layout. The seven names come from the codeSplitting groups in
 // astro.config.mjs; the rest are split automatically and are what the first-visit
@@ -127,7 +132,7 @@ function panelDisplayRules(css) {
   return found.sort();
 }
 
-function measure() {
+export function measure(distDir = DEFAULT_DIST_DIR) {
   const html = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
   const chunkFiles = fs.readdirSync(path.join(distDir, "_astro")).filter((f) => f.endsWith(".js"));
   const chunks = {};
@@ -153,137 +158,131 @@ function measure() {
   };
 }
 
-// `assertions` are layout facts a refresh must never absorb; `drift` is the
-// measurements having moved. Only drift may be re-captured by --write.
-const assertions = [];
-const drift = [];
-const notes = [];
-const write = process.argv.includes("--write");
+/**
+ * Compare dist/ against the baseline. Throws when dist/ is not built; returns the
+ * findings instead of exiting, so the caller owns the report and the exit code.
+ */
+export function checkBuildOutput({
+  distDir = DEFAULT_DIST_DIR,
+  baselinePath = DEFAULT_BASELINE_PATH,
+  write = false,
+} = {}) {
+  const assertions = [];
+  const drift = [];
+  const notes = [];
 
-if (!fs.existsSync(distDir) || !fs.existsSync(path.join(distDir, "index.html"))) {
-  console.error("[ERROR] dist/ not built — run npm run build");
-  process.exit(1);
-}
-
-const m = measure();
-
-for (const name of REQUIRED_CHUNKS) {
-  if (!m.chunks.includes(name)) assertions.push(`missing chunk: ${name}`);
-}
-
-for (let i = 1; i < REQUIRED_HEAD_MARKERS.length; i++) {
-  const prev = m.head.indexOf(REQUIRED_HEAD_MARKERS[i - 1]);
-  const cur = m.head.indexOf(REQUIRED_HEAD_MARKERS[i]);
-  if (prev < 0 || cur < 0) {
-    assertions.push(`head marker missing: ${REQUIRED_HEAD_MARKERS[prev < 0 ? i - 1 : i]}`);
-  } else if (cur < prev) {
-    assertions.push(`head marker out of order: ${REQUIRED_HEAD_MARKERS[i]} before ${REQUIRED_HEAD_MARKERS[i - 1]}`);
+  if (!fs.existsSync(distDir) || !fs.existsSync(path.join(distDir, "index.html"))) {
+    throw new Error("dist/ not built — run npm run build");
   }
-}
 
-const styleFiles = ["00-core.css", "01-bond.css", "02-ce-filter.css", "03-event-shop.css", "04-servant-info.css"].map((f) =>
-  path.join(root, "src", "styles", f),
-);
+  const m = measure(distDir);
 
-const expectedPanel = SUBTAB_PANEL_DISPLAY_RULES.map(([sel, display]) => panelEntry(sel, display)).sort();
-for (const [label, readCss] of [
-  ["dist/index.html", () => styleBodies(fs.readFileSync(path.join(distDir, "index.html"), "utf8"))],
-  ["src/styles/*.css", () => styleFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n")],
-]) {
-  let css;
-  try {
-    css = readCss();
-  } catch {
-    assertions.push(`sub-tab restore: cannot read ${label}`);
-    continue;
+  for (const name of REQUIRED_CHUNKS) {
+    if (!m.chunks.includes(name)) assertions.push(`missing chunk: ${name}`);
   }
-  const saw = panelDisplayRules(css);
-  if (saw.join("|") !== expectedPanel.join("|")) {
-    assertions.push(
-      `sub-tab restore display rules changed in ${label} — saw [${saw.join(" ")}], want [${expectedPanel.join(
-        " ",
-      )}]. Keep the shipped page and src/styles/*.css in step, and give the un-hide rule the panel's real display value if its layout moved`,
-    );
-  }
-}
 
-const cssFiles = fs.readdirSync(path.join(distDir, "_astro")).filter((f) => f.endsWith(".css"));
-for (const tabCss of ["01-bond", "02-ce-filter", "03-event-shop", "04-servant-info", "05-modals"]) {
-  if (!cssFiles.some((f) => f.startsWith(`${tabCss}.`) || f.startsWith(`${tabCss}-`))) {
-    assertions.push(`missing lazy tab stylesheet in dist/_astro/: ${tabCss}`);
-  }
-}
-
-const distSwPath = path.join(distDir, "sw.js");
-if (!fs.existsSync(distSwPath)) {
-  assertions.push("missing dist/sw.js");
-} else {
-  const swSrc = fs.readFileSync(distSwPath, "utf8");
-  if (swSrc.includes("__FGO_SW_VERSION__")) {
-    assertions.push("dist/sw.js still contains unstamped __FGO_SW_VERSION__ placeholder");
-  }
-  if (swSrc.includes("__FGO_MEDIA_VERSION__")) {
-    assertions.push("dist/sw.js still contains unstamped __FGO_MEDIA_VERSION__ placeholder");
-  }
-}
-
-function staticImportsOf(chunkName) {
-  const file = fs.readdirSync(path.join(distDir, "_astro")).find((f) => chunkBase(f) === chunkName && f.endsWith(".js"));
-  if (!file) return [];
-  const src = fs.readFileSync(path.join(distDir, "_astro", file), "utf8");
-  const deps = [];
-  for (const match of src.matchAll(/\bimport(?:\s*[^"']*?\s*from\s*)?["']\.\/([^"']+\.js)["']/g)) {
-    deps.push(chunkBase(match[1]));
-  }
-  return deps;
-}
-
-const FORBIDDEN_STATIC_IMPORTS = {
-  "main-entry": ["selectors-chunk", "domain-chunk", "servant-info-detail-chunk", "ce-data-chunk"],
-  "servant-info-lazy": ["servant-info-detail-chunk", "selectors-chunk", "domain-chunk", "ce-data-chunk"],
-  "bond-lazy": ["selectors-chunk"],
-  "ce-filter-chunk": ["selectors-chunk"],
-  "event-lazy": ["selectors-chunk", "ce-data-chunk", "event-shop-modal-chunk"],
-};
-
-for (const [chunkName, forbidden] of Object.entries(FORBIDDEN_STATIC_IMPORTS)) {
-  const deps = staticImportsOf(chunkName);
-  for (const dep of forbidden) {
-    if (deps.includes(dep)) {
-      assertions.push(`${chunkName} must not statically import ${dep}`);
+  for (let i = 1; i < REQUIRED_HEAD_MARKERS.length; i++) {
+    const prev = m.head.indexOf(REQUIRED_HEAD_MARKERS[i - 1]);
+    const cur = m.head.indexOf(REQUIRED_HEAD_MARKERS[i]);
+    if (prev < 0 || cur < 0) {
+      assertions.push(`head marker missing: ${REQUIRED_HEAD_MARKERS[prev < 0 ? i - 1 : i]}`);
+    } else if (cur < prev) {
+      assertions.push(`head marker out of order: ${REQUIRED_HEAD_MARKERS[i]} before ${REQUIRED_HEAD_MARKERS[i - 1]}`);
     }
   }
-}
 
-if (!fs.existsSync(path.join(distDir, "data", "manifest.json"))) {
-  assertions.push("missing dist/data/manifest.json");
-}
+  const styleFiles = ["00-core.css", "01-bond.css", "02-ce-filter.css", "03-event-shop.css", "04-servant-info.css"].map((f) =>
+    path.join(root, "src", "styles", f),
+  );
 
-if (write) {
-  if (assertions.length) {
-    console.error("[ERROR] refusing --write: an assertion is failing, so this dist must not become the baseline");
-    for (const a of assertions) console.error(`  [ERROR] ${a}`);
-    process.exit(1);
+  const expectedPanel = SUBTAB_PANEL_DISPLAY_RULES.map(([sel, display]) => panelEntry(sel, display)).sort();
+  for (const [label, readCss] of [
+    ["dist/index.html", () => styleBodies(fs.readFileSync(path.join(distDir, "index.html"), "utf8"))],
+    ["src/styles/*.css", () => styleFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n")],
+  ]) {
+    let css;
+    try {
+      css = readCss();
+    } catch {
+      assertions.push(`sub-tab restore: cannot read ${label}`);
+      continue;
+    }
+    const saw = panelDisplayRules(css);
+    if (saw.join("|") !== expectedPanel.join("|")) {
+      assertions.push(
+        `sub-tab restore display rules changed in ${label} — saw [${saw.join(" ")}], want [${expectedPanel.join(
+          " ",
+        )}]. Keep the shipped page and src/styles/*.css in step, and give the un-hide rule the panel's real display value if its layout moved`,
+      );
+    }
   }
-  const baseline = {
-    astroVersion: m.astroVersion,
-    chunks: m.chunks,
-    chunkBytes: m.chunkBytes,
-    chunkMinBytes: Object.fromEntries(
-      Object.entries(m.chunkBytes).map(([name, bytes]) => [name, Math.floor(bytes * MIN_BYTES_RATIO)]),
-    ),
-    rawTextSha: m.rawTextSha,
-    normalisedTextSha: m.normalisedTextSha,
+
+  const cssFiles = fs.readdirSync(path.join(distDir, "_astro")).filter((f) => f.endsWith(".css"));
+  for (const tabCss of ["01-bond", "02-ce-filter", "03-event-shop", "04-servant-info", "05-modals"]) {
+    if (!cssFiles.some((f) => f.startsWith(`${tabCss}.`) || f.startsWith(`${tabCss}-`))) {
+      assertions.push(`missing lazy tab stylesheet in dist/_astro/: ${tabCss}`);
+    }
+  }
+
+  const distSwPath = path.join(distDir, "sw.js");
+  if (!fs.existsSync(distSwPath)) {
+    assertions.push("missing dist/sw.js");
+  } else {
+    const swSrc = fs.readFileSync(distSwPath, "utf8");
+    if (swSrc.includes("__FGO_SW_VERSION__")) {
+      assertions.push("dist/sw.js still contains unstamped __FGO_SW_VERSION__ placeholder");
+    }
+    if (swSrc.includes("__FGO_MEDIA_VERSION__")) {
+      assertions.push("dist/sw.js still contains unstamped __FGO_MEDIA_VERSION__ placeholder");
+    }
+  }
+
+  function staticImportsOf(chunkName, distDir) {
+    const file = fs.readdirSync(path.join(distDir, "_astro")).find((f) => chunkBase(f) === chunkName && f.endsWith(".js"));
+    if (!file) return [];
+    const src = fs.readFileSync(path.join(distDir, "_astro", file), "utf8");
+    const deps = [];
+    for (const match of src.matchAll(/\bimport(?:\s*[^"']*?\s*from\s*)?["']\.\/([^"']+\.js)["']/g)) {
+      deps.push(chunkBase(match[1]));
+    }
+    return deps;
+  }
+
+  const FORBIDDEN_STATIC_IMPORTS = {
+    "main-entry": ["selectors-chunk", "domain-chunk", "servant-info-detail-chunk", "ce-data-chunk"],
+    "servant-info-lazy": ["servant-info-detail-chunk", "selectors-chunk", "domain-chunk", "ce-data-chunk"],
+    "bond-lazy": ["selectors-chunk"],
+    "ce-filter-chunk": ["selectors-chunk"],
+    "event-lazy": ["selectors-chunk", "ce-data-chunk", "event-shop-modal-chunk"],
   };
-  fs.writeFileSync(baselinePath, JSON.stringify(baseline, null, 2) + "\n");
-  for (const [name, bytes] of Object.entries(m.chunkBytes)) {
-    console.log(
-      `  wrote ${name} ${bytes} B (floor ${baseline.chunkMinBytes[name]}, ceiling ${Math.floor(bytes * MAX_BYTES_RATIO)})`,
-    );
+
+  for (const [chunkName, forbidden] of Object.entries(FORBIDDEN_STATIC_IMPORTS)) {
+    const deps = staticImportsOf(chunkName, distDir);
+    for (const dep of forbidden) {
+      if (deps.includes(dep)) {
+        assertions.push(`${chunkName} must not statically import ${dep}`);
+      }
+    }
   }
-  console.log(`SUCCESS: baseline written to ${path.relative(root, baselinePath)} on astro ${m.astroVersion}`);
-  process.exit(0);
-}
+
+  if (!fs.existsSync(path.join(distDir, "data", "manifest.json"))) {
+    assertions.push("missing dist/data/manifest.json");
+  }
+
+  if (write && assertions.length === 0) {
+    const baseline = {
+      astroVersion: m.astroVersion,
+      chunks: m.chunks,
+      chunkBytes: m.chunkBytes,
+      chunkMinBytes: Object.fromEntries(
+        Object.entries(m.chunkBytes).map(([name, bytes]) => [name, Math.floor(bytes * MIN_BYTES_RATIO)]),
+      ),
+      rawTextSha: m.rawTextSha,
+      normalisedTextSha: m.normalisedTextSha,
+    };
+    fs.writeFileSync(baselinePath, JSON.stringify(baseline, null, 2) + "\n");
+    return { assertions, drift, notes, m, wrote: true, baseline };
+  }
 
 if (!fs.existsSync(baselinePath)) {
   assertions.push("no baseline — run: node scripts/check_build_output.js --write");
@@ -314,13 +313,48 @@ if (!fs.existsSync(baselinePath)) {
   if (gone.length) notes.push(`gone from baseline: ${gone.join(", ")}`);
 }
 
-for (const note of notes) console.log(`NOTE: ${note}`);
-
-const errors = assertions.concat(drift);
-if (errors.length) {
-  console.error(`\nFAILED with ${errors.length} error(s):`);
-  for (const e of errors) console.error(`  [ERROR] ${e}`);
-  process.exit(1);
+  return { assertions, drift, notes, m, wrote: false };
 }
 
-console.log("SUCCESS: build output matches baseline");
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const argv = process.argv.slice(2);
+  if (wantsHelp(argv)) {
+    process.stdout.write(`${USAGE}\n`);
+    process.exit(EX_OK);
+  }
+  const { values } = parseCliArgs({
+    argv,
+    options: { write: { type: "boolean" }, baseline: { type: "string" }, "dist-dir": { type: "string" } },
+    usage: USAGE,
+  });
+  const baselinePath = values.baseline ?? DEFAULT_BASELINE_PATH;
+  const info = (msg) => process.stderr.write(`${msg}\n`);
+  try {
+    const report = checkBuildOutput({
+      distDir: values["dist-dir"] ?? DEFAULT_DIST_DIR,
+      baselinePath,
+      write: Boolean(values.write),
+    });
+    if (report.wrote) {
+      for (const [name, bytes] of Object.entries(report.m.chunkBytes)) {
+        info(
+          `  wrote ${name} ${bytes} B (floor ${report.baseline.chunkMinBytes[name]}, ceiling ${Math.floor(bytes * MAX_BYTES_RATIO)})`,
+        );
+      }
+      info(`SUCCESS: baseline written to ${path.relative(root, baselinePath)} on astro ${report.m.astroVersion}`);
+      process.exit(EX_OK);
+    }
+    for (const note of report.notes) info(`NOTE: ${note}`);
+    const errors = report.assertions.concat(report.drift);
+    if (errors.length) {
+      info(`\nFAILED with ${errors.length} error(s):`);
+      for (const e of errors) info(`  [ERROR] ${e}`);
+      process.exit(EX_ERROR);
+    }
+    info("SUCCESS: build output matches baseline");
+    process.exit(EX_OK);
+  } catch (error) {
+    info(`[ERROR] ${error.message}`);
+    process.exit(EX_ERROR);
+  }
+}

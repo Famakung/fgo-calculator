@@ -12,59 +12,57 @@ import fs from "fs";
 import path from "path";
 import { execSync } from "child_process";
 import { fileURLToPath } from "url";
+import { EX_ERROR, EX_OK, parseCliArgs, wantsHelp } from "./cli_utils.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const baseDir = path.dirname(__dirname);
-const dataDir = path.join(baseDir, "src", "scripts", "data");
 
-const requiredFiles = [
-  path.join(dataDir, "servants.js"),
-  path.join(dataDir, "craft_essences.js"),
-  path.join(dataDir, "traits.js"),
-  path.join(dataDir, "bond_growth.js"),
-  path.join(dataDir, "event_shop.js"),
-];
+const REQUIRED_FILES = ["servants.js", "craft_essences.js", "traits.js", "bond_growth.js", "event_shop.js"];
 
-const servantInfoDir = path.join(baseDir, "public", "servant_info");
-const skillIconsDir = path.join(baseDir, "public", "skill_icons");
-const buffIconsDir = path.join(baseDir, "public", "buff_icons");
+const USAGE = `Usage: node scripts/ensure_data.js [--help]
+Ensure the generated game data exists, generating it via sync_atlas_data.py when missing.
+Progress and errors go to stderr.`;
 
-const missing = requiredFiles.filter((file) => !fs.existsSync(file));
-const hasServantInfo =
-  fs.existsSync(servantInfoDir) && fs.readdirSync(servantInfoDir).some((name) => name.endsWith(".json"));
-const hasSkillIcons =
-  fs.existsSync(skillIconsDir) && fs.readdirSync(skillIconsDir).some((name) => name.endsWith(".webp"));
-const hasBuffIcons =
-  fs.existsSync(buffIconsDir) && fs.readdirSync(buffIconsDir).some((name) => name.endsWith(".webp"));
-
-if (missing.length > 0) {
-  console.log("Local game dataset missing. Auto-generating from Atlas Academy API...");
-  try {
-    execSync("python3 scripts/sync_atlas_data.py", {
-      cwd: baseDir,
-      stdio: "inherit",
-    });
-  } catch (error) {
-    console.error("Failed to generate game dataset via sync_atlas_data.py:", error.message);
-    process.exit(1);
-  }
-} else if (!hasServantInfo || !hasSkillIcons || !hasBuffIcons) {
-  console.log("Local servant info JSON or icons missing. Auto-generating via sync_atlas_data.py --servant-info-only...");
-  try {
-    execSync("python3 scripts/sync_atlas_data.py --servant-info-only", {
-      cwd: baseDir,
-      stdio: "inherit",
-    });
-  } catch (error) {
-    console.error("Failed to generate servant info JSON:", error.message);
-    process.exit(1);
-  }
+function hasFileWithExt(dir, ext) {
+  return fs.existsSync(dir) && fs.readdirSync(dir).some((name) => name.endsWith(ext));
 }
 
-try {
+/** Inspect a project root without generating anything. */
+export function inspectData(rootDir = baseDir) {
+  const dataDir = path.join(rootDir, "src", "scripts", "data");
+  return {
+    missing: REQUIRED_FILES.map((name) => path.join(dataDir, name)).filter((file) => !fs.existsSync(file)),
+    hasServantInfo: hasFileWithExt(path.join(rootDir, "public", "servant_info"), ".json"),
+    hasSkillIcons: hasFileWithExt(path.join(rootDir, "public", "skill_icons"), ".webp"),
+    hasBuffIcons: hasFileWithExt(path.join(rootDir, "public", "buff_icons"), ".webp"),
+  };
+}
+
+/** Check and, when needed, generate the datasets. Throws on failure. */
+export async function ensureData({ rootDir = baseDir } = {}) {
+  const state = inspectData(rootDir);
+  if (state.missing.length > 0) {
+    process.stderr.write("Local game dataset missing. Auto-generating from Atlas Academy API...\n");
+    execSync("python3 scripts/sync_atlas_data.py", { cwd: rootDir, stdio: "inherit" });
+  } else if (!state.hasServantInfo || !state.hasSkillIcons || !state.hasBuffIcons) {
+    process.stderr.write("Local servant info JSON or icons missing. Auto-generating via sync_atlas_data.py --servant-info-only...\n");
+    execSync("python3 scripts/sync_atlas_data.py --servant-info-only", { cwd: rootDir, stdio: "inherit" });
+  }
   const { splitDataChunks } = await import("./split_data_chunks.js");
-  await splitDataChunks();
-} catch (error) {
-  console.error("Failed to split static data chunks:", error.message);
-  process.exit(1);
+  await splitDataChunks({ outDir: path.join(rootDir, "public", "data") });
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const argv = process.argv.slice(2);
+  if (wantsHelp(argv)) {
+    process.stdout.write(`${USAGE}\n`);
+    process.exit(EX_OK);
+  }
+  parseCliArgs({ argv, usage: USAGE });
+  try {
+    await ensureData();
+  } catch (error) {
+    process.stderr.write(`Failed to ensure game dataset: ${error.message}\n`);
+    process.exit(EX_ERROR);
+  }
 }
