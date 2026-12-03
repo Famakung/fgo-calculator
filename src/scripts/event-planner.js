@@ -1,6 +1,6 @@
 import { DEFAULT_EVENT_SERVER, EVENT_SHOP_STORAGE_KEY } from "./constants.js";
 import { EventShop, Schema } from "./domain.js";
-import { assetUrl } from "./asset-url.js";
+import { dataUrl } from "./asset-url.js";
 import {
   planOf,
   snapshotEvents,
@@ -61,7 +61,7 @@ export const EventPlanner = {
       void this._prefetchSnapshotJson(predictedId).catch(() => {});
     }
     try {
-      const resp = await fetch(assetUrl("data/event-shop-index.json"), {
+      const resp = await fetch(dataUrl("data/event-shop-index.json"), {
         mode: "cors",
         credentials: "same-origin",
       });
@@ -81,7 +81,7 @@ export const EventPlanner = {
     const key = String(eventId);
     if (this._snapshotCache.has(key)) return Promise.resolve(this._snapshotCache.get(key));
     if (this._snapshotPromises.has(key)) return this._snapshotPromises.get(key);
-    const p = fetch(assetUrl(`data/events/${encodeURIComponent(key)}.json`), {
+    const p = fetch(dataUrl(`data/events/${encodeURIComponent(key)}.json`), {
       mode: "cors",
       credentials: "same-origin",
     })
@@ -401,6 +401,7 @@ export const EventPlanner = {
          key collision, which is what an event that re-entered the data must write back. */
       const plans = { ...this._retired, ...this.state.plans };
       const payload = JSON.stringify({
+        _v: 1,
         selectedServer: this.server(),
         selectedEventId: this.state.selectedEventId,
         plans,
@@ -412,10 +413,22 @@ export const EventPlanner = {
   },
 
   _loadSaved() {
+    let raw;
     try {
-      const raw = localStorage.getItem(EVENT_SHOP_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : null;
+      raw = localStorage.getItem(EVENT_SHOP_STORAGE_KEY);
     } catch (e) {
+      console.warn("Event shop planner load failed:", e);
+      return null;
+    }
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw);
+    } catch (e) {
+      try {
+        localStorage.setItem(`${EVENT_SHOP_STORAGE_KEY}_corrupt_backup`, raw);
+      } catch (_) {
+        /* storage full or unavailable; the parse failure is the useful signal */
+      }
       console.warn("Event shop planner load failed:", e);
       return null;
     }

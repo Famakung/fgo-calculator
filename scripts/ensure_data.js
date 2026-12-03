@@ -21,7 +21,8 @@ const REQUIRED_FILES = ["servants.js", "craft_essences.js", "traits.js", "bond_g
 
 const USAGE = `Usage: node scripts/ensure_data.js [--help]
 Ensure the generated game data exists, generating it via sync_atlas_data.py when missing.
-Progress and errors go to stderr.`;
+Progress and errors go to stderr. Set FGO_SKIP_SPLIT=1 to skip splitting public/data/ chunks
+(when a caller splits them separately).`;
 
 function hasFileWithExt(dir, ext) {
   return fs.existsSync(dir) && fs.readdirSync(dir).some((name) => name.endsWith(ext));
@@ -48,6 +49,7 @@ export async function ensureData({ rootDir = baseDir } = {}) {
     process.stderr.write("Local servant info JSON or icons missing. Auto-generating via sync_atlas_data.py --servant-info-only...\n");
     execSync("python3 scripts/sync_atlas_data.py --servant-info-only", { cwd: rootDir, stdio: "inherit" });
   }
+  if (process.env.FGO_SKIP_SPLIT === "1") return;
   const { splitDataChunks } = await import("./split_data_chunks.js");
   await splitDataChunks({ outDir: path.join(rootDir, "public", "data") });
 }

@@ -234,6 +234,8 @@ jobs:
 
       - name: Build
         if: steps.data_change.outputs.DEPLOY == 'true'
+        env:
+          FGO_SKIP_SPLIT: "1"
         run: npm run build
 
       # Chunk layout, <head> order and visible page text are asserted against

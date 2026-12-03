@@ -15,7 +15,7 @@ import { defaultSlot } from "./party-slots.js";
 export const persistenceMethods = {
   saveState() {
     try {
-      localStorage.setItem(BOND_STORAGE_KEY, JSON.stringify(this.state));
+      localStorage.setItem(BOND_STORAGE_KEY, JSON.stringify({ ...this.state, _v: 1 }));
     } catch (e) {
       console.warn("Failed to save bond state:", e);
     }
@@ -25,7 +25,17 @@ export const persistenceMethods = {
     try {
       const raw = localStorage.getItem(BOND_STORAGE_KEY);
       if (!raw) return null;
-      const data = JSON.parse(raw);
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (parseErr) {
+        try {
+          localStorage.setItem(`${BOND_STORAGE_KEY}_corrupt_backup`, raw);
+        } catch (_) {
+          /* storage full or unavailable; the parse failure is the useful signal */
+        }
+        throw parseErr;
+      }
       if (!data || typeof data !== "object") return null;
 
       /* Levels are rounded and re-clamped here because a saved slot could carry anything: an old

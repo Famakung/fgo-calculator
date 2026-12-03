@@ -1,4 +1,25 @@
+import os
+
 from .effect_map import TRAIT_ID_LABELS, NEGATIVE_TRAIT_LABELS
+
+
+def atomic_write_text(path, content, encoding="utf-8"):
+    """Write text to a sibling temp file, then os.replace it into place.
+
+    A crash mid-write leaves the destination untouched, so a failed sync never
+    ships a half-written dataset. The temp file is removed on any failure.
+    """
+    tmp = f"{path}.tmp.{os.getpid()}"
+    try:
+        with open(tmp, "w", encoding=encoding) as f:
+            f.write(content)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 TRIGGER_INFO = {
     "attackBeforeFunction": ("attacking", "before damage", False),

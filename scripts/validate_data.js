@@ -285,6 +285,23 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
       errors.push(`${ctx}: Missing or invalid collectionNo (expected positive integer)`);
     }
 
+    if (ce.traits !== undefined) {
+      if (!Array.isArray(ce.traits) || ce.traits.some((t) => typeof t !== "string" || !t)) {
+        errors.push(`${ctx}: traits must be an array of non-empty trait-id strings`);
+      }
+    }
+    if (ce.traitGroups !== undefined) {
+      const badGroup =
+        !Array.isArray(ce.traitGroups) ||
+        ce.traitGroups.some((g) => !Array.isArray(g) || g.length === 0 || g.some((t) => typeof t !== "string" || !t));
+      if (badGroup) {
+        errors.push(`${ctx}: traitGroups must be a non-empty array of non-empty trait-id arrays`);
+      }
+    }
+    if (ce.bonus !== undefined && (typeof ce.bonus !== "number" || !Number.isFinite(ce.bonus) || ce.bonus <= 0)) {
+      errors.push(`${ctx}: bonus must be a positive number`);
+    }
+
     // Check CEs image
     if (ce.isGroup && ce.options) {
       for (const [optId, opt] of Object.entries(ce.options)) {
@@ -673,25 +690,77 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
   const splitDataDir = path.join(ROOT_DIR, "public", "data");
   if (fs.existsSync(splitDataDir)) {
     console.error("Validating public/data/ split chunks...");
-    const manifestPath = path.join(splitDataDir, "manifest.json");
-    if (!fs.existsSync(manifestPath)) {
-      errors.push("public/data/manifest.json is missing");
-    } else {
+    const readChunkJson = (rel) => {
+      const p = path.join(splitDataDir, rel);
+      if (!fs.existsSync(p)) {
+        errors.push(`public/data/${rel} is missing`);
+        return undefined;
+      }
       try {
-        const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-        if (manifest.servantCount !== servantKeys.length) {
+        return JSON.parse(fs.readFileSync(p, "utf8"));
+      } catch (e) {
+        errors.push(`Invalid public/data/${rel}: ${e.message}`);
+        return undefined;
+      }
+    };
+    const isPlainObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+    const checkChunkObject = (rel, data, { nonEmpty = false } = {}) => {
+      if (data === undefined) return false;
+      if (!isPlainObject(data)) {
+        errors.push(`public/data/${rel} must be a JSON object`);
+        return false;
+      }
+      if (nonEmpty && Object.keys(data).length === 0) {
+        errors.push(`public/data/${rel} is empty`);
+      }
+      return true;
+    };
+
+    const manifest = readChunkJson("manifest.json");
+    if (manifest !== undefined) {
+      if (!isPlainObject(manifest)) {
+        errors.push("public/data/manifest.json must be a JSON object");
+      } else {
+        if (typeof manifest.version !== "string" || !manifest.version) {
+          errors.push("public/data/manifest.json version must be a non-empty string");
+        }
+        if (!Number.isInteger(manifest.servantCount)) {
+          errors.push(`public/data/manifest.json servantCount must be an integer (got ${JSON.stringify(manifest.servantCount)})`);
+        } else if (manifest.servantCount !== servantKeys.length) {
           errors.push(`public/data/manifest.json servantCount (${manifest.servantCount}) !== SERVANT_DATA (${servantKeys.length})`);
         }
-        if (manifest.eventCount !== (shop.events || []).length) {
+        if (!Number.isInteger(manifest.eventCount)) {
+          errors.push(`public/data/manifest.json eventCount must be an integer (got ${JSON.stringify(manifest.eventCount)})`);
+        } else if (manifest.eventCount !== (shop.events || []).length) {
           errors.push(`public/data/manifest.json eventCount (${manifest.eventCount}) !== EVENT_SHOP_DATA (${(shop.events || []).length})`);
         }
-      } catch (e) {
-        errors.push(`Invalid public/data/manifest.json: ${e.message}`);
       }
     }
-    for (const fname of ["servants-index.json", "servants-traits.json", "bond-growth.json", "event-shop-index.json"]) {
-      if (!fs.existsSync(path.join(splitDataDir, fname))) {
-        errors.push(`public/data/${fname} is missing`);
+
+    checkChunkObject("servants-index.json", readChunkJson("servants-index.json"), { nonEmpty: servantKeys.length > 0 });
+    checkChunkObject("servants-traits.json", readChunkJson("servants-traits.json"), { nonEmpty: servantKeys.length > 0 });
+
+    const bondChunk = readChunkJson("bond-growth.json");
+    if (checkChunkObject("bond-growth.json", bondChunk)) {
+      if (!isPlainObject(bondChunk.tables)) errors.push("public/data/bond-growth.json tables must be an object");
+      if (!isPlainObject(bondChunk.bySvt)) errors.push("public/data/bond-growth.json bySvt must be an object");
+    }
+
+    const eventIndex = readChunkJson("event-shop-index.json");
+    if (checkChunkObject("event-shop-index.json", eventIndex)) {
+      if (!Array.isArray(eventIndex.events)) errors.push("public/data/event-shop-index.json events must be an array");
+      if (!isPlainObject(eventIndex.servers)) errors.push("public/data/event-shop-index.json servers must be an object");
+    }
+
+    const eventsDir = path.join(splitDataDir, "events");
+    if (fs.existsSync(eventsDir)) {
+      for (const fname of fs.readdirSync(eventsDir)) {
+        if (!fname.endsWith(".json")) continue;
+        const snap = readChunkJson(path.join("events", fname));
+        if (snap === undefined) continue;
+        if (!isPlainObject(snap) || !isPlainObject(snap.event)) {
+          errors.push(`public/data/events/${fname} must be a JSON object with an event object`);
+        }
       }
     }
   } else if (servantKeys.length > 0) {

@@ -26,13 +26,18 @@ export const CEFilterStore = {
       const parsed = JSON.parse(raw);
       return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
     } catch (_e) {
+      try {
+        localStorage.setItem(`${CEFILTER_STORAGE_KEY}_corrupt_backup`, raw);
+      } catch (_) {
+        /* storage full or unavailable; the parse failure is the useful signal */
+      }
       return {};
     }
   },
 
   write(patch) {
     try {
-      localStorage.setItem(CEFILTER_STORAGE_KEY, JSON.stringify({ ...CEFilterStore.read(), ...patch }));
+      localStorage.setItem(CEFILTER_STORAGE_KEY, JSON.stringify({ ...CEFilterStore.read(), ...patch, _v: 1 }));
     } catch (_e) {
       /* private mode / quota — nothing to recover */
     }
