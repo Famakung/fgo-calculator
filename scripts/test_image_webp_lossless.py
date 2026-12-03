@@ -19,6 +19,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import MagicMock, patch
 
 from PIL import Image
@@ -351,8 +352,46 @@ class TestWebPLosslessVerification(unittest.TestCase):
             self.assertIn(b"VP8L", f.read())
 
 
+class TestFetchBorderedCesCli(unittest.TestCase):
+    """CLI contract for fetch_bordered_ces.main(): exit codes and stderr routing."""
+
+    def test_unknown_flag_exits_64_with_empty_stdout(self):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            with self.assertRaises(SystemExit) as ctx:
+                ce_sync.main(["--unknown-flag-xyz"])
+        self.assertEqual(ctx.exception.code, 64)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("error", err.getvalue().lower())
+
+    def test_help_exits_zero(self):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            with self.assertRaises(SystemExit) as ctx:
+                ce_sync.main(["--help"])
+        self.assertEqual(ctx.exception.code, 0)
+        self.assertIn("usage", out.getvalue().lower())
+
+    def test_main_returns_1_when_sync_fails(self):
+        with patch.object(ce_sync, "sync_ces", return_value=False):
+            self.assertEqual(ce_sync.main([]), 1)
+
+    def test_main_returns_0_when_sync_succeeds(self):
+        with patch.object(ce_sync, "sync_ces", return_value=True):
+            self.assertEqual(ce_sync.main([]), 0)
+
+    def test_sync_ces_progress_goes_to_stderr(self):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            ok = ce_sync.sync_ces(items_map={})
+        self.assertTrue(ok)
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn("No download needed", err.getvalue())
+
+
 def main():
     suite = unittest.TestLoader().loadTestsFromTestCase(TestWebPLosslessVerification)
+    suite.addTests(unittest.TestLoader().loadTestsFromTestCase(TestFetchBorderedCesCli))
     runner = unittest.TextTestRunner(verbosity=2)
     result = runner.run(suite)
     if not result.wasSuccessful():

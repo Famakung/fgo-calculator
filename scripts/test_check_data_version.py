@@ -352,6 +352,33 @@ def main():
         Handler.export_last_modified = {}
         Handler.body = b'{"JP": {"hash": "abc123"}, "NA": {"hash": "def456"}}'
         n += 1
+
+        # --- CLI usage: unknown flag exits 64 with empty stdout, --help exits 0 ---
+        import io
+
+        def run_exit(argv):
+            real_stdout, real_stderr = sys.stdout, sys.stderr
+            cap_out, cap_err = io.StringIO(), io.StringIO()
+            try:
+                sys.stdout, sys.stderr = cap_out, cap_err
+                try:
+                    m.main(argv)
+                    return None, cap_out.getvalue(), cap_err.getvalue()
+                except SystemExit as e:
+                    return e.code, cap_out.getvalue(), cap_err.getvalue()
+            finally:
+                sys.stdout, sys.stderr = real_stdout, real_stderr
+
+        code, out, err = run_exit(["--unknown-flag-xyz"])
+        assert code == 64, f"unknown flag must exit 64, got {code}"
+        assert out == "", f"usage error must keep stdout empty, got {out!r}"
+        assert "error" in err.lower(), err
+        n += 1
+
+        code, out, _ = run_exit(["--help"])
+        assert code == 0, f"--help must exit 0, got {code}"
+        assert "usage" in out.lower(), out
+        n += 1
     finally:
         server.shutdown()
         import shutil

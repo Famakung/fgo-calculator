@@ -6,7 +6,7 @@ sources:
   - raw/notes/2026-11-24-legacy-structure.md
   - raw/notes/2026-11-24-legacy-claude-md.md
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-12-03
 tags: [code-style, eslint, prettier, css-conventions, state-patterns, git-workflow]
 aliases: [Coding Conventions, CSS Tokens and Breakpoints, Merge Code Only]
 confidence: high
@@ -24,6 +24,18 @@ summary: "Reference for FGO Calculator's JavaScript formatting, ESLint/Prettier 
 - **Prettier (`.prettierrc`)**: `singleQuote: false` (double quotes), `trailingComma: "all"`, `printWidth: 120`, `endOfLine: "lf"`, 2-space indent (`npm run format` / `npm run format:check` cover `src/scripts`, `tests`, and `*.mjs`; `scripts/` is formatted manually).
 - **ESLint (`eslint.config.js`)**: `semi: ["error", "always"]`, `no-unused-vars: ["warn", { argsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" }]`, `prefer-const: "warn"`, `no-var: "error"` (`npm run lint` covers `src/scripts/`; there is no CSS linter).
 - **Naming**: `UPPER_SNAKE_CASE` constants (`SERVANT_MAX_SLOTS`), `PascalCase` objects/modules (`Schema`, `DOMFactory`, `TraitMatcher`), `camelCase` functions/methods, `kebab-case` filenames and CSS classes with BEM `--` modifiers (`servant-slot--frontline`), and 44-character section banners (`/* ===...=== Name ===...=== */`).
+
+## Python CLI Conventions
+
+- **Shared CLI helpers (`scripts/cli_utils.py`)**: Minimal stdlib-only module (`CliArgumentParser`, `EX_OK = 0`, `EX_ERROR = 1`, `EX_USAGE = 64`, `should_use_color`, `log_info` / `log_warn` / `log_error`). Python entrypoints import it via dual-import fallback (`from cli_utils import ...` / `from scripts.cli_utils import ...`) because CI runs `python3 scripts/<file>.py` (only `scripts/` on `sys.path`) while tests import `scripts.<file>`.
+- **Exit codes and streams**: `CliArgumentParser.error()` prints usage + message to `sys.stderr` and exits `64` with empty stdout. Machine output (`CHECK=`, `DATA_VERSION=`, `--data-hash` hex) stays on stdout; progress, warnings and errors go to `sys.stderr`. `check_data_version.py` still always exits `0` (UNKNOWN continues the workflow), and `fetch_bordered_ces.main()` now returns `1` when `sync_ces()` reports failure instead of silently exiting `0`.
+- **`sync_atlas_data.py` wrapper**: `main(argv=None) -> int` parses via `CliArgumentParser`, delegates to `run_sync(args)`, returns `EX_OK`/`EX_ERROR`, and runs as `raise SystemExit(main())`. All `print()` calls target `sys.stderr`, so stdout stays empty (nothing parses it). An unhandled sync error prints its traceback to stderr and returns `1`; the ~40 `except Exception` blocks remain intentional best-effort fallbacks (cache reads, `rmdir`, per-item scans).
+
+## Node CLI Conventions
+
+- **Shared CLI helpers (`scripts/cli_utils.js`)**: stdlib-only ES module over `node:util` `parseArgs` (`EX_OK = 0`, `EX_ERROR = 1`, `EX_USAGE = 64`, `wantsHelp()`, `parseCliArgs()`). `parseCliArgs()` writes the `parseArgs` error (+ optional usage) to `stderr` and exits `64`, so a malformed or unknown flag never reaches stdout.
+- **Exit codes, streams, and guards**: every Node entrypoint wraps its CLI body in `process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)`, so importing the module runs nothing. `--help` prints usage to stdout and exits `0`; progress/notes/errors go to `stderr`, keeping stdout empty (nothing parses it). Decoupled cores are exported for in-process tests: `inspectData`/`ensureData`, `splitDataChunks({ outDir })`, `validateData({ rootDir }) -> { errors, warnings }`, and `measure`/`checkBuildOutput({ distDir, baselinePath, write }) -> report`.
+- **Isolation caveat**: `tests/event-shop-validator.test.js` copies `validate_data.js` into a temp tree and must copy `scripts/cli_utils.js` alongside it, or the sibling import fails at module load and every validator assertion reads the wrong error text.
 
 ## State, Persistence, and UI Patterns
 

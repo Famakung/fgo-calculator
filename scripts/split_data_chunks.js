@@ -15,11 +15,15 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { EX_ERROR, EX_OK, parseCliArgs, wantsHelp } from "./cli_utils.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
-const OUT_DIR = path.join(ROOT_DIR, "public", "data");
-const EVENTS_DIR = path.join(OUT_DIR, "events");
+const DEFAULT_OUT_DIR = path.join(ROOT_DIR, "public", "data");
+
+const USAGE = `Usage: node scripts/split_data_chunks.js [--out-dir <path>] [--help]
+Split the generated JS datasets into static JSON chunks (default: public/data/).
+The summary goes to stderr; stdout stays empty.`;
 
 const CORE_FILTER_PREFIXES = ["00", "01", "02", "03", "04"];
 
@@ -41,7 +45,9 @@ function collectCoreTraits(rawTraits) {
   return [...set].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
 }
 
-export async function splitDataChunks() {
+export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
+  const OUT_DIR = outDir;
+  const EVENTS_DIR = path.join(OUT_DIR, "events");
   const [{ SERVANT_DATA }, { BOND_TABLES, BOND_TABLE_BY_SVT }, { EVENT_SHOP_DATA }, { IMAGE_VERSION }] =
     await Promise.all([
       import(path.join(ROOT_DIR, "src/scripts/data/servants.js")),
@@ -134,8 +140,19 @@ export async function splitDataChunks() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const manifest = await splitDataChunks();
-  console.log(
-    `Split data chunks: ${manifest.servantCount} servants, ${manifest.eventCount} events (version ${manifest.version})`,
-  );
+  const argv = process.argv.slice(2);
+  if (wantsHelp(argv)) {
+    process.stdout.write(`${USAGE}\n`);
+    process.exit(EX_OK);
+  }
+  const { values } = parseCliArgs({ argv, options: { "out-dir": { type: "string" } }, usage: USAGE });
+  try {
+    const manifest = await splitDataChunks({ outDir: values["out-dir"] });
+    process.stderr.write(
+      `Split data chunks: ${manifest.servantCount} servants, ${manifest.eventCount} events (version ${manifest.version})\n`,
+    );
+  } catch (error) {
+    process.stderr.write(`Failed to split data chunks: ${error.message}\n`);
+    process.exit(EX_ERROR);
+  }
 }

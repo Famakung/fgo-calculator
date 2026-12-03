@@ -49,6 +49,8 @@ function runValidator(farm, trades = [TRADE], { items = ITEMS, eventOverrides = 
   try {
     fs.mkdirSync(path.join(tmp, "scripts"), { recursive: true });
     fs.cpSync(VALIDATOR, path.join(tmp, "scripts", "validate_data.js"));
+    // validate_data.js imports its shared CLI helper at runtime; it must travel with it.
+    fs.cpSync(path.join(ROOT_DIR, "scripts", "cli_utils.js"), path.join(tmp, "scripts", "cli_utils.js"));
     const data = path.join(tmp, "src", "scripts", "data");
     fs.mkdirSync(data, { recursive: true });
     const payload = {

@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -25,6 +26,7 @@ from servant_info_converter.export_servant_info import (  # noqa: E402
     build_svt_by_id,
     export_all_servant_info,
 )
+from servant_info_converter import export_servant_info as export_mod  # noqa: E402
 from servant_info_converter.context import FetchContext  # noqa: E402
 from servant_info_converter.effect_map import TRAIT_ID_LABELS  # noqa: E402
 from servant_info_converter.function_formatter import fmt_function  # noqa: E402
@@ -4037,6 +4039,46 @@ class ServantInfoConverterTests(unittest.TestCase):
             }),
             "Increase Buff Success Rate when receiving a Buff {{icon:bufficon_306}} by 20-40% (1 turn) for all allies",
         )
+
+
+class ExportServantInfoCliTests(unittest.TestCase):
+    """CLI contract for export_servant_info.main(): exit codes and stderr routing."""
+
+    def _run_main(self, argv):
+        out, err = io.StringIO(), io.StringIO()
+        code = None
+        with redirect_stdout(out), redirect_stderr(err):
+            try:
+                export_mod.main(argv)
+            except SystemExit as e:
+                code = e.code
+        return code, out.getvalue(), err.getvalue()
+
+    def test_unknown_flag_exits_64_with_empty_stdout(self):
+        code, out, err = self._run_main(["--unknown-flag-xyz"])
+        self.assertEqual(code, 64)
+        self.assertEqual(out, "")
+        self.assertIn("error", err.lower())
+
+    def test_help_exits_zero(self):
+        code, out, _ = self._run_main(["--help"])
+        self.assertEqual(code, 0)
+        self.assertIn("usage", out.lower())
+
+    def test_export_errors_go_to_stderr_and_exit_1(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            nice_path = os.path.join(tmp, "nice_servants.json")
+            with open(nice_path, "w", encoding="utf-8") as f:
+                json.dump([], f)
+            fake_result = {"exported": 0, "errors": ["boom"], "output_dir": tmp}
+            with patch.object(export_mod, "export_all_servant_info", return_value=fake_result):
+                code, out, err = self._run_main(
+                    ["--nice-servants", nice_path, "--output-dir", tmp]
+                )
+        self.assertEqual(code, 1)
+        self.assertIn("Exported 0", out)
+        self.assertNotIn("[ERROR]", out)
+        self.assertIn("[ERROR] boom", err)
 
 
 if __name__ == "__main__":
