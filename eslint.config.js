@@ -13,6 +13,7 @@ export default [
         navigator: "readonly",
         process: "readonly",
         localStorage: "readonly",
+        AbortController: "readonly",
         requestAnimationFrame: "readonly",
         Worker: "readonly",
         fetch: "readonly",

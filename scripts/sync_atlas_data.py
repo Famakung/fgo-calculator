@@ -51,10 +51,10 @@ except ImportError:
 
 try:
     from servant_info_converter.np_formatter import DAMAGE_FUNC_TYPES
-    from servant_info_converter.utils import find_transform_svt_id
+    from servant_info_converter.utils import atomic_write_text, find_transform_svt_id
 except ImportError:
     from scripts.servant_info_converter.np_formatter import DAMAGE_FUNC_TYPES
-    from scripts.servant_info_converter.utils import find_transform_svt_id
+    from scripts.servant_info_converter.utils import atomic_write_text, find_transform_svt_id
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "src", "scripts", "data")
@@ -711,8 +711,7 @@ def update_servants_js(new_entries: Dict[str, str], dry_run: bool = False):
         updated_content = header + "\n".join(new_entries.values()) + "\n};\n"
 
     os.makedirs(os.path.dirname(SERVANTS_JS), exist_ok=True)
-    with open(SERVANTS_JS, "w", encoding="utf-8") as f:
-        f.write(updated_content)
+    atomic_write_text(SERVANTS_JS, updated_content)
 
     print(f"Successfully added {len(new_entries)} new servants to {SERVANTS_JS}", file=sys.stderr)
 
@@ -784,8 +783,7 @@ def update_servants_js_full(replace_entries: Dict[str, str], dry_run: bool = Fal
         print(f"[DRY-RUN] Would replace {len(replaced)} servant entries in servants.js: {replaced}", file=sys.stderr)
         return
 
-    with open(SERVANTS_JS, "w", encoding="utf-8") as f:
-        f.write(header + new_body + footer + tail)
+    atomic_write_text(SERVANTS_JS, header + new_body + footer + tail)
 
     print(f"Successfully replaced {len(replaced)} servant entries in {SERVANTS_JS}", file=sys.stderr)
 
@@ -1707,8 +1705,7 @@ def sync_bond_growth(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas"),
         return
 
     os.makedirs(os.path.dirname(BOND_GROWTH_JS), exist_ok=True)
-    with open(BOND_GROWTH_JS, "w", encoding="utf-8") as f:
-        f.write(content)
+    atomic_write_text(BOND_GROWTH_JS, content)
     print(f"Successfully synchronized {len(by_svt)} servants over {len(tables)} bond tables into {BOND_GROWTH_JS}", file=sys.stderr)
 
 
@@ -2058,8 +2055,7 @@ def sync_traits_js(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas"), e
         return
 
     os.makedirs(os.path.dirname(TRAITS_JS), exist_ok=True)
-    with open(TRAITS_JS, "w", encoding="utf-8") as f:
-        f.write(content)
+    atomic_write_text(TRAITS_JS, content)
     print(f"Successfully synchronized {len(sorted_keys)} traits into {TRAITS_JS}", file=sys.stderr)
 
 
@@ -2113,8 +2109,7 @@ def update_craft_essences_js(ce_entries: List[dict], dry_run: bool = False):
         return
 
     os.makedirs(os.path.dirname(CE_DATA_JS), exist_ok=True)
-    with open(CE_DATA_JS, "w", encoding="utf-8") as f:
-        f.write(content)
+    atomic_write_text(CE_DATA_JS, content)
 
     print(f"Successfully synchronized {len(ce_entries)} Craft Essences into {CE_DATA_JS}", file=sys.stderr)
 
@@ -3383,8 +3378,7 @@ def _write_event_shop_js(data: dict, dry_run: bool = False):
         print(f"[DRY-RUN] Would write {len(snapshots)} event shops / {item_count} items to {EVENT_SHOP_JS}", file=sys.stderr)
         return
     os.makedirs(os.path.dirname(EVENT_SHOP_JS), exist_ok=True)
-    with open(EVENT_SHOP_JS, "w", encoding="utf-8") as f:
-        f.write(_event_shop_js_text(data))
+    atomic_write_text(EVENT_SHOP_JS, _event_shop_js_text(data))
     listed = ", ".join(str((snap.get("event") or {}).get("id")) for snap in snapshots) or "(empty)"
     print(f"Successfully synchronized {len(snapshots)} event shop(s) [{listed}] / {item_count} items into {EVENT_SHOP_JS}", file=sys.stderr)
 

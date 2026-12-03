@@ -42,6 +42,7 @@ test("a repeated write replaces its own fields, nothing else", () => {
   CEFilterStore.write({ cePicks: ["0100"], ceMode: "custom" });
 
   assert.deepStrictEqual(CEFilterStore.read(), {
+    _v: 1,
     servantPicks: ["001"],
     cePicks: ["0100"],
     ceMode: "custom",

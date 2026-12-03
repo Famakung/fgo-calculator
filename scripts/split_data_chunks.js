@@ -45,6 +45,23 @@ function collectCoreTraits(rawTraits) {
   return [...set].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
 }
 
+// Write via a sibling temp file + rename so a crash mid-write never leaves a
+// truncated JSON chunk behind for the browser or the build to read.
+function atomicWriteFileSync(filePath, content) {
+  const tmp = `${filePath}.tmp.${process.pid}`;
+  try {
+    fs.writeFileSync(tmp, content);
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    try {
+      fs.unlinkSync(tmp);
+    } catch {
+      // temp file already gone
+    }
+    throw err;
+  }
+}
+
 export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
   const OUT_DIR = outDir;
   const EVENTS_DIR = path.join(OUT_DIR, "events");
@@ -108,7 +125,7 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
 
   const writeJson = (filePath, data) => {
     const raw = JSON.stringify(data);
-    fs.writeFileSync(filePath, raw);
+    atomicWriteFileSync(filePath, raw);
     hash.update(raw);
   };
 
@@ -135,7 +152,7 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
     servantCount: Object.keys(servantsIndex).length,
     eventCount: eventSnapshots.length,
   };
-  fs.writeFileSync(path.join(OUT_DIR, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
+  atomicWriteFileSync(path.join(OUT_DIR, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   return manifest;
 }
 

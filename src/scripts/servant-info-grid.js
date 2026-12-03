@@ -3,7 +3,7 @@ import { ServantData } from "./data.js";
 import { ServantFilters, ServantSort } from "./servant-filters.js";
 import { FilterSections, FilterModalController } from "./filter-sections.js";
 import { DOMFactory, createProgressiveLoader, debounce, formatServantNo } from "./presentation.js";
-import { assetUrl } from "./asset-url.js";
+import { dataUrl } from "./asset-url.js";
 import { isTabStylesheetLoaded, loadTabStylesheet } from "./tab-styles.js";
 
 const INFO_CACHE_MAX = 24;
@@ -481,7 +481,7 @@ export const ServantInfoGrid = {
         this._ensureDetailModalLoaded(),
         this._infoCache.has(svtId)
           ? Promise.resolve(this._infoCache.get(svtId))
-          : fetch(assetUrl(`servant_info/${encodeURIComponent(svtId)}.json`)).then((resp) => {
+          : fetch(dataUrl(`servant_info/${encodeURIComponent(svtId)}.json`)).then((resp) => {
               if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
               return resp.json();
             }),

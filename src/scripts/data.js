@@ -1,9 +1,36 @@
 import { IMAGE_VERSION } from "./constants.js";
-import { assetUrl } from "./asset-url.js";
+import { dataUrl } from "./asset-url.js";
 
 let SERVANT_DATA_MAP = null;
 let BOND_TABLES_MAP = null;
 let BOND_TABLE_BY_SVT_MAP = null;
+
+const RETRY_BACKOFF_MS = [300, 800];
+
+/* Fetch a JSON endpoint, retrying transient failures (network error, timeout, 5xx, 429)
+   with a short backoff. A 4xx other than 429 is final: a missing file never appears
+   on retry, so the caller's error path should see it at once. */
+export async function fetchJsonWithRetry(url, { retries = 2, timeoutMs = 10000 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let retryable = false;
+    try {
+      const resp = await fetch(url, { mode: "cors", credentials: "same-origin", signal: controller.signal });
+      if (!resp.ok) {
+        retryable = resp.status >= 500 || resp.status === 429;
+        throw new Error(`HTTP ${resp.status}`);
+      }
+      return await resp.json();
+    } catch (err) {
+      if (err.name === "AbortError" || err.name === "TypeError") retryable = true;
+      if (!retryable || attempt >= retries) throw err;
+      await new Promise((resolve) => setTimeout(resolve, RETRY_BACKOFF_MS[Math.min(attempt, RETRY_BACKOFF_MS.length - 1)]));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
 
 if (typeof process !== "undefined" && process.versions?.node) {
   const dataDir = "./data/";
@@ -34,14 +61,7 @@ export const ServantData = {
       return this.servants;
     }
     if (!this._indexPromise) {
-      this._indexPromise = fetch(assetUrl("data/servants-index.json"), {
-        mode: "cors",
-        credentials: "same-origin",
-      })
-        .then((resp) => {
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          return resp.json();
-        })
+      this._indexPromise = fetchJsonWithRetry(dataUrl("data/servants-index.json"))
         .then((map) => {
           this.load(map);
           return this.servants;
@@ -57,13 +77,7 @@ export const ServantData = {
   async loadFullTraits() {
     if (this._traitsLoaded) return;
     if (!this._traitsPromise) {
-      const traitsFetch = fetch(assetUrl("data/servants-traits.json"), {
-        mode: "cors",
-        credentials: "same-origin",
-      }).then((resp) => {
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-        return resp.json();
-      });
+      const traitsFetch = fetchJsonWithRetry(dataUrl("data/servants-traits.json"));
       this._traitsPromise = Promise.all([this.loadIndex(), traitsFetch])
         .then(([, traitsMap]) => {
           if (this._traitsLoaded) return;
@@ -111,14 +125,7 @@ export const ServantData = {
   async loadBondGrowth() {
     if (BOND_TABLES_MAP && BOND_TABLE_BY_SVT_MAP) return;
     if (!this._bondPromise) {
-      this._bondPromise = fetch(assetUrl("data/bond-growth.json"), {
-        mode: "cors",
-        credentials: "same-origin",
-      })
-        .then((resp) => {
-          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-          return resp.json();
-        })
+      this._bondPromise = fetchJsonWithRetry(dataUrl("data/bond-growth.json"))
         .then((data) => {
           BOND_TABLES_MAP = data?.tables || {};
           BOND_TABLE_BY_SVT_MAP = data?.bySvt || {};

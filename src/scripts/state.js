@@ -79,6 +79,7 @@ export const Persistence = {
   save(state) {
     try {
       const data = {
+        _v: 1,
         ...TIERS.flatMap((tier) =>
           TIER_FIELDS.map((field) => ({
             [`${tier}${field}`]: state.tiers[tier][field.toLowerCase()],
@@ -101,7 +102,17 @@ export const Persistence = {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return null;
 
-      const data = JSON.parse(raw);
+      let data;
+      try {
+        data = JSON.parse(raw);
+      } catch (parseErr) {
+        try {
+          localStorage.setItem(`${STORAGE_KEY}_corrupt_backup`, raw);
+        } catch (_) {
+          /* storage full or unavailable; keep the parse error as the useful signal */
+        }
+        throw parseErr;
+      }
       const sanitized = Validator.validateStorageData(data);
       if (!sanitized) return null;
 

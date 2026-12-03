@@ -12,7 +12,7 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 from .servant_formatter import build_formatted_servant
-from .utils import find_transform_svt_id
+from .utils import atomic_write_text, find_transform_svt_id
 
 try:
     from translations import ASCENSION_NAMES, COSTUME_LABELS
@@ -594,7 +594,7 @@ def export_all_servant_info(
             if not dry_run:
                 dest = out_path / f"{svt_id_str}.json"
                 serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-                dest.write_text(serialized, encoding="utf-8")
+                atomic_write_text(dest, serialized)
             exported += 1
             exported_ids.append(svt_id_str)
         except Exception as exc:
