@@ -114,7 +114,7 @@ export const BondLevelCalculator = {
 
     while (level < goal && iterations++ < MAX_ITERATIONS) {
       const rowStart = level;
-      const cost = level === start && typedCost > 0 ? typedCost : growth[level];
+      const cost = level === start && typedCost > 0 ? typedCost : (growth[level] ?? 0);
       const runs = Math.max(0, Math.ceil((cost - carry) / bondPerRun));
       if (runs > budget) {
         // The budget dies inside this level: where it stopped, how far it got, what the level still owes.
@@ -173,7 +173,7 @@ export const Teapot = {
       typedCost,
       runBudget: spend ? stock : Infinity,
     });
-    const planRuns = on.spansLevels ? on.total : onPerRun > 0 ? Math.ceil(typedCost / onPerRun) : 0;
+    const planRuns = on.total;
     if (!spend || on.stopLevel === null) return { on, off: null, out: false, runs: planRuns };
 
     const off = BondLevelCalculator.plan({
@@ -310,6 +310,7 @@ export function computeBondPartyResults({
       const rate = SlotCEs.rate(ce, pooled.isSupport);
 
       if (ce.isGroup) {
+        if (!TraitMatcher.matches(traitSet, ce)) return;
         const option = ce.options ? ce.options.find((o) => o.id === optionId) : null;
         if (option) {
           if (ce.flatBonus > 0) {
@@ -344,11 +345,13 @@ export function computeBondPartyResults({
 
     // Step 1: bonus = base * bonus% rounded down (just the bonus part)
     let totalBonus = Math.floor((bondPerRun * ceBonusPercent) / 100);
-    // Step 2: apply frontline (+0.2) and support (+0.04 each) to multiplier and flat
-    const supportMult = (frontlineSupports.length * BOND_CONSTANTS.SUPPORT_BONUS_PCT) / 100;
-    const multiplier = 1 + (slot.isFrontline ? BOND_CONSTANTS.FRONTLINE_BONUS_PCT / 100 : 0) + supportMult;
-    if (multiplier > 1) {
-      totalBonus = Math.floor(totalBonus * multiplier);
+    // Step 2: apply frontline (+20%) and support (+4% each) to multiplier and flat
+    const multiplierPercent =
+      100 +
+      (slot.isFrontline ? BOND_CONSTANTS.FRONTLINE_BONUS_PCT : 0) +
+      frontlineSupports.length * BOND_CONSTANTS.SUPPORT_BONUS_PCT;
+    if (multiplierPercent > 100) {
+      totalBonus = Math.floor((totalBonus * multiplierPercent) / 100);
     }
     if (slot.isFrontline) {
       totalBonus += Math.floor(bondPerRun * BOND_CONSTANTS.FRONTLINE_BONUS_FRACTION);

@@ -73,11 +73,25 @@ export function createWorkerClient({ createWorker, fallback, terminateOnSupersed
 
     worker.onerror = (e) => {
       console.warn("Worker error:", e?.message || e);
+      if (!pending) return;
+      const reqId = pending.reqId;
+      const reqPayload = pending.payload;
+      const reqType = pending.type;
+      terminateWorker();
+      if (reqId === latestReqId) {
+        resolveFallback(reqId, reqType, reqPayload);
+      } else {
+        resolvePending({ stale: true, result: null });
+      }
+    };
+
+    worker.onmessageerror = (e) => {
+      console.warn("Worker message error:", e);
       const reqId = pending ? pending.reqId : -1;
       const reqPayload = pending ? pending.payload : undefined;
       const reqType = pending ? pending.type : undefined;
       terminateWorker();
-      if (reqId === latestReqId && pending) {
+      if (pending && reqId === latestReqId) {
         resolveFallback(reqId, reqType, reqPayload);
       } else {
         resolvePending({ stale: true, result: null });
