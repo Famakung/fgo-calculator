@@ -282,5 +282,16 @@ export const EMPTY_EFFECTS_FALLBACK = {
   np: "No Noble Phantasm effects.",
 };
 
+export function buildCaptureFilename(collectionNo, servantName, slotTitle) {
+  const clean = (s) =>
+    String(s ?? "")
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "")
+      .trim()
+      .replace(/\s+/g, "_");
+  const base = [clean(collectionNo), clean(servantName), clean(slotTitle)].filter(Boolean).join("_") || "card";
+  return `${base.slice(0, 120)}.png`;
+}
+
 export const SCALING_NOTE_REGEX =
   /^<(?:(?:effect|Special Attack damage|strength|STR)\s+increases\s+(?:with|when|by)|(?:times|cooldown turns reduced)\s+increase\s+with|increases\s+by)\s+[^<>]+>$/;

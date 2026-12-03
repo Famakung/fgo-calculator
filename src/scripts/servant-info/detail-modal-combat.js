@@ -152,6 +152,7 @@ export const detailModalCombatMethods = {
       this._renderSkillContent(card, activeVariant, String(currentFormIdx), "0", modalState);
     }
 
+    if (typeof this._attachCaptureMenu === "function") this._attachCaptureMenu(card);
     return card;
   },
 

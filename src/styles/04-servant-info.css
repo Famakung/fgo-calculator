@@ -135,6 +135,36 @@
   flex-wrap: wrap;
   min-height: 32px;
 }
+.f-capture-menu {
+  position: fixed;
+  z-index: 1100;
+  background: var(--card);
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  padding: 4px;
+}
+.f-capture-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  padding: 6px 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.f-capture-menu-item:hover,
+.f-capture-menu-item:focus-visible {
+  background: var(--accent-light);
+  outline: none;
+}
+.f-capture-busy {
+  cursor: progress;
+}
 .f-section-separator {
   height: 0;
   border-top: 2px solid var(--border);
