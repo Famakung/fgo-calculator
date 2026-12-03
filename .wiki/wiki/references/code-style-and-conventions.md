@@ -31,6 +31,12 @@ summary: "Reference for FGO Calculator's JavaScript formatting, ESLint/Prettier 
 - **Exit codes and streams**: `CliArgumentParser.error()` prints usage + message to `sys.stderr` and exits `64` with empty stdout. Machine output (`CHECK=`, `DATA_VERSION=`, `--data-hash` hex) stays on stdout; progress, warnings and errors go to `sys.stderr`. `check_data_version.py` still always exits `0` (UNKNOWN continues the workflow), and `fetch_bordered_ces.main()` now returns `1` when `sync_ces()` reports failure instead of silently exiting `0`.
 - **`sync_atlas_data.py` wrapper**: `main(argv=None) -> int` parses via `CliArgumentParser`, delegates to `run_sync(args)`, returns `EX_OK`/`EX_ERROR`, and runs as `raise SystemExit(main())`. All `print()` calls target `sys.stderr`, so stdout stays empty (nothing parses it). An unhandled sync error prints its traceback to stderr and returns `1`; the ~40 `except Exception` blocks remain intentional best-effort fallbacks (cache reads, `rmdir`, per-item scans).
 
+## Node CLI Conventions
+
+- **Shared CLI helpers (`scripts/cli_utils.js`)**: stdlib-only ES module over `node:util` `parseArgs` (`EX_OK = 0`, `EX_ERROR = 1`, `EX_USAGE = 64`, `wantsHelp()`, `parseCliArgs()`). `parseCliArgs()` writes the `parseArgs` error (+ optional usage) to `stderr` and exits `64`, so a malformed or unknown flag never reaches stdout.
+- **Exit codes, streams, and guards**: every Node entrypoint wraps its CLI body in `process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)`, so importing the module runs nothing. `--help` prints usage to stdout and exits `0`; progress/notes/errors go to `stderr`, keeping stdout empty (nothing parses it). Decoupled cores are exported for in-process tests: `inspectData`/`ensureData`, `splitDataChunks({ outDir })`, `validateData({ rootDir }) -> { errors, warnings }`, and `measure`/`checkBuildOutput({ distDir, baselinePath, write }) -> report`.
+- **Isolation caveat**: `tests/event-shop-validator.test.js` copies `validate_data.js` into a temp tree and must copy `scripts/cli_utils.js` alongside it, or the sibling import fails at module load and every validator assertion reads the wrong error text.
+
 ## State, Persistence, and UI Patterns
 
 - **Immutable state & bounds**: Plain objects updated with immutable spreads, persisted to `localStorage` on meaningful changes, sanitized via allowlists (`Validator.validateStorageData` or `Validator.validatePicks`), and clamped with `Validator.clamp()`.
