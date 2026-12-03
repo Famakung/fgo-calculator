@@ -4,9 +4,9 @@ Consumes already-downloaded nice_servant_lore_lang_en.json (and optionally
 nice_skill_lang_en.json) purely in memory with zero per-servant HTTP calls.
 """
 
-import argparse
 import json
 import os
+import sys
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import urlparse
@@ -18,6 +18,11 @@ try:
     from translations import ASCENSION_NAMES, COSTUME_LABELS
 except ImportError:
     from scripts.translations import ASCENSION_NAMES, COSTUME_LABELS
+
+try:
+    from cli_utils import CliArgumentParser
+except ImportError:
+    from scripts.cli_utils import CliArgumentParser
 
 _FORBIDDEN_KEYS = {"convertedText", "charaGraphs", "faceUrl", "borderedFaceUrl"}
 
@@ -607,8 +612,8 @@ def export_all_servant_info(
     }
 
 
-def main():
-    parser = argparse.ArgumentParser(
+def main(argv=None):
+    parser = CliArgumentParser(
         description="Export static per-servant info JSON files from cached Atlas exports."
     )
     parser.add_argument(
@@ -627,7 +632,7 @@ def main():
         help="Destination directory for <id>.json files",
     )
     parser.add_argument("--dry-run", action="store_true", help="Do not write output files")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     with open(args.nice_servants, "r", encoding="utf-8") as f:
         nice_servants = json.load(f)
@@ -651,7 +656,7 @@ def main():
     print(f"Exported {result['exported']} servant info file(s) to {result['output_dir']}.")
     if result["errors"]:
         for err in result["errors"]:
-            print(f"  [ERROR] {err}")
+            print(f"  [ERROR] {err}", file=sys.stderr)
         raise SystemExit(1)
 
 
