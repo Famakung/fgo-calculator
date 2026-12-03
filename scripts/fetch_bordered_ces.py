@@ -9,7 +9,6 @@ Dynamic: Resolves 8-digit face IDs directly from Atlas Academy data (extraAssets
 eliminating hardcoded ID mappings.
 """
 
-import argparse
 import io
 import json
 import os
@@ -24,6 +23,11 @@ try:
     from atlas_http import DEFAULT_WORKERS, fetch_url
 except ImportError:
     from scripts.atlas_http import DEFAULT_WORKERS, fetch_url
+
+try:
+    from cli_utils import CliArgumentParser, EX_ERROR, EX_OK
+except ImportError:
+    from scripts.cli_utils import CliArgumentParser, EX_ERROR, EX_OK
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CE_DIR = os.path.join(BASE_DIR, "public", "craft_essences")
@@ -90,7 +94,7 @@ def migrate_ce_images(data: list, dry_run: bool = False):
     )
     _cleanup_legacy_ce_files(dry_run)
     if migrated > 0:
-        print(f"Migrated {migrated} CE image(s) to Atlas IDs.")
+        print(f"Migrated {migrated} CE image(s) to Atlas IDs.", file=sys.stderr)
 
 
 def load_ce_face_map(
@@ -113,7 +117,7 @@ def load_ce_face_map(
             data = None
 
         if data is None:
-            print("Fetching latest Craft Essence catalog from Atlas Academy...")
+            print("Fetching latest Craft Essence catalog from Atlas Academy...", file=sys.stderr)
             raw_bytes, _ = fetch_url(EXPORT_URL, timeout=30, retries=3)
             data = json.loads(raw_bytes.decode("utf-8"))
 
@@ -201,10 +205,10 @@ def sync_ces(
 
     missing_or_target = [it for it in items if force or not os.path.exists(os.path.join(CE_DIR, f"{it[0]}.webp"))]
     if not missing_or_target and not force:
-        print(f"All {len(items)} Craft Essence images exist on disk. No download needed.")
+        print(f"All {len(items)} Craft Essence images exist on disk. No download needed.", file=sys.stderr)
         return True
 
-    print(f"Processing {len(missing_or_target)} Craft Essences ({len(missing_or_target)} WebP files)...")
+    print(f"Processing {len(missing_or_target)} Craft Essences ({len(missing_or_target)} WebP files)...", file=sys.stderr)
     start_time = time.time()
     success_count = 0
     fail_count = 0
@@ -216,27 +220,28 @@ def sync_ces(
             if success:
                 success_count += 1
                 if i % 10 == 0 or i == len(missing_or_target):
-                    print(f"[{i}/{len(missing_or_target)}] Done: {ce_id} ({detail})")
+                    print(f"[{i}/{len(missing_or_target)}] Done: {ce_id} ({detail})", file=sys.stderr)
             else:
                 fail_count += 1
                 print(f"[{i}/{len(missing_or_target)}] FAILED: {ce_id} from {url} - {detail}", file=sys.stderr)
 
     elapsed = time.time() - start_time
-    print(f"CE Sync finished in {elapsed:.1f}s: {success_count} succeeded, {fail_count} failed.")
+    print(f"CE Sync finished in {elapsed:.1f}s: {success_count} succeeded, {fail_count} failed.", file=sys.stderr)
     return fail_count == 0
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Fetch and convert CE icons to bordered WebP dynamically")
+def main(argv=None):
+    parser = CliArgumentParser(description="Fetch and convert CE icons to bordered WebP dynamically")
     parser.add_argument("--ids", nargs="+", help="Specific CE IDs to process (e.g. 0330 0910)")
     parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS, help="Parallel worker threads")
     parser.add_argument("--force", action="store_true", help="Force re-download and overwrite existing files")
     parser.add_argument("--dry-run", action="store_true", help="Print actions without modifying files")
     parser.add_argument("--cache-dir", default=DEFAULT_CACHE_DIR, help="Atlas API cache directory")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
-    sync_ces(ids=args.ids, workers=args.workers, force=args.force, dry_run=args.dry_run, cache_dir=args.cache_dir)
+    ok = sync_ces(ids=args.ids, workers=args.workers, force=args.force, dry_run=args.dry_run, cache_dir=args.cache_dir)
+    return EX_OK if ok else EX_ERROR
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
