@@ -65,10 +65,35 @@ export const detailModalCaptureMethods = {
     card.classList.add("f-capture-busy");
     try {
       const { domToPng } = await import("modern-screenshot");
+      const cs = window.getComputedStyle(card);
+      const width = parseFloat(cs.width) || card.offsetWidth;
+      const height = parseFloat(cs.height) || card.offsetHeight;
       const url = await domToPng(card, {
+        width,
+        height,
         scale: 2,
         font: false,
-        backgroundColor: window.getComputedStyle(card).backgroundColor,
+        backgroundColor: cs.backgroundColor,
+        onCloneNode: (clone) => {
+          if (!clone || typeof clone.querySelectorAll !== "function") return;
+          const props = [
+            "width",
+            "height",
+            "min-width",
+            "min-height",
+            "inline-size",
+            "block-size",
+            "min-inline-size",
+            "min-block-size",
+          ];
+          clone.querySelectorAll("*").forEach((el) => {
+            if (el.tagName === "IMG" || !el.style) return;
+            props.forEach((p) => el.style.removeProperty(p));
+          });
+          clone
+            .querySelectorAll(".f-option-btn, .f-title-text")
+            .forEach((el) => el.style.setProperty("white-space", "nowrap"));
+        },
       });
       const svt = (this._modalState && this._modalState.svt) || {};
       const title =
