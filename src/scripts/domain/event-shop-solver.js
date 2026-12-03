@@ -661,21 +661,23 @@ function searchExactTotal(kernel, total, budget, baseState = null) {
   const offset = baseState ? 1 : 0;
   const remainingTotal = baseState ? total - baseState.fixedCount : total;
   if (remainingTotal < 0) return null;
+  let best = null;
   const walk = (row, left) => {
-    if (row === rowCount - 1) return leafMix(kernel, yields, runs, row, left, budget, offset);
+    if (row === rowCount - 1) {
+      best = leafMix(kernel, yields, runs, row, left, budget, offset, best);
+      return;
+    }
     const [lo, hi] = rowValueBounds(kernel, cYields, row, left);
-    let winner = null;
     for (let value = hi; value >= lo && budget.nodes > 0; value--) {
       runs[row] = offset + value;
       applyRow(kernel, yields, cYields, row, value, 1);
-      if (!hopelessMix(kernel, row + 1, left - value, yields, cYields))
-        winner = betterMix(winner, walk(row + 1, left - value));
+      if (!hopelessMix(kernel, row + 1, left - value, yields, cYields)) walk(row + 1, left - value);
       applyRow(kernel, yields, cYields, row, value, -1);
       runs[row] = offset;
     }
-    return winner;
   };
-  return walk(0, remainingTotal);
+  walk(0, remainingTotal);
+  return best;
 }
 
 function rowValueBounds(kernel, cYields, row, left) {
@@ -699,16 +701,27 @@ function rowValueBounds(kernel, cYields, row, left) {
   return [lo, hi];
 }
 
-function leafMix(kernel, yields, runs, row, left, budget, offset = 0) {
+/* One priced leaf: fold the last row's runs into the running yields, charge one budget node, and
+   update `best` in place. The tie-break is the shared betterPlan rule at one fixed total — least
+   surplus first (micro integers — exact, so the oracle's ±0.5-micro noise window is a plain strict
+   <), least AP next, and the mix reached first keeps its tie (a leaf replaces only on a strict win).
+   `best` in / `best` out keeps the walk allocation-free: a losing leaf never copies its runs, never
+   builds a record, and never spends the AP loop. */
+function leafMix(kernel, yields, runs, row, left, budget, offset, best) {
   runs[row] = offset + left;
   const base = kernel.rates[row];
   for (let position = 0; position < yields.length; position++) yields[position] += left * base[position];
   budget.nodes -= 1;
   const surplus = cascadeArrays(kernel, yields);
-  const mix = surplus === null ? null : { runs: runs.slice(), surplus, ap: sumRunsAp(kernel, runs) };
+  let next = best;
+  if (surplus !== null && (best === null || surplus <= best.surplus)) {
+    let ap = 0;
+    for (let position = 0; position < runs.length; position++) ap += runs[position] * kernel.ap[position];
+    if (best === null || surplus < best.surplus || ap < best.ap) next = { runs: runs.slice(), surplus, ap };
+  }
   for (let position = 0; position < yields.length; position++) yields[position] -= left * base[position];
   runs[row] = offset;
-  return mix;
+  return next;
 }
 
 function applyRow(kernel, yields, cYields, row, value, sign) {
@@ -741,20 +754,6 @@ function hopelessMix(kernel, row, remaining, yields, cYields) {
     if (reachable < deficit) return true;
   }
   return false;
-}
-
-/* Same contract tie-break as betterPlan at one fixed total: least surplus first (micro integers —
-   exact, so the oracle's ±0.5-micro noise window is a plain strict <), least AP next, and the mix
-   reached first keeps its tie — exactly how the oracle keeps its walk's winner. */
-function betterMix(current, next) {
-  if (!next) return current;
-  if (!current) return next;
-  if (next.surplus !== current.surplus) return next.surplus < current.surplus ? next : current;
-  return next.ap < current.ap ? next : current;
-}
-
-function sumRunsAp(kernel, runs) {
-  return runs.reduce((sum, value, row) => sum + value * kernel.ap[row], 0);
 }
 
 /* Assemble the winning mix through the SHARED machinery (cascadeYields, finishFarmPlan) — the
@@ -901,11 +900,16 @@ function buildUpstream(nodes, edges) {
    this accepts is a mix the oracle's integer replay covers. */
 function cascadeArrays(kernel, yields) {
   cascadeIntoArrays(kernel, yields);
-  const { deficits, final } = kernel;
+  const { deficits, final, surplusPositions } = kernel;
   for (let position = 0; position < deficits.length; position++) {
     if (final[position] < deficits[position]) return null;
   }
-  return kernel.surplusPositions.reduce((sum, position) => sum + Math.max(0, final[position] - deficits[position]), 0);
+  let surplus = 0;
+  for (let i = 0; i < surplusPositions.length; i++) {
+    const position = surplusPositions[i];
+    surplus += Math.max(0, final[position] - deficits[position]);
+  }
+  return surplus;
 }
 
 function cascadeIntoArrays(kernel, yields) {

@@ -52,7 +52,10 @@ function runValidator(farm, trades = [TRADE], { items = ITEMS, eventOverrides = 
     // validate_data.js imports its shared CLI helper at runtime; it must travel with it.
     fs.cpSync(path.join(ROOT_DIR, "scripts", "cli_utils.js"), path.join(tmp, "scripts", "cli_utils.js"));
     // ...and the split helper that recomputes manifest.version from the chunks.
-    fs.cpSync(path.join(ROOT_DIR, "scripts", "split_data_chunks.js"), path.join(tmp, "scripts", "split_data_chunks.js"));
+    fs.cpSync(
+      path.join(ROOT_DIR, "scripts", "split_data_chunks.js"),
+      path.join(tmp, "scripts", "split_data_chunks.js"),
+    );
     const data = path.join(tmp, "src", "scripts", "data");
     fs.mkdirSync(data, { recursive: true });
     fs.writeFileSync(path.join(tmp, "src", "scripts", "constants.js"), 'export const IMAGE_VERSION = "1";', "utf8");

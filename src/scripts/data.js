@@ -25,7 +25,9 @@ export async function fetchJsonWithRetry(url, { retries = 2, timeoutMs = 10000 }
     } catch (err) {
       if (err.name === "AbortError" || err.name === "TypeError") retryable = true;
       if (!retryable || attempt >= retries) throw err;
-      await new Promise((resolve) => setTimeout(resolve, RETRY_BACKOFF_MS[Math.min(attempt, RETRY_BACKOFF_MS.length - 1)]));
+      await new Promise((resolve) =>
+        setTimeout(resolve, RETRY_BACKOFF_MS[Math.min(attempt, RETRY_BACKOFF_MS.length - 1)]),
+      );
     } finally {
       clearTimeout(timer);
     }

@@ -8,7 +8,7 @@ sources:
   - raw/notes/plans/2026-11-11-event-shop-planner.md
   - raw/notes/plans/2026-11-12-event-shop-results-reorder.md
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-12-04
 tags: [event-shop, event-planner, bonus-ces, optimizer, atlas-sync]
 aliases: [Event Shop Calculator, EventPlanner, Best Farm Runs, EVENT_SHOP_DATA]
 confidence: high
@@ -41,6 +41,7 @@ Step 3 of `scripts/sync_atlas_data.py` (`--skip-event-shop`, `--event-id N`) pro
 - **Per-Run Formula**: `perRun = dropExpected * (num + flatBonus + ceBonus)`. On Drop Rates cards, `buildSecondaryDropLine()` renders the selected quest's next-best shop-currency drop (`dropExpected * num`, tie → lower `currencyId`).
 - **Minimum-Cover Trades (Amendment R22)**: The minimum-play search ranks full-cascade surplus (`cascadeSurplus`) to preserve optimal play vectors, while `finishFarmPlan()` computes `minCoverTrades(rawYields, deficits, chain)` (integer micro-units) so **Shop Trades** prints only the minimum trades needed to cover downstream deficits rather than converting all low-tier surplus.
 - **Over-Farm Fix (Amendment R30)**: Fixed an exact/greedy search-space split where a dominated per-currency quest pick locked out the best-rate fallback quest inside `exactPool` (`selectedFarmers` → `usableFarmer(poolSet)`, `exactPool` → `keyCandidates`/`hasSelection`), restoring optimal minimums (e.g., 270 → 240 runs).
+- **Allocation-Free Exact Leaf Search (perf, no behavior change)**: `searchExactTotal()` in `src/scripts/domain/event-shop-solver.js` threads the incumbent through `leafMix()` as a `best` in/out parameter, so a losing leaf copies no `runs`, builds no record, and skips the AP loop. The `surplus <= best.surplus` gate plus strict-win replacement keeps the identical least-surplus → least-AP → first-reached tie-break, and `budget.nodes -= 1` still charges exactly one `MAX_EXACT_SEARCH_NODES` node per leaf; `cascadeArrays()` sums surplus in a plain loop.
 
 ## Results Card Design & Amendments (R1–R30)
 
