@@ -1785,6 +1785,10 @@ try {
         return match ? match[1] : "";
       }),
     );
+  // The virtual grid paints only its viewport window (12-18 nodes), so card counts must come from the
+  // container's data-total-items, not the painted node count.
+  const gridTotal = () =>
+    page.evaluate(() => Number(document.getElementById("servantPickerGrid")?.dataset.totalItems || 0));
   const setSort = (value) =>
     page.evaluate((v) => {
       const select = document.getElementById("servantPickerSortBy");
@@ -1814,6 +1818,7 @@ try {
   await page.waitForSelector("#servantModal.open", { timeout: 15000 });
   const sDefault = await sortFlags();
   const ascIds = await gridIds();
+  const ascTotal = await gridTotal();
   const pickerSearchGap = await page.evaluate(() =>
     Math.round(
       document.querySelector("#servantPickerSortBy").getBoundingClientRect().top -
@@ -1842,6 +1847,7 @@ try {
   const reopened = await sortFlags();
   await setSort("class");
   const classAsc = await gridIds();
+  const classTotal = await gridTotal();
   await closePicker();
 
   await page.select("#bondGrandClassSelect", "0100");
@@ -1867,7 +1873,7 @@ try {
     !sDefault.searchVisible ||
     sDefault.collapsible ||
     sDefault.subOpen ||
-    ascIds.length < 2 ||
+    ascTotal < 2 ||
     ascIds.join() !==
       ascIds
         .slice()
@@ -1884,7 +1890,7 @@ try {
     rarityOf(rarityDesc[0]) <= rarityOf(rarityAsc[0]) ||
     reopened.by !== "rarity" ||
     reopened.order !== "desc" ||
-    classAsc.length !== ascIds.length ||
+    classTotal !== ascTotal ||
     classAsc.join() === rarityDesc.join() ||
     saberSort.classDisabled !== true ||
     saberSort.by !== "id" ||
@@ -1899,6 +1905,8 @@ try {
       underFilter,
       topPeeled,
       asc: ascIds.slice(0, 4),
+      ascTotal,
+      classTotal,
       rarityAsc: rarityAsc.slice(0, 4),
       rarityDesc: rarityDesc.slice(0, 4),
       rarityFlags,
@@ -1918,7 +1926,7 @@ try {
 
   console.log(
     `NOTE: picker sort row — search-to-controls gap ${pickerSearchGap}px against the tab's ${ceSearchGap}px, ` +
-      `at open ${JSON.stringify(sDefault)} over ${ascIds.length} cards ` +
+      `at open ${JSON.stringify(sDefault)} over ${ascTotal} cards ` +
       `(${ascIds.slice(0, 3)}…), Filter button ${JSON.stringify(underFilter)} and Escape left the picker ` +
       `${topPeeled}, rarity ${rarityAsc.slice(0, 3)}… then ${JSON.stringify(rarityFlags)} ${rarityDesc.slice(0, 3)}…, ` +
       `reopen ${JSON.stringify(reopened)}, class ${classAsc.slice(0, 3)}…, Saber ${JSON.stringify(saberSort)}, ` +
@@ -2114,8 +2122,8 @@ try {
 
   if (pageErrors.length) for (const e of pageErrors) errors.push(`pageerror: ${e}`);
 
-  // CSS-gated tab switching & FOUC check: intercept lazy stylesheets with a 900ms delay on a fresh
-  // servantinfo page per tab and verify panels stay hidden until their lazy CSS arrives and applies cleanly.
+  // CSS-gated tab switching & FOUC check: hold each lazy stylesheet on a fresh servantinfo page per tab
+  // and verify panels stay hidden until we release it and the CSS applies cleanly.
   const foucStartErrors = errors.length;
   const runFoucCheck = async (targetTab, viewport, triggerSwitch, checkActive) => {
     const ctx = await browser.createBrowserContext();
@@ -2153,6 +2161,12 @@ try {
       const cssPattern = cssPatternByTab[targetTab];
       if (!cssPattern) throw new Error(`runFoucCheck: unknown targetTab ${targetTab}`);
       let allowTargetCss = false;
+      // Hold the target stylesheet instead of releasing it on a timer: the app must stay aria-busy with the
+      // panel hidden until we release it ourselves, right after the whileLoading snapshot below.
+      const heldCssRequests = [];
+      const releaseTargetCss = () => {
+        for (const held of heldCssRequests.splice(0)) held.continue().catch(() => {});
+      };
       foucPage.on("request", (req) => {
         if (cssPattern.test(req.url())) {
           if (!allowTargetCss || req.resourceType() !== "stylesheet") {
@@ -2161,11 +2175,7 @@ try {
               .catch(() => {});
             return;
           }
-          const id = setTimeout(() => {
-            pendingTimers.delete(id);
-            req.continue().catch(() => {});
-          }, 900);
-          pendingTimers.add(id);
+          heldCssRequests.push(req);
         } else {
           req.continue().catch(() => {});
         }
@@ -2191,6 +2201,10 @@ try {
           ),
       );
       allowTargetCss = true;
+      // Safety net only: normally releaseTargetCss runs right after the snapshot below, well before the
+      // app's 1500ms stall timeout would fail it open.
+      const cssFallback = setTimeout(releaseTargetCss, 1200);
+      pendingTimers.add(cssFallback);
       await triggerSwitch(foucPage);
       const whileLoading = await foucPage.evaluate(
         (tab) => ({
@@ -2201,6 +2215,9 @@ try {
         }),
         targetTab,
       );
+      releaseTargetCss();
+      clearTimeout(cssFallback);
+      pendingTimers.delete(cssFallback);
       if (whileLoading.active) {
         errors.push(`fouc: #panel-${targetTab} became .active before its lazy CSS finished loading`);
       }

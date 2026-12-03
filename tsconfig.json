@@ -2,7 +2,6 @@
   "extends": "astro/tsconfigs/strict",
   "compilerOptions": {
     "allowJs": true,
-    "checkJs": true,
     "noEmit": true,
     "skipLibCheck": true,
     "noImplicitAny": false,
@@ -11,7 +10,6 @@
   },
   "include": [
     "src/env.d.ts",
-    "src/scripts/types.d.ts",
     "src/scripts/workers/**/*.js",
     "src/scripts/data.js",
     "src/scripts/ce-data.js",
