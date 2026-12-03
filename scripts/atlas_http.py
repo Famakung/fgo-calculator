@@ -70,6 +70,7 @@ def fetch_url(
             if e.code == 429:
                 retry_after = e.headers.get("Retry-After")
                 backoff = float(retry_after) + 1.0 if retry_after and retry_after.isdigit() else (5.0 * (attempt + 1))
+                backoff = min(backoff, 60)
                 print(
                     f"  [RATE-LIMIT] HTTP 429 encountered for {url}. Waiting {backoff:.1f}s before retry...",
                     file=sys.stderr,

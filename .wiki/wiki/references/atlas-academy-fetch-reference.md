@@ -5,7 +5,7 @@ sources:
   - raw/notes/2026-11-24-legacy-fetch-data-guideline.md
   - raw/notes/2026-11-24-legacy-claude-md.md
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-12-04
 tags: [atlas-academy, api-reference, sync-cli, asset-fetching, localization]
 aliases: [Atlas Academy API, sync_atlas_data.py CLI, Asset Fetch Rules]
 confidence: high
@@ -57,6 +57,7 @@ All JSON fetches route through `get_cached_json` with conditional `ETag` / `If-N
 - **Dual-region naming**: Unreleased JP CEs keep custom/EN-translated names until NA releases them in `export/NA/basic_equip.json`. Event shop items resolve names across **NA -> Atlas JP-EN -> JP original** (`resolve_item_name`).
 - **Event selection (Amendment J)**: A **farmable event** must have a non-empty `shop` and at least one repeatable quest in its wars reporting community drops for a shop currency (event points and QP are excluded). Open passes retain **all** active farmable events (`startedAt` desc); if none are active, a fallback scans up to the 30 newest `eventQuest` entries and ships the first farmable historical event. War/quest reads are memoized once per sync run.
 - **Event outage policy**: Individual event failures skip only that event; total failure preserves any existing `event_shop.js` file; on a fresh clone with total failure, a `{ events: [] }` stub is written so builds never break.
+- **HTTP 429 backoff clamp**: `fetch_url` (`scripts/atlas_http.py`) honours `Retry-After` but caps the sleep at 60s (`backoff = min(backoff, 60)`) so a hostile or buggy header cannot stall a sync worker indefinitely.
 
 ## ID Derivation and Static Asset Conventions
 

@@ -11,6 +11,7 @@ aliases: [DOM Safety, Trusted Types Policy, Zero External Resources]
 confidence: high
 volatility: cold
 summary: "Establishes FGO Calculator's non-negotiable DOM construction rules, inline Trusted Types passthrough policy, and zero-external-resource posture. Explains how client-side enforcement compensates for GitHub Pages' lack of custom security headers and the removal of the legacy Service Worker."
+updated: 2026-12-04
 ---
 
 # Security and DOM Safety
@@ -39,7 +40,7 @@ if (window.trustedTypes && trustedTypes.createPolicy) {
 }
 ```
 
-Any accidental call to an unsanitized DOM sink triggers a runtime Trusted Types violation when `require-trusted-types-for 'script'` is active, acting as JS-layer defense-in-depth alongside code review.
+The policy is a passthrough: each callback returns its input unchanged, so the policy itself blocks nothing, and GitHub Pages cannot emit a CSP, so no `require-trusted-types-for 'script'` directive is ever sent to make an unsanitized sink throw. DOM safety is enforced by the code itself — zero HTML sinks plus the ESLint/audit rules — not by this runtime policy.
 
 ## GitHub Pages Constraints and Service Worker Removal
 
@@ -51,7 +52,7 @@ During the Astro migration, the legacy Service Worker (which previously injected
 - **Kill-switch worker**: `public/sw.js` ships as a self-unregistering, cache-purging kill-switch for returning visitors whose browsers still run background byte-for-byte Service Worker update checks.
 - **No offline support**: If a Service Worker were ever re-introduced, it would be restricted to caching same-origin assets only and injecting `CSP`, `X-Frame-Options`, and `COOP` headers.
 
-Without CSP headers from the host, security rests on three pillars: self-contained same-origin resources, the Trusted Types policy, and safe DOM APIs.
+Without CSP headers from the host, security rests on three pillars: self-contained same-origin resources, zero-HTML-sink DOM construction (`DOMFactory` + `textContent` + `setAttribute`), and storage/input validation.
 
 ## Input Validation and Storage Sanitization
 

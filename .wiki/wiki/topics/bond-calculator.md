@@ -6,7 +6,7 @@ sources:
   - raw/notes/2026-11-24-legacy-data-rules.md
   - raw/notes/archive/2026-11-05-bond-slot-ce-rework-plan.md
 created: 2026-11-24
-updated: 2026-11-24
+updated: 2026-12-04
 tags: [bond-calculator, slot-ces, teapot, grand-duel, zero-cls, servant-picker]
 aliases: [Bond Calculator, Party Setup, Select Quest, SlotCEs, Stargazers Teapot]
 confidence: high
@@ -46,6 +46,7 @@ The **Select Quest** card sits above **Party Setup** and uses segmented family t
 - **Level Planning (`BondLevelCalculator.plan`)**: Reads per-step costs from `ServantData.getBondGrowth(id)` (derived by differencing Atlas running-total `bondGrowth` into 76 deduplicated tables in `bond_growth.js`). **Current Lv.** (0–15) and **Target Lv.** (Current+1–16) re-price `"Next Lv. Required"` on level or servant change. Surplus carries up to `BOND_CARRY_LIMIT` (10) and is discarded past Lv.10 so Lv.11+ rounds per level. Output `{ rows, total, spansLevels }` groups consecutive levels cleared by a single run batch (`Bond Lv.0->2`).
 - **Stargazer's Teapot (`Teapot.plan`)**: `.bond-card-actions` bottom-right hosts `#teapotCountInput` (max 9999) + `#teapotToggle` (`.bond-teapot-switch`) left of `#bondCalculateBtn` (`width: auto` scoped to `.bond-card-actions`). Edits only persist; `#bondCalculateBtn` is the sole calculation trigger. Teapot doubles total per-run bond (`TEAPOT_MULTIPLIER = 2`). If stock runs out mid-plan (`Teapot.plan` splits at `stopLevel` / `stopRuns` / `stopOwed`), results render the boosted grid (with teapot badge last in `.ce-badges`), a centred static `.bond-teapot-badge` (`"Out of Stargazer's Teapot"` + 48px `icons/teapot.webp`), and a second continuation grid below.
 - **Per-Card AP & Golden Fruit Overlay**: `.bond-card-actions` bottom-left holds `#maxApInput` (default 152, max 999, `icons/100_bordered.webp`). Each result card prices its own runs (`cardAp = runs * Quest.apPerRun(...)`, `Quest.goldenFruit(cardAp, maxAp)`), rendering `<ap> AP` and a 48px Golden Fruit icon with `x<n>` inset (`margin-right: 3px; margin-bottom: 7px`) inside the bordered art. The aggregate Total AP badge was removed because party members farm in parallel.
+- **Group-CE Trait Gating & Exact Bonus Math (`computeBondPartyResults`)**: Group CEs pass `TraitMatcher.matches(traitSet, ce)` before any bonus, so a group CE carrying traits (e.g. `9308100` with `"2883"`) pays only matching servants and `0` to the rest. The frontline/support multiplier is exact integer percent (`Math.floor((totalBonus * (100 + frontline*20 + supports*4)) / 100)`) rather than float multiplication, a short `growth` table reads a missing step as `0` (never `NaN`), and `Teapot.plan` always reports `on.total`.
 
 ## Zero Layout Shift & Servant Picker Modal
 
@@ -59,7 +60,7 @@ The **Select Quest** card sits above **Party Setup** and uses segmented family t
 | Tab controller & lazy entry | `src/scripts/bond-app.js` (`BondApp`, `defaultSlot`), `src/scripts/bond-lazy.js` |
 | Domain math & slot rules | `src/scripts/domain.js` (`Quest`, `SlotCEs`, `BondLevelCalculator`, `Teapot`, `ServantFilters`, `ServantSort`) |
 | Config, pickers & markup | `src/scripts/constants.js` (`QUEST_TIERS`, `GRAND_CLASSES`, `GRAND_DIFFICULTIES`), `src/scripts/selectors.js` (`ServantSelector`, `ServantDrag`), `src/pages/index.astro` (`#panel-bond`) |
-| Unit & layout tests | `tests/bond-level-calculator.test.js`, `tests/bond-quest.test.js`, `tests/bond-slot-ces.test.js`, `tests/bond-teapot.test.js`, `tools/test_bond_card_ap.js`, `tools/test_bond_layout_shift.js` |
+| Unit & layout tests | `tests/bond-level-calculator.test.js`, `tests/bond-quest.test.js`, `tests/bond-slot-ces.test.js`, `tests/bond-teapot.test.js`, `tests/bond-group-ce-traits.test.js`, `tools/test_bond_card_ap.js`, `tools/test_bond_layout_shift.js` |
 
 ## See Also
 
