@@ -875,7 +875,7 @@ def check_icon_candidates():
         dest = os.path.join(tmp, "icon.webp")
         calls = []
 
-        def fetch_ok(url, timeout=10, retries=2):
+        def fetch_ok(url, timeout=10, retries=2, **_kwargs):
             calls.append(url)
             return b"png", None
 
@@ -886,7 +886,7 @@ def check_icon_candidates():
 
         calls = []
 
-        def bordered_missing(url, timeout=10, retries=2):
+        def bordered_missing(url, timeout=10, retries=2, **_kwargs):
             calls.append(url)
             if url.endswith("_bordered.png"):
                 raise RuntimeError("HTTP Error 404: Not Found")
@@ -921,7 +921,7 @@ def check_icon_candidates():
             calls = []
             hard_dest = os.path.join(tmp, f"hard_{label}.webp")
 
-            def bordered_hard_fail(url, timeout=10, retries=2, _err=err):
+            def bordered_hard_fail(url, timeout=10, retries=2, _err=err, **_kwargs):
                 calls.append(url)
                 raise _err
 
@@ -942,7 +942,7 @@ def check_icon_candidates():
         calls = []
         four0four_500_dest = os.path.join(tmp, "four0four_500.webp")
 
-        def bordered_500_url_has_404(url, timeout=10, retries=2):
+        def bordered_500_url_has_404(url, timeout=10, retries=2, **_kwargs):
             calls.append(url)
             raise RuntimeError(f"Failed to fetch {url} after 2 retries: HTTP Error 500: Internal Server Error")
 
@@ -960,7 +960,7 @@ def check_icon_candidates():
         calls = []
         four0four_404_dest = os.path.join(tmp, "four0four_404.webp")
 
-        def bordered_404_url_has_404(url, timeout=10, retries=2):
+        def bordered_404_url_has_404(url, timeout=10, retries=2, **_kwargs):
             calls.append(url)
             if url.endswith("_bordered.png"):
                 raise RuntimeError(f"Failed to fetch {url} after 2 retries: HTTP Error 404: Not Found")
