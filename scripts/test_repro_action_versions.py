@@ -1,11 +1,14 @@
-"""Reproduction test verifying GitHub Actions version references in .github/workflows/deploy.yml.
+"""Reproduction test verifying GitHub Actions references in .github/workflows/deploy.yml.
 
-Fails deterministically when non-existent or invalid action version tags are referenced.
+Every `uses:` must be pinned to a full 40-char commit SHA with the original
+tag kept as a trailing `# v...` comment (supply-chain hardening). Fails
+deterministically when a reference is unpinned, malformed, or points at a
+non-existent major version.
 """
 
 import os
+import re
 import sys
-import yaml
 
 WF_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "workflows", "deploy.yml")
 
@@ -22,79 +25,69 @@ KNOWN_MAX_ACTION_VERSIONS = {
     "actions/deploy-pages": 5,
 }
 
-
-def load_workflow_spec(file_path: str) -> dict:
-    with open(os.path.normpath(file_path), "r", encoding="utf-8") as file:
-        return yaml.safe_load(file)
-
-
-def parse_step_action(job_name: str, step: dict):
-    uses = step.get("uses", "")
-    if not uses or "@" not in uses:
-        return None
-    action_name, version = uses.split("@", 1)
-    step_name = step.get("name", "unnamed")
-    return (job_name, step_name, action_name, version)
+# A pinned `uses:` line: owner/repo[/subpath]@<40-hex-sha> # v<major>[.minor...]
+PINNED_USES_RE = re.compile(
+    r"^\s*(?:-\s+)?uses:\s*(?P<action>[^\s@]+)@(?P<sha>[0-9a-f]{40})\s+#\s*(?P<tag>v\d+(?:\.\d+)*)\s*$"
+)
 
 
-def extract_action_refs(workflow_spec: dict) -> list:
-    refs = []
-    jobs = workflow_spec.get("jobs", {})
-    for job_name, job_data in jobs.items():
-        for step in job_data.get("steps", []):
-            ref = parse_step_action(job_name, step)
-            if ref:
-                refs.append(ref)
-    return refs
+def iter_uses_lines(file_path: str):
+    """Yield (lineno, raw_line) for every `uses:` step, pinned or not."""
+    with open(os.path.normpath(file_path), "r", encoding="utf-8") as f:
+        for lineno, line in enumerate(f, 1):
+            if re.match(r"^\s*(?:-\s+)?uses:", line):
+                yield lineno, line.rstrip("\n")
 
 
-def parse_major_version(version: str):
-    if not version.startswith("v"):
-        return None
+def parse_major_version(tag: str):
     try:
-        return int(version[1:].split(".")[0])
-    except ValueError:
+        return int(tag[1:].split(".")[0])
+    except (ValueError, IndexError):
         return None
 
 
-def check_action_reference(ref: tuple):
-    job, step_name, action, version = ref
+def check_uses_line(lineno: int, line: str):
+    """Return a failure string for one `uses:` line, or None when it is valid."""
+    match = PINNED_USES_RE.match(line)
+    if not match:
+        return f"line {lineno}: uses is not pinned as '<owner>/<repo>@<40-hex-sha> # v<tag>': {line.strip()!r}"
+    action = match.group("action")
+    tag = match.group("tag")
     max_version = KNOWN_MAX_ACTION_VERSIONS.get(action)
     if max_version is None:
         return None
-    version_number = parse_major_version(version)
+    version_number = parse_major_version(tag)
     if version_number is None or version_number <= max_version:
         return None
     return (
-        f"Job '{job}' step '{step_name}' uses {action}@{version}, "
-        f"but max available major version is v{max_version} (v{version_number} does not exist)"
+        f"line {lineno}: {action}@{tag}, but max available major version is v{max_version} "
+        f"(v{version_number} does not exist)"
     )
 
 
-def find_action_version_failures(refs: list) -> list:
+def find_action_version_failures(file_path: str) -> list:
     failures = []
-    for ref in refs:
-        error_message = check_action_reference(ref)
+    for lineno, line in iter_uses_lines(file_path):
+        error_message = check_uses_line(lineno, line)
         if error_message:
             failures.append(error_message)
     return failures
 
 
-def report_results(refs_count: int, failures: list) -> None:
+def report_results(failures: list, refs_count: int) -> None:
     if not failures:
-        print(f"PASS: All {refs_count} action references are valid and exist.")
+        print(f"PASS: All {refs_count} action references are SHA-pinned and valid.")
         return
-    print("FAIL: Invalid / non-existent action versions detected:")
+    print("FAIL: Invalid / unpinned action references detected:")
     for failure in failures:
         print(f"  - {failure}")
     sys.exit(1)
 
 
 def test_action_versions() -> None:
-    spec = load_workflow_spec(WF_PATH)
-    refs = extract_action_refs(spec)
-    failures = find_action_version_failures(refs)
-    report_results(len(refs), failures)
+    refs_count = sum(1 for _ in iter_uses_lines(WF_PATH))
+    failures = find_action_version_failures(WF_PATH)
+    report_results(failures, refs_count)
 
 
 if __name__ == "__main__":

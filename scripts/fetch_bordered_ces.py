@@ -19,10 +19,13 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image
 
+# Bound decoded image size (decompression-bomb guard) for downloaded PNGs.
+Image.MAX_IMAGE_PIXELS = 25_000_000
+
 try:
-    from atlas_http import DEFAULT_WORKERS, fetch_url
+    from atlas_http import DEFAULT_WORKERS, IMAGE_MAX_BYTES, fetch_url
 except ImportError:
-    from scripts.atlas_http import DEFAULT_WORKERS, fetch_url
+    from scripts.atlas_http import DEFAULT_WORKERS, IMAGE_MAX_BYTES, fetch_url
 
 try:
     from cli_utils import CliArgumentParser, EX_ERROR, EX_OK
@@ -34,6 +37,16 @@ CE_DIR = os.path.join(BASE_DIR, "public", "craft_essences")
 CE_DATA_JS = os.path.join(BASE_DIR, "src", "scripts", "data", "craft_essences.js")
 DEFAULT_CACHE_DIR = os.path.join(BASE_DIR, ".cache", "atlas")
 EXPORT_URL = "https://api.atlasacademy.io/export/JP/nice_equip_lang_en.json"
+
+_NUMERIC_ID_RE = re.compile(r"^\d+$")
+
+
+def _assert_contained(path: str, base_dir: str) -> None:
+    """Reject a write whose resolved path escapes base_dir (remote-ID traversal guard)."""
+    base = os.path.realpath(base_dir)
+    resolved = os.path.realpath(path)
+    if resolved != base and not resolved.startswith(base + os.sep):
+        raise ValueError(f"refusing to write outside {base_dir}: {path}")
 
 
 class CEFaceMap(dict):
@@ -160,7 +173,13 @@ def download_and_convert(item):
     bordered_url = f"https://static.atlasacademy.io/JP/Faces/f_{long_id}_bordered.png"
     plain_url = f"https://static.atlasacademy.io/JP/Faces/f_{long_id}.png"
 
+    if not _NUMERIC_ID_RE.fullmatch(str(ce_id)):
+        return (ce_id, False, f"unsafe ce id: {ce_id!r}", bordered_url)
     dest_file = os.path.join(CE_DIR, f"{ce_id}.webp")
+    try:
+        _assert_contained(dest_file, CE_DIR)
+    except ValueError as exc:
+        return (ce_id, False, str(exc), bordered_url)
 
     if not force and os.path.exists(dest_file):
         return (ce_id, True, "EXISTS", bordered_url)
@@ -173,7 +192,7 @@ def download_and_convert(item):
 
     for url in urls_to_try:
         try:
-            img_data, _ = fetch_url(url, timeout=15, retries=3)
+            img_data, _ = fetch_url(url, timeout=15, retries=3, max_bytes=IMAGE_MAX_BYTES)
             img = Image.open(io.BytesIO(img_data)).convert("RGBA")
             os.makedirs(CE_DIR, exist_ok=True)
             img.save(dest_file, "WEBP", lossless=True, method=6)

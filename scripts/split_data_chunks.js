@@ -58,6 +58,24 @@ export function computeManifestVersion({ imageVersion, chunks, servantInfoDir })
   return hash.digest("hex").slice(0, 12);
 }
 
+/* Reject a path that would escape baseDir once resolved (remote ids must never
+   write outside the output tree). */
+export function resolveInsideDir(baseDir, relName) {
+  const base = path.resolve(baseDir);
+  const resolved = path.resolve(baseDir, relName);
+  if (resolved !== base && !resolved.startsWith(base + path.sep)) {
+    throw new Error(`refusing to write outside ${baseDir}: ${relName}`);
+  }
+  return resolved;
+}
+
+/* Event ids come from remote Atlas JSON; only digits are ever valid. */
+export function assertNumericEventId(id) {
+  if (!/^\d+$/.test(String(id))) {
+    throw new Error(`invalid event id in event_shop data: ${JSON.stringify(id)}`);
+  }
+}
+
 function isCoreFilterTrait(traitId) {
   const s = String(traitId);
   return CORE_FILTER_PREFIXES.some((p) => s.startsWith(p));
@@ -169,7 +187,7 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
   const chunks = {};
   const writeJson = (rel, data) => {
     const raw = JSON.stringify(data);
-    atomicWriteFileSync(path.join(OUT_DIR, rel), raw);
+    atomicWriteFileSync(resolveInsideDir(OUT_DIR, rel), raw);
     chunks[rel] = raw;
   };
 
@@ -181,6 +199,7 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
   const liveEventFiles = new Set();
   for (const snap of eventSnapshots) {
     if (!snap?.event?.id) continue;
+    assertNumericEventId(snap.event.id);
     const fname = `${snap.event.id}.json`;
     liveEventFiles.add(fname);
     writeJson(`events/${fname}`, snap);

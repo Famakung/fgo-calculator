@@ -10,6 +10,10 @@ from typing import Optional, Tuple
 
 DEFAULT_WORKERS = 8
 
+# Response size caps: generous for bulk Atlas JSON exports, tight for one image.
+DEFAULT_MAX_BYTES = 256 * 1024 * 1024
+IMAGE_MAX_BYTES = 32 * 1024 * 1024
+
 
 class PoliteRateLimiter:
     """Enforces minimum interval between consecutive network requests to prevent rate-limiting."""
@@ -40,6 +44,7 @@ def fetch_url(
     timeout: int = 15,
     retries: int = 4,
     if_none_match: Optional[str] = None,
+    max_bytes: int = DEFAULT_MAX_BYTES,
 ) -> Tuple[Optional[bytes], Optional[str]]:
     """Fetch URL with bounded concurrency, optional delay, retries, gzip, and HTTP 429 backoff.
 
@@ -59,7 +64,9 @@ def fetch_url(
         try:
             with request_semaphore:
                 with urllib.request.urlopen(req, timeout=timeout) as resp:
-                    data = resp.read()
+                    data = resp.read(max_bytes + 1)
+                    if len(data) > max_bytes:
+                        raise ValueError(f"response for {url} exceeds {max_bytes}-byte cap")
                     if resp.headers.get("Content-Encoding") == "gzip":
                         data = gzip.decompress(data)
                     return data, resp.headers.get("ETag")
@@ -80,6 +87,8 @@ def fetch_url(
             if 400 <= e.code < 500:
                 break
             time.sleep(1.0 * (attempt + 1))
+        except ValueError:
+            raise
         except Exception as e:
             last_err = e
             time.sleep(1.0 * (attempt + 1))
