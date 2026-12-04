@@ -286,6 +286,18 @@ export const partySlotMethods = {
     });
   },
 
+  /* Persist one slot's typed figure the moment it changes, so a reload keeps it without Calculate or
+     blur. `input` never rewrites `input.value` — that would move the caret mid-typing; the `change`
+     handler asks for `writeBack` to normalize what the box shows. */
+  _commitSlotBond(i, { writeBack = false } = {}) {
+    const slotData = this.state.slots[i];
+    const input = this.elements[`slotBond_${i}`];
+    if (!slotData || slotData.type !== "normal" || slotData.maxBond || !input) return;
+    slotData.bondNeeded = Validator.clamp(input.value, 0, BOND_CONSTANTS.MAX_BOND_NEEDED);
+    if (writeBack) input.value = String(slotData.bondNeeded);
+    this.saveState();
+  },
+
   buildServantSlots() {
     const grid = document.getElementById("servantGrid");
     if (!grid) return;
@@ -613,6 +625,8 @@ export const partySlotMethods = {
         inputBox.appendChild(input);
         info.appendChild(inputBox);
         this.elements[`slotBond_${i}`] = input;
+        input.addEventListener("input", () => this._commitSlotBond(i));
+        input.addEventListener("change", () => this._commitSlotBond(i, { writeBack: true }));
       }
 
       // The essences belong to this card, so they follow the point box — or take its place.
