@@ -534,6 +534,7 @@ export const ServantInfoGrid = {
     const formConfig = formatted.formConfig || svt.formConfig || null;
     const modalState = {
       svt,
+      displayName: (baseServant && baseServant.name) || svt.name || "",
       activeFormIndex: 0,
       servantForms: null,
       profileCard: null,
