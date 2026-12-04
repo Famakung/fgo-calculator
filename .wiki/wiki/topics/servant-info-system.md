@@ -6,7 +6,7 @@ sources:
   - raw/notes/2026-11-24-legacy-data-rules.md
   - raw/notes/2026-11-24-legacy-claude-md.md
 created: 2026-11-24
-updated: 2026-12-02
+updated: 2026-12-04
 tags: [servant-info, python-converter, saint-graph, skill-icons, enemy-filtering]
 aliases: [Servant Info, Servant Info Converter, Saint Graph Viewer]
 confidence: high
@@ -41,6 +41,7 @@ summary: "Specifies the Servant Info tab architecture, the Python static convert
 - **Playable Filter & Payload Keys**: `is_playable_servant` excludes Mash enemy/NPC duplicates (`800151`/`800200`) and non-playable entries. Exported JSON contains `id`, `collectionNo`, `name`, `originalName`, `className`, `rarity`, `cost`, `hpBase`, `hpMax`, `atkBase`, `atkMax`, `formatted` (`{ profile, slots, formConfig }` — `export_servant_info.py` strips the duplicate `skills`, `noblePhantasms`, `passives`, and `appendSkills` arrays produced by `build_formatted_servant()`), and `saintGraphs`.
 - **Strict Sanitization**: Zero `https://` URLs anywhere in output; `_sanitize_no_forbidden()` strips `_FORBIDDEN_KEYS = {"convertedText", "charaGraphs", "faceUrl", "borderedFaceUrl"}`.
 - **Inner Skill Cache**: Nested trigger/delay/rank-up skills absent from servant-embedded skill lists are fetched per ID from `/nice/JP/skill/{id}?lang=en` via `collect_missing_inner_skill_ids()` and persisted in `.cache/atlas/inner_skills.json`. `build_skill_by_id()` accepts both list and dict-shaped `nice_skills` (`{id: skill}`), and `export_servant_info.py`'s CLI auto-detects adjacent `inner_skills.json` when `--nice-skills` is omitted.
+- **Malformed-Entry Resilience**: `export_servant_info.py` reads `svt.get("id")` so a servant missing `id` cannot abort the whole export loop, and the unknown-func fallbacks read `funcTargetType` / `funcType` / `funcId` through `.get(..., "")` in `function_formatter.py` and `np_formatter.py` so a partially populated function never raises `KeyError`.
 
 ## Stage-Aware Names, Forms & Transform Partners
 

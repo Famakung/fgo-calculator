@@ -356,7 +356,12 @@ export const App = {
       ceEquipLimit: plan.ceEquipLimit,
     });
 
-    if (stale || reqId !== this._calcRequestId || rev !== EventPlanner.revision()) return;
+    if (stale || reqId !== this._calcRequestId || rev !== EventPlanner.revision()) {
+      /* Clear aria-busy only for the current request: an older superseded worker response must
+         not strip it from a newer in-flight calculation. */
+      if (reqId === this._calcRequestId && calcBtn) calcBtn.removeAttribute("aria-busy");
+      return;
+    }
     if (calcBtn) calcBtn.removeAttribute("aria-busy");
     if (!result) return;
     showFarmResults(snapshot, { plan, totals, result, reveal: revealResults });

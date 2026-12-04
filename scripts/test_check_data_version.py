@@ -353,6 +353,26 @@ def main():
         Handler.body = b'{"JP": {"hash": "abc123"}, "NA": {"hash": "def456"}}'
         n += 1
 
+        # --- HEAD probe failure is fail-closed: no premature baseline on transient errors ---
+        Handler.export_last_modified = {}
+        Handler.body = b'{"JP": {"hash": "abc123", "timestamp": 2000}, "NA": {"hash": "def456", "timestamp": 2000}}'
+        vf = os.path.join(tmpdir, "export_head_fail.txt")
+        with open(vf, "w") as f:
+            f.write("JP old999\nNA def456\n")
+        rc, out = run_cli(url, vf, api_base="http://127.0.0.1:9")
+        assert rc == 0 and "CHECK=CHANGED" in out, out
+        assert open(vf).read() == "JP old999\nNA def456\n", "failed HEAD probe must keep previous JP baseline"
+
+        # A 200 with no Last-Modified is not a failure: it must still advance, never deadlock CI.
+        vf = os.path.join(tmpdir, "export_no_lm.txt")
+        with open(vf, "w") as f:
+            f.write("JP old999\nNA def456\n")
+        rc, out = run_cli(url, vf, api_base=api_base)
+        assert rc == 0 and "CHECK=CHANGED" in out, out
+        assert open(vf).read() == "JP abc123\nNA def456\n", "missing Last-Modified on a 200 must advance"
+        Handler.body = b'{"JP": {"hash": "abc123"}, "NA": {"hash": "def456"}}'
+        n += 1
+
         # --- CLI usage: unknown flag exits 64 with empty stdout, --help exits 0 ---
         import io
 

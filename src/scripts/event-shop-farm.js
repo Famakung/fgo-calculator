@@ -44,7 +44,8 @@ export function hydrateFarmGrid(event, plan, handlers = {}) {
     grid.replaceChildren();
     return;
   }
-  const view = { snapshot: event, plan, mapped: tierMappedIds(event.currencies), handlers };
+  const currencies = Array.isArray(event?.currencies) ? event.currencies : [];
+  const view = { snapshot: event, plan, mapped: tierMappedIds(currencies), handlers };
   const fragment = document.createDocumentFragment();
   const raids = Array.isArray(event.farm?.raids) ? event.farm.raids : [];
   if (plan?.questType === "raid" && EventShop.hasAvailableRaids(event)) {
@@ -54,7 +55,7 @@ export function hydrateFarmGrid(event, plan, handlers = {}) {
       if (card) fragment.appendChild(card);
     }
   } else {
-    for (const currency of event.currencies) fragment.appendChild(buildCurrencyCard(currency, view));
+    for (const currency of currencies) fragment.appendChild(buildCurrencyCard(currency, view));
     const covering = EventShop.allCoveringQuests(event.farm, currencyIds(view.snapshot)).sort(byRecommendLv);
     if (covering.length) {
       document.documentElement.setAttribute("data-event-combo", "1");

@@ -110,6 +110,30 @@ export const EventPlanner = {
     return snap;
   },
 
+  /* True when the event's snapshot in any list already carries the full payload (currencies),
+     so a failed refetch must not block a switch. Thin index entries carry none. */
+  _hasFullSnapshot(eventId) {
+    const lists = [this._events, ...Object.values(this._servers)];
+    for (const list of lists) {
+      const snap = (list || []).find((e) => e?.event?.id === eventId);
+      if (Array.isArray(snap?.currencies) && snap.currencies.length > 0) return true;
+    }
+    return false;
+  },
+
+  /* Fetch the full snapshot a switch needs. A failure keeps the previous selection (returns
+     false) unless the payload was already hydrated, so a thin snapshot is never committed and
+     the caller can reset the selector. */
+  async _ensureSnapshot(eventId) {
+    try {
+      await this._fetchSnapshot(eventId);
+      return true;
+    } catch (e) {
+      console.warn("Failed to load event snapshot:", e);
+      return this._hasFullSnapshot(eventId);
+    }
+  },
+
   /* The seam init() uses. Split out so the offline tests can fold a fixture snapshot list and a
      hostile saved blob through the real state path without the generated data file. The retired
      stash is rebuilt from the raw blob every load, so an event that re-enters the data leaves it
@@ -189,8 +213,9 @@ export const EventPlanner = {
         : null;
     const reqId = ++this._selectReqId;
     if (nextEventId !== null) {
-      await this._fetchSnapshot(nextEventId).catch((e) => console.warn("Failed to load event snapshot:", e));
+      const loaded = await this._ensureSnapshot(nextEventId);
       if (reqId !== this._selectReqId) return false;
+      if (!loaded) return false;
     }
     this.state = { ...this.state, selectedServer: next, selectedEventId: nextEventId };
     this._revision++;
@@ -213,7 +238,7 @@ export const EventPlanner = {
     if (eventId === this.state.selectedEventId) return false;
     if (!this.events().some((snap) => snap.event.id === eventId)) return false;
     const reqId = ++this._selectReqId;
-    await this._fetchSnapshot(eventId).catch((e) => console.warn("Failed to load event snapshot:", e));
+    if (!(await this._ensureSnapshot(eventId))) return false;
     if (reqId !== this._selectReqId) return false;
     this.state = { ...this.state, selectedEventId: eventId };
     this._revision++;

@@ -428,7 +428,7 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
         inner_cond = fmt_condition(inner_turn, inner_count)
         inner_cond_str = f" {inner_cond}" if inner_cond else ""
         inner_target = TARGET_LABELS.get(
-            inner_fn["funcTargetType"], inner_fn["funcTargetType"]
+            inner_fn.get("funcTargetType", ""), inner_fn.get("funcTargetType", "")
         )
 
         if inner_func_type == "subState" and inner_fn.get("traitVals"):
@@ -2282,7 +2282,7 @@ def _fmt_function_core(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
         return _handle_func_type_no_buff(core)
 
     return (
-        f"[unknown func type: {core.func_type} (id: {core.fn['funcId']})] {core.target}"
+        f"[unknown func type: {core.func_type} (id: {core.fn.get('funcId', '?')})] {core.target}"
     )
 
 

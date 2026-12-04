@@ -261,7 +261,7 @@ function questBaseTotal(quest) {
 }
 
 export function mainDropCurrencyId(quest) {
-  const drops = quest.meta.drops || {};
+  const drops = quest?.meta?.drops || quest?.drops || {};
   const keys = Object.keys(drops);
   if (!keys.length) return null;
   const top = keys.reduce((a, b) => (dropAmount(drops[a]) >= dropAmount(drops[b]) ? a : b));

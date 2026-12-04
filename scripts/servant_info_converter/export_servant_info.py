@@ -573,7 +573,7 @@ def export_all_servant_info(
     for svt in nice_servants:
         if not is_playable_servant(svt):
             continue
-        svt_id_str = str(svt["id"])
+        svt_id_str = str(svt.get("id", "?"))
         if target_set is not None and svt_id_str not in target_set:
             continue
 
