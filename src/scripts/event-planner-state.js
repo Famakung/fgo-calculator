@@ -109,7 +109,9 @@ function pruneQpOnlyCurrencies(snap) {
     ...snap,
     currencies: snap.currencies.filter((c) => c && keepIds.has(c.id)),
     items: snap.items.filter((it) => it && it.cost && keepIds.has(it.cost.itemId)),
-    trades: Array.isArray(snap.trades) ? snap.trades.filter((t) => keepIds.has(t.fromId) && keepIds.has(t.toId)) : [],
+    trades: Array.isArray(snap.trades)
+      ? snap.trades.filter((t) => t && keepIds.has(t.fromId) && keepIds.has(t.toId))
+      : [],
     farm: nextFarm,
     bonusCes,
   };

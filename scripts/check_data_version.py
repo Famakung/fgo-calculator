@@ -33,6 +33,9 @@ EXPORT_PATHS = {
         "/export/JP/nice_servant_lore_lang_en.json",
         "/export/JP/nice_equip_lang_en.json",
         "/export/JP/basic_event.json",
+        "/export/JP/basic_servant.json",
+        "/export/JP/nice_item.json",
+        "/export/JP/nice_item_lang_en.json",
     ),
     "NA": (
         "/export/NA/nice_trait.json",
@@ -73,7 +76,8 @@ def fetch_latest(url):
 
 
 def _fetch_last_modified(url):
-    """Send HEAD to url and return Last-Modified epoch seconds, or None on missing/error."""
+    """HEAD url. Return Last-Modified epoch seconds, None when a 200 response carries no
+    Last-Modified header, or False when the request itself fails (after ATTEMPTS tries)."""
     for attempt in range(ATTEMPTS):
         try:
             req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": "fgo-calculator-ci"})
@@ -85,11 +89,14 @@ def _fetch_last_modified(url):
         except Exception:
             if attempt < ATTEMPTS - 1:
                 time.sleep(RETRY_DELAY_SECONDS)
-    return None
+    return False
 
 
 def exports_ready(region, region_ts, api_base=DEFAULT_API_BASE):
-    """Return False if any export for region has Last-Modified < region_ts; fail open (True) on errors."""
+    """Return False if any export for region has Last-Modified < region_ts, or its HEAD probe
+    failed — fail-closed so a transient error during an Atlas rebuild never writes a premature
+    baseline. A 200 with no Last-Modified is ready: it must not deadlock CI. Missing
+    timestamp/paths fail open (True)."""
     if region_ts is None:
         return True
     paths = EXPORT_PATHS.get(region) or ()
@@ -98,6 +105,8 @@ def exports_ready(region, region_ts, api_base=DEFAULT_API_BASE):
     base = api_base.rstrip("/")
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(paths)) as pool:
         lms = list(pool.map(lambda p: _fetch_last_modified(base + p), paths))
+    if any(lm is False for lm in lms):
+        return False
     return not any(lm is not None and lm < region_ts for lm in lms)
 
 

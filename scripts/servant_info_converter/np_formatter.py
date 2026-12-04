@@ -55,8 +55,8 @@ def _fmt_trait_with_icon(trait_id) -> str:
 
 
 def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
-    func_type = fn["funcType"]
-    target_type = fn["funcTargetType"]
+    func_type = fn.get("funcType", "")
+    target_type = fn.get("funcTargetType", "")
     svals = fn.get("svals", [])
     if func_type == "moveToLastSubmember":
         return "Retreat to the sub-member slot <cannot retreat if there is only 1 allied Servant on the field>"
