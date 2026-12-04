@@ -34,6 +34,24 @@ try {
   const pageErrors = [];
   page.on("pageerror", (e) => pageErrors.push(e.message));
 
+  // Collect CSP violations from every document (the page reloads mid-run) via a
+  // page binding so nothing is lost when a navigation replaces window state.
+  const cspViolations = [];
+  await page.exposeFunction("__reportCspViolation", (v) => cspViolations.push(v));
+  await page.evaluateOnNewDocument(() => {
+    const report = window.__reportCspViolation;
+    window.addEventListener("securitypolicyviolation", (e) => {
+      report({
+        violatedDirective: e.violatedDirective,
+        effectiveDirective: e.effectiveDirective,
+        blockedURI: e.blockedURI,
+        sourceFile: e.sourceFile,
+        lineNumber: e.lineNumber,
+        sample: e.sample,
+      });
+    });
+  });
+
   // Wrap Worker before any app code runs, so the CE match results are visible
   // from outside the module that created it.
   await page.evaluateOnNewDocument(() => {
@@ -2352,6 +2370,14 @@ try {
       `NOTE: FOUC gated-switch check failed (CLS bond=${clsBond.toFixed(4)}, cefilter=${clsCefilter.toFixed(4)}, event=${clsEvent.toFixed(4)})`,
     );
   }
+
+  for (const v of cspViolations) {
+    errors.push(
+      `CSP violation: ${v.violatedDirective} (effective ${v.effectiveDirective}) blocked ${v.blockedURI}` +
+        ` at ${v.sourceFile || "?"}:${v.lineNumber}${v.sample ? ` sample=${JSON.stringify(v.sample)}` : ""}`,
+    );
+  }
+  console.log(`NOTE: CSP violations observed: ${cspViolations.length}`);
 } finally {
   await browser.close();
 }

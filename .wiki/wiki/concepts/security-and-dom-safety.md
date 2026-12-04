@@ -6,11 +6,11 @@ sources:
   - raw/notes/2026-11-24-legacy-claude-md.md
 created: 2026-11-24
 updated: 2026-11-24
-tags: [security, trusted-types, dom-safety, xss-prevention, github-pages, ci-supply-chain, path-traversal]
+tags: [security, trusted-types, dom-safety, xss-prevention, github-pages, content-security-policy, ci-supply-chain, path-traversal]
 aliases: [DOM Safety, Trusted Types Policy, Zero External Resources]
 confidence: high
 volatility: cold
-summary: "Establishes FGO Calculator's non-negotiable DOM construction rules, inline Trusted Types passthrough policy, and zero-external-resource posture. Explains how client-side enforcement compensates for GitHub Pages' lack of custom security headers and the removal of the legacy Service Worker."
+summary: "Establishes FGO Calculator's non-negotiable DOM construction rules, inline Trusted Types passthrough policy, and zero-external-resource posture. Explains how client-side enforcement compensates for GitHub Pages' lack of custom security headers, the production-only auto-hash meta CSP, and the removal of the legacy Service Worker."
 updated: 2026-12-04
 ---
 
@@ -52,7 +52,16 @@ During the Astro migration, the legacy Service Worker (which previously injected
 - **Kill-switch worker**: `public/sw.js` ships as a self-unregistering, cache-purging kill-switch for returning visitors whose browsers still run background byte-for-byte Service Worker update checks.
 - **No offline support**: If a Service Worker were ever re-introduced, it would be restricted to caching same-origin assets only and injecting `CSP`, `X-Frame-Options`, and `COOP` headers.
 
-Without CSP headers from the host, security rests on three pillars: self-contained same-origin resources, zero-HTML-sink DOM construction (`DOMFactory` + `textContent` + `setAttribute`), and storage/input validation.
+Without a CSP response header from the host, security rests on four pillars: self-contained same-origin resources, the in-page meta CSP below, zero-HTML-sink DOM construction (`DOMFactory` + `textContent` + `setAttribute`), and storage/input validation.
+
+## Production-Only Meta Content-Security-Policy
+
+GitHub Pages cannot send a CSP response header, so `npm run build` writes one into the page instead. `astro.config.mjs`'s `astro:build:done` hook calls `scripts/csp_meta.js` (`injectCspMeta`) on the finished `dist/index.html` after it injects the per-tab `<script>` preload, so every inline executable `<script>` and every inline `<style>` is hashed (`'sha256-<base64>'`) and a `'self'`-only policy is placed as `<meta http-equiv="Content-Security-Policy">` immediately after `<meta charset="UTF-8">` — before any script or style it governs.
+
+- **Auto-hash, no nonces**: hashes are computed from the exact UTF-8 inner text; `src=` scripts and non-executable `type`s (`application/json`, `application/ld+json`) are skipped. Hashes are deduped and sorted, so equal input yields an equal policy and the two-build determinism gate stays green.
+- **Fail closed**: the build throws when the charset meta is missing or zero inline scripts were found. The helper never emits `'unsafe-inline'`/`'unsafe-eval'`, and meta-ignored directives (`frame-ancestors`, `report-uri`, `report-to`, `sandbox`) are excluded.
+- **Production only**: the hook does not run under `astro dev`, so `npm run dev` is unchanged and the dev page carries no CSP meta.
+- **Verified live**: `tools/verify_render.js` collects `securitypolicyviolation` events for every document (via a page binding, so the mid-run reload does not lose them) and fails on any; the Save Skill/NP as Image (`modern-screenshot`) and Save/Copy Profile as Markdown flows were confirmed to raise none.
 
 ## Input Validation and Storage Sanitization
 
@@ -77,7 +86,8 @@ Without CSP headers from the host, security rests on three pillars: self-contain
 - `src/layouts/BaseLayout.astro` — inline Trusted Types `'default'` policy and legacy SW/`CacheStorage` cleanup
 - `public/sw.js` — self-unregistering kill-switch Service Worker
 - `src/scripts/presentation.js` (`DOMFactory`), `src/scripts/domain.js` (`Validator`, `Schema`) — safe DOM creation and storage/bounds sanitization
-- `tests/validate-picks.test.js`, `tests/shell-state-a11y.test.js`, `tools/verify_render.js` — pick validation, a11y/state, and zero-external-URL render checks
+- `tests/validate-picks.test.js`, `tests/shell-state-a11y.test.js`, `tests/csp-meta.test.js`, `tools/verify_render.js` — pick validation, a11y/state, auto-hash CSP hashing/injection, and zero-external-URL render + CSP-violation checks
+- `scripts/csp_meta.js` (`injectCspMeta`) and the `astro:build:done` call in `astro.config.mjs` — production-only meta CSP generation
 
 ## See Also
 
