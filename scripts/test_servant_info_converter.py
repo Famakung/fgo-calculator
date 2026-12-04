@@ -2754,7 +2754,7 @@ class ServantInfoConverterTests(unittest.TestCase):
             ["Deal heavy damage <STR increases by 10% per Battle Point Level (Max 10, 110-200%)> by 450-750% <effect increases with Level> to all enemies"],
         )
         # Infinity Indicator EX passive (2372650) prepends Level/points rule
-        from scripts.servant_info_converter.skill_formatter import _fmt_passive_skill_list
+        from servant_info_converter.skill_formatter import _fmt_passive_skill_list
         passive_lines = _fmt_passive_skill_list([
             {
                 "id": 2372650,
@@ -3502,7 +3502,7 @@ class ServantInfoConverterTests(unittest.TestCase):
         )
 
         # NP addIndividuality emits buff icon token (e.g., Apply [Evil] / [Chaotic]) and skips empty icon
-        from scripts.servant_info_converter.np_formatter import fmt_np_function
+        from servant_info_converter.np_formatter import fmt_np_function
         np_align_fn = {
             "funcId": 1,
             "funcType": "addState",
@@ -3532,8 +3532,8 @@ class ServantInfoConverterTests(unittest.TestCase):
         )
 
     def test_icon_precedes_explain_and_lord_logres_fixes(self):
-        from scripts.servant_info_converter.export_servant_info import build_skill_by_id
-        from scripts.servant_info_converter.function_formatter import (
+        from servant_info_converter.export_servant_info import build_skill_by_id
+        from servant_info_converter.function_formatter import (
             FetchContext,
             _insert_buff_icon_in_template,
             fmt_function,
@@ -3595,9 +3595,9 @@ class ServantInfoConverterTests(unittest.TestCase):
         self.assertNotIn(970825, by_id)
 
     def test_special_handlers_and_passive_guts_icons(self):
-        from scripts.servant_info_converter.context import FetchContext
-        from scripts.servant_info_converter.function_formatter import fmt_function
-        from scripts.servant_info_converter.skill_formatter import fmt_passives, _fmt_single_skill_functions
+        from servant_info_converter.context import FetchContext
+        from servant_info_converter.function_formatter import fmt_function
+        from servant_info_converter.skill_formatter import fmt_passives, _fmt_single_skill_functions
 
         # Passive Guts emits icon token (e.g. U-Olga Marie Threat to Humanity Guts)
         passive_lines = fmt_passives(
