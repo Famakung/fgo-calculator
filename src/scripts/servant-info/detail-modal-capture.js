@@ -69,6 +69,7 @@ export const detailModalCaptureMethods = {
 
   _copyTextFallback(text) {
     const area = DOMFactory.el("textarea", "f-capture-clipboard-fallback", {
+      name: "capture-clipboard",
       "aria-hidden": "true",
       tabindex: "-1",
     });
