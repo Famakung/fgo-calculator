@@ -13,6 +13,7 @@ let _menuCleanup = null;
 let _menuOwner = null;
 let _menuEl = null;
 let _statusEl = null;
+let _statusTimer = null;
 
 export const detailModalCaptureMethods = {
   _attachCaptureMenu(card) {
@@ -31,8 +32,7 @@ export const detailModalCaptureMethods = {
   },
 
   async _saveProfileAsMarkdown(svt, displayName) {
-    const status = this._captureStatus();
-    status.textContent = "";
+    this._setCaptureStatus("");
     try {
       const blob = new Blob([buildServantMarkdown(svt, { displayName })], { type: "text/markdown;charset=utf-8" });
       const url = URL.createObjectURL(blob);
@@ -42,27 +42,29 @@ export const detailModalCaptureMethods = {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      // Defer revoke: revoking synchronously can cancel the download in Safari/Firefox.
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       console.error("Markdown export failed", err);
-      status.textContent = "Could not save markdown. Try again.";
+      this._setCaptureStatus("Could not save markdown. Try again.");
     }
   },
 
   async _copyProfileAsMarkdown(svt, displayName) {
-    const status = this._captureStatus();
-    status.textContent = "";
+    this._setCaptureStatus("");
     const markdown = buildServantMarkdown(svt, { displayName });
     if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
       try {
         await navigator.clipboard.writeText(markdown);
-        status.textContent = "Markdown copied.";
+        this._setCaptureStatus("Markdown copied.");
         return;
       } catch (err) {
         console.error("Clipboard write failed", err);
       }
     }
-    status.textContent = this._copyTextFallback(markdown) ? "Markdown copied." : "Could not copy markdown. Try again.";
+    this._setCaptureStatus(
+      this._copyTextFallback(markdown) ? "Markdown copied." : "Could not copy markdown. Try again.",
+    );
   },
 
   _copyTextFallback(text) {
@@ -72,9 +74,13 @@ export const detailModalCaptureMethods = {
     });
     area.value = text;
     area.style.position = "fixed";
+    area.style.top = "0";
+    area.style.left = "0";
     area.style.opacity = "0";
+    area.setAttribute("readonly", "");
     document.body.appendChild(area);
     try {
+      area.focus({ preventScroll: true });
       area.select();
       return document.execCommand("copy");
     } catch (err) {
@@ -91,6 +97,21 @@ export const detailModalCaptureMethods = {
       document.body.appendChild(_statusEl);
     }
     return _statusEl;
+  },
+
+  _setCaptureStatus(message) {
+    const status = this._captureStatus();
+    if (_statusTimer) {
+      clearTimeout(_statusTimer);
+      _statusTimer = null;
+    }
+    status.textContent = message;
+    if (message) {
+      _statusTimer = setTimeout(() => {
+        if (status.textContent === message) status.textContent = "";
+        _statusTimer = null;
+      }, 3500);
+    }
   },
 
   _openCaptureMenu(e, owner, items) {
@@ -171,8 +192,7 @@ export const detailModalCaptureMethods = {
 
   async _saveCardAsPng(card) {
     if (card.classList.contains("f-capture-busy")) return;
-    const status = this._captureStatus();
-    status.textContent = "";
+    this._setCaptureStatus("");
     card.classList.add("f-capture-busy");
     card.setAttribute("aria-busy", "true");
     try {
@@ -218,9 +238,10 @@ export const detailModalCaptureMethods = {
       document.body.appendChild(a);
       a.click();
       a.remove();
+      if (url.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       console.error("Capture failed", err);
-      status.textContent = "Could not save image. Try again.";
+      this._setCaptureStatus("Could not save image. Try again.");
     } finally {
       card.classList.remove("f-capture-busy");
       card.removeAttribute("aria-busy");
