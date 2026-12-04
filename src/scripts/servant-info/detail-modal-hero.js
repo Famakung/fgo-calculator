@@ -793,6 +793,10 @@ export const detailModalHeroMethods = {
       });
     }
 
+    if (typeof this._attachProfileMarkdownMenu === "function") {
+      this._attachProfileMarkdownMenu(card, svt, modalState && modalState.displayName);
+    }
+
     return card;
   },
 };

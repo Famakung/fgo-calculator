@@ -1,0 +1,279 @@
+import { formatNumber, formatServantNo } from "./formatters.js";
+
+const ICON_TOKEN = /\{\{icon:[A-Za-z0-9_-]+\}\}/g;
+const RANKUP_MARK = /\[▲[12]\]/g;
+
+// Render one effect line as plain text: drop buff-icon tokens and Rank Up markers, keep <...> notes and [Demerit].
+export function cleanMarkdownLine(text) {
+  return String(text == null ? "" : text)
+    .replace(ICON_TOKEN, "")
+    .replace(RANKUP_MARK, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/ +([,.;:%])/g, "$1")
+    .trim();
+}
+
+function getVariant(slot, tier) {
+  if (!slot || !slot.variantsByTier) return null;
+  return slot.variantsByTier[String(tier)] || slot.variantsByTier[tier] || slot.variantsByTier["0"] || null;
+}
+
+function maxTierOf(slot, formLabel, formKey) {
+  const tiers = Array.isArray(slot.tiers) && slot.tiers.length ? slot.tiers : [0];
+  if (!formLabel && !formKey) return Math.max(...tiers);
+
+  const valid = [];
+  for (const tier of tiers) {
+    const variant = getVariant(slot, tier);
+    if (!variant) continue;
+    const forms = variant.forms;
+    if (!Array.isArray(forms) || forms.length === 0) {
+      valid.push(tier);
+      continue;
+    }
+    const matches = forms.some((f) => {
+      const label = String(f.label || "").toLowerCase();
+      return (formLabel && label.includes(formLabel)) || (formKey && label.includes(formKey));
+    });
+    if (matches) valid.push(tier);
+  }
+  return valid.length ? Math.max(...valid) : 0;
+}
+
+function formEntryFor(variant, formLabel, formKey, formIdx) {
+  if (!variant) return null;
+  const forms = variant.forms;
+  if (!Array.isArray(forms) || forms.length === 0) return variant;
+  if (formLabel || formKey) {
+    const found = forms.find((f) => {
+      const label = String(f.label || "").toLowerCase();
+      return (formLabel && label.includes(formLabel)) || (formKey && label.includes(formKey));
+    });
+    if (found) return found;
+  }
+  return forms[formIdx] || forms[0];
+}
+
+function effectsOf(entry, variant) {
+  if (entry && entry !== variant && Array.isArray(entry.effects) && entry.effects.length > 0) return entry.effects;
+  return (variant && variant.effects) || [];
+}
+
+function metaOf(entry, variant) {
+  const meta = (entry && entry.metaLines) || (variant && variant.metaLines) || [];
+  return Array.isArray(meta) ? meta : [];
+}
+
+function pushCleaned(target, values) {
+  (values || []).forEach((value) => {
+    const line = cleanMarkdownLine(value);
+    if (line) target.push(line);
+  });
+}
+
+function parseProfileBlock(blocks, prefix) {
+  if (!Array.isArray(blocks)) return "";
+  const re = new RegExp(`^${prefix}\\s*:\\s*(.+)$`, "i");
+  for (const line of blocks) {
+    const match = String(line || "").match(re);
+    if (match) return match[1].trim();
+  }
+  return "";
+}
+
+// Trim, drop empties, dedupe case-insensitively, keep first-seen order.
+function joinNames(names) {
+  const seen = new Set();
+  const out = [];
+  for (const value of names) {
+    const name = value == null ? "" : String(value).trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+  }
+  return out.join(" / ");
+}
+
+// Ascension/true-name variants for one form, from saintGraphs[*].name (never the JP originalName).
+function stageNamesFor(svt, idx) {
+  const graphs = Array.isArray(svt.saintGraphs) ? svt.saintGraphs : [];
+  return graphs.filter((g) => g && Number(g.form) === Number(idx)).map((g) => g.name);
+}
+
+function resolveFormList(svt, displayName) {
+  const formatted = svt.formatted || {};
+  const profile = formatted.profile || {};
+  const profileForms = Array.isArray(profile.forms) ? profile.forms : [];
+  const formConfig = formatted.formConfig || svt.formConfig || null;
+  const cfgKeys = formConfig ? Object.keys(formConfig).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)) : [];
+
+  const defaultAlignment = parseProfileBlock(profile.alignmentBlocks, "Alignment");
+  const defaultSubAttr = parseProfileBlock(profile.attributeBlocks, "Sub-Attribute");
+  const defaultGender = parseProfileBlock(profile.genderBlocks, "Gender");
+
+  const read = (profileForm, configForm, idx = 0) => {
+    const first = (...values) => values.find((v) => v !== undefined && v !== null && v !== "");
+    const rarity = first(
+      configForm && configForm.rarity,
+      profileForm && profileForm.rarity,
+      svt.rarity,
+      profile.rarity,
+    );
+    const nameBase =
+      first(
+        configForm && configForm.changeName === true ? configForm.name : "",
+        profileForm && profileForm.name,
+        displayName,
+        svt.name,
+        profile.name,
+      ) || "";
+    return {
+      label: first(configForm && (configForm.label || configForm.name), profileForm && profileForm.label) || "",
+      key: (configForm && configForm.key) || "",
+      nameLine: joinNames([nameBase, ...stageNamesFor(svt, idx)]),
+      className: first(profileForm && profileForm.className, configForm && configForm.className, svt.className) || "",
+      rarityStr: first(profileForm && profileForm.rarityStr, profile.rarityStr, `${rarity || 0}★`),
+      alignment: first(profileForm && profileForm.alignment, defaultAlignment) || "Unknown",
+      subAttr:
+        first(profileForm && profileForm.subAttr, configForm && configForm.attribute, defaultSubAttr) || "Unknown",
+      gender: first(profileForm && profileForm.gender, defaultGender) || "Unknown",
+      hpBase: first(configForm && configForm.hpBase, profileForm && profileForm.hpBase, svt.hpBase),
+      hpMax: first(configForm && configForm.hpMax, profileForm && profileForm.hpMax, svt.hpMax),
+      atkBase: first(configForm && configForm.atkBase, profileForm && profileForm.atkBase, svt.atkBase),
+      atkMax: first(configForm && configForm.atkMax, profileForm && profileForm.atkMax, svt.atkMax),
+      cardDeck: (profileForm && profileForm.cardDeck) || "",
+      hits: (profileForm && Array.isArray(profileForm.hits) && profileForm.hits) || [],
+    };
+  };
+
+  if (cfgKeys.length > 1) {
+    return {
+      multi: true,
+      forms: cfgKeys.map((k, idx) => {
+        const configForm = formConfig[k] || {};
+        const label = configForm.label || configForm.name || `Form ${k}`;
+        const matched = profileForms.find((f) => {
+          const formLabel = String(f.label || "").toLowerCase();
+          const target = String(label).toLowerCase();
+          return formLabel && (formLabel.includes(target) || target.includes(formLabel));
+        });
+        return read(matched || profileForms[0] || null, configForm, idx);
+      }),
+    };
+  }
+  if (profileForms.length > 1) {
+    return { multi: true, forms: profileForms.map((profileForm, idx) => read(profileForm, null, idx)) };
+  }
+  return { multi: false, forms: [read(profileForms[0] || null, null, 0)] };
+}
+
+function profileLines(svt, form, multi) {
+  const lines = [];
+  if (multi && form.label) lines.push(`Form: ${form.label}`);
+  lines.push(form.nameLine || "");
+  lines.push(formatServantNo(svt.collectionNo, svt.id));
+  lines.push(`Class ${form.className || ""}`.trimEnd());
+  lines.push(`Rarity ${form.rarityStr}`);
+  lines.push(`Alignment: ${form.alignment || "Unknown"}`);
+  lines.push(`Sub-Attribute: ${form.subAttr || "Unknown"}`);
+  lines.push(`Gender: ${form.gender || "Unknown"}`);
+  return lines;
+}
+
+function statsLines(form) {
+  return [
+    "HP",
+    `Base: ${formatNumber(form.hpBase)} Max: ${formatNumber(form.hpMax)}`,
+    "ATK",
+    `Base: ${formatNumber(form.atkBase)} Max: ${formatNumber(form.atkMax)}`,
+  ];
+}
+
+function cardLines(form) {
+  const lines = [];
+  if (form.cardDeck) lines.push(`Card ${form.cardDeck}`);
+  (form.hits || []).forEach((hit) => lines.push(String(hit)));
+  return lines.length ? lines : null;
+}
+
+function skillLines(slotNum, variant, entry, subLabel) {
+  const name = entry && entry.name;
+  let title = name ? `Skill ${slotNum} (${name})` : variant.cleanTitle || `Skill ${slotNum}`;
+  if (subLabel) title += ` [${subLabel}]`;
+  const lines = [title];
+  const cooldown = cleanMarkdownLine((entry && entry.cooldown) || variant.cooldown || "");
+  if (cooldown) lines.push(cooldown);
+  pushCleaned(lines, effectsOf(entry, variant));
+  return lines;
+}
+
+function skillSections(slot, ctx) {
+  const variant = getVariant(slot, maxTierOf(slot, ctx.formLabel, ctx.formKey));
+  if (!variant) return [];
+  const slotNum = slot.slotNum || 0;
+  const forms = variant.forms;
+  if (!ctx.multiProfile && Array.isArray(forms) && forms.length > 1) {
+    return forms.map((form) => skillLines(slotNum, variant, form, form.label || ""));
+  }
+  const entry = formEntryFor(variant, ctx.formLabel, ctx.formKey, ctx.formIdx);
+  return [skillLines(slotNum, variant, entry, "")];
+}
+
+function npLines(variant, entry, subLabel) {
+  const name = (entry && entry.name) || variant.name || "";
+  let title = name ? `Noble Phantasm (${name})` : "Noble Phantasm";
+  if (subLabel) title += ` [${subLabel}]`;
+  const lines = [title];
+  pushCleaned(lines, metaOf(entry, variant));
+  pushCleaned(lines, effectsOf(entry, variant));
+  return lines;
+}
+
+function npSections(slot, ctx) {
+  const variant = getVariant(slot, maxTierOf(slot, ctx.formLabel, ctx.formKey));
+  if (!variant) return [];
+  const forms = variant.forms;
+  if (!ctx.multiProfile && Array.isArray(forms) && forms.length > 1) {
+    return forms.map((form) => npLines(variant, form, form.label || ""));
+  }
+  const entry = formEntryFor(variant, ctx.formLabel, ctx.formKey, ctx.formIdx);
+  return [npLines(variant, entry, "")];
+}
+
+function passiveSections(slot) {
+  if (!slot) return [];
+  const variant = getVariant(slot, maxTierOf(slot, "", ""));
+  if (!variant) return [];
+  const lines = [variant.cleanTitle || "Passives"];
+  pushCleaned(lines, variant.effects);
+  return lines.length > 1 ? [lines] : [];
+}
+
+function buildFormString(svt, form, multi, formIdx) {
+  const formatted = svt.formatted || {};
+  const slots = Array.isArray(formatted.slots) ? formatted.slots : [];
+  const ctx = {
+    multiProfile: multi,
+    formLabel: multi ? String(form.label || "").toLowerCase() : "",
+    formKey: multi ? String(form.key || "").toLowerCase() : "",
+    formIdx,
+  };
+
+  const sections = [profileLines(svt, form, multi), statsLines(form)];
+  const card = cardLines(form);
+  if (card) sections.push(card);
+  slots.filter((slot) => slot.type === "skill").forEach((slot) => sections.push(...skillSections(slot, ctx)));
+  slots.filter((slot) => slot.type === "np").forEach((slot) => sections.push(...npSections(slot, ctx)));
+  slots.filter((slot) => slot.type === "passive").forEach((slot) => sections.push(...passiveSections(slot)));
+
+  return sections.map((lines) => lines.join("\n")).join("\n\n");
+}
+
+export function buildServantMarkdown(svt, options = {}) {
+  if (!svt || typeof svt !== "object") return "";
+  const displayName = options && options.displayName;
+  const { multi, forms } = resolveFormList(svt, displayName);
+  return forms.map((form, idx) => buildFormString(svt, form, multi, idx)).join("\n\n");
+}

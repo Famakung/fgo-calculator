@@ -1,5 +1,6 @@
 import { DOMFactory } from "../presentation.js";
-import { buildCaptureFilename } from "./formatters.js";
+import { buildCaptureFilename, buildMarkdownFilename } from "./formatters.js";
+import { buildServantMarkdown } from "./markdown-export.js";
 
 const CAPTURE_MENU_LABELS = {
   np: "Save NP as Image",
@@ -19,6 +20,71 @@ export const detailModalCaptureMethods = {
     card.addEventListener("contextmenu", (e) => this._openCaptureMenu(e, card));
   },
 
+  _attachProfileMarkdownMenu(card, svt, displayName) {
+    card.tabIndex = -1;
+    card.addEventListener("contextmenu", (e) => {
+      this._openCaptureMenu(e, card, [
+        { label: "Save as Markdown", onSelect: () => this._saveProfileAsMarkdown(svt, displayName) },
+        { label: "Copy as Markdown", onSelect: () => this._copyProfileAsMarkdown(svt, displayName) },
+      ]);
+    });
+  },
+
+  async _saveProfileAsMarkdown(svt, displayName) {
+    const status = this._captureStatus();
+    status.textContent = "";
+    try {
+      const blob = new Blob([buildServantMarkdown(svt, { displayName })], { type: "text/markdown;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = buildMarkdownFilename(svt, displayName);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      console.error("Markdown export failed", err);
+      status.textContent = "Could not save markdown. Try again.";
+    }
+  },
+
+  async _copyProfileAsMarkdown(svt, displayName) {
+    const status = this._captureStatus();
+    status.textContent = "";
+    const markdown = buildServantMarkdown(svt, { displayName });
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(markdown);
+        status.textContent = "Markdown copied.";
+        return;
+      } catch (err) {
+        console.error("Clipboard write failed", err);
+      }
+    }
+    status.textContent = this._copyTextFallback(markdown) ? "Markdown copied." : "Could not copy markdown. Try again.";
+  },
+
+  _copyTextFallback(text) {
+    const area = DOMFactory.el("textarea", "f-capture-clipboard-fallback", {
+      "aria-hidden": "true",
+      tabindex: "-1",
+    });
+    area.value = text;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    try {
+      area.select();
+      return document.execCommand("copy");
+    } catch (err) {
+      console.error("Clipboard fallback failed", err);
+      return false;
+    } finally {
+      area.remove();
+    }
+  },
+
   _captureStatus() {
     if (!_statusEl) {
       _statusEl = DOMFactory.el("div", "f-capture-status", { role: "status", "aria-live": "polite" });
@@ -27,15 +93,29 @@ export const detailModalCaptureMethods = {
     return _statusEl;
   },
 
-  _openCaptureMenu(e, card) {
+  _openCaptureMenu(e, owner, items) {
     e.preventDefault();
     this._closeCaptureMenu();
 
-    const type = card._slot && card._slot.type;
     const menu = DOMFactory.el("div", "f-capture-menu", { role: "menu" });
-    const item = DOMFactory.el("button", "f-capture-menu-item", { type: "button", role: "menuitem" });
-    item.textContent = CAPTURE_MENU_LABELS[type] || "Save as Image";
-    menu.appendChild(item);
+    const entries =
+      Array.isArray(items) && items.length > 0
+        ? items
+        : [
+            {
+              label: CAPTURE_MENU_LABELS[owner && owner._slot && owner._slot.type] || "Save as Image",
+              onSelect: () => this._saveCardAsPng(owner),
+            },
+          ];
+    entries.forEach(({ label, onSelect }) => {
+      const item = DOMFactory.el("button", "f-capture-menu-item", { type: "button", role: "menuitem" });
+      item.textContent = label;
+      item.addEventListener("click", () => {
+        this._closeCaptureMenu();
+        onSelect();
+      });
+      menu.appendChild(item);
+    });
     document.body.appendChild(menu);
 
     // clientX/clientY are unzoomed, but position:fixed resolves inside html { zoom }; divide to land under the cursor.
@@ -62,7 +142,7 @@ export const detailModalCaptureMethods = {
     window.addEventListener("resize", close);
     window.addEventListener("blur", close);
     _menuEl = menu;
-    _menuOwner = card;
+    _menuOwner = owner;
     _menuCleanup = () => {
       document.removeEventListener("pointerdown", onPointerDown, true);
       document.removeEventListener("keydown", onKeyDown, true);
@@ -72,11 +152,8 @@ export const detailModalCaptureMethods = {
       menu.remove();
     };
 
-    item.addEventListener("click", () => {
-      this._closeCaptureMenu();
-      this._saveCardAsPng(card);
-    });
-    item.focus();
+    const firstItem = menu.querySelector(".f-capture-menu-item");
+    if (firstItem) firstItem.focus();
   },
 
   _closeCaptureMenu() {

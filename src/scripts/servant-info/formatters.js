@@ -293,5 +293,10 @@ export function buildCaptureFilename(collectionNo, servantName, slotTitle) {
   return `${base.slice(0, 120)}.png`;
 }
 
+export function buildMarkdownFilename(svt, displayName) {
+  const source = svt || {};
+  return buildCaptureFilename(source.collectionNo, displayName || source.name, "").replace(/\.png$/, ".md");
+}
+
 export const SCALING_NOTE_REGEX =
   /^<(?:(?:effect|Special Attack damage|strength|STR)\s+increases\s+(?:with|when|by)|(?:times|cooldown turns reduced)\s+increase\s+with|increases\s+by)\s+[^<>]+>$/;
