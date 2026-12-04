@@ -139,6 +139,7 @@ function buildCardBody(currency, quest, view, options) {
           onChange: view.handlers.onQuestChange,
         })
       : DOMFactory.el("select", ["select-field", "farm-quest-select", "farm-quest-select--empty"], {
+          name: `farm-quest-empty-${currency.id}`,
           "aria-hidden": "true",
           tabindex: "-1",
           disabled: "disabled",

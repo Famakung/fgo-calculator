@@ -144,7 +144,7 @@ export const CollapsibleFactory = {
   },
 
   createSearchInput(query, onSearch) {
-    const searchInput = DOMFactory.el("input", "search-filter");
+    const searchInput = DOMFactory.el("input", "search-filter", { name: "bond-ce-search" });
     searchInput.type = "text";
     searchInput.placeholder = "Search by ID or name...";
     searchInput.value = query;

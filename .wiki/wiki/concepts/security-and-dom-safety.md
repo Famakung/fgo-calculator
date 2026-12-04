@@ -25,6 +25,7 @@ All JavaScript modules and inline scripts follow an absolute prohibition on stri
 - **Forbidden sinks**: Never use `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `eval`, or `document.write`.
 - **Required APIs**: Build every element via `document.createElement()` (wrapped by `DOMFactory.el()`), populate text strictly with `textContent`, and set attributes with `setAttribute()`.
 - **Batched updates**: Construct heavy lists and grids inside an off-DOM `DocumentFragment` and commit with a single `replaceChildren(frag)` call to preserve both DOM safety and layout performance.
+- **Form-field naming**: Every `input`, `select`, and `textarea` — static markup or `DOMFactory`-built — carries a stable, unique `id` or `name` so Chrome DevTools' "form field element should have an id or name attribute" audit and autofill heuristics stay clean; dynamic fields derive deterministic kebab-case names from their data (`eshop-item-${item.id}-req`, `farm-quest-empty-${currency.id}`, `bond-ce-search`).
 
 ## Inline Trusted Types Policy
 

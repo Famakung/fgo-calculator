@@ -67,6 +67,7 @@ function stepButton(item, delta, handlers) {
 function buildStepper(item, require, handlers) {
   const input = DOMFactory.el("input", "eshop-require-input", {
     type: "number",
+    name: `eshop-item-${item.id}-req`,
     min: "0",
     max: String(EventShop.maxRequire(item)),
     step: "1",
