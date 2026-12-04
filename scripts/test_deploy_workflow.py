@@ -13,6 +13,7 @@ Pins scenarios of the build job (DO_WORK/DEPLOY gates):
      cache/restore + cache/save pair (structural)
   9. trigger pin (structural): triggers are push [main] and workflow_dispatch
      (no schedule), with force_sync boolean-default-false intact
+  10. deploy job needs both build and self-test and never uses always() (structural)
 """
 
 import os
@@ -214,6 +215,8 @@ def main():
     assert not st.get("if"), f"self-test should not be gated by if: {st.get('if')!r}"
     st_runs = " ".join(s["run"] for s in st["steps"] if s.get("run"))
     assert "Pillow" in st_runs, "self-test job must install Pillow"
+    assert "npm run lint" in st_runs, "self-test job must run npm run lint"
+    assert "npm run format:check" in st_runs, "self-test job must run npm run format:check"
     for script in (
         "test_check_data_version.py",
         "test_deploy_workflow.py",
@@ -222,8 +225,21 @@ def main():
         "test_sync_event_shop_adversarial.py",
         "test_image_webp_lossless.py",
         "test_repro_action_versions.py",
+        "test_path_containment.py",
+        "test_cli_utils.py",
+        "test_sync_atlas_data_cli.py",
+        "test_servant_info_converter.py",
     ):
         assert script in st_runs, f"self-test job does not run {script}"
+    assert "test_node_cli.js" in st_runs, "self-test job does not run scripts/test_node_cli.js"
+    n += 1
+
+    # 8. deploy is gated on both build and self-test; never an always() escape
+    deploy = spec["jobs"]["deploy"]
+    needs = deploy["needs"]
+    needs = [needs] if isinstance(needs, str) else needs
+    assert "build" in needs and "self-test" in needs, f"deploy.needs must include build and self-test: {needs!r}"
+    assert "always()" not in (deploy.get("if") or ""), f"deploy.if must not use always(): {deploy.get('if')!r}"
     n += 1
 
     # 9. the two baseline files live in .ci-baselines/ under their own
