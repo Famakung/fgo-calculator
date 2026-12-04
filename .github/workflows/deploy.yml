@@ -35,7 +35,9 @@ jobs:
       # historically could — see "actually stop idle schedule runs").
       DO_WORK: ${{ steps.do_work.outputs.DO_WORK }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       # Baselines must persist even when the asset cache HITS, so they sit in a
       # cache keyed on github.run_id + run_attempt (unique per attempt: a
@@ -45,7 +47,7 @@ jobs:
       # newest one. First run on a branch: no match → files missing → gate
       # yields CHANGED → saved. Self-healing.
       - name: Restore version baselines
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .ci-baselines/
           key: fgo-version-baseline-${{ github.run_id }}-${{ github.run_attempt }}
@@ -55,8 +57,11 @@ jobs:
       # python3 is preinstalled on the runner; failures yield UNKNOWN and continue.
       - name: Check Atlas data version
         id: data_version
+        env:
+          FORCE_SYNC: ${{ github.event.inputs.force_sync }}
         run: |
-          FORCE_FLAG="${{ github.event.inputs.force_sync == 'true' && '--force' || '' }}"
+          FORCE_FLAG=""
+          if [ "$FORCE_SYNC" = "true" ]; then FORCE_FLAG="--force"; fi
           python3 scripts/check_data_version.py --check-shop $FORCE_FLAG
 
       # Decide once whether to run the SYNC. (The post-sync build/deploy decision
@@ -69,9 +74,10 @@ jobs:
       # step's gate consistent — the decision can't drift between steps.
       - name: Decide whether to do work
         id: do_work
+        env:
+          EVENT: ${{ github.event_name }}
+          CHECK: ${{ steps.data_version.outputs.CHECK }}
         run: |
-          EVENT="${{ github.event_name }}"
-          CHECK="${{ steps.data_version.outputs.CHECK }}"
           if [ "$EVENT" = "push" ] || [ "$CHECK" != "UNCHANGED" ]; then
             echo "DO_WORK=true" >> "$GITHUB_OUTPUT"
             echo "Doing work (event=$EVENT, check=$CHECK)."
@@ -86,7 +92,7 @@ jobs:
       - name: Restore Atlas Data & Asset Cache
         id: atlas_cache
         if: steps.do_work.outputs.DO_WORK == 'true'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             public/servant_info/
@@ -99,7 +105,7 @@ jobs:
       # while game updates (rank ups, new costumes, new traits) still revalidate via If-None-Match (304/200).
       - name: Restore Atlas Raw API Cache
         if: steps.do_work.outputs.DO_WORK == 'true'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .cache/atlas/
           key: fgo-atlas-raw-v1-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
@@ -111,7 +117,7 @@ jobs:
       - name: Restore Static Image Cache
         id: static_img_cache
         if: steps.do_work.outputs.DO_WORK == 'true'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             public/servants/
@@ -126,7 +132,7 @@ jobs:
       - name: Restore Saint Graph Cache
         id: saint_graph_cache
         if: steps.do_work.outputs.DO_WORK == 'true'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: public/saint_graphs/
           key: fgo-saint-graphs-v1-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
@@ -136,7 +142,7 @@ jobs:
       - name: Restore Buff Icon Cache
         id: buff_icon_cache
         if: steps.do_work.outputs.DO_WORK == 'true'
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: public/buff_icons/
           key: fgo-buff-icons-v1-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
@@ -145,13 +151,13 @@ jobs:
       # Every step below is skipped when DO_WORK=false (idle poll / no-force dispatch)
       - name: Set up Python
         if: steps.do_work.outputs.DO_WORK == 'true'
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
 
       - name: Install Python dependencies
         if: steps.do_work.outputs.DO_WORK == 'true'
-        run: pip install Pillow
+        run: "pip install --only-binary=:all: Pillow==13.0.0"
 
       # Run sync: regenerates game data from Atlas API (using cached images & raw JSON).
       # The generated JS is NOT wiped here: it survives in the cache, so the
@@ -159,9 +165,12 @@ jobs:
       # full regen. A sync-script format change rotates the cache key and starts clean.
       - name: Sync latest game data from Atlas Academy
         if: steps.do_work.outputs.DO_WORK == 'true'
+        env:
+          FORCE_SYNC: ${{ github.event.inputs.force_sync }}
+          CHECK: ${{ steps.data_version.outputs.CHECK }}
         run: |
           mkdir -p .ci-baselines
-          if [ "${{ steps.data_version.outputs.CHECK }}" = "UNCHANGED" ] \
+          if [ "$CHECK" = "UNCHANGED" ] \
              && [ "${{ steps.atlas_cache.outputs.cache-hit }}" = "true" ] \
              && [ "${{ steps.static_img_cache.outputs.cache-hit }}" = "true" ] \
              && [ "${{ steps.saint_graph_cache.outputs.cache-hit }}" = "true" ] \
@@ -169,13 +178,17 @@ jobs:
             echo "Atlas data unchanged and all data/image caches hit — skipping sync_atlas_data.py."
             exit 0
           fi
-          FORCE_FLAG="${{ github.event.inputs.force_sync == 'true' && '--force' || '' }}"
+          FORCE_FLAG=""
+          if [ "$FORCE_SYNC" = "true" ]; then FORCE_FLAG="--force"; fi
           python3 -u scripts/sync_atlas_data.py $FORCE_FLAG
 
       # Compare generated data hash vs last run; gate the build on it
       - name: Check if generated data changed
         id: data_change
         if: steps.do_work.outputs.DO_WORK == 'true'
+        env:
+          EVENT: ${{ github.event_name }}
+          FORCE_SYNC: ${{ github.event.inputs.force_sync }}
         run: |
           mkdir -p .ci-baselines
           HASH_FILE=".ci-baselines/data_hash.txt"
@@ -202,8 +215,8 @@ jobs:
           # happened), so the "version changed but data byte-identical" edge
           # still skips. DEPLOY is computed ONCE here — the build/upload steps
           # below just read it, so the decision can't drift between them.
-          if [ "${{ github.event_name }}" = "push" ] \
-             || [ "${{ github.event.inputs.force_sync }}" = "true" ] \
+          if [ "$EVENT" = "push" ] \
+             || [ "$FORCE_SYNC" = "true" ] \
              || [ "$DIRTY" = "true" ]; then
             echo "DEPLOY=true" >> "$GITHUB_OUTPUT"
           else
@@ -212,7 +225,7 @@ jobs:
 
       # Verify schema and image consistency (only when building)
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         if: steps.data_change.outputs.DEPLOY == 'true'
         with:
           node-version-file: .nvmrc
@@ -256,7 +269,7 @@ jobs:
 
       - name: Upload Pages artifact
         if: steps.data_change.outputs.DEPLOY == 'true'
-        uses: actions/upload-pages-artifact@v5
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5
         with:
           path: dist
 
@@ -268,7 +281,7 @@ jobs:
       # the stored condition string as-is.
       - name: Save version baselines
         if: github.event_name == 'push' || steps.data_version.outputs.CHECK == 'CHANGED' || steps.data_change.outputs.DATA_DIRTY == 'true'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .ci-baselines/
           key: fgo-version-baseline-${{ github.run_id }}-${{ github.run_attempt }}
@@ -287,7 +300,7 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v5
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
 
   # Runs the self-check suites (data-version gate, workflow gate model, and
   # servant drift detection) so a broken config or logic lands red. Independent
@@ -296,11 +309,13 @@ jobs:
   self-test:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
-      - run: pip install pyyaml Pillow
+      - run: "pip install --only-binary=:all: PyYAML==6.0.4 Pillow==13.0.0"
       - name: Run self-check suites
         run: |
           python3 scripts/test_check_data_version.py
@@ -310,3 +325,4 @@ jobs:
           python3 scripts/test_sync_event_shop_adversarial.py
           python3 scripts/test_image_webp_lossless.py
           python3 scripts/test_repro_action_versions.py
+          python3 scripts/test_path_containment.py

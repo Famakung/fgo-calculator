@@ -6,7 +6,7 @@ sources:
   - raw/notes/2026-11-24-legacy-claude-md.md
 created: 2026-11-24
 updated: 2026-11-24
-tags: [security, trusted-types, dom-safety, xss-prevention, github-pages]
+tags: [security, trusted-types, dom-safety, xss-prevention, github-pages, ci-supply-chain, path-traversal]
 aliases: [DOM Safety, Trusted Types Policy, Zero External Resources]
 confidence: high
 volatility: cold
@@ -44,7 +44,7 @@ The policy is a passthrough: each callback returns its input unchanged, so the p
 
 ## GitHub Pages Constraints and Service Worker Removal
 
-GitHub Pages serves static files over HTTPS with HSTS (`strict-transport-security: max-age=31556952`) and HTTP-to-HTTPS 301 redirects, but **cannot emit custom HTTP response headers** (`Content-Security-Policy`, `X-Frame-Options`, `Permissions-Policy`).
+GitHub Pages serves static files over HTTPS with HSTS (`strict-transport-security: max-age=31556952`) and HTTP-to-HTTPS 301 redirects, but **cannot emit custom HTTP response headers** (`Content-Security-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Referrer-Policy`). Referrer hardening therefore ships in-page as `<meta name="referrer" content="no-referrer" />` in `BaseLayout.astro`'s `<head>`.
 
 During the Astro migration, the legacy Service Worker (which previously injected security headers and managed offline caching) was permanently removed:
 
@@ -65,6 +65,12 @@ Without CSP headers from the host, security rests on three pillars: self-contain
 
 - **Zero third-party origins**: Production bundles contain zero CDN scripts, external fonts, third-party images, or analytics. Automated verification confirms zero `https://` URLs inside any built JS chunk or generated `public/servant_info/*.json` payload.
 - **Local `.webp` assets**: All servant portraits, Saint Graphs, skill icons, Craft Essences, event shop icons, and UI icons load from same-origin `.webp` files keyed by known game IDs (never raw user input), with `DOMFactory` `onerror` fallbacks. `public/favicon.svg` is the sole SVG asset.
+
+## CI Supply Chain and Ingestion Guards
+
+- **SHA-pinned Actions**: every `uses:` in `.github/workflows/deploy.yml` pins a full 40-char commit SHA with its tag kept as a `# v...` comment; `scripts/test_repro_action_versions.py` fails on any unpinned or unknown-major reference, and both `actions/checkout` steps set `persist-credentials: false`.
+- **Pinned Python deps**: CI installs `Pillow==13.0.0` and `PyYAML==6.0.4` with `--only-binary=:all:`.
+- **Remote-ID path containment**: `sync_atlas_data.py` and `fetch_bordered_ces.py` reject non-numeric ids and any resolved write path that escapes its target directory; `split_data_chunks.js` enforces the same for event ids. Image fetches pass `atlas_http.fetch_url(max_bytes=IMAGE_MAX_BYTES)` (32 MiB) and set `Image.MAX_IMAGE_PIXELS = 25_000_000`; bulk JSON keeps the 256 MiB default.
 
 ## Key Files & Tests
 

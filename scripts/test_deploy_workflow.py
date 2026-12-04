@@ -154,7 +154,9 @@ def main():
     cache_step = next(s for s in steps if s.get("name") == "Restore Atlas Data & Asset Cache")
     cache_path = cache_step["with"]["path"]
     cache_key = cache_step["with"]["key"]
-    sync_run = next(s for s in steps if s.get("name") == "Sync latest game data from Atlas Academy")["run"]
+    sync_step = next(s for s in steps if s.get("name") == "Sync latest game data from Atlas Academy")
+    sync_run = sync_step["run"]
+    sync_env = " ".join(str(v) for v in (sync_step.get("env") or {}).values())
     assert "src/scripts/data/" in cache_path, "data dir not in cache path"
     assert ".cache/atlas/" not in cache_path, ".cache/atlas/ must not share the script-hashed cache"
     for static_img_dir in ("public/servants/", "public/craft_essences/", "public/skill_icons/", "public/event_shop/"):
@@ -194,7 +196,7 @@ def main():
         "steps.saint_graph_cache.outputs.cache-hit",
         "steps.buff_icon_cache.outputs.cache-hit",
     ):
-        assert guard in sync_run, f"sync skip guard missing {guard}"
+        assert guard in sync_run or guard in sync_env, f"sync skip guard missing {guard}"
     assert "rm -f" not in sync_run, "sync still wipes generated data"
     assert cache_step.get("if") == "steps.do_work.outputs.DO_WORK == 'true'", "asset cache restore must skip on idle runs"
     assert "sync_atlas_data.py" in cache_key, "cache key must hash sync_atlas_data.py"

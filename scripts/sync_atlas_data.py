@@ -34,10 +34,13 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Dict, List, Optional, Set, Tuple, Union
 from PIL import Image
 
+# Bound decoded image size (decompression-bomb guard) for downloaded PNGs/WebPs.
+Image.MAX_IMAGE_PIXELS = 25_000_000
+
 try:
-    from atlas_http import DEFAULT_WORKERS, PoliteRateLimiter, fetch_url, rate_limiter, request_semaphore
+    from atlas_http import DEFAULT_WORKERS, IMAGE_MAX_BYTES, PoliteRateLimiter, fetch_url, rate_limiter, request_semaphore
 except ImportError:
-    from scripts.atlas_http import DEFAULT_WORKERS, PoliteRateLimiter, fetch_url, rate_limiter, request_semaphore
+    from scripts.atlas_http import DEFAULT_WORKERS, IMAGE_MAX_BYTES, PoliteRateLimiter, fetch_url, rate_limiter, request_semaphore
 
 try:
     from translations import ASCENSION_NAMES, CE_NAMES, COSTUME_LABELS, SERIES_NAMES, SERVANT_NAMES
@@ -70,6 +73,16 @@ PUBLIC_SAINT_GRAPHS_DIR = os.path.join(BASE_DIR, "public", "saint_graphs")
 PUBLIC_SKILL_ICONS_DIR = os.path.join(BASE_DIR, "public", "skill_icons")
 PUBLIC_BUFF_ICONS_DIR = os.path.join(BASE_DIR, "public", "buff_icons")
 PUBLIC_EVENT_SHOP_DIR = os.path.join(BASE_DIR, "public", "event_shop")
+
+_NUMERIC_ID_RE = re.compile(r"^\d+$")
+
+
+def _assert_contained(path: str, base_dir: str) -> None:
+    """Reject a write whose resolved path escapes base_dir (remote-ID traversal guard)."""
+    base = os.path.realpath(base_dir)
+    resolved = os.path.realpath(path)
+    if resolved != base and not resolved.startswith(base + os.sep):
+        raise ValueError(f"refusing to write outside {base_dir}: {path}")
 
 API_BASE = "https://api.atlasacademy.io"
 STATIC_BASE = "https://static.atlasacademy.io"
@@ -496,9 +509,13 @@ def extract_servant_traits(svt_data: dict) -> Tuple[List[str], Dict[str, List[st
 
 def download_face_icon(folder_id: str, long_id: int, stage: Union[int, str] = "000", dest_filename: Optional[str] = None, battle_chara_id: Optional[int] = None, force: bool = False, dry_run: bool = False) -> bool:
     """Download bordered face icon from Atlas Academy CDN and save as 142x155 WebP."""
+    if not _NUMERIC_ID_RE.fullmatch(str(folder_id)):
+        print(f"  [WARN] Refusing unsafe servant folder id: {folder_id!r}", file=sys.stderr)
+        return False
     stage_str = str(stage).zfill(3) if str(stage).isdigit() else str(stage)
     dest_dir = os.path.join(PUBLIC_SERVANTS_DIR, folder_id)
     dest_file = os.path.join(dest_dir, dest_filename or f"{stage_str}.webp")
+    _assert_contained(dest_file, PUBLIC_SERVANTS_DIR)
 
     if not force and os.path.exists(dest_file):
         return True
@@ -532,7 +549,7 @@ def download_face_icon(folder_id: str, long_id: int, stage: Union[int, str] = "0
 
     for url in candidate_urls:
         try:
-            raw_data, _ = fetch_url(url, timeout=10, retries=2)
+            raw_data, _ = fetch_url(url, timeout=10, retries=2, max_bytes=IMAGE_MAX_BYTES)
             img = Image.open(io.BytesIO(raw_data)).convert("RGBA")
             if img.size != (142, 155):
                 img = img.resize((142, 155), Image.Resampling.LANCZOS)
@@ -1237,10 +1254,11 @@ def sync_saint_graphs(url_by_filename: Dict[str, str], force: bool = False, dry_
     def _one(item):
         fn, url = item
         try:
-            raw, _ = fetch_url(url, timeout=60)
+            raw, _ = fetch_url(url, timeout=60, max_bytes=IMAGE_MAX_BYTES)
             if not raw:
                 raise ValueError("empty response")
             dest = os.path.join(PUBLIC_SAINT_GRAPHS_DIR, fn)
+            _assert_contained(dest, PUBLIC_SAINT_GRAPHS_DIR)
             tmp = dest + ".tmp"
             with Image.open(io.BytesIO(raw)) as img:
                 img.load()
@@ -1304,7 +1322,7 @@ def sync_servant_faces(face_urls: Dict[str, str], force: bool = False, dry_run: 
         last_exc = None
         for cand_url in urls:
             try:
-                raw, _ = fetch_url(cand_url, timeout=15, retries=2)
+                raw, _ = fetch_url(cand_url, timeout=15, retries=2, max_bytes=IMAGE_MAX_BYTES)
                 if raw:
                     break
                 raise ValueError("empty response")
@@ -1315,6 +1333,7 @@ def sync_servant_faces(face_urls: Dict[str, str], force: bool = False, dry_run: 
             print(f"Warning: servant face {rel} failed ({url}): {last_exc}", file=sys.stderr, flush=True)
             return False
         dest = os.path.join(PUBLIC_SERVANTS_DIR, rel)
+        _assert_contained(dest, PUBLIC_SERVANTS_DIR)
         os.makedirs(os.path.dirname(dest), exist_ok=True)
         tmp = dest + ".tmp"
         try:
@@ -1388,10 +1407,11 @@ def _sync_webp_icons(
     def _one(item):
         fn, url = item
         try:
-            raw, _ = fetch_url(url, timeout=15, retries=2)
+            raw, _ = fetch_url(url, timeout=15, retries=2, max_bytes=IMAGE_MAX_BYTES)
             if not raw:
                 raise ValueError("empty response")
             dest = os.path.join(dest_dir, fn)
+            _assert_contained(dest, dest_dir)
             tmp = dest + ".tmp"
             with Image.open(io.BytesIO(raw)) as img:
                 img.load()
@@ -2835,18 +2855,18 @@ def _make_event_icon(asset_path: str, dest: str, kind: str):
     transient failure would otherwise permanently ship a borderless icon. The caller's WARN fires
     and no file is written, so the next sync retries the bordered asset."""
     if _is_coin_asset(asset_path):
-        raw, _ = fetch_url(_atlas_asset_url(asset_path), timeout=10, retries=2)
+        raw, _ = fetch_url(_atlas_asset_url(asset_path), timeout=10, retries=2, max_bytes=IMAGE_MAX_BYTES)
     else:
         bordered = re.sub(r"\.png$", "_bordered.png", asset_path)
         try:
-            raw, _ = fetch_url(_atlas_asset_url(bordered), timeout=10, retries=2)
+            raw, _ = fetch_url(_atlas_asset_url(bordered), timeout=10, retries=2, max_bytes=IMAGE_MAX_BYTES)
         except Exception as e:
             # Match the HTTPError phrase, not bare "404": the message embeds the URL, and asset ids
             # like f_94045200 contain "404", which would misread a bordered 5xx/timeout as a 404.
             if "HTTP Error 404" not in str(e):
                 raise
             print(f"  [INFO] plain-variant fallback for {asset_path}", file=sys.stderr)
-            raw, _ = fetch_url(_atlas_asset_url(asset_path), timeout=10, retries=2)
+            raw, _ = fetch_url(_atlas_asset_url(asset_path), timeout=10, retries=2, max_bytes=IMAGE_MAX_BYTES)
     img = Image.open(io.BytesIO(raw)).convert("RGBA")
     if kind == "item":
         if max(img.size) > EVENT_ICON_MAX_PX:
@@ -2887,6 +2907,7 @@ def _event_icon_file(kind: str, ident: int, asset_path: Optional[str], force: bo
 
     try:
         dest = os.path.join(PUBLIC_EVENT_SHOP_DIR, f"{cache_key}.webp")
+        _assert_contained(dest, PUBLIC_EVENT_SHOP_DIR)
         if not os.path.exists(dest) or force:
             try:
                 _make_event_icon(asset_path, dest, kind)

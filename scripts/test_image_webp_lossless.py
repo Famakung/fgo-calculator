@@ -248,9 +248,9 @@ class TestWebPLosslessVerification(unittest.TestCase):
     def test_rgb_conversion_preserves_colors_losslessly(self):
         """RGB PNG source is converted to RGBA, saved losslessly, and preserves all RGB channel values."""
         png_bytes, orig_img = create_test_image_bytes(size=(142, 155), mode="RGB")
-        dest_file = os.path.join(atlas_sync.PUBLIC_SERVANTS_DIR, "rgb_test", "000.webp")
+        dest_file = os.path.join(atlas_sync.PUBLIC_SERVANTS_DIR, "100200", "000.webp")
         with patch("sync_atlas_data.fetch_url", return_value=(png_bytes, {})):
-            ok = atlas_sync.download_face_icon("rgb_test", 100100, stage=0)
+            ok = atlas_sync.download_face_icon("100200", 100100, stage=0)
             self.assertTrue(ok)
         with Image.open(dest_file) as reloaded:
             self.assertEqual(reloaded.format, "WEBP")
