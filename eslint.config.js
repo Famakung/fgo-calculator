@@ -54,7 +54,7 @@ export default [
     },
     rules: {
       semi: ["error", "always"],
-      "no-unused-vars": ["warn", { argsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" }],
+      "no-unused-vars": ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" }],
       "prefer-const": "warn",
       "no-var": "error",
     },

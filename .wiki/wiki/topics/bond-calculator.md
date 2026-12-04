@@ -6,7 +6,7 @@ sources:
   - raw/notes/2026-11-24-legacy-data-rules.md
   - raw/notes/archive/2026-11-05-bond-slot-ce-rework-plan.md
 created: 2026-11-24
-updated: 2026-12-04
+updated: 2026-12-05
 tags: [bond-calculator, slot-ces, teapot, grand-duel, zero-cls, servant-picker]
 aliases: [Bond Calculator, Party Setup, Select Quest, SlotCEs, Stargazers Teapot]
 confidence: high
@@ -36,6 +36,7 @@ The **Select Quest** card sits above **Party Setup** and uses segmented family t
 `#servantGrid` holds 2 group labels (`Starting Member` slots 0–2, `Sub Member` slots 3–5) with drag-to-reorder (`ServantDrag` in `selectors.js`, ignoring inputs/selects/labels) and two slot types: **Normal** and **Support** (no calculation; legacy `"maxbond"` saves migrate on load).
 
 - **Collapsed, Not Hidden**: `isSupport` omits the `Max Bond` / `Bond ≥15` checkbox row, and `isBondHidden` (`Support || Max Bond`) omits the level selects and `"Next Lv. Required"` point box at creation time rather than using `visibility: hidden` (cards shrink cleanly from 415px Normal to 317px Max Bond and 298px Support while preserving `bondLevel`/`targetLevel`/`bondNeeded` in state).
+- **Immediate Point-Box Persistence**: `_commitSlotBond(i)` in `party-slots.js` is bound to the `"Next Lv. Required"` input twice — on `input` it clamps into `state.slots[i].bondNeeded` and calls `saveState()` without rewriting `input.value` (caret-safe while typing), and on `change` with `{ writeBack: true }` it also normalizes the displayed figure. A reload now keeps a typed `bondNeeded` without pressing Calculate or blurring first; Support and Max Bond slots are skipped by the guard.
 - **Visual Slot Badges**: Frontline slots (0–2) show `+20%` self (Normal) or `All / +4%` (Support); any slot with `Bond ≥15` checked (auto-synced two-way with `Current Lv. >= 15`) adds `All / +25%`.
 - **Per-Slot Craft Essences (`SlotCEs`)**: Replaced the removed top-level `"Craft Essences Bonus"` card (`#ceGrid`). Each slot owns `ces: []` and `grand: false`. `SlotCEs` in `domain.js` enforces `capacity` (`1`, or `2` when **Grand Servant** is ticked—visible only when `questMain === "gd"`), `trim` (unticking Grand drops the 2nd CE without confirmation), `sanitize` (per-party sanitization in `loadState()` strips `grand` and 2nd CE from non-Grand racks and drops legacy top-level `data.ces`), and `partyPool(slots)` (skips pending `null` holes and collects `{ entry, isSupport }` across all slots, including Support slots).
 - **64px Portrait-Only Chips**: `_buildSlotCEs()` renders `.slot-ce-block` at the bottom of `.servant-slot-info` with `--slot-ce-h: 64px` (`--slot-ce-w` = `142/155` of height, 4px gap). Name and bonus text live exclusively in `alt`/`title` and result cards. Unresolved IDs render removable `.ce-chip-fallback` tiles.
@@ -60,7 +61,7 @@ The **Select Quest** card sits above **Party Setup** and uses segmented family t
 | Tab controller & lazy entry | `src/scripts/bond-app.js` (`BondApp`, `defaultSlot`), `src/scripts/bond-lazy.js` |
 | Domain math & slot rules | `src/scripts/domain.js` (`Quest`, `SlotCEs`, `BondLevelCalculator`, `Teapot`, `ServantFilters`, `ServantSort`) |
 | Config, pickers & markup | `src/scripts/constants.js` (`QUEST_TIERS`, `GRAND_CLASSES`, `GRAND_DIFFICULTIES`), `src/scripts/selectors.js` (`ServantSelector`, `ServantDrag`), `src/pages/index.astro` (`#panel-bond`) |
-| Unit & layout tests | `tests/bond-level-calculator.test.js`, `tests/bond-quest.test.js`, `tests/bond-slot-ces.test.js`, `tests/bond-teapot.test.js`, `tests/bond-group-ce-traits.test.js`, `tools/test_bond_card_ap.js`, `tools/test_bond_layout_shift.js` |
+| Unit & layout tests | `tests/bond-level-calculator.test.js`, `tests/bond-quest.test.js`, `tests/bond-slot-ces.test.js`, `tests/bond-slot-input.test.js`, `tests/bond-teapot.test.js`, `tests/bond-group-ce-traits.test.js`, `tools/test_bond_card_ap.js`, `tools/test_bond_layout_shift.js` |
 
 ## See Also
 
