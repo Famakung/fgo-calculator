@@ -2298,3 +2298,158 @@ test("defaultCurrencyQuest, sanitizedCurrencyQuest, and farmPlan align with isMa
   });
   assert.equal(cePlan.plays[0].questId, 101);
 });
+
+/* --- Persistence fix: the thin event-shop-index.json must not wipe saved plans ---
+   EventPlanner.initAsync loads the thin index (event metadata only) and sanitizes every plan against
+   it. Before this fix, a snapshot with no items/currencies sanitized every plan to empty and the
+   next save erased the player's figures. The thin load now carries a safe copy through; the full
+   per-event snapshot fetched later re-runs the real sanitize. */
+
+/* The thin index shape split_data_chunks.js emits: event metadata plus combo/raid booleans, no
+   items or currencies. */
+const THIN_A = { event: EVENT_A.event, hasCombo: false, hasRaids: true };
+const THIN_B = { event: EVENT_B.event, hasCombo: false, hasRaids: false };
+
+/* A full snapshot whose farm has an all-covering quest, a raid boss and a bonus CE, so every plan
+   field has a valid survivor to retain through hydration. */
+const FULL_FARM = {
+  quests: [
+    {
+      questId: 601,
+      questName: "all",
+      recommendLv: "90",
+      ap: 40,
+      sampleRuns: 10,
+      drops: {
+        94164000: { dropExpected: 5, num: 3 },
+        94164001: { dropExpected: 5, num: 3 },
+        94164002: { dropExpected: 5, num: 3 },
+      },
+    },
+    {
+      questId: 602,
+      questName: "gold",
+      recommendLv: "70",
+      ap: 40,
+      sampleRuns: 10,
+      drops: { 94164002: { dropExpected: 9, num: 3 } },
+    },
+  ],
+  best: { 94164002: 602 },
+  raids: [
+    {
+      bossId: 11,
+      bossName: "boss",
+      quests: [
+        {
+          questId: 701,
+          questName: "raid",
+          recommendLv: "90",
+          ap: 40,
+          sampleRuns: 10,
+          drops: { 94164002: { dropExpected: 5, num: 3 } },
+        },
+      ],
+    },
+  ],
+};
+const FULL_A = {
+  event: EVENT_A.event,
+  currencies,
+  items: [goldItem, silverItem],
+  farm: FULL_FARM,
+  trades: [],
+  bonusCes: [{ id: 9001, name: "CE", rarity: 5, bonuses: { 94164002: { nonLimitBreak: 1, limitBreak: 2 } } }],
+};
+
+test("EventPlanner: a thin-index load carries the plan through and full-snapshot hydration sanitizes it", async () => {
+  const storage = fakeStorage({
+    fgo_event_shop_data: JSON.stringify({
+      selectedEventId: 80639,
+      plans: {
+        80639: {
+          requires: { 101: 2, 999: 5 },
+          held: { 94164002: 7, 94164001: "abc" },
+          bonus: { 94164002: 1 },
+          farmQuest: 601,
+          currencyQuest: { 94164002: 602, 94164001: 999 },
+          ceOwned: { 9001: { limitBreak: 2, nonLimitBreak: 2 } },
+          ceEquipLimit: 4,
+          questType: "raid",
+          raidQuest: { 11: 701 },
+          raidEnded: { 11: true },
+        },
+      },
+    }),
+  });
+  const planner = await plannerWith(storage, [THIN_A]);
+  assert.deepEqual(
+    planner.state.plans["80639"].requires,
+    { 101: 2, 999: 5 },
+    "the thin snapshot must not wipe requires",
+  );
+  assert.equal(planner.state.plans["80639"].ceEquipLimit, 4, "nor any other plan field");
+
+  planner._snapshotCache.set("80639", FULL_A);
+  await planner._fetchSnapshot(80639);
+  const plan = planner.state.plans["80639"];
+  assert.deepEqual(plan.requires, { 101: 2 }, "valid require kept, the id the shop does not sell stripped");
+  assert.equal(plan.held["94164002"], 7);
+  assert.equal(plan.held["94164001"], 0, "junk held reads 0");
+  assert.equal(plan.bonus["94164002"], 1);
+  assert.equal(plan.farmQuest, 601, "the all-covering pick survives");
+  assert.equal(plan.currencyQuest["94164002"], 602);
+  assert.equal(plan.ceOwned["9001"].limitBreak, 2);
+  assert.equal(plan.ceEquipLimit, 4);
+  assert.equal(plan.questType, "raid");
+  assert.equal(plan.raidQuest["11"], 701);
+  assert.equal(plan.raidEnded["11"], true);
+});
+
+test("EventPlanner: editing one event after a thin load keeps another event's saved plan intact", async () => {
+  const savedB = { requires: { 101: 5 }, held: { 94162101: 9 } };
+  const storage = fakeStorage({
+    fgo_event_shop_data: JSON.stringify({
+      selectedEventId: 80639,
+      plans: { 80639: { requires: { 101: 1 }, held: { 94164002: 5 } }, 80630: savedB },
+    }),
+  });
+  const planner = await plannerWith(storage, [THIN_A, THIN_B]);
+  assert.deepEqual(planner.state.plans["80630"], savedB, "event B rides through the thin load untouched");
+
+  planner._snapshotCache.set("80639", FULL_A);
+  await planner._fetchSnapshot(80639);
+  planner.applyRequires({ 101: 2 });
+  planner.setHeld(94164002, 3);
+
+  const stored = JSON.parse(storage.dump()["fgo_event_shop_data"]);
+  assert.deepEqual(stored.plans["80630"], savedB, "A's save must not erode B's deferred plan");
+
+  planner._snapshotCache.set("80630", EVENT_B);
+  await planner._fetchSnapshot(80630);
+  assert.deepEqual(planner.state.plans["80630"].requires, { 101: 5 });
+  assert.equal(planner.state.plans["80630"].held["94162101"], 9);
+});
+
+test("EventPlanner: a pre-G { eventId, requires } blob survives a thin load and full hydration", async () => {
+  const storage = fakeStorage({
+    fgo_event_shop_data: JSON.stringify({ eventId: 80639, requires: { 101: 2 } }),
+  });
+  const planner = await plannerWith(storage, [THIN_A]);
+  assert.equal(planner.state.selectedEventId, 80639);
+  assert.deepEqual(planner.state.plans["80639"].requires, { 101: 2 });
+
+  planner._snapshotCache.set("80639", FULL_A);
+  await planner._fetchSnapshot(80639);
+  assert.deepEqual(planner.state.plans["80639"].requires, { 101: 2 }, "migration then hydration keeps the figure");
+});
+
+test("EventPlanner: a hostile thin plan cannot pollute Object.prototype and keeps valid requires", async () => {
+  const hostile = '{"plans":{"80639":{"__proto__":{"polluted":1},"requires":{"__proto__":{"x":1},"80494001":3}}}}';
+  const storage = fakeStorage({ fgo_event_shop_data: hostile });
+  const planner = await plannerWith(storage, [THIN_A]);
+  assert.equal({}.polluted, undefined, "Object.prototype stays clean");
+  assert.deepEqual(planner.state.plans["80639"].requires, { 80494001: 3 }, "the valid require survives the clone");
+  assert.equal(Object.getPrototypeOf(planner.state.plans["80639"]), Object.prototype);
+  assert.equal(Object.hasOwn(planner.state.plans["80639"], "__proto__"), false, "the pollution key is dropped");
+});
