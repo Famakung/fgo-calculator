@@ -244,17 +244,56 @@ export const EventShop = {
   /* Multi-event storage blob (Amendment G) → { selectedEventId, plans }. The old single-event
      { eventId, requires } shape migrates into plans[eventId]; a plan whose event is not in the
      snapshot list is dropped, and every surviving plan is sanitized against that event's own
-     items, currency list and farm quest set. */
+     items, currency list and farm quest set.
+
+     A thin snapshot (an event-shop-index.json entry: event metadata only, no items/currencies) has
+     nothing to sanitize against, so sanitizing it would wipe the saved plan. Keep a safe copy of
+     the raw entry instead; the full snapshot fetched later re-runs sanitizeEventPlan on it. */
   sanitizePlans(saved, events) {
     const snapshots = Array.isArray(events) ? events.filter((snap) => snap && snap.event) : [];
     const blob = migratePlanBlob(saved);
     const plans = {};
     for (const snap of snapshots) {
-      plans[String(snap.event.id)] = sanitizeEventPlan(blob.plans[String(snap.event.id)], snap);
+      const key = String(snap.event.id);
+      const raw = blob.plans[key];
+      plans[key] = isThinEventSnapshot(snap) ? cloneDeferredPlan(raw) : sanitizeEventPlan(raw, snap);
     }
     return { selectedEventId: pickSelectedEventId(blob.selectedEventId, snapshots), plans };
   },
 };
+
+/* True when a snapshot carries no items/currencies to sanitize against — the thin
+   event-shop-index.json shape. An event snapshot with (even empty) arrays is full. */
+function isThinEventSnapshot(snap) {
+  return !snap || !Array.isArray(snap.currencies) || !Array.isArray(snap.items);
+}
+
+/* A JSON-safe deep copy for a plan that must ride through an index load before its full snapshot
+   arrives. Own enumerable keys only, the three prototype-pollution keys skipped at every level
+   (JSON.parse can carry an own "__proto__"), and a depth cap so a hostile blob cannot recurse
+   forever. A non-object entry reads as {} so a later sanitize sees an empty plan, never hostile
+   data. */
+function cloneDeferredPlan(plan) {
+  return isPlainObject(plan) ? cloneSafeValue(plan, 0) : {};
+}
+
+function cloneSafeValue(value, depth) {
+  if (value === null || typeof value !== "object") return value;
+  if (depth >= DEFERRED_PLAN_MAX_DEPTH) return Array.isArray(value) ? [] : {};
+  if (Array.isArray(value)) return value.map((entry) => cloneSafeValue(entry, depth + 1));
+  const copy = {};
+  for (const key of Object.keys(value)) {
+    if (key === "__proto__" || key === "constructor" || key === "prototype") continue;
+    copy[key] = cloneSafeValue(value[key], depth + 1);
+  }
+  return copy;
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+const DEFERRED_PLAN_MAX_DEPTH = 10;
 
 function questBaseTotal(quest) {
   return Object.values(quest.drops || {}).reduce((sum, drop) => sum + count(drop.dropExpected) * count(drop.num), 0);
