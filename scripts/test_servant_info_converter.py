@@ -42,7 +42,7 @@ from servant_info_converter.skill_formatter import (  # noqa: E402
     format_passives_structured,
     format_skills_structured,
 )
-from servant_info_converter.utils import group_and_label_items  # noqa: E402
+from servant_info_converter.utils import fmt_trait_name, group_and_label_items  # noqa: E402
 import sync_atlas_data  # noqa: E402
 
 
@@ -4136,6 +4136,34 @@ class ServantInfoConverterTests(unittest.TestCase):
                 }
             ),
             "Deal heavy damage <STR increases by 5% based on the number of [Debuff] states (Max 10) on yourself> by 300% <effect increases with Level> to all enemies",
+        )
+
+    def test_na_full_text_trait_labels(self):
+        # Official FGO NA Full Text labels; 3023 must not fall back to "3023:buffTargetFocus"
+        self.assertEqual(fmt_trait_name({"id": 2009, "name": "riding"}), "Riding Skill")
+        self.assertEqual(fmt_trait_name({"id": 2821, "name": "animalCharacteristics"}), "Beast Servant")
+        self.assertEqual(fmt_trait_name({"id": 3023, "name": "buffTargetFocus"}), "Target Focus")
+        self.assertEqual(
+            fmt_np_function(
+                {
+                    "funcId": 2,
+                    "funcType": "damageNpIndividual",
+                    "funcTargetType": "enemyOne",
+                    "svals": [{"Value": 6000, "Target": 2009, "Correction": 1500}],
+                }
+            ),
+            "Deal significant Special Attack [Riding Skill] by 150% damage by 600% <effect increases with Level> to a single enemy",
+        )
+        self.assertEqual(
+            fmt_np_function(
+                {
+                    "funcId": 3,
+                    "funcType": "damageNpIndividual",
+                    "funcTargetType": "enemyOne",
+                    "svals": [{"Value": 6000, "Target": 2821, "Correction": 1500}],
+                }
+            ),
+            "Deal significant Special Attack [Beast Servant] by 150% damage by 600% <effect increases with Level> to a single enemy",
         )
 
     def test_named_status_gated_upcommandall_deaths_abyss(self):

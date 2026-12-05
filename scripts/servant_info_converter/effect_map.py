@@ -644,7 +644,7 @@ TRAIT_ID_LABELS = {
     1002: "Undead",
     1110: "Serpent",
     1119: "Demon",
-    1122: "Shadow Servant",
+    1122: "Shadow Servants",
     1132: "Oni",
     1172: "Threat to Humanity",
     1177: "Fae",
@@ -656,13 +656,13 @@ TRAIT_ID_LABELS = {
     2005: "Wild Beasts",
     2007: "Saberface",
     2008: "Servant excluding servants with Power of the Star",
-    2009: "Riding",
+    2009: "Riding Skill",
     2010: "Arthur",
     2011: "Servant",
-    2012: "Brynhild's Beloved",
+    2012: "Loved One",
     2018: "Undead or Demon",
     2019: "Demonic",
-    2037: "Heaven or Earth Attribute Servant (excluding Pseudo-Servants and Demi-Servants)",
+    2037: "Servants with Heaven or Earth attributes (except Pseudo-Servants and Demi-Servants)",
     # Quest field types
     2038: "Sunlight",
     2039: "Near Water",
@@ -672,7 +672,7 @@ TRAIT_ID_LABELS = {
     2075: "Saber-class Servant",
     2076: "Super Giant",
     2113: "King",
-    2114: "Greek Mythology Males",
+    2114: "Greek Mythology Male",
     2121: "Burning",
     2122: "Debuff",
     2191: "Charm (Female)",
@@ -681,10 +681,10 @@ TRAIT_ID_LABELS = {
     2386: "Growth",
     2387: "Infinite Growth",
     2392: "City",
-    2466: "Argo-Related",
+    2466: "Associated to the Argo",
     2467: "Weakness Found",
     2613: "Death's Abyss",
-    2631: "Hominidae Servant",
+    2631: "Human Servant",
     2632: "Demonic Beast Servant",
     2654: "Modern Human",
     2664: "NP Damage Resistance [Growth]",
@@ -693,18 +693,18 @@ TRAIT_ID_LABELS = {
     2721: "Nobunaga",
     2729: "Curse",
     2730: "Void Space",
-    2731: "Existence Outside the Domain",
+    2731: "Entity of the Outer Realm",
     2732: "Near Water or Void Space",
-    2733: "Shuten-Douji on Field",
+    2733: "Shuten-Douji",
     2734: "Shuten-Douji",
     2735: "Genji",
     2759: "Grudge of Vengeance",
     2780: "Who possess Spiritron Dresses",
-    2781: "Mechanical",
+    2781: "Machine",
     2795: "Round Table Knights",
-    2801: "Burning Love",
-    2810: "Fairy Tale Servant",
-    2821: "Animal Characteristics Servant",
+    2801: "Flames of Love",
+    2810: "Fairy Tale Servants",
+    2821: "Beast Servant",
     2827: "Likes!",
     2828: "Heroic King",
     2829: "Millennium Castle",
@@ -716,22 +716,23 @@ TRAIT_ID_LABELS = {
     2857: "Holy Grail Possession",
     2858: "Seven Knights Servant",
     2860: "Happy Halloween",
-    2872: "Manuscript Complete",
+    2872: "Completed Draft",
     2873: "My Fair Soldier",
-    2874: "Wrath of the Enshrined Deity",
+    2874: "Enshrined Deity's Anger",
     2875: "1st or 2nd Ascension",
     2876: "3rd Ascension",
-    2878: "Mid-Air",
+    2878: "Aerial",
     2879: "Cait Cú Cerpriestess on Field",
-    2880: "Anger of the Spirits",
-    2881: "Group Servant",
+    2880: "Spirit's Anger",
+    2881: "Servants with multiple beings in one",
+    2883: "Fate/stay night Servants",
     2884: "Darkness",
     2886: "Robin Counter",
     2887: "Robin All Gone",
     2888: "Plot Armor",
     2913: "Kuonji Alice Has Skill 3",
     2914: "Buff Guts On Instant Death",
-    2919: "Bunny Servant",
+    2919: "Bunny-type Servants",
     2925: "Sakura Series",
     2941: "Chance-Based Guts",
     2949: "Heaven Attribute",
@@ -750,9 +751,10 @@ TRAIT_ID_LABELS = {
     3012: "Charm",
     3013: "Immobilize",
     3014: "Stun",
-    3018: "Evade and Invincible",
+    3018: "Evade or Invincible",
     3019: "Sure Hit",
     3021: "Evade",
+    3023: "Target Focus",
     # Status ailments (used in damageNpIndividualSum TargetList)
     3015: "Burn",
     3022: "Invincible",
@@ -776,7 +778,7 @@ TRAIT_ID_LABELS = {
     3080: "NP Gain per Turn",
     3081: "Critical Stars per Turn",
     3086: "Guts Block",
-    3087: "Bound",
+    3087: "Bind",
     3088: "Marking",
     3089: "Spreading Fire",
     3090: "Buff Success Rate Up",
@@ -787,8 +789,8 @@ TRAIT_ID_LABELS = {
     3096: "On Instant Death",
     3097: "On Instant Death",
     3099: "Substitute",
-    3102: "Protected",
-    3103: "Not Protected",
+    3102: "Protectee",
+    3103: "Non-Protectee",
     3121: "Under the Moonlight",
     3122: "Under the Sunlight",
     3124: "Evil",
@@ -824,6 +826,7 @@ TRAIT_ID_LABELS = {
     603500: "Yu Mei-ren",
     704700: "Altria Caster",
     2501200: "Cnoc na Riabh",
+    2801200: "Solomon",
     2501400: "Normal Aoko",
     2501500: "Super Aoko",
     9943080: "Altria Caster",
@@ -856,8 +859,8 @@ TRAIT_ICON_MAP = {
     2759: "bufficon_369",   # Grudge of Vengeance
     2827: "bufficon_372",   # Likes!
     2828: "bufficon_520",   # Heroic King
-    2872: "bufficon_520",   # Manuscript Complete
-    2880: "bufficon_520",   # Anger of the Spirits
+    2872: "bufficon_520",   # Completed Draft
+    2880: "bufficon_520",   # Spirit's Anger
     3011: "bufficon_500",   # Poison
     3012: "bufficon_502",   # Charm
     3015: "bufficon_513",   # Burn
@@ -866,9 +869,9 @@ TRAIT_ICON_MAP = {
     3026: "bufficon_521",   # Curse
     3039: "bufficon_506",   # Death Resist Down
     3058: "bufficon_301",   # DEF Up
-    3087: "bufficon_501",   # Bound
+    3087: "bufficon_501",   # Bind
     3088: "bufficon_520",   # Marking
-    3103: "bufficon_520",   # Not Protected
+    3103: "bufficon_520",   # Non-Protectee
     10039: "bufficon_615",  # Past Alteration
     10047: "bufficon_616",  # Thirst for death
     10051: "bufficon_520",  # Target Acquisition
