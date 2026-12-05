@@ -1464,6 +1464,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
     """Export per-servant formatted JSON files into public/servant_info/<id>.json."""
     try:
         from servant_info_converter.export_servant_info import (
+            build_equip_by_id,
             build_skill_by_id,
             build_svt_by_id,
             collect_missing_inner_skill_ids,
@@ -1471,6 +1472,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         )
     except ImportError:
         from scripts.servant_info_converter.export_servant_info import (
+            build_equip_by_id,
             build_skill_by_id,
             build_svt_by_id,
             collect_missing_inner_skill_ids,
@@ -1526,6 +1528,19 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
     skill_by_id = build_skill_by_id(nice_servants)
     skill_by_id.update(inner_skills_cache)
 
+    # Bond Craft Essence data: equip export (id -> equip) plus NA names. Fetched once and shared
+    # with sync_craft_essences through get_cached_json's in-memory cache.
+    try:
+        equip_data = get_cached_json(
+            args.cache_dir, "nice_equip_lang_en.json", EQUIP_EXPORT_URL, force=args.force
+        )
+        equip_by_id = build_equip_by_id(equip_data)
+        equip_na_names = load_equip_na_names(args.cache_dir, args.force)
+    except Exception as e:
+        print(f"  [WARN] Equip export unavailable; bond CE omitted from servant info: {e}", file=sys.stderr)
+        equip_by_id = {}
+        equip_na_names = {}
+
     fetched_new_skills = False
     for _pass in range(2):
         missing_ids = collect_missing_inner_skill_ids(
@@ -1533,6 +1548,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
             svt_by_id=svt_by_id,
             skill_by_id=skill_by_id,
             target_ids=target_ids,
+            equip_by_id=equip_by_id,
         )
         # Skip IDs already cached as None (known unavailable) unless --force
         to_fetch = sorted(sid for sid in missing_ids if sid not in inner_skills_cache)
@@ -1631,7 +1647,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
                     face_urls.update(s_faces)
                     skill_icon_urls.update(extract_skill_icons(s, svt_by_id))
                     if not skip_buff_icons:
-                        buff_icon_urls.update(extract_buff_icons(s, svt_by_id))
+                        buff_icon_urls.update(extract_buff_icons(s, svt_by_id, equip_by_id=equip_by_id))
             sg_ok = skip_sg or all(_nonempty_file(os.path.join(PUBLIC_SAINT_GRAPHS_DIR, fn)) for fn in sg_urls)
             faces_ok = skip_faces or all(_nonempty_file(os.path.join(PUBLIC_SERVANTS_DIR, rel)) for rel in face_urls)
             skill_icons_ok = skip_skill_icons or all(
@@ -1656,6 +1672,8 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         skill_by_id=skill_by_id,
         target_ids=target_ids,
         name_overrides=UNOFFICIAL_SERVANT_TRANSLATIONS,
+        equip_by_id=equip_by_id,
+        equip_na_names=equip_na_names,
         dry_run=args.dry_run,
     )
     print(f"Exported {res['exported']} servant info JSON file(s) to {PUBLIC_SERVANT_INFO_DIR}.", file=sys.stderr)
@@ -2134,23 +2152,24 @@ def update_craft_essences_js(ce_entries: List[dict], dry_run: bool = False):
     print(f"Successfully synchronized {len(ce_entries)} Craft Essences into {CE_DATA_JS}", file=sys.stderr)
 
 
+def load_equip_na_names(cache_dir: str, force: bool = False) -> Dict[str, str]:
+    """NA equip names keyed by both 4-digit collectionNo and Atlas id (NA-first display names)."""
+    try:
+        from servant_info_converter.export_servant_info import build_equip_na_names
+    except ImportError:
+        from scripts.servant_info_converter.export_servant_info import build_equip_na_names
+    try:
+        na_data = get_cached_json(cache_dir, "na_basic_equip.json", NA_BASIC_EQUIP_EXPORT_URL, force=force)
+        return build_equip_na_names(na_data)
+    except Exception as e:
+        print(f"  [WARN] NA basic_equip fetch failed, falling back to JP names/overrides: {e}", file=sys.stderr)
+        return {}
+
+
 def sync_craft_essences(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas"), force: bool = False, dry_run: bool = False):
     """Synchronize all permanent Craft Essences, trait registry, and their icons."""
     print("Checking Atlas Academy API for latest Craft Essence data...", file=sys.stderr)
-    na_url = NA_BASIC_EQUIP_EXPORT_URL
-    na_names = {}
-    try:
-        na_data = get_cached_json(cache_dir, "na_basic_equip.json", na_url, force=force)
-        for eq in na_data:
-            cno = eq.get("collectionNo", 0)
-            eid = str(eq.get("id")) if eq.get("id") else ""
-            name = eq.get("name", "").strip()
-            if cno:
-                na_names[f"{cno:04d}"] = name
-            if eid:
-                na_names[eid] = name
-    except Exception as e:
-        print(f"  [WARN] NA basic_equip fetch failed, falling back to JP names/overrides: {e}", file=sys.stderr)
+    na_names = load_equip_na_names(cache_dir, force)
 
     print("Loading bulk Craft Essence export (nice_equip_lang_en.json)...", flush=True, file=sys.stderr)
     equip_data = get_cached_json(cache_dir, "nice_equip_lang_en.json", EQUIP_EXPORT_URL, force=force)
@@ -2165,7 +2184,25 @@ def sync_craft_essences(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas
     try:
         sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
         from fetch_bordered_ces import sync_ces
-        sync_ces(force=force, dry_run=dry_run, cache_dir=cache_dir, equip_data=equip_data)
+        try:
+            from servant_info_converter.export_servant_info import (
+                build_equip_by_id,
+                collect_bond_equip_ids,
+            )
+        except ImportError:
+            from scripts.servant_info_converter.export_servant_info import (
+                build_equip_by_id,
+                collect_bond_equip_ids,
+            )
+        bond_ids = []
+        try:
+            nice_servants = get_cached_json(
+                cache_dir, "nice_servant_lore_lang_en.json", NICE_SERVANT_URL, force=force
+            )
+            bond_ids = sorted(collect_bond_equip_ids(nice_servants, build_equip_by_id(equip_data)))
+        except Exception as e:
+            print(f"  [WARN] Bond CE id scan failed; bond CE faces skipped: {e}", file=sys.stderr)
+        sync_ces(force=force, dry_run=dry_run, cache_dir=cache_dir, equip_data=equip_data, extra_ids=bond_ids)
     except Exception as e:
         print(f"Warning: CE icon sync failed: {e}", file=sys.stderr)
 

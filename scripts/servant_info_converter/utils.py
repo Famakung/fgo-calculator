@@ -229,6 +229,20 @@ def fmt_quest_field_target(fn, target):
     return f"only when on a {joined} field {target}"
 
 
+def insert_tval_into_target(target, tval_str):
+    """Weave a bracketed trait string into a party/enemy target phrase."""
+    for pattern, replacement in [
+        ("all allies", f"all {tval_str} allies"),
+        ("all enemies", f"all {tval_str} enemies"),
+        ("a single ally", f"a single {tval_str} ally"),
+        ("one enemy", f"one {tval_str} enemy"),
+        ("a single enemy", f"a single {tval_str} enemy"),
+    ]:
+        if pattern in target:
+            return target.replace(pattern, replacement, 1)
+    return f"{target} {tval_str}"
+
+
 def apply_tvals_target(target, tvals):
     if target in ("for yourself", "yourself"):
         return target
@@ -257,16 +271,7 @@ def apply_tvals_target(target, tvals):
         tval_str = f"[{' with '.join(trait_labels)}]"
     else:
         tval_str = f"[{trait_labels[0]}]"
-    for pattern, replacement in [
-        ("all allies", f"all {tval_str} allies"),
-        ("all enemies", f"all {tval_str} enemies"),
-        ("a single ally", f"a single {tval_str} ally"),
-        ("one enemy", f"one {tval_str} enemy"),
-        ("a single enemy", f"a single {tval_str} enemy"),
-    ]:
-        if pattern in target:
-            return target.replace(pattern, replacement, 1)
-    return f"{target} {tval_str}"
+    return insert_tval_into_target(target, tval_str)
 
 
 def fmt_trait_name(trait):

@@ -7,6 +7,7 @@ const CAPTURE_MENU_LABELS = {
   skill: "Save Skill as Image",
   passive: "Save Passive as Image",
   append: "Save Append as Image",
+  bondCE: "Save Bond CE as Image",
 };
 
 let _menuCleanup = null;
@@ -191,6 +192,21 @@ export const detailModalCaptureMethods = {
     if (restoreFocus) owner.focus({ preventScroll: true });
   },
 
+  // Capture clones mid-crossfade can ghost; pin the canonical layer and hide the alternate.
+  _freezeSwapLayers(root) {
+    if (!root || typeof root.querySelectorAll !== "function") return;
+    root.querySelectorAll(".servant-swap-a").forEach((el) => {
+      if (!el.style) return;
+      el.style.opacity = "1";
+      el.style.animation = "none";
+    });
+    root.querySelectorAll(".servant-swap-b").forEach((el) => {
+      if (!el.style) return;
+      el.style.opacity = "0";
+      el.style.animation = "none";
+    });
+  },
+
   async _saveCardAsPng(card) {
     if (card.classList.contains("f-capture-busy")) return;
     this._setCaptureStatus("");
@@ -226,6 +242,7 @@ export const detailModalCaptureMethods = {
             props.forEach((p) => el.style.removeProperty(p));
           });
           clone.querySelectorAll(".f-option-btn").forEach((el) => el.style.setProperty("white-space", "nowrap"));
+          this._freezeSwapLayers(clone);
         },
       });
       const svt = (this._modalState && this._modalState.svt) || {};

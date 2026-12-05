@@ -67,6 +67,24 @@ def extract_face_id(equip: dict) -> str:
     return match.group(1) if match else ""
 
 
+def _male_alt_faces(equip: dict) -> dict:
+    """Map male-master alternate equip id -> 8-digit face id from script.maleImage.faces.equip."""
+    script = equip.get("script")
+    male = script.get("maleImage") if isinstance(script, dict) else None
+    faces = male.get("faces") if isinstance(male, dict) else None
+    equip_faces = faces.get("equip") if isinstance(faces, dict) else None
+    if not isinstance(equip_faces, dict):
+        return {}
+    out = {}
+    for key, url in equip_faces.items():
+        if not str(key).isdigit() or not isinstance(url, str):
+            continue
+        match = re.search(r"f_(\d+)\.png", url)
+        if match:
+            out[str(key)] = match.group(1)
+    return out
+
+
 def _migrate_single_ce(cid: int, ce_id: str, dry_run: bool) -> bool:
     target_file = os.path.join(CE_DIR, f"{ce_id}.webp")
     candidates = [f"{cid:04d}.webp", f"{cid}.webp"]
@@ -151,6 +169,9 @@ def load_ce_face_map(
             face_id = extract_face_id(ce)
             if face_id:
                 face_map[s_id] = face_id
+        # Male-master alternate faces live in script.maleImage (not extraAssets, not top-level equips).
+        for alt_key, alt_face_id in _male_alt_faces(ce).items():
+            face_map[alt_key] = alt_face_id
 
     return CEFaceMap(face_map, cno_to_id=cno_to_id)
 
@@ -205,14 +226,20 @@ def download_and_convert(item):
 
 
 def sync_ces(
-    items_map=None, ids=None, workers=DEFAULT_WORKERS, force=False, dry_run=False, cache_dir=DEFAULT_CACHE_DIR, equip_data=None
+    items_map=None, ids=None, extra_ids=None, workers=DEFAULT_WORKERS, force=False, dry_run=False, cache_dir=DEFAULT_CACHE_DIR, equip_data=None
 ):
-    """Sync CE icons from Atlas Academy, skipping existing files if force=False."""
+    """Sync CE icons from Atlas Academy, skipping existing files if force=False.
+
+    `extra_ids` are Atlas equip IDs (e.g. servant bond CEs) added to the default active-CE set so
+    their bordered faces live in the same public/craft_essences/ directory.
+    """
     target_ids = None
     if items_map is None:
         face_map = load_ce_face_map(cache_dir=cache_dir, force=force, dry_run=dry_run, equip_data=equip_data)
         cno_to_id = getattr(face_map, "cno_to_id", {})
         target_ids = [cno_to_id.get(cid, cid) for cid in ids] if ids else load_active_ce_ids()
+        if extra_ids:
+            target_ids = list(dict.fromkeys([*target_ids, *(cno_to_id.get(cid, cid) for cid in extra_ids)]))
         items_map = {cid: face_map[cid] for cid in target_ids if cid in face_map}
 
     if target_ids is not None:

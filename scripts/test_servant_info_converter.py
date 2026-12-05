@@ -21,9 +21,12 @@ if str(SCRIPTS_DIR) not in sys.path:
 from servant_info_converter.export_servant_info import (  # noqa: E402
     extract_saint_graphs,
     extract_skill_icons,
+    build_bond_ces,
     build_servant_info_payload,
     build_skill_by_id,
     build_svt_by_id,
+    collect_bond_equip_ids,
+    collect_missing_inner_skill_ids,
     export_all_servant_info,
 )
 from servant_info_converter import export_servant_info as export_mod  # noqa: E402
@@ -753,6 +756,250 @@ class ServantInfoConverterTests(unittest.TestCase):
         self.assertEqual(set(fmt.keys()), {"profile", "slots", "formConfig"})
         for dup_key in ("skills", "noblePhantasms", "passives", "appendSkills"):
             self.assertNotIn(dup_key, fmt)
+
+    def _make_bond_equip(self, equip_id=9309050):
+        equip_fn = {
+            "funcId": 100,
+            "funcType": "addStateShort",
+            "funcTargetType": "self",
+            "funcTargetTeam": "player",
+            "buffs": [
+                {
+                    "id": 128,
+                    "type": "upDefence",
+                    "name": "DEF Up",
+                    "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_301.png",
+                    "vals": [],
+                }
+            ],
+            "svals": [
+                {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 30},
+                {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 50},
+            ],
+        }
+        return {
+            "id": equip_id,
+            "collectionNo": 1893,
+            "name": "Bond CE (JP-EN)",
+            "originalName": "\u7d46\u793c\u88c5",
+            "skills": [{"id": 9930001, "functions": [equip_fn]}],
+        }
+
+    def test_bond_ce_payload_na_name_multiword_class_and_icons(self):
+        svt = _make_standard_servant()
+        svt["className"] = "alterEgo"
+        svt["bondEquip"] = 9309050
+        equip = self._make_bond_equip()
+
+        payload = build_servant_info_payload(
+            svt,
+            svt_by_id={100100: svt},
+            skill_by_id={},
+            equip_by_id={9309050: equip},
+            equip_na_names={"9309050": "NA Bond CE Name"},
+        )
+        self._assert_clean_schema(payload)
+        bce = payload["bondCEs"][0]
+        self.assertEqual(bce["id"], 9309050)
+        self.assertEqual(bce["name"], "NA Bond CE Name")
+        self.assertEqual(bce["originalName"], "\u7d46\u793c\u88c5")
+        self.assertEqual(bce["equipLine"], "Only when equipped on Altria Pendragon (Alter Ego)")
+        self.assertTrue(any("Increase DEF" in eff for eff in bce["effects"]))
+        self.assertTrue(any("{{icon:bufficon_301}}" in eff for eff in bce["effects"]))
+
+    def test_bond_ce_payload_multiple_equips_ordered(self):
+        svt = _make_standard_servant()
+        svt["bondEquip"] = 9309050
+        svt["bondEquips"] = [9309050, 9311670]
+        equip_a = self._make_bond_equip(9309050)
+        equip_b = self._make_bond_equip(9311670)
+        equip_b["name"] = "Second Bond CE"
+        payload = build_servant_info_payload(
+            svt,
+            svt_by_id={100100: svt},
+            skill_by_id={},
+            equip_by_id={9309050: equip_a, 9311670: equip_b},
+            equip_na_names={},
+        )
+        ces = payload["bondCEs"]
+        self.assertEqual([c["id"] for c in ces], [9309050, 9311670])
+        self.assertEqual(ces[1]["name"], "Second Bond CE")
+        self.assertTrue(any("Increase DEF" in eff for eff in ces[1]["effects"]))
+
+    def test_bond_ce_payload_jp_only_equip_falls_back(self):
+        svt = _make_standard_servant()
+        svt["bondEquip"] = 9309051
+        equip = self._make_bond_equip(9309051)
+        payload = build_servant_info_payload(
+            svt,
+            svt_by_id={100100: svt},
+            skill_by_id={},
+            equip_by_id={9309051: equip},
+            equip_na_names={},
+        )
+        bce = payload["bondCEs"][0]
+        self.assertEqual(bce["name"], "Bond CE (JP-EN)")
+        self.assertEqual(bce["originalName"], "\u7d46\u793c\u88c5")
+        self.assertEqual(bce["equipLine"], "Only when equipped on Altria Pendragon (Saber)")
+
+    def test_bond_ce_omitted_without_bond_equip(self):
+        svt = _make_standard_servant()
+        payload = build_servant_info_payload(svt, svt_by_id={100100: svt}, skill_by_id={})
+        self.assertNotIn("bondCEs", payload)
+
+    def test_bond_ce_omitted_when_equip_missing_from_map(self):
+        svt = _make_standard_servant()
+        svt["bondEquip"] = 9309099
+        payload = build_servant_info_payload(
+            svt, svt_by_id={100100: svt}, skill_by_id={}, equip_by_id={}
+        )
+        self.assertNotIn("bondCEs", payload)
+
+    def test_collect_bond_equip_ids_only_playable(self):
+        std = _make_standard_servant()
+        std["bondEquip"] = 9309050
+        multi = _make_standard_servant()
+        multi["id"] = 800100
+        multi["bondEquip"] = 9309050
+        multi["bondEquips"] = [9309050, 9311670]
+        enemy = {"id": 999, "collectionNo": 0, "type": "enemyCollectionDetail", "bondEquip": 1}
+        self.assertEqual(collect_bond_equip_ids([std, multi, enemy]), {"9309050", "9311670"})
+
+    def _make_alt_bond_equip(self, equip_id=9310440, alt_id=9310450):
+        equip = self._make_bond_equip(equip_id)
+        equip["script"] = {
+            "maleImage": {
+                "faces": {
+                    "equip": {str(alt_id): f"https://static.atlasacademy.io/JP/Faces/f_{alt_id}0.png"}
+                }
+            }
+        }
+        return equip
+
+    def test_bond_ce_alt_id_read_from_script_dict_key(self):
+        svt = _make_standard_servant()
+        svt["bondEquip"] = 9310440
+        equip = self._make_alt_bond_equip()
+        bce = build_bond_ces(svt, {9310440: equip}, {}, FetchContext(), "U-Olga Marie")[0]
+        # alt id is the dict key (9310450), never the 8-digit face filename (93104500)
+        self.assertEqual(bce["altId"], 9310450)
+
+    def test_bond_ce_omits_alt_id_without_male_image(self):
+        svt = _make_standard_servant()
+        svt["bondEquip"] = 9309050
+        equip = self._make_bond_equip()
+        bce = build_bond_ces(svt, {9309050: equip}, {}, FetchContext(), "Arash")[0]
+        self.assertNotIn("altId", bce)
+
+    def test_bond_ce_ignores_valentine_script_male_image(self):
+        svt = _make_standard_servant()
+        svt["bondEquip"] = 9310440
+        equip = self._make_bond_equip(9310440)
+        equip["valentineScript"] = {
+            "maleImage": {
+                "faces": {"equip": {"9310451": "https://static.atlasacademy.io/JP/Faces/f_93104510.png"}}
+            }
+        }
+        bce = build_bond_ces(svt, {9310440: equip}, {}, FetchContext(), "X")[0]
+        self.assertNotIn("altId", bce)
+
+    def test_collect_bond_equip_ids_includes_male_alt_ids_for_playable(self):
+        std = _make_standard_servant()
+        std["bondEquip"] = 9310440
+        equip = self._make_alt_bond_equip()
+        ids = collect_bond_equip_ids([std], equip_by_id={9310440: equip})
+        self.assertEqual(ids, {"9310440", "9310450"})
+
+    def test_collect_bond_equip_ids_skips_alt_for_non_playable(self):
+        enemy = {"id": 999, "collectionNo": 0, "type": "enemyCollectionDetail", "bondEquip": 9310440}
+        equip = self._make_alt_bond_equip()
+        ids = collect_bond_equip_ids([enemy], equip_by_id={9310440: equip})
+        self.assertEqual(ids, set())
+
+    def test_extract_buff_icons_includes_bond_equip_skills(self):
+        from servant_info_converter.export_servant_info import extract_buff_icons
+
+        svt = _make_standard_servant()
+        svt["bondEquip"] = 9309050
+        equip = self._make_bond_equip()
+        urls = extract_buff_icons(svt, None, None, equip_by_id={9309050: equip})
+        self.assertEqual(
+            urls["bufficon_301.webp"],
+            "https://static.atlasacademy.io/JP/BuffIcons/bufficon_301.png",
+        )
+
+    def _make_dead_function_equip(self, equip_id=9309200, inner_id=990364):
+        return {
+            "id": equip_id,
+            "collectionNo": 210,
+            "name": "Sacred Devotion",
+            "originalName": "\u8056\u306a\u308b\u732e\u8eab",
+            "skills": [
+                {
+                    "id": 990363,
+                    "functions": [
+                        {
+                            "funcId": 3415,
+                            "funcType": "addState",
+                            "funcTargetType": "self",
+                            "buffs": [
+                                {
+                                    "id": 196,
+                                    "type": "deadFunction",
+                                    "name": "Activate on Defeat (Buff)",
+                                    "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_306.png",
+                                    "vals": [{"id": 3004, "name": "buffPositiveEffect"}],
+                                }
+                            ],
+                            "svals": [
+                                {"Rate": 1000, "Turn": -1, "Count": -1, "Value": inner_id, "Value2": 1}
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+
+    def test_bond_ce_dead_function_inner_skill_discovered_and_expanded(self):
+        svt = _make_standard_servant()
+        svt["bondEquip"] = 9309200
+        equip = self._make_dead_function_equip()
+        inner_skill = {
+            "id": 990364,
+            "functions": [
+                {
+                    "funcId": 100,
+                    "funcType": "gainHp",
+                    "funcTargetType": "ptOther",
+                    "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 5000}],
+                },
+                {
+                    "funcId": 101,
+                    "funcType": "subState",
+                    "funcTargetType": "ptOther",
+                    "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 0}],
+                },
+            ],
+        }
+
+        # The on-defeat inner skill id must be discovered for the fetch pipeline.
+        missing = collect_missing_inner_skill_ids(
+            [svt], svt_by_id={100100: svt}, skill_by_id={}, equip_by_id={9309200: equip}
+        )
+        self.assertIn("990364", missing)
+
+        # With the inner skill available, the bond CE expands it instead of the bare fallback.
+        ctx = FetchContext(fetch_inner_skill=lambda sid: inner_skill if str(sid) == "990364" else None)
+        bce = build_bond_ces(svt, {9309200: equip}, {}, ctx, "Arash")[0]
+        joined = " ".join(bce["effects"])
+        self.assertNotIn("[Activate on Defeat]", joined)
+        self.assertIn("when defeated", joined)
+        self.assertIn("Restore HP by 5000", joined)
+        self.assertIn("Remove Debuffs", joined)
+
+    def test_class_display_name_covers_nonstandard_beasts(self):
+        self.assertEqual(export_mod._class_display_name("beastEresh"), "Beast")
+        self.assertEqual(export_mod._class_display_name("unBeastOlgaMarie"), "Un-Beast")
 
     def test_export_all_writes_only_playable_servants_and_sync_integration(self):
         std = _make_standard_servant()
@@ -2130,6 +2377,23 @@ class ServantInfoConverterTests(unittest.TestCase):
             "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 1000}],
         }
         self.assertEqual(fmt_function(qsh_fn), "Increase DEF by 100% (3 turns) if [Invincible] for yourself")
+
+        # Target-trait filter: script INDIVIDUALITIE on a party target weaves into the target phrase
+        evt_target_fn = {
+            "funcId": 23301,
+            "funcType": "addState",
+            "funcTargetType": "ptFull",
+            "funcTargetTeam": "playerAndEnemy",
+            "functvals": [],
+            "funcquestTvals": [],
+            "buffs": [{"id": 120, "type": "upDefence", "name": "DEF Up", "script": {"INDIVIDUALITIE": {"id": 304, "name": "alignmentEvil"}}}],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 300}],
+        }
+        self.assertEqual(fmt_function(evt_target_fn), "Increase DEF by 30% (3 turns) for all [Evil] allies")
+
+        # Same buff on self keeps the "if [Trait] for yourself" self-condition phrasing
+        evt_self_fn = dict(evt_target_fn, funcTargetType="self")
+        self.assertEqual(fmt_function(evt_self_fn), "Increase DEF by 30% (3 turns) if [Evil] for yourself")
 
         # Nemo/Noah ParamAddOpIndividualityAndCheck + INDIVIDUALITIE_OR
         nemo_crit = {

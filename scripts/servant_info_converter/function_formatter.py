@@ -27,6 +27,7 @@ from .utils import (
     apply_card_prefix,
     is_demerit,
     apply_tvals_target,
+    insert_tval_into_target,
     fmt_trait_name,
     fmt_quest_field_target,
     fmt_val_range,
@@ -889,7 +890,9 @@ def _fmt_buff_script_indv(buff, target, ctx) -> str:
         label = TRAIT_ID_LABELS.get(indv["id"], fmt_trait_name(indv))
         if indv.get("id") in FIELD_TRAITS:
             return f"only when {prefix}on a [{label}] field {target}"
-        return f"if {prefix}[{label}] {target}"
+        if target in ("for yourself", "yourself"):
+            return f"if {prefix}[{label}] {target}"
+        return insert_tval_into_target(target, f"{prefix}[{label}]")
 
     indv_or = [t for t in script.get("INDIVIDUALITIE_OR", []) if t.get("id") not in INDIVIDUALITIE_IGNORE]
     if not indv_or:
@@ -931,7 +934,9 @@ def _fmt_buff_script_indv(buff, target, ctx) -> str:
     joined = ", ".join(labels[:-1]) + f" or {labels[-1]}" if len(labels) > 2 else " or ".join(labels)
     if has_internal_field_check:
         return f"only when {joined} is on field {target}"
-    return f"if {joined} {target}"
+    if target in ("for yourself", "yourself"):
+        return f"if {joined} {target}"
+    return insert_tval_into_target(target, joined)
 
 
 def _resolve_core_context(fn, sv_start=None, sv_end=None, ctx=None) -> _CoreCtx | None:

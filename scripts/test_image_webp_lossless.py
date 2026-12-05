@@ -323,6 +323,26 @@ class TestWebPLosslessVerification(unittest.TestCase):
             self.assertFalse(ok)
             self.assertFalse(os.path.exists(dest_fail))
 
+    def test_load_ce_face_map_registers_male_alt_faces(self):
+        """Male-master alternate faces in equip script.maleImage must land in the face map."""
+        equip_data = [
+            {
+                "id": 9310440,
+                "collectionNo": 2401,
+                "extraAssets": {
+                    "faces": {"equip": {"9310440": "https://static.atlasacademy.io/JP/Faces/f_93104400.png"}}
+                },
+                "script": {
+                    "maleImage": {
+                        "faces": {"equip": {"9310450": "https://static.atlasacademy.io/JP/Faces/f_93104500.png"}}
+                    }
+                },
+            }
+        ]
+        face_map = ce_sync.load_ce_face_map(equip_data=equip_data, dry_run=True)
+        self.assertEqual(face_map["9310440"], "93104400")
+        self.assertEqual(face_map["9310450"], "93104500")
+
     def test_ce_url_retry_and_fallback(self):
         """Verify CE download tries bordered URL, retries on failure, then falls back to plain URL."""
         png_bytes, _ = create_test_image_bytes()
@@ -387,6 +407,23 @@ class TestFetchBorderedCesCli(unittest.TestCase):
         self.assertTrue(ok)
         self.assertEqual(out.getvalue(), "")
         self.assertIn("No download needed", err.getvalue())
+
+    def test_sync_ces_extra_ids_are_added_to_active_set(self):
+        face_map = ce_sync.CEFaceMap({"9309050": "93090500", "0001": "00000001"})
+        processed = []
+
+        def fake_download(item):
+            processed.append(item[0])
+            return (item[0], True, "DRY_RUN", "url")
+
+        with patch.object(ce_sync, "load_ce_face_map", return_value=face_map), patch.object(
+            ce_sync, "load_active_ce_ids", return_value=["0001"]
+        ), patch.object(ce_sync, "download_and_convert", side_effect=fake_download):
+            ok = ce_sync.sync_ces(extra_ids=["9309050"], force=True)
+
+        self.assertTrue(ok)
+        self.assertIn("9309050", processed)
+        self.assertIn("0001", processed)
 
 
 def main():

@@ -250,6 +250,62 @@ export const detailModalCombatMethods = {
     effectsContainer.replaceChildren(ul);
   },
 
+  _buildBondCeCard(bondCEs) {
+    const ces = (Array.isArray(bondCEs) ? bondCEs : [bondCEs]).filter((ce) => ce && ce.id);
+    const card = DOMFactory.el("div", "f-section-box");
+    card._slot = { type: "bondCE" };
+
+    const header = DOMFactory.el("div", "f-section-header");
+    const titleWrap = DOMFactory.el("span", "f-section-title");
+    const titleText = DOMFactory.el("span", "f-title-text");
+    const names = ces.map((ce) => ce.name).filter(Boolean);
+    titleText.textContent = `Bond Craft Essence (${names.join(" / ")})`;
+    titleWrap.appendChild(titleText);
+    header.appendChild(titleWrap);
+    card.appendChild(header);
+
+    ces.forEach((bondCE) => {
+      card.appendChild(DOMFactory.el("div", "f-section-separator", { "aria-hidden": "true" }));
+      const body = DOMFactory.el("div", "f-bond-ce-body");
+      const effects = DOMFactory.el("div", "f-bond-ce-effects");
+      body.append(this._buildBondCePortrait(bondCE), effects);
+      card.appendChild(body);
+      this._renderEffectsList(effects, bondCE.effects, EMPTY_EFFECTS_FALLBACK.bondCE);
+    });
+
+    if (typeof this._attachCaptureMenu === "function") this._attachCaptureMenu(card);
+    return card;
+  },
+
+  _buildBondCePortrait(bondCE) {
+    const src = `craft_essences/${bondCE.id}.webp?v=${IMAGE_VERSION}`;
+    const alt = `${bondCE.name} Bond Craft Essence card`;
+    if (!bondCE.altId) {
+      const img = DOMFactory.el("img", "servant-info-portrait", {
+        src,
+        alt,
+        loading: "lazy",
+        decoding: "async",
+      });
+      img.addEventListener("error", () => {
+        img.hidden = true;
+      });
+      return img;
+    }
+    const wrap = DOMFactory.createSwapImg({
+      src,
+      altSrc: `craft_essences/${bondCE.altId}.webp?v=${IMAGE_VERSION}`,
+      className: "servant-info-portrait",
+      attrs: { alt },
+    });
+    wrap.querySelectorAll("img").forEach((img) => {
+      img.addEventListener("error", () => {
+        img.hidden = true;
+      });
+    });
+    return wrap;
+  },
+
   _getTiersUpToActive(slot, activeTier, formIdx, modalState) {
     const validTiers = this._getSupportedTiersForForm(slot, formIdx, modalState);
     const maxTier = Number(activeTier) || 0;

@@ -34,7 +34,7 @@
   border-radius: 4px;
   object-fit: contain;
   flex-shrink: 0;
-  background: var(--card);
+  background: transparent;
 }
 .servant-info-hero [hidden] {
   display: none;
@@ -169,6 +169,28 @@
   height: 0;
   border-top: 2px solid var(--border);
   flex-shrink: 0;
+}
+.f-bond-ce-body {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.f-bond-ce-effects {
+  flex: 1;
+  min-width: 0;
+}
+.f-bond-ce-body .servant-swap-wrap {
+  height: var(--servant-portrait-h);
+  aspect-ratio: 142 / 155;
+  flex-shrink: 0;
+  position: relative;
+  background: transparent;
+}
+.f-bond-ce-body .servant-swap-wrap .servant-info-portrait {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
 }
 .f-section-title {
   font-size: 0.9rem;
