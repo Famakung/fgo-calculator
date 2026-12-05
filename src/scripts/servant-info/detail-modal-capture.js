@@ -229,16 +229,9 @@ export const detailModalCaptureMethods = {
 
   _prepareCaptureClone(clone) {
     if (!clone || typeof clone.querySelectorAll !== "function") return;
-    const props = [
-      "width",
-      "height",
-      "min-width",
-      "min-height",
-      "inline-size",
-      "block-size",
-      "min-inline-size",
-      "min-block-size",
-    ];
+    // Strip horizontal sizing (physical + logical) so inlined widths cannot cause early wrap under html { zoom };
+    // keep vertical sizing and min-* floors so no element collapses.
+    const props = ["width", "inline-size"];
     clone.querySelectorAll("*").forEach((el) => {
       if (el.tagName === "IMG" || !el.style) return;
       props.forEach((p) => el.style.removeProperty(p));
