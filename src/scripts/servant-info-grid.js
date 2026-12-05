@@ -30,7 +30,7 @@ export const ServantInfoGrid = {
     npTypeFilters: [],
     npEffectFilters: [],
     sortBy: "id",
-    sortOrder: "asc",
+    sortOrder: "desc",
     currentPage: 1,
   },
 
