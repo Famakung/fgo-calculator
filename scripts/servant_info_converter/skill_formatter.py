@@ -19,6 +19,8 @@ from .utils import (
 from .context import FetchContext
 from .function_formatter import (
     _buff_icon_token,
+    _guts_activation_str,
+    _guts_stackable_label,
     fmt_function,
     fmt_function_stacked,
     fmt_delay_fn,
@@ -909,10 +911,15 @@ def _fmt_passive_skill_list(passives, ctx=None) -> list:
                 card_prefix = get_card_prefix(bufs[0]).strip()
                 prefix_tag = f" [{card_prefix}]" if card_prefix else ""
                 val_str = f" by {sv0.get('Value', '')}" if sv0.get("Value") else ""
-                cond = fmt_condition(sv0.get("Turn", -1), sv0.get("Count", -1))
+                cond = fmt_condition(
+                    sv0.get("Turn", -1),
+                    sv0.get("Count", -1),
+                    extra=_guts_stackable_label(fn, bufs[0]),
+                )
+                activation = _guts_activation_str(sv0, sv0)
                 tok = _buff_icon_token(bufs[0])
                 icon_part = f" {tok}" if tok else ""
-                line = f"Apply Guts{prefix_tag}{icon_part}{val_str}{' ' + cond if cond else ''}"
+                line = f"Apply Guts{prefix_tag}{icon_part}{val_str}{activation}{' ' + cond if cond else ''}"
                 if k + 1 < len(sk_fns):
                     nb = sk_fns[k + 1].get("buffs", [])
                     if nb and nb[0]["type"] == "guts" and not nb[0].get("ckOpIndv"):

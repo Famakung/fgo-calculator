@@ -1674,6 +1674,29 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
     return template, divisor, is_pct
 
 
+def _guts_mutual_exclusion(fn) -> bool:
+    """True when a stackable Guts excludes activation-chance Guts (trait 2941)."""
+    tvals = fn.get("functvals") or []
+    return len(tvals) == 1 and tvals[0].get("id") == 2941 and bool(tvals[0].get("negative"))
+
+
+def _guts_stackable_label(fn, buff) -> str | None:
+    """Official stackable-Guts qualifier, or None when the Guts does not stack."""
+    if buff.get("buffGroup") != 0 and "重複可能" not in (buff.get("detail") or ""):
+        return None
+    if _guts_mutual_exclusion(fn):
+        return "stackable with Guts states other than those with an activation chance"
+    return "stackable with other Guts"
+
+
+def _guts_activation_str(sv0, sv9) -> str:
+    """Inline ' with N% activation chance' for UseRate<1000 Guts, else ''."""
+    ur0, ur9 = sv0.get("UseRate", 1000), sv9.get("UseRate", 1000)
+    if ur0 < 1000 or ur9 < 1000:
+        return f" with {fmt_val_range(abs(ur0), abs(ur9), 10, False)}% activation chance"
+    return ""
+
+
 def _render_buff_template(
     core, buff, buff_type_str, entry, template, divisor, is_pct, config, hp_cond
 ):
@@ -1748,6 +1771,17 @@ def _render_buff_template(
         if config and config.get("use_rate_prefix")
         else ""
     )
+    guts_activation = ""
+    guts_cond_str = core.cond_str
+    if buff_type_str in ("guts", "gutsRatio"):
+        _guts_cond = fmt_condition(
+            core.sv0.get("Turn", -1),
+            core.sv0.get("Count", -1),
+            core.sv9.get("Turn", -1),
+            extra=_guts_stackable_label(core.fn, buff),
+        )
+        guts_cond_str = f" {_guts_cond}" if _guts_cond else ""
+        guts_activation = _guts_activation_str(core.sv0, core.sv9)
     if divisor == 0:
         _cond = core.oc_times_cond if core.oc_times_cond else core.cond_str
         res = f"{rate_prefix}{template}{_cond}{core.oc_times_tag}{op_cond_str}{hp_cond} {_target}{core.on_field_str}{demerit_suffix}".strip().replace(
@@ -1850,11 +1884,11 @@ def _render_buff_template(
         and ratio_hp_low is None
         and ratio_hp_high is None
     ):
-        res = f"{rate_prefix}{template.replace(' by {val}', '')}{core.cond_str}{op_cond_str}{hp_cond} {_target}{core.on_field_str}{demerit_suffix}".strip().replace(
+        res = f"{rate_prefix}{template.replace(' by {val}', '')}{guts_activation}{guts_cond_str}{op_cond_str}{hp_cond} {_target}{core.on_field_str}{demerit_suffix}".strip().replace(
             "  ", " "
         )
         return None if "{traits}" in res else res
-    res = f"{rate_prefix}{template.replace('{val}', str(val_str))}{core.cond_str}{op_cond_str}{hp_cond} {_target}{core.on_field_str}{demerit_suffix}".strip().replace(
+    res = f"{rate_prefix}{template.replace('{val}', str(val_str))}{guts_activation}{guts_cond_str}{op_cond_str}{hp_cond} {_target}{core.on_field_str}{demerit_suffix}".strip().replace(
         "  ", " "
     )
     return None if "{traits}" in res else res
@@ -2347,6 +2381,7 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
         ("UseRate" in sv0 or "UseRate" in sv9)
         and buff_type not in TRIGGER_INFO
         and buff_type not in _RATE_PREFIX_EXEMPT_BUFFS
+        and buff_type not in ("guts", "gutsRatio")
     ):
         ur0, ur9 = sv0.get("UseRate", 1000), sv9.get("UseRate", 1000)
         if ur0 < 1000 or ur9 < 1000:
@@ -2368,7 +2403,9 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
                 )
                 result = f"{trig_prefix}{lowered}"
     tvals = fn.get("functvals", [])
-    if tvals:
+    if tvals and not (
+        buff_type in ("guts", "gutsRatio") and _guts_mutual_exclusion(fn)
+    ):
         if fn.get("funcTargetType", "") in (
             "self",
             "selfOnly",
