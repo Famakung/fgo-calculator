@@ -50,7 +50,7 @@ import ServantFilterModal from "../common/ServantFilterModal.astro";
                 <span class="cefilter-sort-order-icon">&#9650;</span>
               </button>
             </div>
-            <div class="servant-picker-grid grid-sm servant-picker-grid--servant" id="servantPickerGrid"></div>
+            <div class="servant-picker-grid grid-sm servant-picker-grid--servant" id="servantPickerGrid" role="list" aria-labelledby="servantModalTitle"></div>
             <div class="cefilter-modal-footer" id="servantModalFooter" hidden>
               <div class="cefilter-modal-footer-left">
                 <button type="button" class="cefilter-footer-btn" id="servantModalDefaultBtn">Default</button>
@@ -101,7 +101,7 @@ import ServantFilterModal from "../common/ServantFilterModal.astro";
               </button>
             </div>
             <div id="ceFilterArea"></div>
-            <div class="servant-picker-grid grid-sm servant-picker-grid--ce" id="cePickerGrid"></div>
+            <div class="servant-picker-grid grid-sm servant-picker-grid--ce" id="cePickerGrid" role="list" aria-labelledby="ceModalTitle"></div>
           </div>
         </div>
 

@@ -177,6 +177,11 @@ html[data-theme="dark"] .ce-filter-picker-item.selected {
   overflow-y: auto;
   flex: 1;
 }
+/* Grid cell that carries the list semantics around the interactive item; min-width:0 keeps it inside its
+   track the way the item itself did. */
+.servant-picker-listitem {
+  min-width: 0;
+}
 .servant-picker-item {
   content-visibility: auto;
   contain-intrinsic-size: auto 136px;

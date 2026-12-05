@@ -1,5 +1,17 @@
 import { TIERS, TIER_FIELDS } from "../constants.js";
 
+/* Version of the client persistence shape. Payloads write `_v: STORAGE_SCHEMA_VERSION`; a load
+   accepts that value or an unversioned legacy payload, and refuses any other version. */
+export const STORAGE_SCHEMA_VERSION = 1;
+
+/* Strict numeric coercion shared by clamp and validateStorageData: numbers pass through, non-blank
+   numeric strings parse, everything else (booleans, arrays, objects, blank strings) is NaN. */
+function strictNumber(value) {
+  if (typeof value === "number") return value;
+  if (typeof value === "string" && value.trim() !== "") return Number(value);
+  return NaN;
+}
+
 export const Schema = {
   tier: {
     Need: { min: 0, max: 999999, default: 0 },
@@ -16,9 +28,11 @@ export const Schema = {
 
 export const Validator = {
   clamp(value, min, max) {
-    const num = parseFloat(value);
-    if (isNaN(num)) return min;
-    return Math.min(max, Math.max(min, num));
+    const num = strictNumber(value);
+    if (Number.isNaN(num)) return min;
+    const clamped = Math.min(max, Math.max(min, num));
+    // Normalize -0 so a caller never receives a signed zero from a bound.
+    return clamped === 0 ? 0 : clamped;
   },
 
   validate(value, schema) {
@@ -27,6 +41,11 @@ export const Validator = {
 
   validateStorageData(data) {
     if (!data || typeof data !== "object" || Array.isArray(data)) {
+      return null;
+    }
+    /* Legacy payloads carry no `_v` and stay loadable; any other version is refused rather than
+       silently misread as the current shape. */
+    if (data._v !== undefined && data._v !== STORAGE_SCHEMA_VERSION) {
       return null;
     }
     const allowedKeys = [
@@ -38,8 +57,8 @@ export const Validator = {
     const sanitized = {};
     for (const key of allowedKeys) {
       if (key in data) {
-        const num = parseFloat(data[key]);
-        if (!isNaN(num)) {
+        const num = strictNumber(data[key]);
+        if (!Number.isNaN(num)) {
           sanitized[key] = num;
         }
       }

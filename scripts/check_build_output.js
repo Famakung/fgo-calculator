@@ -115,6 +115,25 @@ function styleBodies(html) {
     .join("\n");
 }
 
+// A rendered `style=` attribute is dead styling: the CSP style-src carries no
+// 'unsafe-inline'/'unsafe-hashes', only 'self' plus hashed <style> bodies. CSSOM
+// writes (el.style.prop, el.style.cssText) are not attributes and stay allowed.
+// Strip comments and script/style bodies first, then match opening tags with a
+// quote-aware pattern so a `>` inside an attribute value cannot truncate the tag;
+// quoted values are blanked before the style= test so text inside an unrelated
+// attribute (title="foo style=bar") is not read as an attribute.
+export function styleAttributeHits(html) {
+  const markup = html
+    .replace(/<!--[\s\S]*?-->/g, "")
+    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "");
+  const hits = [];
+  for (const match of markup.matchAll(/<[a-z](?:"[^"]*"|'[^']*'|[^>"'])*>/gi)) {
+    if (/[\s/]style\s*=/i.test(match[0].replace(/=\s*(?:"[^"]*"|'[^']*')/g, '=""'))) hits.push(match[0]);
+  }
+  return hits;
+}
+
 // Every rule that sets `display` on a sub-panel itself (not on something inside it). A crude split
 // on `}` is enough for these flat rules; the `@media … {` that survives the split is stripped.
 function panelDisplayRules(css) {
@@ -176,6 +195,7 @@ export function checkBuildOutput({
   }
 
   const m = measure(distDir);
+  const pageHtml = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
 
   for (const name of REQUIRED_CHUNKS) {
     if (!m.chunks.includes(name)) assertions.push(`missing chunk: ${name}`);
@@ -197,7 +217,7 @@ export function checkBuildOutput({
 
   const expectedPanel = SUBTAB_PANEL_DISPLAY_RULES.map(([sel, display]) => panelEntry(sel, display)).sort();
   for (const [label, readCss] of [
-    ["dist/index.html", () => styleBodies(fs.readFileSync(path.join(distDir, "index.html"), "utf8"))],
+    ["dist/index.html", () => styleBodies(pageHtml)],
     ["src/styles/*.css", () => styleFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n")],
   ]) {
     let css;
@@ -235,6 +255,13 @@ export function checkBuildOutput({
     if (swSrc.includes("__FGO_MEDIA_VERSION__")) {
       assertions.push("dist/sw.js still contains unstamped __FGO_MEDIA_VERSION__ placeholder");
     }
+  }
+
+  const styleAttributes = styleAttributeHits(pageHtml);
+  if (styleAttributes.length) {
+    assertions.push(
+      `inline style= attribute blocked by the CSP style-src in dist/index.html: ${styleAttributes[0].slice(0, 120)}`,
+    );
   }
 
   function staticImportsOf(chunkName, distDir) {

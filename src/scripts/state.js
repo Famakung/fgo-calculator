@@ -1,5 +1,5 @@
 import { TIERS, TIER_FIELDS, STORAGE_KEY } from "./constants.js";
-import { Schema, Validator } from "./domain.js";
+import { Schema, Validator, STORAGE_SCHEMA_VERSION } from "./domain.js";
 
 export const StateManager = {
   createInitial() {
@@ -79,7 +79,7 @@ export const Persistence = {
   save(state) {
     try {
       const data = {
-        _v: 1,
+        _v: STORAGE_SCHEMA_VERSION,
         ...TIERS.flatMap((tier) =>
           TIER_FIELDS.map((field) => ({
             [`${tier}${field}`]: state.tiers[tier][field.toLowerCase()],

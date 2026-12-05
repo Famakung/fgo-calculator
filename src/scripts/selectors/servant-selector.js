@@ -281,7 +281,7 @@ export const ServantSelector = {
     return img;
   },
 
-  _createGridItem(servant) {
+  _createGridItem(servant, index, total) {
     const classes = this._multi
       ? ["servant-picker-item", "ce-filter-picker-item", ...(this._selectedIds.has(servant.id) ? ["selected"] : [])]
       : "servant-picker-item";
@@ -294,7 +294,15 @@ export const ServantSelector = {
     bindClickableItem(item, () =>
       this._multi ? this._handleMultiItemClick(item, servant.id) : this._handleSingleItemClick(servant),
     );
-    return item;
+    /* The interactive item is a button, and aria-setsize/aria-posinset are only valid on listitem, so the
+       list semantics live on a wrapper cell. */
+    const cell = DOMFactory.el("div", "servant-picker-listitem", {
+      role: "listitem",
+      "aria-setsize": String(total),
+      "aria-posinset": String(index + 1),
+    });
+    cell.appendChild(item);
+    return cell;
   },
 
   renderGrid(servants) {
@@ -308,7 +316,7 @@ export const ServantSelector = {
       this._virtualGrid = createVirtualGrid({
         container: grid,
         itemHeight: 136,
-        renderItem: (servant) => this._createGridItem(servant),
+        renderItem: (servant, index, total) => this._createGridItem(servant, index, total),
       });
     }
     this._virtualGrid.setItems(servants);

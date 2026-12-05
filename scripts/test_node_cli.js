@@ -149,3 +149,38 @@ test("check_build_output exposes measure and a decoupled checkBuildOutput", { sk
   assert.equal(probe.arrays, true);
   assert.equal(probe.assertions, 0);
 });
+
+test("check_build_output flags inline style= attributes but not CSSOM or code", () => {
+  const cases = {
+    doubleQuotedAttr: '<div class="a" style="color:red">x</div>',
+    singleQuotedAttr: "<img src=\"i\" style='width:1px'>",
+    unquotedAttr: "<div style=color:red>x</div>",
+    newlineAttr: '<div\n  style="x:1">x</div>',
+    gtInsideValue: '<div title="a > b" style="color:red">x</div>',
+    dataStyle: '<div data-style="x" class="style-thing">x</div>',
+    styleInOtherAttr: '<div title="foo style=bar">x</div>',
+    cssSelector: '<style>[style="color:red"]{color:red}</style>',
+    jsString: '<script>el.setAttribute("style","c")</script>',
+    htmlComment: '<!-- <div style="color:red">x</div> -->',
+    textOnly: "<p>style= is not an attribute here</p>",
+  };
+  const r = runSnippet(
+    "check_build_output.js",
+    `const f = m.styleAttributeHits;\nconst cases = ${JSON.stringify(cases)};\n` +
+      "process.stdout.write(JSON.stringify(Object.fromEntries(Object.entries(cases).map(([k, v]) => [k, f(v).length]))));",
+  );
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), {
+    doubleQuotedAttr: 1,
+    singleQuotedAttr: 1,
+    unquotedAttr: 1,
+    newlineAttr: 1,
+    gtInsideValue: 1,
+    dataStyle: 0,
+    styleInOtherAttr: 0,
+    cssSelector: 0,
+    jsString: 0,
+    htmlComment: 0,
+    textOnly: 0,
+  });
+});
