@@ -141,10 +141,11 @@ class MockElement {
     return this._findAll(selector);
   }
   _findAll(selector) {
-    const isClass = selector.startsWith(".");
+    const all = selector === "*";
+    const isClass = !all && selector.startsWith(".");
     const target = isClass ? selector.slice(1) : selector.toUpperCase();
     const matches = (child) =>
-      isClass ? child.classList && child.classList.contains(target) : child.tagName === target;
+      all || (isClass ? child.classList && child.classList.contains(target) : child.tagName === target);
     const out = [];
     const walk = (node) => {
       if (!node || !Array.isArray(node.children)) return;
@@ -338,6 +339,45 @@ test("capture clone freezes swap layers to the canonical portrait", () => {
   assert.equal(layerB.style.opacity, "0", "alternate layer hidden");
   assert.equal(layerA.style.animation, "none");
   assert.equal(layerB.style.animation, "none");
+});
+
+// Emulate modern-screenshot inlining both the physical (width/height) and logical (inline-size/block-size) size forms.
+function captureSizingStyle(init = {}) {
+  const style = {
+    removeProperty: (p) => delete style[p],
+    setProperty: (p, v) => {
+      style[p] = v;
+    },
+    ...init,
+  };
+  return style;
+}
+
+test("capture clone strips horizontal width/inline-size and keeps vertical sizing and min-* floors", () => {
+  const header = new MockElement("div");
+  header.classList.add("f-section-header");
+  header.style = captureSizingStyle({
+    width: "768px",
+    height: "32px",
+    "min-width": "auto",
+    "min-height": "32px",
+    "inline-size": "768px",
+    "block-size": "32px",
+    "min-inline-size": "auto",
+    "min-block-size": "32px",
+  });
+  const clone = new MockElement("div");
+  clone.appendChild(header);
+
+  detailModalCaptureMethods._prepareCaptureClone(clone);
+
+  assert.equal(header.style.width, undefined, "physical width stripped so inlined widths cannot force early wrap");
+  assert.equal(header.style["inline-size"], undefined, "logical inline-size stripped (same early-wrap guard)");
+  assert.equal(header.style.height, "32px", "physical height kept");
+  assert.equal(header.style["block-size"], "32px", "logical block-size kept");
+  assert.equal(header.style["min-height"], "32px", "min-height floor kept so a short NP header cannot collapse");
+  assert.equal(header.style["min-block-size"], "32px", "logical min floor kept");
+  assert.equal(header.style["min-width"], "auto", "min-width kept");
 });
 
 test("Bond CE card falls back when effects are empty and has zero inline style attributes", () => {
