@@ -215,7 +215,6 @@ test("_openDetailModal: awaits only JSON, loads only visible images on-demand, a
     const requestedSrcs = createdImages.map((img) => img.getAttribute("src"));
     assert.deepEqual(requestedSrcs, [
       `servants/100100/000.webp?v=${IMAGE_VERSION}`,
-      "icons/classes/saber.webp",
       `saint_graphs/100100a@1.webp?v=${IMAGE_VERSION}`,
     ]);
     assert.equal(

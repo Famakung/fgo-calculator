@@ -1,7 +1,3 @@
-import { CLASS_FILTERS } from "../constants.js";
-
-export const KNOWN_CLASS_ICONS = new Set([...CLASS_FILTERS.standard, ...CLASS_FILTERS.extra].map((c) => c.icon));
-
 export const OPTION_TRANSLATIONS = {
   消費しない: "Do not expend",
   "10個消費する": "Expend 10 Critical Stars",
@@ -67,24 +63,7 @@ export function formatNumber(val) {
 }
 
 export function getRarityStars(rarity) {
-  const r = parseInt(rarity, 10) || 0;
-  return r > 0 ? "\u2605".repeat(r) : "0\u2605";
-}
-
-export function getRarityBadgeClass(rarity) {
-  const r = parseInt(rarity, 10) || 0;
-  if (r >= 4) return "badge-rarity-gold";
-  if (r === 3) return "badge-rarity-silver";
-  if (r >= 1) return "badge-rarity-bronze";
-  return "badge-rarity-0";
-}
-
-export function resolveClassIconKey(className) {
-  if (!className) return null;
-  const key = String(className).toLowerCase().replace(/\s+/g, "");
-  if (key.startsWith("beast") || key === "olgamarie") return "beast";
-  if (key === "loregrandcaster") return "caster";
-  return KNOWN_CLASS_ICONS.has(key) ? key : null;
+  return `\u2605${Number(rarity) || 0}`;
 }
 
 export { formatServantNo } from "../presentation.js";
