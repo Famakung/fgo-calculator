@@ -81,7 +81,7 @@ Servant and CE images append `?v=${IMAGE_VERSION}` from `constants.js` (also inj
 
 Generated JSON read at runtime (`data/*.json`, `servant_info/*.json`) instead appends `?v=<manifest.version>` through `dataUrl()` (`src/scripts/asset-url.js`), which reads `<html data-data-version>` filled by `BaseLayout.astro` from `public/data/manifest.json`. An empty version falls back to the plain `assetUrl()` path so Node/`astro build` frontmatter stays safe, and `public/sw.js` keys data JSON on `url.pathname`, so the query never breaks a cache match.
 
-Client persistence (`fgo_calculator_data`, `fgo_bond_calculator_data`, `fgo_ce_filter_data`, `fgo_event_shop_data`) carries a flat `_v: 1` marker that existing validators ignore. On a corrupt `JSON.parse`, the raw string is copied to `<key>_corrupt_backup` before the parse error propagates. `fetchJsonWithRetry` (`src/scripts/data.js`) retries 5xx/429/network failures twice (300ms/800ms backoff) and surfaces 404s immediately.
+Client persistence (`fgo_calculator_data`, `fgo_bond_calculator_data`, `fgo_ce_filter_data`, `fgo_event_shop_data`) carries a flat `_v: 1` marker. `Validator.validateStorageData` (`src/scripts/domain/schema.js`, used by `state.js`'s `Persistence.load`) enforces `_v === STORAGE_SCHEMA_VERSION` (1) while still accepting legacy unversioned payloads; any other version returns `null`. The other three stores (`fgo_bond_calculator_data`, `fgo_ce_filter_data`, `fgo_event_shop_data`) write the marker but their validators still ignore it. On a corrupt `JSON.parse`, the raw string is copied to `<key>_corrupt_backup` before the parse error propagates. `fetchJsonWithRetry` (`src/scripts/data.js`) retries 5xx/429/network failures twice (300ms/800ms backoff) and surfaces 404s immediately.
 
 ## See Also
 
