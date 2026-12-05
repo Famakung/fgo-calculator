@@ -19,7 +19,18 @@ let _statusTimer = null;
 export const detailModalCaptureMethods = {
   _attachCaptureMenu(card) {
     card.tabIndex = -1;
-    card.addEventListener("contextmenu", (e) => this._openCaptureMenu(e, card));
+    card.addEventListener("contextmenu", (e) => {
+      const type = card._slot && card._slot.type;
+      if (type === "skill" || type === "np") {
+        const noun = type === "np" ? "NP" : "Skill";
+        this._openCaptureMenu(e, card, [
+          { label: `Save ${noun} as Image`, onSelect: () => this._saveCardAsPng(card) },
+          { label: `Save ${noun} with Servant as Image`, onSelect: () => this._saveCardWithServantAsPng(card) },
+        ]);
+        return;
+      }
+      this._openCaptureMenu(e, card);
+    });
   },
 
   _attachProfileMarkdownMenu(card, svt, displayName) {
@@ -153,10 +164,19 @@ export const detailModalCaptureMethods = {
       if (!menu.contains(ev.target)) this._closeCaptureMenu();
     };
     const onKeyDown = (ev) => {
-      if (ev.key !== "Escape") return;
+      if (ev.key === "Escape") {
+        ev.preventDefault();
+        ev.stopPropagation();
+        this._closeCaptureMenu();
+        return;
+      }
+      if (ev.key !== "ArrowDown" && ev.key !== "ArrowUp") return;
+      const items = Array.from(menu.querySelectorAll(".f-capture-menu-item"));
+      if (items.length < 2) return;
       ev.preventDefault();
-      ev.stopPropagation();
-      this._closeCaptureMenu();
+      const current = items.indexOf(document.activeElement);
+      const step = ev.key === "ArrowDown" ? 1 : -1;
+      items[(current + step + items.length) % items.length].focus();
     };
     const close = () => this._closeCaptureMenu();
     document.addEventListener("pointerdown", onPointerDown, true);
@@ -207,49 +227,82 @@ export const detailModalCaptureMethods = {
     });
   },
 
-  async _saveCardAsPng(card) {
+  _prepareCaptureClone(clone) {
+    if (!clone || typeof clone.querySelectorAll !== "function") return;
+    const props = [
+      "width",
+      "height",
+      "min-width",
+      "min-height",
+      "inline-size",
+      "block-size",
+      "min-inline-size",
+      "min-block-size",
+    ];
+    clone.querySelectorAll("*").forEach((el) => {
+      if (el.tagName === "IMG" || !el.style) return;
+      props.forEach((p) => el.style.removeProperty(p));
+    });
+    clone.querySelectorAll(".f-option-btn").forEach((el) => el.style.setProperty("white-space", "nowrap"));
+    this._freezeSwapLayers(clone);
+  },
+
+  // Scrub a detached clone so it never leaks duplicate ids, busy/focus state into the export.
+  _scrubCaptureClone(node) {
+    if (!node) return;
+    if (typeof node.removeAttribute === "function") {
+      node.removeAttribute("id");
+      node.removeAttribute("aria-busy");
+    }
+    if (node.classList) node.classList.remove("f-capture-busy");
+    if (typeof node.querySelectorAll === "function") {
+      node.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+    }
+  },
+
+  _captureTitle(card) {
+    return (
+      (card._refs && card._refs.titleText && card._refs.titleText.textContent) ||
+      (card._slot && card._slot.type) ||
+      "card"
+    );
+  },
+
+  _captureSurfaceColor(card) {
+    const candidates = [
+      document.getElementById("servantInfoModalBody"),
+      document.querySelector("#servantInfoModal .servant-modal-content"),
+    ];
+    for (const el of candidates) {
+      if (!el) continue;
+      const bg = window.getComputedStyle(el).backgroundColor;
+      if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") return bg;
+    }
+    return window.getComputedStyle(card).backgroundColor;
+  },
+
+  // Shared busy guard, capture and download for single-card and composite exports.
+  async _exportNodeAsPng(card, node, { width, height, backgroundColor, title }) {
     if (card.classList.contains("f-capture-busy")) return;
     this._setCaptureStatus("");
     card.classList.add("f-capture-busy");
     card.setAttribute("aria-busy", "true");
+    const activeEl = document.activeElement;
+    const focusToRestore = activeEl && card.contains(activeEl) ? activeEl : null;
+    if (focusToRestore && typeof focusToRestore.blur === "function") focusToRestore.blur();
     try {
       const { domToPng } = await import("modern-screenshot");
-      const cs = window.getComputedStyle(card);
-      const width = parseFloat(cs.width) || card.offsetWidth;
-      const height = parseFloat(cs.height) || card.offsetHeight;
       const scale = Math.max(1, Math.min(2, 4096 / Math.max(width, height)));
-      const url = await domToPng(card, {
+      const url = await domToPng(node, {
         width,
         height,
         scale,
         timeout: 10000,
         font: false,
-        backgroundColor: cs.backgroundColor,
-        onCloneNode: (clone) => {
-          if (!clone || typeof clone.querySelectorAll !== "function") return;
-          const props = [
-            "width",
-            "height",
-            "min-width",
-            "min-height",
-            "inline-size",
-            "block-size",
-            "min-inline-size",
-            "min-block-size",
-          ];
-          clone.querySelectorAll("*").forEach((el) => {
-            if (el.tagName === "IMG" || !el.style) return;
-            props.forEach((p) => el.style.removeProperty(p));
-          });
-          clone.querySelectorAll(".f-option-btn").forEach((el) => el.style.setProperty("white-space", "nowrap"));
-          this._freezeSwapLayers(clone);
-        },
+        backgroundColor,
+        onCloneNode: (clone) => this._prepareCaptureClone(clone),
       });
       const svt = (this._modalState && this._modalState.svt) || {};
-      const title =
-        (card._refs && card._refs.titleText && card._refs.titleText.textContent) ||
-        (card._slot && card._slot.type) ||
-        "card";
       const a = document.createElement("a");
       a.href = url;
       a.download = buildCaptureFilename(svt.collectionNo, svt.name, title);
@@ -263,6 +316,51 @@ export const detailModalCaptureMethods = {
     } finally {
       card.classList.remove("f-capture-busy");
       card.removeAttribute("aria-busy");
+      if (focusToRestore && focusToRestore.isConnected && typeof focusToRestore.focus === "function") {
+        focusToRestore.focus({ preventScroll: true });
+      }
+    }
+  },
+
+  async _saveCardAsPng(card) {
+    await this._captureCardNodes(card, [card], this._captureTitle(card));
+  },
+
+  // Stack the live hero above the card in the same offscreen frame; falls back to a card-only capture when no hero is mounted.
+  async _saveCardWithServantAsPng(card) {
+    const modalBody = document.getElementById("servantInfoModalBody");
+    const hero = modalBody && modalBody.querySelector(".servant-info-hero");
+    if (!hero) {
+      await this._saveCardAsPng(card);
+      return;
+    }
+    await this._captureCardNodes(card, [hero, card], `${this._captureTitle(card)} with Servant`);
+  },
+
+  // Single-card and composite exports share one offscreen frame, so every PNG carries the same gap-sized outer margin.
+  async _captureCardNodes(card, nodes, title) {
+    if (card.classList.contains("f-capture-busy")) return;
+    const width = parseFloat(window.getComputedStyle(card).width) || card.offsetWidth;
+    const backgroundColor = this._captureSurfaceColor(card);
+    const wrapper = DOMFactory.el("div", "f-capture-composite");
+    wrapper.style.width = `${width}px`;
+    wrapper.style.backgroundColor = backgroundColor;
+    nodes.forEach((node) => {
+      const clone = node.cloneNode(true);
+      this._scrubCaptureClone(clone);
+      wrapper.appendChild(clone);
+    });
+    document.body.appendChild(wrapper);
+    try {
+      const rect = wrapper.getBoundingClientRect();
+      await this._exportNodeAsPng(card, wrapper, {
+        width: wrapper.offsetWidth || rect.width,
+        height: wrapper.offsetHeight || rect.height,
+        backgroundColor,
+        title,
+      });
+    } finally {
+      wrapper.remove();
     }
   },
 };

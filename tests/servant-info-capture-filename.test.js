@@ -16,3 +16,7 @@ test("caps the base name at 120 characters", () => {
   assert.equal(name.length, 120 + ".png".length);
   assert.ok(name.endsWith(".png"));
 });
+
+test("with-Servant composite titles sanitize to a distinct filename", () => {
+  assert.equal(buildCaptureFilename("001", "Arash", "Skill A with Servant"), "001_Arash_Skill_A_with_Servant.png");
+});

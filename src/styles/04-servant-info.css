@@ -8,8 +8,11 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+:root {
+  --servant-section-gap: 12px;
+}
 .servant-info-modal-body {
-  gap: 12px;
+  gap: var(--servant-section-gap);
 }
 .servant-info-loading,
 .servant-info-empty {
@@ -133,6 +136,23 @@
 .f-capture-menu-item:focus-visible {
   background: var(--accent-light);
   outline: none;
+}
+.f-capture-menu-item + .f-capture-menu-item {
+  border-top: 2px solid var(--border);
+  margin-top: 4px;
+  padding-top: 8px;
+}
+.f-capture-composite {
+  position: fixed;
+  left: -99999px;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--servant-section-gap, 12px);
+  padding: var(--servant-section-gap, 12px);
+  pointer-events: none;
+  /* content-box: the inline width stays the exact live card width, so padding adds the frame instead of squeezing the card. */
+  box-sizing: content-box;
 }
 .f-capture-busy {
   cursor: progress;

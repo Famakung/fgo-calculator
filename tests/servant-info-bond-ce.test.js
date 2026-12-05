@@ -34,6 +34,9 @@ class MockTextNode {
   set textContent(value) {
     this._text = String(value);
   }
+  cloneNode() {
+    return new MockTextNode(this._text);
+  }
 }
 
 class MockElement {
@@ -90,6 +93,19 @@ class MockElement {
     const idx = this.parentNode.children.indexOf(this);
     if (idx >= 0) this.parentNode.children.splice(idx, 1);
   }
+  cloneNode(deep) {
+    const copy = new MockElement(this.tagName);
+    copy.classList = new MockClassList();
+    this.classList._classes.forEach((c) => copy.classList.add(c));
+    copy.attributes = { ...this.attributes };
+    copy.style = { ...this.style };
+    copy.dataset = { ...this.dataset };
+    copy._text = this._text;
+    copy.hidden = this.hidden;
+    copy.tabIndex = this.tabIndex;
+    if (deep) this.children.forEach((c) => copy.appendChild(c.cloneNode(true)));
+    return copy;
+  }
   addEventListener(type, fn) {
     if (!this._listeners.has(type)) this._listeners.set(type, []);
     this._listeners.get(type).push(fn);
@@ -108,7 +124,9 @@ class MockElement {
     if (node === this) return true;
     return this.children.some((c) => c && typeof c.contains === "function" && c.contains(node));
   }
-  focus() {}
+  focus() {
+    globalThis.document.activeElement = this;
+  }
   get isConnected() {
     return true;
   }
@@ -166,6 +184,8 @@ function makeFragment() {
 
 globalThis.document = {
   body: new MockElement("body"),
+  activeElement: null,
+  _listeners: new Map(),
   documentElement: (() => {
     const el = new MockElement("html");
     el.dataset = {};
@@ -175,8 +195,21 @@ globalThis.document = {
   createTextNode: (text) => new MockTextNode(text),
   createDocumentFragment: () => makeFragment(),
   getElementById: () => null,
-  addEventListener() {},
-  removeEventListener() {},
+  querySelector: () => null,
+  addEventListener(type, fn) {
+    if (!this._listeners.has(type)) this._listeners.set(type, []);
+    this._listeners.get(type).push(fn);
+  },
+  removeEventListener(type, fn) {
+    const list = this._listeners.get(type) || [];
+    this._listeners.set(
+      type,
+      list.filter((l) => l !== fn),
+    );
+  },
+  dispatch(type, event) {
+    (this._listeners.get(type) || []).forEach((fn) => fn(event));
+  },
 };
 globalThis.window = {
   innerWidth: 1200,
@@ -341,6 +374,150 @@ test("Bond CE card is wireable to the capture menu with a Bond CE label", () => 
   assert.equal(item.textContent, "Save Bond CE as Image");
 
   ctx._closeCaptureMenu();
+});
+
+function openCaptureMenu(ctx, type) {
+  const card = new MockElement("div");
+  card._slot = { type };
+  ctx._attachCaptureMenu(card);
+  document.body.children = [];
+  card.dispatch("contextmenu", { preventDefault() {}, clientX: 20, clientY: 20, target: card });
+  const menu = document.body.children.find((el) => el.classList.contains("f-capture-menu"));
+  return { card, menu, items: menu.querySelectorAll(".f-capture-menu-item") };
+}
+
+test("skill card opens a two-item capture menu with a with-Servant image option", () => {
+  const ctx = buildCtx();
+  const { items } = openCaptureMenu(ctx, "skill");
+  assert.deepEqual(
+    items.map((i) => i.textContent),
+    ["Save Skill as Image", "Save Skill with Servant as Image"],
+  );
+  ctx._closeCaptureMenu();
+});
+
+test("NP card opens a two-item capture menu with a with-Servant image option", () => {
+  const ctx = buildCtx();
+  const { items } = openCaptureMenu(ctx, "np");
+  assert.deepEqual(
+    items.map((i) => i.textContent),
+    ["Save NP as Image", "Save NP with Servant as Image"],
+  );
+  ctx._closeCaptureMenu();
+});
+
+test("passive, append, and bond CE cards keep a single-item capture menu", () => {
+  const expected = {
+    passive: "Save Passive as Image",
+    append: "Save Append as Image",
+    bondCE: "Save Bond CE as Image",
+  };
+  for (const [type, label] of Object.entries(expected)) {
+    const ctx = buildCtx();
+    const { items } = openCaptureMenu(ctx, type);
+    assert.equal(items.length, 1, `${type} keeps one item`);
+    assert.equal(items[0].textContent, label);
+    ctx._closeCaptureMenu();
+  }
+});
+
+test("the with-Servant menu option dispatches to the composite capture", () => {
+  const calls = [];
+  const ctx = buildCtx({
+    _saveCardAsPng: (card) => calls.push(["single", card]),
+    _saveCardWithServantAsPng: (card) => calls.push(["withServant", card]),
+  });
+  const { card, items } = openCaptureMenu(ctx, "skill");
+  items[0].dispatch("click", {});
+  items[1].dispatch("click", {});
+  assert.deepEqual(calls[0], ["single", card]);
+  assert.deepEqual(calls[1], ["withServant", card]);
+  ctx._closeCaptureMenu();
+});
+
+test("capture menu arrow keys wrap focus between items", () => {
+  const ctx = buildCtx();
+  const { items } = openCaptureMenu(ctx, "np");
+  assert.equal(document.activeElement, items[0], "first item focused on open");
+  document.dispatch("keydown", { key: "ArrowDown", preventDefault() {} });
+  assert.equal(document.activeElement, items[1], "ArrowDown moves down");
+  document.dispatch("keydown", { key: "ArrowDown", preventDefault() {} });
+  assert.equal(document.activeElement, items[0], "ArrowDown wraps to first");
+  document.dispatch("keydown", { key: "ArrowUp", preventDefault() {} });
+  assert.equal(document.activeElement, items[1], "ArrowUp wraps to last");
+  ctx._closeCaptureMenu();
+});
+
+async function captureThroughFrame(ctx, run, { hero = null } = {}) {
+  const captured = [];
+  const modalBody = new MockElement("div");
+  if (hero) modalBody.appendChild(hero);
+  const prev = {
+    export: ctx._exportNodeAsPng,
+    getById: document.getElementById,
+    query: document.querySelector,
+    gcs: window.getComputedStyle,
+  };
+  ctx._exportNodeAsPng = async (owner, node, opts) => captured.push({ owner, node, opts });
+  document.getElementById = (id) => (id === "servantInfoModalBody" ? modalBody : null);
+  document.querySelector = () => null;
+  window.getComputedStyle = () => ({ zoom: "1", width: "300px", backgroundColor: "rgb(10, 20, 30)" });
+  try {
+    await run();
+  } finally {
+    ctx._exportNodeAsPng = prev.export;
+    document.getElementById = prev.getById;
+    document.querySelector = prev.query;
+    window.getComputedStyle = prev.gcs;
+  }
+  return captured;
+}
+
+function makeCaptureCard(type = "skill") {
+  const card = new MockElement("div");
+  card.classList.add("f-section-box");
+  card.setAttribute("id", "live-card");
+  card._slot = { type };
+  return card;
+}
+
+test("single-card capture renders through the padded capture frame with the surface color", async () => {
+  const ctx = buildCtx();
+  const card = makeCaptureCard("skill");
+  const captured = await captureThroughFrame(ctx, () => ctx._saveCardAsPng(card));
+  assert.equal(captured.length, 1);
+  const { node, opts } = captured[0];
+  assert.ok(node.classList.contains("f-capture-composite"), "captures the shared offscreen frame");
+  assert.equal(node.style.width, "300px", "frame keeps the live card width inside the padding");
+  assert.equal(node.style.backgroundColor, "rgb(10, 20, 30)", "frame carries the surface color");
+  assert.equal(opts.backgroundColor, "rgb(10, 20, 30)", "canvas gets the same surface color");
+  assert.equal(opts.title, "skill");
+  const child = node.children[0];
+  assert.equal(child.getAttribute("id"), null, "clone drops the duplicate id");
+  assert.equal(child.classList.contains("f-capture-busy"), false, "clone never carries busy state");
+  assert.equal(document.body.children.includes(node), false, "frame removed after capture");
+});
+
+test("with-Servant capture stacks the hero above the card in the same padded frame", async () => {
+  const ctx = buildCtx();
+  const card = makeCaptureCard("np");
+  const hero = new MockElement("div");
+  hero.classList.add("servant-info-hero");
+  hero.setAttribute("id", "live-hero");
+  const captured = await captureThroughFrame(ctx, () => ctx._saveCardWithServantAsPng(card), { hero });
+  assert.equal(captured.length, 1);
+  const { node, opts } = captured[0];
+  assert.ok(node.classList.contains("f-capture-composite"));
+  assert.equal(opts.title, "np with Servant");
+  assert.equal(node.children.length, 2, "hero and card share one frame");
+  const [heroClone, cardClone] = node.children;
+  assert.ok(heroClone.classList.contains("servant-info-hero"), "hero is first");
+  assert.ok(cardClone.classList.contains("f-section-box"), "card is second");
+  assert.equal(heroClone.getAttribute("id"), null, "hero clone drops the duplicate id");
+  assert.equal(cardClone.getAttribute("id"), null, "card clone drops the duplicate id");
+  assert.equal(heroClone.classList.contains("f-capture-busy"), false);
+  assert.equal(cardClone.classList.contains("f-capture-busy"), false);
+  assert.equal(document.body.children.includes(node), false, "frame removed after capture");
 });
 
 test("Bond CE card slot lives between Profile & Status and the Skills/NP cards", () => {
