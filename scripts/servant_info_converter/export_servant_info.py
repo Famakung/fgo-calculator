@@ -11,7 +11,9 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
-from .servant_formatter import build_formatted_servant
+from .context import FetchContext
+from .servant_formatter import _make_lookup, build_formatted_servant
+from .skill_formatter import _fmt_passive_skill_list
 from .utils import atomic_write_text, find_transform_svt_id
 
 try:
@@ -414,8 +416,9 @@ def extract_buff_icons(
     svt: dict,
     svt_by_id: Optional[Dict[int, dict]] = None,
     skill_by_id: Optional[Dict[int, dict]] = None,
+    equip_by_id: Optional[Dict[int, dict]] = None,
 ) -> Dict[str, str]:
-    """Return {webp filename: source url} for buff icons on svt, transform partner, and inner skills."""
+    """Return {webp filename: source url} for buff icons on svt, transform partner, inner skills, and bond CE."""
     url_by_filename: Dict[str, str] = {}
     svts = [svt]
     partner_id = find_transform_svt_id(svt)
@@ -428,7 +431,156 @@ def extract_buff_icons(
             _collect_buff_icons_from_entries(item.get(key), url_by_filename)
     if skill_by_id:
         _collect_buff_icons_from_entries(skill_by_id.values(), url_by_filename)
+    for equip in _lookup_bond_equips(svt, equip_by_id):
+        _collect_buff_icons_from_entries(equip.get("skills"), url_by_filename)
     return url_by_filename
+
+
+_CLASS_DISPLAY_NAMES = {
+    "saber": "Saber",
+    "archer": "Archer",
+    "lancer": "Lancer",
+    "rider": "Rider",
+    "caster": "Caster",
+    "assassin": "Assassin",
+    "berserker": "Berserker",
+    "shielder": "Shielder",
+    "ruler": "Ruler",
+    "avenger": "Avenger",
+    "alterEgo": "Alter Ego",
+    "moonCancer": "Moon Cancer",
+    "foreigner": "Foreigner",
+    "pretender": "Pretender",
+    "beast": "Beast",
+    "beastEresh": "Beast",
+    "unBeastOlgaMarie": "Un-Beast",
+}
+
+
+def _class_display_name(className: str) -> str:
+    """Display name for an Atlas className; multi-word extras keep their space (Alter Ego)."""
+    raw = str(className or "unknown")
+    return _CLASS_DISPLAY_NAMES.get(raw, raw.capitalize())
+
+
+def _bond_equip_ids(svt: dict) -> List[int]:
+    """Ordered unique bondEquip ids from svt['bondEquips'], falling back to svt['bondEquip']."""
+    raw = svt.get("bondEquips") or [svt.get("bondEquip")]
+    ids: List[int] = []
+    for bond_id in raw:
+        if isinstance(bond_id, str) and bond_id.isdigit():
+            bond_id = int(bond_id)
+        if isinstance(bond_id, int) and bond_id and bond_id not in ids:
+            ids.append(bond_id)
+    return ids
+
+
+def _male_alt_face_id(equip: Optional[dict]) -> Optional[int]:
+    """Male-master alternate art id from script.maleImage.faces.equip, or None.
+
+    The alt id is the equip-dict key (e.g. 9310450), never the 8-digit face filename.
+    Only ``script`` is read, so Valentine/other-art branches (valentineScript) are excluded.
+    """
+    script = equip.get("script") if isinstance(equip, dict) else None
+    male = script.get("maleImage") if isinstance(script, dict) else None
+    faces = male.get("faces") if isinstance(male, dict) else None
+    equip_faces = faces.get("equip") if isinstance(faces, dict) else None
+    if not isinstance(equip_faces, dict):
+        return None
+    for key in equip_faces:
+        if isinstance(key, bool):
+            continue
+        if isinstance(key, int):
+            return key
+        if isinstance(key, str) and key.isdigit():
+            return int(key)
+    return None
+
+
+def _lookup_bond_equips(
+    svt: dict, equip_by_id: Optional[Dict[int, dict]]
+) -> List[dict]:
+    """Resolve svt bond equip ids against an id-keyed equip map, preserving order."""
+    if not equip_by_id:
+        return []
+    return [equip_by_id[bid] for bid in _bond_equip_ids(svt) if bid in equip_by_id]
+
+
+def build_equip_by_id(equips: Optional[Iterable[dict]]) -> Dict[int, dict]:
+    """Index Atlas equip objects by their numeric id for bondEquip lookups."""
+    by_id: Dict[int, dict] = {}
+    for eq in equips or []:
+        eid = eq.get("id")
+        if eid is not None:
+            by_id[eid] = eq
+    return by_id
+
+
+def build_equip_na_names(na_basic_equips: Optional[Iterable[dict]]) -> Dict[str, str]:
+    """NA equip names keyed by both 4-digit collectionNo and Atlas id (NA-first display names)."""
+    names: Dict[str, str] = {}
+    for eq in na_basic_equips or []:
+        cno = eq.get("collectionNo", 0)
+        eid = str(eq.get("id")) if eq.get("id") else ""
+        name = (eq.get("name") or "").strip()
+        if cno:
+            names[f"{cno:04d}"] = name
+        if eid:
+            names[eid] = name
+    return names
+
+
+def collect_bond_equip_ids(
+    nice_servants: Iterable[dict], equip_by_id: Optional[Dict[int, dict]] = None
+) -> Set[str]:
+    """Numeric bondEquip + male-master alt face ids of playable servants, as strings (asset filenames)."""
+    ids: Set[str] = set()
+    by_id = equip_by_id or {}
+    for svt in nice_servants or []:
+        if not is_playable_servant(svt):
+            continue
+        for bond_id in _bond_equip_ids(svt):
+            ids.add(str(bond_id))
+            alt_id = _male_alt_face_id(by_id.get(bond_id))
+            if alt_id is not None:
+                ids.add(str(alt_id))
+    return ids
+
+
+def build_bond_ces(
+    svt: dict,
+    equip_by_id: Optional[Dict[int, dict]],
+    equip_na_names: Optional[Dict[str, str]],
+    ctx,
+    servant_name: str,
+) -> List[dict]:
+    """Resolve svt bond equips to formatted bond CE cards (empty when absent/unavailable)."""
+    na_names = equip_na_names or {}
+    cards: List[dict] = []
+    for equip in _lookup_bond_equips(svt, equip_by_id):
+        cno = equip.get("collectionNo", 0)
+        name = (
+            na_names.get(str(equip.get("id")))
+            or (na_names.get(f"{cno:04d}") if cno else None)
+            or equip.get("name")
+            or equip.get("originalName", "")
+        )
+        card = {
+            "id": equip.get("id"),
+            "name": name,
+            "originalName": equip.get("originalName", ""),
+            "equipLine": (
+                f"Only when equipped on {servant_name} "
+                f"({_class_display_name(svt.get('className'))})"
+            ),
+            "effects": _fmt_passive_skill_list(equip.get("skills") or [], ctx=ctx),
+        }
+        alt_id = _male_alt_face_id(equip)
+        # maleImage.faces.equip holds a single canonical male-master face key; skip a self-referential alt.
+        if alt_id is not None and alt_id != equip.get("id"):
+            card["altId"] = alt_id
+        cards.append(card)
+    return cards
 
 
 def build_servant_info_payload(
@@ -436,6 +588,8 @@ def build_servant_info_payload(
     svt_by_id: Optional[Dict[int, dict]] = None,
     skill_by_id: Optional[Dict[int, dict]] = None,
     name_overrides: Optional[Dict[str, str]] = None,
+    equip_by_id: Optional[Dict[int, dict]] = None,
+    equip_na_names: Optional[Dict[str, str]] = None,
 ) -> dict:
     """Build the static per-servant JSON payload without external URLs or raw markdown."""
     svt_id = data["id"]
@@ -447,11 +601,11 @@ def build_servant_info_payload(
         or data.get("name", "Unknown")
     )
 
-    formatted_data = build_formatted_servant(
-        data,
-        svt_by_id=svt_by_id,
-        skill_by_id=skill_by_id,
+    ctx = FetchContext(
+        fetch=_make_lookup(svt_by_id),
+        fetch_inner_skill=_make_lookup(skill_by_id),
     )
+    formatted_data = build_formatted_servant(data, ctx=ctx)
     if formatted_data.get("profile"):
         formatted_data["profile"]["name"] = name
 
@@ -484,6 +638,9 @@ def build_servant_info_payload(
         "formatted": formatted_data,
         "saintGraphs": saint_graphs,
     }
+    bond_ces = build_bond_ces(data, equip_by_id, equip_na_names, ctx, name)
+    if bond_ces:
+        payload["bondCEs"] = bond_ces
     return _sanitize_no_forbidden(payload)
 
 
@@ -501,6 +658,7 @@ def collect_missing_inner_skill_ids(
     svt_by_id: Optional[Dict[int, dict]] = None,
     skill_by_id: Optional[Dict] = None,
     target_ids: Optional[Iterable[str | int]] = None,
+    equip_by_id: Optional[Dict[int, dict]] = None,
 ) -> Set[str]:
     """Dry-scan playable servants to discover inner skill IDs absent from skill_by_id."""
     if svt_by_id is None:
@@ -534,6 +692,14 @@ def collect_missing_inner_skill_ids(
             build_formatted_servant(svt, svt_by_id=svt_by_id, skill_by_id=tracked)
         except Exception:
             pass
+        for equip in _lookup_bond_equips(svt, equip_by_id):
+            try:
+                _fmt_passive_skill_list(
+                    equip.get("skills") or [],
+                    ctx=FetchContext(fetch_inner_skill=tracked.get),
+                )
+            except Exception:
+                pass
 
     return missing
 
@@ -545,6 +711,8 @@ def export_all_servant_info(
     skill_by_id: Optional[Dict[int, dict]] = None,
     target_ids: Optional[Iterable[str | int]] = None,
     name_overrides: Optional[Dict[str, str]] = None,
+    equip_by_id: Optional[Dict[int, dict]] = None,
+    equip_na_names: Optional[Dict[str, str]] = None,
     dry_run: bool = False,
 ) -> dict:
     """Export per-servant formatted JSON files into output_dir/<id>.json."""
@@ -583,6 +751,8 @@ def export_all_servant_info(
                 svt_by_id=svt_by_id,
                 skill_by_id=skill_by_id,
                 name_overrides=name_overrides,
+                equip_by_id=equip_by_id,
+                equip_na_names=equip_na_names,
             )
             _, sg_urls, svt_face_urls, _ = extract_saint_graphs(
                 svt, svt_by_id, include_faces=True
@@ -590,7 +760,7 @@ def export_all_servant_info(
             saint_graph_urls.update(sg_urls)
             face_urls.update(svt_face_urls)
             skill_icon_urls.update(extract_skill_icons(svt, svt_by_id))
-            buff_icon_urls.update(extract_buff_icons(svt, svt_by_id))
+            buff_icon_urls.update(extract_buff_icons(svt, svt_by_id, equip_by_id=equip_by_id))
             if not dry_run:
                 dest = out_path / f"{svt_id_str}.json"
                 serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
@@ -627,6 +797,16 @@ def main(argv=None):
         help="Optional path to nice_skill_lang_en.json",
     )
     parser.add_argument(
+        "--nice-equips",
+        default=None,
+        help="Optional path to nice_equip_lang_en.json (enables bond CE in output)",
+    )
+    parser.add_argument(
+        "--na-equips",
+        default=None,
+        help="Optional path to na_basic_equip.json for NA-first bond CE names",
+    )
+    parser.add_argument(
         "--output-dir",
         default=os.path.join("public", "servant_info"),
         help="Destination directory for <id>.json files",
@@ -647,10 +827,26 @@ def main(argv=None):
         with open(skills_path, "r", encoding="utf-8") as f:
             nice_skills = json.load(f)
 
+    equip_by_id = None
+    equip_na_names = None
+    equips_path = args.nice_equips
+    if not equips_path:
+        default_equips = os.path.join(os.path.dirname(args.nice_servants) or ".", "nice_equip_lang_en.json")
+        if os.path.exists(default_equips):
+            equips_path = default_equips
+    if equips_path and os.path.exists(equips_path):
+        with open(equips_path, "r", encoding="utf-8") as f:
+            equip_by_id = build_equip_by_id(json.load(f))
+    if args.na_equips and os.path.exists(args.na_equips):
+        with open(args.na_equips, "r", encoding="utf-8") as f:
+            equip_na_names = build_equip_na_names(json.load(f))
+
     result = export_all_servant_info(
         nice_servants,
         output_dir=args.output_dir,
         nice_skills=nice_skills,
+        equip_by_id=equip_by_id,
+        equip_na_names=equip_na_names,
         dry_run=args.dry_run,
     )
     print(f"Exported {result['exported']} servant info file(s) to {result['output_dir']}.")

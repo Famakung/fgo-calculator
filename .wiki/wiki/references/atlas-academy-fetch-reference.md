@@ -63,7 +63,7 @@ All JSON fetches route through `get_cached_json` with conditional `ETag` / `If-N
 
 - **Servant IDs & stages**: Each servant has a 3-digit in-game `collectionNo` (`Short ID`, e.g., `388`) and an Atlas `id` (`Long ID`, e.g., `1101600`). Stripping the trailing `00` yields `{base}` (`11016`) for face URLs `https://static.atlasacademy.io/JP/Faces/f_{base}{asc}_bordered.png` (`000`–`003` for ascensions; `300`/costume key for Spiritron Dresses), with fallback candidates checking `battle_chara_id` (`f_{battle_chara_id}0`) and `f_{long_str}{stage_int}` (`0` fallback). Flat-file portraits are removed when upgraded to multi-ascension directories (`servants/{atlasId}/{stage}.webp`).
 - **Costume shop icons**: Because Atlas returns 404 on direct costume endpoints, `costumeRelease` resolves `servantId = target // 100`, inspects `costumeMaterials` keys (disambiguating multiple keys via lore `profile.costume` where `id == target % 100`), and downloads `JP/Faces/f_{detailId}0.png` (falling back to base face with a warning).
-- **Bordered-first & lossless WebP**: Face and CE fetchers request `_bordered.png` first and fall back to plain `.png` only on `"HTTP Error 404"` (phrase-gated so IDs containing `404` like `f_9404xxx` never false-trigger). Non-404 errors abort cleanly. Faces/CEs save as `142×155` WebP; Saint Graphs (`512×724`), skill icons, and event icons (`≤160px`) use `lossless=True, method=6`.
+- **Bordered-first & lossless WebP**: Face and CE fetchers request `_bordered.png` first and fall back to plain `.png` only on `"HTTP Error 404"` (phrase-gated so IDs containing `404` like `f_9404xxx` never false-trigger). Non-404 errors abort cleanly. Faces/CEs save as `142×155` WebP; Saint Graphs (`512×724`), skill icons, and event icons (`≤160px`) use `lossless=True, method=6`. `sync_ces(extra_ids=...)` adds servant bond-CE equip IDs to the active-CE set so `public/craft_essences/` holds the union of active bond-gain CEs and every playable servant's `bondEquip`.
 - **Committed UI icons (`public/icons/`)**:
   - Bond icon: `icons/bond_icon.webp` (`JP/SkillIcons/skill_00205.png`, rendered at `16px`/`24px`)
   - Stargazer's Teapot: `icons/teapot.webp` (`JP/Items/94065901_bordered.png`, `142×155` rendered at `48px`)
@@ -76,9 +76,9 @@ Compact map of Atlas payload keys consumed in `scripts/sync_atlas_data.py` and `
 
 | Payload | Fields Consumed |
 |---|---|
-| **Servant (`svt`)** | `id`, `collectionNo`, `type`, `name`, `originalName`, `className`, `rarity`, `cost`, `hpBase`, `hpMax`, `atkBase`, `atkMax`, `bondGrowth`, `traits[]`, `traitAdd[]`, `ascensionAdd.{attribute,overWriteTDName,overwriteSkillName}`, `profile.costume`, `costumeMaterials`, `skills[]`, `classPassive[]`, `appendPassive[]`, `noblePhantasms[]`, `extraAssets.{faces,charaGraph}` |
+| **Servant (`svt`)** | `id`, `collectionNo`, `type`, `name`, `originalName`, `className`, `rarity`, `cost`, `hpBase`, `hpMax`, `atkBase`, `atkMax`, `bondGrowth`, `bondEquip`, `traits[]`, `traitAdd[]`, `ascensionAdd.{attribute,overWriteTDName,overwriteSkillName}`, `profile.costume`, `costumeMaterials`, `skills[]`, `classPassive[]`, `appendPassive[]`, `noblePhantasms[]`, `extraAssets.{faces,charaGraph}` |
 | **Skill / NP** | `num`, `card`, `effectFlags[]`, `coolDown[]`, `icon`, `releaseConditions[]`, `functions[]` (`funcType`, `funcTargetTeam`, `funcTargetType`, `svals`..`svals5`, `followerVals`, `buffs[]`, `functvals[]`, `funcquestTvals[]`) |
-| **Equip (`ce`)** | `id`, `collectionNo`, `name`, `skills[]` (`functions[].{svals,followerVals,functvals}`) |
+| **Equip (`ce`)** | `id`, `collectionNo`, `name`, `originalName`, `type`, `skills[]` (`functions[].{svals,followerVals,functvals}`), `extraAssets.faces.equip` |
 | **Event / War / Quest** | `event`: `id`, `type`, `startedAt`, `finishedAt`, `warIds[]`, `shop[]` (`targetIds`, `cost`, `limitNum`, `setNum`, `priority`); `war`: `spots[].quests[]` (`afterClear`); `quest`: `consume`, `recommendLv`, `drops[]` (`objectId`, `num`, `dropExpected`, `runs`) |
 
 ## Key Files

@@ -112,7 +112,10 @@ jobs:
           restore-keys: |
             fgo-atlas-raw-v1-${{ runner.os }}-
 
-      # Dedicated static image cache: keyed only on game data version so Python edits never re-download icons.
+      # Dedicated static image cache: keyed on game data version so Python edits never re-download icons.
+      # actions/cache never re-saves an exact-key hit, so bump the `vN` suffix whenever a code change adds
+      # image files (e.g. bond CE faces): the primary key misses once, sync tops up the blob, and it re-saves.
+      # The previous version stays in restore-keys so only the newly added files download.
       # actions/cache hashes `path:` into its internal version, so give future asset dirs their own cache step instead of editing this list.
       - name: Restore Static Image Cache
         id: static_img_cache
@@ -124,8 +127,9 @@ jobs:
             public/craft_essences/
             public/skill_icons/
             public/event_shop/
-          key: fgo-static-images-v2-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          key: fgo-static-images-v3-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
           restore-keys: |
+            fgo-static-images-v3-${{ runner.os }}-
             fgo-static-images-v2-${{ runner.os }}-
 
       # Dedicated Saint Graph cache: keyed only on game data version so Python edits never re-download images.
@@ -138,15 +142,18 @@ jobs:
           key: fgo-saint-graphs-v1-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
           restore-keys: fgo-saint-graphs-v1-${{ runner.os }}-
 
-      # Dedicated Buff Icon cache: keyed only on game data version so Python edits never re-download icons.
+      # Dedicated Buff Icon cache: keyed on game data version; bump `vN` when a code change adds icons
+      # (bond CE effect icons), same exact-key-hit freeze rule as the static image cache.
       - name: Restore Buff Icon Cache
         id: buff_icon_cache
         if: steps.do_work.outputs.DO_WORK == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: public/buff_icons/
-          key: fgo-buff-icons-v1-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
-          restore-keys: fgo-buff-icons-v1-${{ runner.os }}-
+          key: fgo-buff-icons-v2-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          restore-keys: |
+            fgo-buff-icons-v2-${{ runner.os }}-
+            fgo-buff-icons-v1-${{ runner.os }}-
 
       # Every step below is skipped when DO_WORK=false (idle poll / no-force dispatch)
       - name: Set up Python

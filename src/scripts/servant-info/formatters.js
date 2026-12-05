@@ -280,6 +280,7 @@ export const EMPTY_EFFECTS_FALLBACK = {
   append: "No append skills.",
   skill: "No skill effects.",
   np: "No Noble Phantasm effects.",
+  bondCE: "No effects.",
 };
 
 export function buildCaptureFilename(collectionNo, servantName, slotTitle) {

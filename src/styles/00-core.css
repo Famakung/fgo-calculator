@@ -1250,6 +1250,18 @@ img:not([src]) {
 .servant-swap-b {
   animation: servant-swap-b 8s ease-in-out infinite;
 }
+/* Image swaps: keep the bottom layer fully opaque so the 50% alpha blend never
+   leaks the page background through the card (the old both-layers fade visibly
+   darkened mid-transition); only the top layer crossfades 0 -> 1 -> 0 over it.
+   Name swaps (.servant-swap-name > span) keep the original both-layer fade,
+   because text does not occlude the text behind it. */
+img.servant-swap-a {
+  animation: none;
+  opacity: 1;
+}
+img.servant-swap-b {
+  z-index: 1;
+}
 .servant-swap-name {
   display: grid;
   grid-template-columns: 1fr;

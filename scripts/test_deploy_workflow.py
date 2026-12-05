@@ -177,11 +177,12 @@ def main():
     for static_img_dir in ("public/servants/", "public/craft_essences/", "public/skill_icons/", "public/event_shop/"):
         assert static_img_dir in img_cache_path, f"{static_img_dir} missing from static image cache"
     assert img_cache_step.get("if") == "steps.do_work.outputs.DO_WORK == 'true'", "static image cache restore must skip on idle runs"
-    assert img_cache_key.startswith("fgo-static-images-v2-"), "static image cache key must use v2 prefix"
+    assert img_cache_key.startswith("fgo-static-images-v3-"), "static image cache key must use v3 prefix"
     assert "data_version.txt" in img_cache_key, "static image cache key must hash .ci-baselines/data_version.txt"
     assert "sync_atlas_data.py" not in img_cache_key, "static image cache key must not hash sync_atlas_data.py"
     assert "fetch_bordered_ces.py" not in img_cache_key, "static image cache key must not hash fetch_bordered_ces.py"
-    assert "fgo-static-images-v2-${{ runner.os }}-" in img_restore_keys, "static image restore-keys must include v2 prefix"
+    assert "fgo-static-images-v3-${{ runner.os }}-" in img_restore_keys, "static image restore-keys must include v3 prefix"
+    assert "fgo-static-images-v2-${{ runner.os }}-" in img_restore_keys, "static image restore-keys must fall back to v2"
     assert "fgo-static-images-v1-" not in img_restore_keys, "v1 restore-key cannot match v2 path-version hash"
     sg_cache_step = next(s for s in steps if s.get("name") == "Restore Saint Graph Cache")
     buff_cache_step = next(s for s in steps if s.get("name") == "Restore Buff Icon Cache")
@@ -190,6 +191,11 @@ def main():
     assert sg_cache_step.get("id") == "saint_graph_cache", "Restore Saint Graph Cache must set id: saint_graph_cache"
     assert buff_cache_step.get("id") == "buff_icon_cache", "Restore Buff Icon Cache must set id: buff_icon_cache"
     assert "public/buff_icons/" in buff_cache_step["with"]["path"], "public/buff_icons/ missing from buff icon cache"
+    buff_key = buff_cache_step["with"]["key"]
+    buff_restore_keys = buff_cache_step["with"].get("restore-keys") or ""
+    assert buff_key.startswith("fgo-buff-icons-v2-"), "buff icon cache key must use v2 prefix"
+    assert "fgo-buff-icons-v2-${{ runner.os }}-" in buff_restore_keys, "buff icon restore-keys must include v2 prefix"
+    assert "fgo-buff-icons-v1-${{ runner.os }}-" in buff_restore_keys, "buff icon restore-keys must fall back to v1"
     for guard in (
         "steps.data_version.outputs.CHECK",
         "steps.atlas_cache.outputs.cache-hit",

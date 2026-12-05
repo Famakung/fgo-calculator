@@ -1,0 +1,475 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+/* ============================================
+   Minimal but faithful DOM mock for the modal builders.
+   ============================================ */
+class MockClassList {
+  constructor() {
+    this._classes = new Set();
+  }
+  add(...names) {
+    names.forEach((n) => this._classes.add(n));
+  }
+  remove(...names) {
+    names.forEach((n) => this._classes.delete(n));
+  }
+  contains(name) {
+    return this._classes.has(name);
+  }
+  get value() {
+    return [...this._classes].join(" ");
+  }
+}
+
+class MockTextNode {
+  constructor(text) {
+    this.nodeType = 3;
+    this._text = String(text);
+    this.parentNode = null;
+  }
+  get textContent() {
+    return this._text;
+  }
+  set textContent(value) {
+    this._text = String(value);
+  }
+}
+
+class MockElement {
+  constructor(tagName) {
+    this.tagName = String(tagName).toUpperCase();
+    this.classList = new MockClassList();
+    this.attributes = {};
+    this.children = [];
+    this.parentNode = null;
+    this.style = {};
+    this.dataset = {};
+    this._listeners = new Map();
+    this._text = "";
+    this.hidden = false;
+    this.tabIndex = 0;
+  }
+  set className(value) {
+    if (value)
+      String(value)
+        .split(/\s+/)
+        .filter(Boolean)
+        .forEach((c) => this.classList.add(c));
+  }
+  get className() {
+    return this.classList.value;
+  }
+  setAttribute(key, value) {
+    this.attributes[key] = String(value);
+  }
+  getAttribute(key) {
+    return key in this.attributes ? this.attributes[key] : null;
+  }
+  removeAttribute(key) {
+    delete this.attributes[key];
+  }
+  appendChild(child) {
+    if (child && child.tagName === "#FRAGMENT") {
+      child.children.forEach((c) => this.appendChild(c));
+      return child;
+    }
+    child.parentNode = this;
+    this.children.push(child);
+    return child;
+  }
+  append(...nodes) {
+    nodes.forEach((n) => this.appendChild(n));
+  }
+  replaceChildren(...nodes) {
+    this.children = [];
+    nodes.forEach((n) => this.appendChild(n));
+  }
+  remove() {
+    if (!this.parentNode) return;
+    const idx = this.parentNode.children.indexOf(this);
+    if (idx >= 0) this.parentNode.children.splice(idx, 1);
+  }
+  addEventListener(type, fn) {
+    if (!this._listeners.has(type)) this._listeners.set(type, []);
+    this._listeners.get(type).push(fn);
+  }
+  removeEventListener(type, fn) {
+    const list = this._listeners.get(type) || [];
+    this._listeners.set(
+      type,
+      list.filter((l) => l !== fn),
+    );
+  }
+  dispatch(type, event) {
+    (this._listeners.get(type) || []).forEach((fn) => fn(event));
+  }
+  contains(node) {
+    if (node === this) return true;
+    return this.children.some((c) => c && typeof c.contains === "function" && c.contains(node));
+  }
+  focus() {}
+  get isConnected() {
+    return true;
+  }
+  getBoundingClientRect() {
+    return { width: 160, height: 40, left: 0, top: 0 };
+  }
+  querySelector(selector) {
+    const found = this._findAll(selector);
+    return found[0] || null;
+  }
+  querySelectorAll(selector) {
+    return this._findAll(selector);
+  }
+  _findAll(selector) {
+    const isClass = selector.startsWith(".");
+    const target = isClass ? selector.slice(1) : selector.toUpperCase();
+    const matches = (child) =>
+      isClass ? child.classList && child.classList.contains(target) : child.tagName === target;
+    const out = [];
+    const walk = (node) => {
+      if (!node || !Array.isArray(node.children)) return;
+      node.children.forEach((child) => {
+        if (matches(child)) out.push(child);
+        walk(child);
+      });
+    };
+    walk(this);
+    return out;
+  }
+  set textContent(value) {
+    this.children = [];
+    this._text = value == null ? "" : String(value);
+  }
+  get textContent() {
+    if (this.children.length) return this.children.map((c) => c.textContent || "").join("");
+    return this._text;
+  }
+}
+
+function makeFragment() {
+  return {
+    tagName: "#FRAGMENT",
+    children: [],
+    appendChild(child) {
+      if (child && child.tagName === "#FRAGMENT") {
+        child.children.forEach((c) => this.appendChild(c));
+        return child;
+      }
+      child.parentNode = this;
+      this.children.push(child);
+      return child;
+    },
+  };
+}
+
+globalThis.document = {
+  body: new MockElement("body"),
+  documentElement: (() => {
+    const el = new MockElement("html");
+    el.dataset = {};
+    return el;
+  })(),
+  createElement: (tag) => new MockElement(tag),
+  createTextNode: (text) => new MockTextNode(text),
+  createDocumentFragment: () => makeFragment(),
+  getElementById: () => null,
+  addEventListener() {},
+  removeEventListener() {},
+};
+globalThis.window = {
+  innerWidth: 1200,
+  innerHeight: 800,
+  getComputedStyle: () => ({ zoom: "1" }),
+  addEventListener() {},
+  removeEventListener() {},
+};
+
+const { IMAGE_VERSION } = await import("../src/scripts/constants.js");
+const { EMPTY_EFFECTS_FALLBACK } = await import("../src/scripts/servant-info/formatters.js");
+const { buildServantMarkdown } = await import("../src/scripts/servant-info/markdown-export.js");
+const { detailModalCombatMethods } = await import("../src/scripts/servant-info/detail-modal-combat.js");
+const { detailModalCaptureMethods } = await import("../src/scripts/servant-info/detail-modal-capture.js");
+const { ServantInfoGrid } = await import("../src/scripts/servant-info-grid.js");
+
+const BOND_CE = {
+  id: 9300200,
+  name: "Sacred Devotion",
+  originalName: "\u8056\u306a\u308b\u732e\u8eab",
+  equipLine: "Only when equipped on Arash (Archer)",
+  effects: ['Apply a state {{icon:bufficon_306}} that "Restore HP by 5000 for all allies" when defeated for yourself'],
+};
+
+function buildCtx(overrides = {}) {
+  return {
+    ...ServantInfoGrid,
+    ...detailModalCombatMethods,
+    ...detailModalCaptureMethods,
+    ...overrides,
+  };
+}
+
+function findIcon(root) {
+  return root.querySelectorAll("img").find((el) => el.classList.contains("f-buff-icon")) || null;
+}
+
+function walk(root, fn) {
+  fn(root);
+  if (!Array.isArray(root.children)) return;
+  root.children.forEach((child) => {
+    if (child && child.tagName) walk(child, fn);
+  });
+}
+
+test("Bond CE card renders header, image, and effect bullets from shared renderer", () => {
+  const ctx = buildCtx();
+  const card = ctx._buildBondCeCard([BOND_CE]);
+
+  assert.ok(card.classList.contains("f-section-box"), "reuses section box container");
+  assert.ok(card.textContent.includes(`Bond Craft Essence (${BOND_CE.name})`), "exact header text");
+  assert.ok(!card.textContent.includes("\u2605"), "no duplicate rarity stars");
+  assert.ok(!card.textContent.includes("Only when equipped"), "no italic equipLine subtitle");
+
+  const img = card.querySelectorAll("img").find((el) => el.classList.contains("servant-info-portrait"));
+  assert.ok(img, "bond CE image present");
+  assert.equal(img.getAttribute("src"), `craft_essences/${BOND_CE.id}.webp?v=${IMAGE_VERSION}`);
+  assert.ok(img.getAttribute("alt").includes(BOND_CE.name), "descriptive alt");
+  assert.equal(img.getAttribute("loading"), "lazy");
+
+  const ul = card.querySelector(".f-bullet-list");
+  assert.ok(ul, "bullet list rendered");
+  assert.equal(ul.children.length, BOND_CE.effects.length);
+  const icon = findIcon(ul);
+  assert.ok(icon, "inline buff icon rendered via shared appendHighlightedEffect");
+  assert.equal(icon.getAttribute("src"), "buff_icons/bufficon_306.webp");
+
+  ctx._closeCaptureMenu();
+});
+
+test("Bond CE card renders one body row per CE with a separator before each", () => {
+  const ctx = buildCtx();
+  const second = { ...BOND_CE, id: 9300300, name: "Second Bond CE" };
+  const card = ctx._buildBondCeCard([BOND_CE, second]);
+
+  assert.ok(
+    card.textContent.includes(`Bond Craft Essence (${BOND_CE.name} / ${second.name})`),
+    "joined header lists every CE name",
+  );
+  assert.equal(card.querySelectorAll(".f-bond-ce-body").length, 2, "one body row per CE");
+  assert.equal(card.querySelectorAll(".f-section-separator").length, 2, "separator before each body row");
+  const portraits = card.querySelectorAll("img").filter((el) => el.classList.contains("servant-info-portrait"));
+  assert.deepEqual(
+    portraits.map((el) => el.getAttribute("src")),
+    [`craft_essences/${BOND_CE.id}.webp?v=${IMAGE_VERSION}`, `craft_essences/${second.id}.webp?v=${IMAGE_VERSION}`],
+  );
+
+  ctx._closeCaptureMenu();
+});
+
+test("Bond CE with altId renders a pure-CSS swap of canonical and male-master art", () => {
+  const ctx = buildCtx();
+  const withAlt = { ...BOND_CE, altId: 9300201 };
+  const card = ctx._buildBondCeCard([withAlt]);
+
+  assert.ok(card.querySelector(".servant-swap-wrap"), "swap wrapper present");
+  const portraits = card.querySelectorAll("img").filter((el) => el.classList.contains("servant-info-portrait"));
+  assert.equal(portraits.length, 2, "two layered portraits");
+  assert.deepEqual(
+    portraits.map((el) => el.getAttribute("src")),
+    [`craft_essences/${withAlt.id}.webp?v=${IMAGE_VERSION}`, `craft_essences/${withAlt.altId}.webp?v=${IMAGE_VERSION}`],
+  );
+  assert.ok(portraits[0].classList.contains("servant-swap-a"), "canonical layer is swap-a");
+  assert.ok(portraits[1].classList.contains("servant-swap-b"), "alternate layer is swap-b");
+  assert.equal(portraits[1].getAttribute("aria-hidden"), "true", "alternate layer is aria-hidden");
+  assert.equal(portraits[1].getAttribute("loading"), "lazy");
+
+  walk(card, (node) => {
+    assert.equal(node.getAttribute("style"), null, `no inline style= on <${node.tagName}>`);
+  });
+
+  ctx._closeCaptureMenu();
+});
+
+test("capture clone freezes swap layers to the canonical portrait", () => {
+  const layerA = new MockElement("img");
+  layerA.classList.add("servant-swap-a");
+  const layerB = new MockElement("img");
+  layerB.classList.add("servant-swap-b");
+  const clone = new MockElement("div");
+  clone.append(layerA, layerB);
+
+  detailModalCaptureMethods._freezeSwapLayers(clone);
+
+  assert.equal(layerA.style.opacity, "1", "canonical layer fully opaque");
+  assert.equal(layerB.style.opacity, "0", "alternate layer hidden");
+  assert.equal(layerA.style.animation, "none");
+  assert.equal(layerB.style.animation, "none");
+});
+
+test("Bond CE card falls back when effects are empty and has zero inline style attributes", () => {
+  const ctx = buildCtx();
+  const card = ctx._buildBondCeCard([{ ...BOND_CE, effects: [] }]);
+
+  const fallback = card.querySelector(".f-table-val");
+  assert.ok(fallback, "fallback element present");
+  assert.equal(fallback.textContent, EMPTY_EFFECTS_FALLBACK.bondCE);
+
+  walk(card, (node) => {
+    assert.equal(node.getAttribute("style"), null, `no inline style= on <${node.tagName}>`);
+  });
+
+  ctx._closeCaptureMenu();
+});
+
+test("Bond CE card is wireable to the capture menu with a Bond CE label", () => {
+  const ctx = buildCtx();
+  const card = ctx._buildBondCeCard([BOND_CE]);
+  assert.equal(card.tabIndex, -1, "capture marker attached");
+
+  document.body.children = [];
+  card.dispatch("contextmenu", {
+    preventDefault() {},
+    clientX: 20,
+    clientY: 20,
+    target: card,
+  });
+
+  const menu = document.body.children.find((el) => el.classList.contains("f-capture-menu"));
+  assert.ok(menu, "capture menu opened");
+  const item = menu.querySelector(".f-capture-menu-item");
+  assert.equal(item.textContent, "Save Bond CE as Image");
+
+  ctx._closeCaptureMenu();
+});
+
+test("Bond CE card slot lives between Profile & Status and the Skills/NP cards", () => {
+  const marker = (name) => {
+    const el = new MockElement("div");
+    el.classList.add("f-section-box");
+    el.setAttribute("data-marker", name);
+    return el;
+  };
+  const ctx = buildCtx({
+    _normalizeProfileForms: () => [{ label: "1st Ascension", key: "1" }],
+    _resolveServantFormsList: () => [],
+    _buildHero: () => marker("hero"),
+    _buildProfileCard: () => marker("profile"),
+    _buildSlotCard: () => marker("slot"),
+  });
+
+  const svt = {
+    id: "201300",
+    collectionNo: 96,
+    name: "Arash",
+    formatted: { profile: {}, slots: [{ type: "skill" }] },
+    bondCEs: [BOND_CE],
+  };
+  const bodyEl = new MockElement("div");
+  ctx._renderDetailModal(svt, { name: "Arash" }, bodyEl, new MockElement("span"));
+
+  const cardsWrap = bodyEl.children.find((el) => el.classList.contains("servant-info-cards"));
+  const order = cardsWrap.children.map(
+    (c) => c.getAttribute("data-marker") || (c.textContent.includes("Bond Craft Essence") ? "bond" : "?"),
+  );
+  assert.deepEqual(order, ["profile", "bond", "slot"]);
+
+  // Omitted entirely when the servant has no bond CE.
+  const bodyEl2 = new MockElement("div");
+  ctx._renderDetailModal({ ...svt, bondCEs: undefined }, { name: "Arash" }, bodyEl2, new MockElement("span"));
+  const cardsWrap2 = bodyEl2.children.find((el) => el.classList.contains("servant-info-cards"));
+  assert.ok(!cardsWrap2.textContent.includes("Bond Craft Essence"), "no Bond CE card without data");
+  assert.deepEqual(
+    cardsWrap2.children.map((c) => c.getAttribute("data-marker")),
+    ["profile", "slot"],
+  );
+});
+
+test("buildServantMarkdown inserts a Bond CE section before skills and strips icon tokens", () => {
+  const svt = {
+    id: "201300",
+    collectionNo: 96,
+    name: "Arash",
+    formatted: {
+      profile: {
+        name: "Arash",
+        rarityStr: "1\u2605",
+        forms: [
+          {
+            label: "",
+            className: "Archer",
+            alignment: "Lawful-Balanced",
+            subAttr: "Man",
+            gender: "Male",
+            rarity: 1,
+            hpBase: 1000,
+            hpMax: 5000,
+            atkBase: 1000,
+            atkMax: 5000,
+            cardDeck: "",
+            hits: [],
+          },
+        ],
+      },
+      slots: [
+        {
+          slotNum: 1,
+          type: "skill",
+          tiers: [0],
+          variantsByTier: {
+            0: {
+              tier: 0,
+              type: "skill",
+              cleanTitle: "Skill 1 (Clairvoyance)",
+              cooldown: "Cooldown 7-5 turns",
+              effects: ["Increase Critical Star Drop Rate by 10% for yourself"],
+              forms: [],
+            },
+          },
+        },
+      ],
+    },
+    bondCEs: [BOND_CE, { ...BOND_CE, id: 9300300, name: "Second Bond CE" }],
+  };
+
+  const markdown = buildServantMarkdown(svt, { displayName: "Arash" });
+  assert.ok(markdown.includes(`## Bond Craft Essence (${BOND_CE.name})`), "Bond CE heading present");
+  assert.ok(markdown.includes("## Bond Craft Essence (Second Bond CE)"), "second Bond CE gets its own section");
+  assert.ok(!markdown.includes("{{icon:"), "icon tokens stripped");
+  assert.ok(!markdown.includes("bufficon_306"), "icon stem stripped");
+  const bondIdx = markdown.indexOf("## Bond Craft Essence");
+  const skillIdx = markdown.indexOf("Skill 1 (Clairvoyance)");
+  assert.ok(bondIdx > -1 && skillIdx > bondIdx, "Bond CE section precedes skills");
+});
+
+test("buildServantMarkdown emits each Bond CE exactly once for a multi-form servant", () => {
+  const form = (n) => ({
+    label: `Ascension ${n}`,
+    className: "Shielder",
+    alignment: "Lawful-Good",
+    subAttr: "Man",
+    gender: "Female",
+    rarity: 4,
+    hpBase: 1000 + n,
+    hpMax: 5000 + n,
+    atkBase: 1000 + n,
+    atkMax: 5000 + n,
+    cardDeck: "QAABB",
+    hits: [],
+  });
+  const svt = {
+    id: "800100",
+    collectionNo: 1,
+    name: "Mash Kyrielight",
+    formatted: {
+      profile: { name: "Mash Kyrielight", rarityStr: "4\u2605", forms: [form(1), form(2), form(3)] },
+      slots: [],
+    },
+    bondCEs: [BOND_CE, { ...BOND_CE, id: 9300300, name: "Second Bond CE" }],
+  };
+
+  const markdown = buildServantMarkdown(svt, { displayName: "Mash Kyrielight" });
+  assert.equal((markdown.match(/^Form: /gm) || []).length, 3, "all three forms exported");
+  assert.equal((markdown.match(/## Bond Craft Essence/g) || []).length, 2, "one heading per Bond CE, not per form");
+  assert.equal((markdown.match(/## Bond Craft Essence \(Sacred Devotion\)/g) || []).length, 1);
+});

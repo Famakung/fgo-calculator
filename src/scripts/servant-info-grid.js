@@ -576,6 +576,10 @@ export const ServantInfoGrid = {
     modalState.profileCard = profileCard;
     cardsWrap.appendChild(profileCard);
 
+    if (Array.isArray(svt.bondCEs) && svt.bondCEs.length > 0) {
+      cardsWrap.appendChild(this._buildBondCeCard(svt.bondCEs));
+    }
+
     const slots = Array.isArray(formatted.slots) ? formatted.slots : [];
     slots.forEach((rawSlot) => {
       const slot = { ...rawSlot, activeTierByForm: {}, activeTier: 0 };

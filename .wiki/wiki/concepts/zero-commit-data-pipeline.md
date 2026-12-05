@@ -11,7 +11,7 @@ sources:
   - raw/notes/archive/2026-10-21-atlas-baseline-cache-fix.md
   - raw/notes/plans/2026-11-11-atlas-cron-slots.md
 created: 2026-11-24
-updated: 2026-12-04
+updated: 2026-12-05
 tags: [zero-commit, atlas-academy, github-actions, etag-caching, ci-pipeline, webp]
 aliases: [Atlas Sync Pipeline, CI Version Gate, Zero-Commit Architecture]
 confidence: high
@@ -51,10 +51,12 @@ In October 2026 (CI runs #58–#61), storing `data_version.txt` inside the `.cac
 - **Separated asset caches**: Because `actions/cache` hashes its `path:` list into its internal version, caches are isolated so script edits do not invalidate large image blobs:
   - `fgo-atlas-cache-*` (`public/servant_info/`, `src/scripts/data/`, keyed on sync/converter scripts + `data_version.txt`)
   - `fgo-atlas-raw-v1-*` (`.cache/atlas/`)
-  - `fgo-static-images-v2-*` (`public/servants/`, `public/craft_essences/`, `public/skill_icons/`, `public/event_shop/`)
+  - `fgo-static-images-v3-*` (`public/servants/`, `public/craft_essences/`, `public/skill_icons/`, `public/event_shop/`)
   - `fgo-saint-graphs-v1-*` (`public/saint_graphs/`, keyed on `data_version.txt` alone so Python edits never re-download portraits)
+  - `fgo-buff-icons-v2-*` (`public/buff_icons/`)
+- **Version-suffix bump for code-added images**: an exact-key cache hit is never re-saved, so when a *code* change adds image files that the data version alone does not signal (the bond CE feature added 475 `public/craft_essences/*.webp` faces and 2 `public/buff_icons/*.webp` stems without an Atlas version bump), the `-vN-` suffix must be incremented. That makes the primary key miss once so the sync runs and re-saves the topped-up blob; the previous version stays in `restore-keys` so only the new files download. Without the bump the stale blob still reports `cache-hit: true`, the next run's `CHECK == 'UNCHANGED'` skip fires, and the new images 404 on the deployed site.
 
-When `CHECK=UNCHANGED` and `atlas_cache`, `static_img_cache`, and `saint_graph_cache` all hit, `sync_atlas_data.py` is skipped entirely.
+When `CHECK=UNCHANGED` and `atlas_cache`, `static_img_cache`, `saint_graph_cache`, and `buff_icon_cache` all hit, `sync_atlas_data.py` is skipped entirely.
 
 ## Cron History & Schedule Removal
 

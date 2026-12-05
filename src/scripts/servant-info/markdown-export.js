@@ -251,7 +251,18 @@ function passiveSections(slot) {
   return lines.length > 1 ? [lines] : [];
 }
 
-function buildFormString(svt, form, multi, formIdx) {
+function bondCeSections(svt) {
+  const ces = Array.isArray(svt.bondCEs) ? svt.bondCEs : [];
+  return ces
+    .filter((bondCE) => bondCE && typeof bondCE === "object")
+    .map((bondCE) => {
+      const lines = [`## Bond Craft Essence (${bondCE.name})`];
+      pushCleaned(lines, bondCE.effects);
+      return lines;
+    });
+}
+
+function buildFormString(svt, form, multi, formIdx, bondSections) {
   const formatted = svt.formatted || {};
   const slots = Array.isArray(formatted.slots) ? formatted.slots : [];
   const ctx = {
@@ -264,6 +275,7 @@ function buildFormString(svt, form, multi, formIdx) {
   const sections = [profileLines(svt, form, multi), statsLines(form)];
   const card = cardLines(form);
   if (card) sections.push(card);
+  sections.push(...bondSections);
   slots.filter((slot) => slot.type === "skill").forEach((slot) => sections.push(...skillSections(slot, ctx)));
   slots.filter((slot) => slot.type === "np").forEach((slot) => sections.push(...npSections(slot, ctx)));
   slots.filter((slot) => slot.type === "passive").forEach((slot) => sections.push(...passiveSections(slot)));
@@ -275,5 +287,7 @@ export function buildServantMarkdown(svt, options = {}) {
   if (!svt || typeof svt !== "object") return "";
   const displayName = options && options.displayName;
   const { multi, forms } = resolveFormList(svt, displayName);
-  return forms.map((form, idx) => buildFormString(svt, form, multi, idx)).join("\n\n");
+  // Bond CEs have no form dimension, so emit them once, with the first form block.
+  const bondSections = bondCeSections(svt);
+  return forms.map((form, idx) => buildFormString(svt, form, multi, idx, idx === 0 ? bondSections : [])).join("\n\n");
 }

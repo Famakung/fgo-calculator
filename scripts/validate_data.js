@@ -224,27 +224,27 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
         if (!fmt || !fmt.profile || !Array.isArray(fmt.profile.forms) || !Array.isArray(fmt.slots)) {
           errors.push(`Servant ${id}: servant_info.formatted missing required profile/slots arrays`);
         } else {
-          for (const slot of fmt.slots) {
-            if (!slot || typeof slot !== "object") continue;
-            const checkEffectIcons = (effectsList, label) => {
-              if (!Array.isArray(effectsList)) return;
-              for (const eff of effectsList) {
-                if (typeof eff !== "string") continue;
-                const re = /\{\{icon:([^}]*)\}\}/g;
-                let m;
-                while ((m = re.exec(eff)) !== null) {
-                  const stem = m[1];
-                  if (!/^[A-Za-z0-9_-]+$/.test(stem)) {
-                    errors.push(`Servant ${id}: ${label} has invalid buff icon token ${JSON.stringify(m[0])}`);
-                    continue;
-                  }
-                  const buffIconPath = path.join(ROOT_DIR, "public", "buff_icons", `${stem}.webp`);
-                  if (!fs.existsSync(buffIconPath)) {
-                    errors.push(`Servant ${id}: ${label} buff icon missing at public/buff_icons/${stem}.webp`);
-                  }
+          const checkEffectIcons = (effectsList, label) => {
+            if (!Array.isArray(effectsList)) return;
+            for (const eff of effectsList) {
+              if (typeof eff !== "string") continue;
+              const re = /\{\{icon:([^}]*)\}\}/g;
+              let m;
+              while ((m = re.exec(eff)) !== null) {
+                const stem = m[1];
+                if (!/^[A-Za-z0-9_-]+$/.test(stem)) {
+                  errors.push(`Servant ${id}: ${label} has invalid buff icon token ${JSON.stringify(m[0])}`);
+                  continue;
+                }
+                const buffIconPath = path.join(ROOT_DIR, "public", "buff_icons", `${stem}.webp`);
+                if (!fs.existsSync(buffIconPath)) {
+                  errors.push(`Servant ${id}: ${label} buff icon missing at public/buff_icons/${stem}.webp`);
                 }
               }
-            };
+            }
+          };
+          for (const slot of fmt.slots) {
+            if (!slot || typeof slot !== "object") continue;
             checkEffectIcons(slot.effects, `${slot.slotKey}`);
             if (!slot.variantsByTier || typeof slot.variantsByTier !== "object") {
               continue;
@@ -275,6 +275,47 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
                   }
                 });
               }
+            }
+          }
+
+          if (info.bondCEs !== undefined) {
+            const ces = info.bondCEs;
+            if (!Array.isArray(ces) || ces.length === 0) {
+              errors.push(`Servant ${id}: bondCEs must be a non-empty array`);
+            } else {
+              ces.forEach((bce, i) => {
+                const ok =
+                  bce &&
+                  typeof bce === "object" &&
+                  Number.isInteger(bce.id) &&
+                  bce.id > 0 &&
+                  typeof bce.name === "string" &&
+                  bce.name.trim() !== "" &&
+                  typeof bce.equipLine === "string" &&
+                  bce.equipLine.trim() !== "" &&
+                  Array.isArray(bce.effects);
+                if (!ok) {
+                  errors.push(`Servant ${id}: invalid bondCEs[${i}] (expected {id, name, equipLine, effects[]})`);
+                  return;
+                }
+                const cePath = path.join(ROOT_DIR, "public", "craft_essences", `${bce.id}.webp`);
+                if (!fs.existsSync(cePath)) {
+                  errors.push(`Servant ${id}: bondCEs[${i}] image missing at public/craft_essences/${bce.id}.webp`);
+                }
+                if (bce.altId !== undefined) {
+                  if (!Number.isInteger(bce.altId) || bce.altId <= 0 || bce.altId === bce.id) {
+                    errors.push(`Servant ${id}: bondCEs[${i}].altId must be a positive integer different from id`);
+                  } else {
+                    const altPath = path.join(ROOT_DIR, "public", "craft_essences", `${bce.altId}.webp`);
+                    if (!fs.existsSync(altPath)) {
+                      errors.push(
+                        `Servant ${id}: bondCEs[${i}] alternate image missing at public/craft_essences/${bce.altId}.webp`,
+                      );
+                    }
+                  }
+                }
+                checkEffectIcons(bce.effects, `bondCEs[${i}]`);
+              });
             }
           }
         }
