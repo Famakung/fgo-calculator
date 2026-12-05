@@ -209,16 +209,22 @@ test("createVirtualGrid: handles 0-height -> visible transition, filter scroll r
     },
   };
 
+  const renderCalls = [];
   try {
     const grid = createVirtualGrid({
       container,
       itemHeight: 136,
-      renderItem: (item) => ({ item }),
+      renderItem: (item, index, total) => {
+        renderCalls.push([item, index, total]);
+        return { item };
+      },
     });
 
     const items = Array.from({ length: 100 }, (_, i) => i);
     grid.setItems(items);
     assert.equal(children.length, 40, "0-height fallback renders initial 40 items");
+    assert.deepEqual(renderCalls[0], [0, 0, 100], "renderItem receives (item, index, total)");
+    assert.deepEqual(renderCalls[39], [39, 39, 100], "last fallback item gets its index and total");
 
     // Transition from display: none (0x0) to visible (400px tall)
     container.clientHeight = 400;
@@ -226,11 +232,38 @@ test("createVirtualGrid: handles 0-height -> visible transition, filter scroll r
     assert.ok(children.length < 40, "visible virtualized window renders fewer than 40 nodes");
     assert.equal(children[children.length - 1].attrs["aria-hidden"], "true", "bottomSpacer appended");
 
+    // Scrolled window slice: a mid-list scroll renders a contiguous slice, total unchanged
+    container.scrollTop = 144 * 10;
+    renderCalls.length = 0;
+    grid.setItems(items, { resetScroll: false });
+    assert.equal(container.scrollTop, 144 * 10);
+    assert.ok(renderCalls.length > 0 && renderCalls.length < 40, "scrolled window renders a slice");
+    assert.ok(
+      renderCalls.every((c) => c[2] === 100),
+      "total stays the full item count through the scrolled slice",
+    );
+    assert.ok(
+      renderCalls.every((c, i) => i === 0 || c[1] === renderCalls[i - 1][1] + 1),
+      "scrolled slice passes consecutive indices",
+    );
+    assert.ok(renderCalls[0][1] > 0, "scrolled slice starts below the first row");
+
     // Scroll down then filter to short list -> scrollTop resets and items render
     container.scrollTop = 3000;
+    renderCalls.length = 0;
     grid.setItems([1, 2, 3]);
     assert.equal(container.scrollTop, 0);
     assert.equal(children.length, 3);
+    assert.deepEqual(
+      renderCalls.map((c) => c[2]),
+      [3, 3, 3],
+      "aria-setsize source (total) tracks setItems after filtering",
+    );
+    assert.deepEqual(
+      renderCalls.map((c) => c[1]),
+      [0, 1, 2],
+      "indices restart at 0 for the filtered list",
+    );
 
     // Transition to hidden (0x0) -> ResizeObserver must not re-render
     const prevChildren = children;
@@ -689,4 +722,143 @@ test("CLS & chunk decoupling: data-tab-css-pending guard and combo-client chunki
 
   const astroCfg = fs.readFileSync(path.join(process.cwd(), "astro.config.mjs"), "utf8");
   assert.ok(astroCfg.includes("combo-card-chunk") && astroCfg.includes("workers\\/combo-client"));
+});
+
+test("picker grids expose role=list named by their modal heading", () => {
+  const bondTpl = fs.readFileSync(path.join(process.cwd(), "src", "components", "modals", "BondModals.astro"), "utf8");
+  for (const [id, headingId] of [
+    ["servantPickerGrid", "servantModalTitle"],
+    ["cePickerGrid", "ceModalTitle"],
+  ]) {
+    const line = bondTpl.split("\n").find((l) => l.includes(`id="${id}"`));
+    assert.ok(line, `${id} must exist in BondModals.astro`);
+    assert.ok(line.includes('role="list"'), `${id} must be role=list`);
+    assert.ok(line.includes(`aria-labelledby="${headingId}"`), `${id} must be named by ${headingId}`);
+  }
+});
+
+test("picker items wrap a listitem cell with aria-setsize/posinset around a role=button item", async () => {
+  const prevDoc = globalThis.document;
+
+  class FakeEl {
+    constructor(tag) {
+      this.tagName = tag.toUpperCase();
+      this._attrs = {};
+      this._classes = new Set();
+      this._children = [];
+      this._listeners = {};
+      this.dataset = {};
+      this.style = {};
+      this.textContent = "";
+      const self = this;
+      this.classList = {
+        add: (...cs) => cs.forEach((c) => self._classes.add(c)),
+        remove: (...cs) => cs.forEach((c) => self._classes.delete(c)),
+        contains: (c) => self._classes.has(c),
+        toggle: (c, force) => {
+          const on = force === undefined ? !self._classes.has(c) : Boolean(force);
+          if (on) self._classes.add(c);
+          else self._classes.delete(c);
+          return on;
+        },
+      };
+    }
+    set className(v) {
+      this._classes = new Set(String(v).split(/\s+/).filter(Boolean));
+    }
+    get className() {
+      return [...this._classes].join(" ");
+    }
+    setAttribute(k, v) {
+      this._attrs[k] = String(v);
+    }
+    getAttribute(k) {
+      return k in this._attrs ? this._attrs[k] : null;
+    }
+    appendChild(c) {
+      this._children.push(c);
+      return c;
+    }
+    replaceChildren(...cs) {
+      this._children = cs;
+    }
+    addEventListener(ev, fn) {
+      (this._listeners[ev] ||= []).push(fn);
+    }
+    dispatch(ev, payload = {}) {
+      (this._listeners[ev] || []).forEach((fn) => fn(payload));
+    }
+    querySelector(sel) {
+      return this.querySelectorAll(sel)[0] || null;
+    }
+    querySelectorAll(sel) {
+      const cls = sel.startsWith(".") ? sel.slice(1) : null;
+      const out = [];
+      const walk = (node) => {
+        for (const child of node._children) {
+          if (cls && child._classes.has(cls)) out.push(child);
+          walk(child);
+        }
+      };
+      walk(this);
+      return out;
+    }
+  }
+
+  globalThis.document = { createElement: (tag) => new FakeEl(tag) };
+  try {
+    const { ServantSelector } = await import("../src/scripts/selectors/servant-selector.js");
+    const { CESelector } = await import("../src/scripts/selectors/ce-selector.js");
+
+    // Servant picker, single-select: wrapper carries list semantics, inner div stays a button
+    ServantSelector._multi = false;
+    const servantCell = ServantSelector._createGridItem({ id: "001", name: "Artoria", image: "a.webp" }, 4, 25);
+    assert.equal(servantCell.getAttribute("role"), "listitem");
+    assert.equal(servantCell.getAttribute("aria-setsize"), "25");
+    assert.equal(servantCell.getAttribute("aria-posinset"), "5");
+    assert.ok(servantCell.className.includes("servant-picker-listitem"));
+    const servantBtn = servantCell.querySelector(".servant-picker-item");
+    assert.equal(servantBtn.getAttribute("role"), "button");
+    assert.equal(servantBtn.getAttribute("tabindex"), "0");
+
+    // Servant picker, multi-select: click toggles selection on the inner button
+    ServantSelector._multi = true;
+    ServantSelector._selectedIds = new Set();
+    const multiCell = ServantSelector._createGridItem({ id: "002", name: "Mordred", image: "b.webp" }, 0, 3);
+    assert.equal(multiCell.getAttribute("aria-setsize"), "3");
+    assert.equal(multiCell.getAttribute("aria-posinset"), "1");
+    const multiBtn = multiCell.querySelector(".servant-picker-item");
+    multiBtn.dispatch("click", {});
+    assert.equal(multiBtn.classList.contains("selected"), true);
+    assert.equal(ServantSelector._selectedIds.has("002"), true);
+    multiBtn.dispatch("click", {});
+    assert.equal(multiBtn.classList.contains("selected"), false);
+    assert.equal(ServantSelector._selectedIds.has("002"), false);
+
+    // CE picker: wrapper + inner button, click reaches onSelect
+    const ceCalls = [];
+    const prevClose = CESelector.close;
+    CESelector.close = () => {};
+    CESelector.activeSlotIndex = 3;
+    CESelector._callbacks = { onSelect: (slot, id) => ceCalls.push([slot, id]) };
+    try {
+      const ceCell = CESelector._createCEItem(
+        { id: "9303430", name: "Test CE", image: "c.webp", isGroup: false },
+        2,
+        10,
+      );
+      assert.equal(ceCell.getAttribute("role"), "listitem");
+      assert.equal(ceCell.getAttribute("aria-setsize"), "10");
+      assert.equal(ceCell.getAttribute("aria-posinset"), "3");
+      const ceBtn = ceCell.querySelector(".servant-picker-item");
+      assert.equal(ceBtn.getAttribute("role"), "button");
+      assert.equal(ceBtn.getAttribute("tabindex"), "0");
+      ceBtn.dispatch("click", {});
+      assert.deepEqual(ceCalls, [[3, "9303430"]]);
+    } finally {
+      CESelector.close = prevClose;
+    }
+  } finally {
+    globalThis.document = prevDoc;
+  }
 });

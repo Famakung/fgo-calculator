@@ -78,7 +78,7 @@ export function createVirtualGrid({
   const getNode = (i) => {
     let node = renderedNodes.get(i);
     if (!node) {
-      node = renderItem(items[i], i);
+      node = renderItem(items[i], i, items.length);
       renderedNodes.set(i, node);
     }
     return node;

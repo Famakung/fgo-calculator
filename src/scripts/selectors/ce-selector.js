@@ -74,7 +74,7 @@ export const CESelector = {
     this.pendingSlot = false;
   },
 
-  _createCEItem(ce) {
+  _createCEItem(ce, index, total) {
     const item = DOMFactory.el("div", "servant-picker-item");
 
     const img = DOMFactory.createLazyImg(ce.image, null, { alt: ce.name });
@@ -96,7 +96,15 @@ export const CESelector = {
       this.close();
     });
 
-    return item;
+    /* The interactive item is a button, and aria-setsize/aria-posinset are only valid on listitem, so the
+       list semantics live on a wrapper cell. */
+    const cell = DOMFactory.el("div", "servant-picker-listitem", {
+      role: "listitem",
+      "aria-setsize": String(total),
+      "aria-posinset": String(index + 1),
+    });
+    cell.appendChild(item);
+    return cell;
   },
 
   renderGrid(ces) {
@@ -110,7 +118,7 @@ export const CESelector = {
       this._virtualGrid = createVirtualGrid({
         container: grid,
         itemHeight: 136,
-        renderItem: (ce) => this._createCEItem(ce),
+        renderItem: (ce, index, total) => this._createCEItem(ce, index, total),
       });
     }
     this._virtualGrid.setItems(ces);
