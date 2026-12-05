@@ -564,7 +564,7 @@ def fmt_sub_state_label(label: str, is_singular: bool) -> str:
     return label
 
 
-def fmt_condition(turn, count, turn_end=None):
+def fmt_condition(turn, count, turn_end=None, extra=None):
     parts = []
     if count > 0:
         parts.append(f"{count} time{'s' if count > 1 else ''}")
@@ -573,6 +573,8 @@ def fmt_condition(turn, count, turn_end=None):
             parts.append(f"{turn}-{turn_end} turns")
         else:
             parts.append(f"{turn} turn{'s' if turn > 1 else ''}")
+    if extra:
+        parts.append(extra)
     return f"({', '.join(parts)})" if parts else ""
 
 

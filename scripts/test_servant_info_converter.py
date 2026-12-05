@@ -2504,6 +2504,185 @@ class ServantInfoConverterTests(unittest.TestCase):
             ["Apply Guts [On Instant Death] by 1000 (5 times) for yourself"],
         )
 
+    def test_stackable_and_activation_chance_guts_formatting(self):
+        # Non-stackable standard Guts (buffGroup 600): UseRate rendered inline, no stack label
+        kirei_base = {
+            "funcId": 21418,
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "funcTargetTeam": "playerAndEnemy",
+            "functvals": [],
+            "funcquestTvals": [],
+            "buffs": [
+                {
+                    "id": 5248,
+                    "type": "guts",
+                    "name": "Guts <High Chance>",
+                    "buffGroup": 600,
+                    "detail": "HPが0になった時、高確率でHPを回復して耐える",
+                }
+            ],
+            "svals": [
+                {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 1, "UseRate": 600},
+                {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 1, "UseRate": 800},
+            ],
+        }
+        self.assertEqual(
+            fmt_function(kirei_base),
+            "Apply Guts by 1 with 60-80% activation chance (3 turns) for yourself",
+        )
+
+        # Stackable Guts (buffGroup 0): qualifier appended inside the duration/count parens
+        kirei_stack = dict(
+            kirei_base,
+            buffs=[
+                {
+                    "id": 5246,
+                    "type": "guts",
+                    "name": "Guts",
+                    "buffGroup": 0,
+                    "detail": "HPが0になった時、HPを回復して耐える(他のガッツ状態と重複可能)",
+                }
+            ],
+            svals=[{"Rate": 1000, "Turn": 3, "Count": 1, "Value": 1}],
+        )
+        self.assertEqual(
+            fmt_function(kirei_stack),
+            "Apply Guts by 1 (1 time, 3 turns, stackable with other Guts) for yourself",
+        )
+
+        # Kirei rank-up Guts: excludes activation-chance Guts; drop the leading
+        # "If not [Chance-Based Guts], " prefix
+        kirei_rank = dict(
+            kirei_base,
+            functvals=[{"id": 2941, "name": "unknown", "negative": True}],
+            buffs=[
+                {
+                    "id": 5766,
+                    "type": "guts",
+                    "name": "Guts <High Chance>",
+                    "buffGroup": 0,
+                    "detail": "HPが0になった時、高確率でHPを回復して耐える(他の確率発動でないガッツ状態と重複可能)",
+                }
+            ],
+        )
+        self.assertEqual(
+            fmt_function(kirei_rank),
+            "Apply Guts by 1 with 60-80% activation chance "
+            "(3 turns, stackable with Guts states other than those with an activation chance) for yourself",
+        )
+
+        # Harada: stackable + activation chance, multiple uses
+        harada = {
+            "funcId": 21418,
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "funcTargetTeam": "playerAndEnemy",
+            "functvals": [],
+            "funcquestTvals": [],
+            "buffs": [
+                {
+                    "id": 5959,
+                    "type": "guts",
+                    "name": "ガッツ<低確率>",
+                    "buffGroup": 0,
+                    "detail": "HPが0になった時、低確率でHPを回復して耐える(他のガッツ状態と重複可能)",
+                }
+            ],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": 2, "Value": 1000, "UseRate": 400}],
+        }
+        self.assertEqual(
+            fmt_function(harada),
+            "Apply Guts by 1000 with 40% activation chance (2 times, 3 turns, stackable with other Guts) for yourself",
+        )
+
+        # Bond CE gutsRatio (id 2946): stackable label, no activation chance
+        bond_guts = {
+            "funcId": 21418,
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "funcTargetTeam": "playerAndEnemy",
+            "functvals": [],
+            "funcquestTvals": [],
+            "buffs": [
+                {
+                    "id": 2946,
+                    "type": "gutsRatio",
+                    "name": "Guts",
+                    "buffGroup": 0,
+                    "detail": "HPが0になった時、HPを回復して耐える(他のガッツ状態と重複可能)",
+                }
+            ],
+            "svals": [{"Rate": 1000, "Turn": -1, "Count": 1, "Value": 1000}],
+        }
+        self.assertEqual(
+            fmt_function(bond_guts),
+            "Apply Guts by 100% (1 time, stackable with other Guts) for yourself",
+        )
+
+        # Passive paths: U-Olga stacks (buffGroup 5892 + 重複可能), Kuonji Alice does not
+        u_olga = [
+            {
+                "id": 2163650,
+                "functions": [
+                    {
+                        "funcId": 21418,
+                        "funcType": "addState",
+                        "funcTargetType": "self",
+                        "funcTargetTeam": "playerAndEnemy",
+                        "functvals": [],
+                        "funcquestTvals": [],
+                        "buffs": [
+                            {
+                                "id": 5892,
+                                "type": "guts",
+                                "name": "Guts",
+                                "buffGroup": 5892,
+                                "detail": "〔人類の脅威〕特性の攻撃によりHPが0になった時、HPを回復して耐える(他のガッツ状態と重複可能)",
+                            }
+                        ],
+                        "svals": [{"Rate": 1000, "Turn": -1, "Count": 1, "Value": 5000}],
+                    }
+                ],
+            }
+        ]
+        u_olga_slots = format_passives_structured({"id": 1000400, "classPassive": u_olga})
+        self.assertEqual(
+            u_olga_slots[0]["variantsByTier"][0]["effects"],
+            ["Apply Guts by 5000 (1 time, stackable with other Guts) for yourself"],
+        )
+
+        alice_passive = [
+            {
+                "id": 2342350,
+                "functions": [
+                    {
+                        "funcId": 21418,
+                        "funcType": "addState",
+                        "funcTargetType": "self",
+                        "funcTargetTeam": "playerAndEnemy",
+                        "functvals": [],
+                        "funcquestTvals": [],
+                        "buffs": [
+                            {
+                                "id": 5559,
+                                "type": "guts",
+                                "name": "Guts ([Death] Activated)",
+                                "buffGroup": 5559,
+                                "detail": "即死効果を受けた時、HPを回復して耐える",
+                            }
+                        ],
+                        "svals": [{"Rate": 1000, "Turn": -1, "Count": 5, "Value": 1000}],
+                    }
+                ],
+            }
+        ]
+        alice_slots = format_passives_structured({"id": 1001500, "classPassive": alice_passive})
+        self.assertEqual(
+            alice_slots[0]["variantsByTier"][0]["effects"],
+            ["Apply Guts by 1000 (5 times) for yourself"],
+        )
+
     def test_np_oc_scaling_correction_solo_crit_eresh_medb_chengong(self):
         # 1. Rate OC, gainStar OC, Value2 trigger OC, damageNp OC-bonus, Level-scaling Correction, solo downCriticalrate, Ereshkigal, Medb, Chen Gong, Kingprotea Alter
         inner_miyu = {
