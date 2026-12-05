@@ -2,16 +2,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT_DIR = path.resolve(__dirname, "..");
 const SCRIPT_PATH = path.join(ROOT_DIR, "tools", "merge_code_only.sh");
 
-function runMergeScript(args = []) {
+function runMergeScript(args = [], extraEnv = {}) {
   return spawnSync("bash", [SCRIPT_PATH, ...args], {
     cwd: ROOT_DIR,
     encoding: "utf8",
+    // Default the gate off so tests never invoke `npm test` (which would re-run this file).
+    env: { ...process.env, MERGE_CODE_ONLY_SKIP_TESTS: "1", ...extraEnv },
   });
 }
 
@@ -122,4 +126,56 @@ test("merge_code_only: --no-wiki flag is accepted before branch/message validati
   const resBadBranch = runMergeScript(["--no-wiki", "nonexistent-branch-xyz", "feat(test): valid update"]);
   assert.strictEqual(resBadBranch.status, 1);
   assert.match(resBadBranch.stderr, /no local branch 'nonexistent-branch-xyz'/);
+});
+
+test("merge_code_only: --skip-tests is accepted before branch/message validation", () => {
+  const res = runMergeScript(["--skip-tests"]);
+  assert.strictEqual(res.status, 1);
+  assert.match(res.stderr, /commit message required/);
+
+  const resBadBranch = runMergeScript(["--skip-tests", "nonexistent-branch-xyz", "feat(test): valid update"]);
+  assert.strictEqual(resBadBranch.status, 1);
+  assert.match(resBadBranch.stderr, /no local branch 'nonexistent-branch-xyz'/);
+});
+
+test("merge_code_only: pre-merge test gate aborts before any branch switch, and --skip-tests bypasses it", () => {
+  const repoDir = fs.mkdtempSync(path.join(os.tmpdir(), "mco-repo-"));
+  const binDir = fs.mkdtempSync(path.join(os.tmpdir(), "mco-bin-"));
+  const marker = path.join(binDir, "npm-called");
+  try {
+    const npmStub = path.join(binDir, "npm");
+    fs.writeFileSync(npmStub, `#!/usr/bin/env bash\necho "$@" >> ${JSON.stringify(marker)}\nexit 1\n`);
+    fs.chmodSync(npmStub, 0o755);
+
+    const git = (...args) => spawnSync("git", args, { cwd: repoDir, encoding: "utf8" });
+    git("init", "-q");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    fs.writeFileSync(path.join(repoDir, "f.txt"), "x\n");
+    git("add", "f.txt");
+    git("commit", "-qm", "init");
+    git("branch", "-M", "develop");
+    git("branch", "main");
+
+    const env = { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH}` };
+    delete env.MERGE_CODE_ONLY_SKIP_TESTS;
+    const run = (args) => spawnSync("bash", [SCRIPT_PATH, ...args], { cwd: repoDir, encoding: "utf8", env });
+
+    // Gate on: stub npm exits 1 → script aborts before checkout/merge.
+    const res = run(["--no-wiki", "feat(test): gate run"]);
+    assert.strictEqual(res.status, 1);
+    assert.ok(fs.existsSync(marker), "stub npm must have been invoked");
+    assert.match(fs.readFileSync(marker, "utf8"), /test/);
+    assert.strictEqual(git("rev-parse", "--abbrev-ref", "HEAD").stdout.trim(), "develop");
+    assert.ok(!fs.existsSync(path.join(repoDir, ".git", "MERGE_HEAD")), "no merge must have started");
+
+    // --skip-tests: stub npm is NOT invoked and the gate is skipped.
+    fs.rmSync(marker, { force: true });
+    const resSkip = run(["--no-wiki", "--skip-tests", "feat(test): gate run"]);
+    assert.ok(!fs.existsSync(marker), "stub npm must not run with --skip-tests");
+    assert.strictEqual(resSkip.status, 0);
+  } finally {
+    fs.rmSync(repoDir, { recursive: true, force: true });
+    fs.rmSync(binDir, { recursive: true, force: true });
+  }
 });

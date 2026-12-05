@@ -41,5 +41,7 @@ Requires Node `>= 22.23.4` (`.nvmrc`). Browser gate: `npx astro preview`, then `
 `develop` is local-only; `origin/main` is deployed to GitHub Pages. **Never plain-merge `develop` into `main`** — `.claude/**`, `.wiki/**`, `AGENTS.md`, `GEMINI.md`, `tools/`, and `tests/` are `develop`-only (`scripts/` is 100% public). Ship code to `main` via:
 
 ```bash
-tools/merge_code_only.sh [source] "<commit_message>"
+tools/merge_code_only.sh [--no-wiki] [--skip-tests] [source] "<commit_message>"
 ```
+
+The script runs `npm test` and `npm run lint` on the source branch (HEAD must equal the source) and aborts before any checkout/merge; bypass with `--skip-tests` or `MERGE_CODE_ONLY_SKIP_TESTS=1`.

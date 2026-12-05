@@ -11,9 +11,11 @@
 # .gitignore — its `.claude` and `tools/` lines are what hide the leftover files
 # on disk, so the work tree stays clean.
 #
-# Usage: tools/merge_code_only.sh [--no-wiki] <commit_message>   # default source: develop
-#        tools/merge_code_only.sh [--no-wiki] [source] <commit_message>
+# Usage: tools/merge_code_only.sh [--no-wiki] [--skip-tests] <commit_message>   # default source: develop
+#        tools/merge_code_only.sh [--no-wiki] [--skip-tests] [source] <commit_message>
 # Nothing is pushed — the script prints the push command when it is done.
+# Before touching '$TARGET' the script runs `npm test` + `npm run lint` on the source
+# branch (HEAD must be $SRC), unless --skip-tests or MERGE_CODE_ONLY_SKIP_TESTS=1.
 set -euo pipefail
 
 TARGET="main"
@@ -21,11 +23,16 @@ TARGET="main"
 # scripts/ stays 100% public (CI and npm run build depend on it).
 HIDDEN_PATHS=(.claude .gemini .wiki AGENTS.md GEMINI.md tools tests)
 SKIP_WIKI=0
+SKIP_TESTS=0
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --no-wiki)
       SKIP_WIKI=1
+      shift
+      ;;
+    --skip-tests)
+      SKIP_TESTS=1
       shift
       ;;
     *)
@@ -84,6 +91,17 @@ if [ "$SKIP_WIKI" = 0 ]; then
     echo "merge_code_only: code changed in src/, scripts/, or .github/ after last .wiki/wiki/ sync — update the matching .wiki/wiki/ article and run 'llm-wiki lint --local', or pass --no-wiki" >&2
     exit 1
   fi
+fi
+
+if [ "$SKIP_TESTS" = 0 ] && [ "${MERGE_CODE_ONLY_SKIP_TESTS:-0}" != "1" ]; then
+  current_branch="$(git rev-parse --abbrev-ref HEAD)"
+  [ "$current_branch" = "$SRC" ] || {
+    echo "merge_code_only: HEAD is '$current_branch', not '$SRC' — checkout '$SRC' before merging, or pass --skip-tests" >&2
+    exit 1
+  }
+  echo "merge_code_only: running npm test + npm run lint on '$SRC' before merge…" >&2
+  npm test
+  npm run lint
 fi
 
 git checkout --quiet "$TARGET"
