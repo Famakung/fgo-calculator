@@ -87,7 +87,7 @@ FIELD_TRAITS = {
     2392,  # City
     2730,  # Void Space
     2829,  # Millennium Castle
-    2878,  # Mid-Air
+    2878,  # Aerial
 }
 
 CARD_MAP = {
