@@ -8,8 +8,11 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+:root {
+  --servant-section-gap: 12px;
+}
 .servant-info-modal-body {
-  gap: 12px;
+  gap: var(--servant-section-gap);
 }
 .servant-info-loading,
 .servant-info-empty {
@@ -57,8 +60,7 @@
   flex-wrap: wrap;
 }
 .badge-no,
-.badge-class,
-.badge-rarity {
+.badge-class {
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
@@ -66,39 +68,12 @@
   font-size: 0.72rem;
   font-weight: 700;
 }
-.badge-no {
-  background: var(--accent-light);
-  color: var(--accent);
-  font-family: ui-monospace, monospace;
-}
+.badge-no,
 .badge-class {
   background: var(--card);
   color: var(--text);
   border: 2px solid var(--border);
   text-transform: capitalize;
-}
-.badge-rarity {
-  border: 2px solid var(--border);
-  letter-spacing: 0.04em;
-}
-.badge-rarity-gold {
-  background: var(--gold-bg);
-  border-color: var(--rarity-gold-border);
-  color: var(--gold-text);
-}
-.badge-rarity-silver {
-  background: var(--silver-bg);
-  border-color: var(--rarity-silver-border);
-  color: var(--silver-text);
-}
-.badge-rarity-bronze {
-  background: var(--bronze-bg);
-  border-color: var(--rarity-bronze-border);
-  color: var(--bronze-text);
-}
-.badge-rarity-0 {
-  background: var(--card);
-  color: var(--text-secondary);
 }
 .servant-info-name {
   font-size: 1.05rem;
@@ -161,6 +136,23 @@
 .f-capture-menu-item:focus-visible {
   background: var(--accent-light);
   outline: none;
+}
+.f-capture-menu-item + .f-capture-menu-item {
+  border-top: 2px solid var(--border);
+  margin-top: 4px;
+  padding-top: 8px;
+}
+.f-capture-composite {
+  position: fixed;
+  left: -99999px;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--servant-section-gap, 12px);
+  padding: var(--servant-section-gap, 12px);
+  pointer-events: none;
+  /* content-box: the inline width stays the exact live card width, so padding adds the frame instead of squeezing the card. */
+  box-sizing: content-box;
 }
 .f-capture-busy {
   cursor: progress;
@@ -327,18 +319,14 @@
 .f-table-label {
   color: var(--text-secondary);
   font-weight: 500;
-  min-width: 88px;
+  min-width: 108px;
   flex-shrink: 0;
+  white-space: nowrap;
 }
 .f-table-val {
   color: var(--text);
   font-weight: 600;
   overflow-wrap: break-word;
-}
-.f-rarity-stars {
-  color: var(--gold-text);
-  font-weight: 700;
-  letter-spacing: 0.04em;
 }
 .f-stats-grid {
   display: grid;
@@ -372,6 +360,7 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+  font-size: 0.8rem;
 }
 .f-profile-deck-container {
   display: inline-flex;
@@ -471,6 +460,8 @@
 }
 .f-rankup-mark {
   color: var(--rankup-1);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 1px var(--rankup-outline);
   font-weight: 700;
   vertical-align: baseline;
   letter-spacing: 0.02em;

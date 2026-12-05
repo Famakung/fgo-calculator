@@ -4,8 +4,6 @@ import {
   formatNumber,
   formatServantNo,
   getRarityStars,
-  getRarityBadgeClass,
-  resolveClassIconKey,
   getFormDisplayLabel,
   translateOptionLabel,
 } from "./formatters.js";
@@ -385,24 +383,6 @@ export const detailModalHeroMethods = {
     badges.appendChild(noBadge);
 
     const classBadge = DOMFactory.el("span", "badge-class");
-    const classIconEl = DOMFactory.el("img", null, {
-      alt: "",
-      width: "16",
-      height: "16",
-    });
-    classIconEl.style.marginRight = "4px";
-    classIconEl.addEventListener("error", () => {
-      classIconEl.hidden = true;
-      classIconEl.style.display = "none";
-    });
-    const iconKey = resolveClassIconKey(svt.className);
-    if (iconKey) {
-      classIconEl.setAttribute("src", `icons/classes/${iconKey}.webp`);
-    } else {
-      classIconEl.hidden = true;
-      classIconEl.style.display = "none";
-    }
-    classBadge.appendChild(classIconEl);
     const classText = DOMFactory.el("span");
     classText.textContent = svt.className || "-";
     classBadge.appendChild(classText);
@@ -411,16 +391,6 @@ export const detailModalHeroMethods = {
       classBadge.style.display = "none";
     }
     badges.appendChild(classBadge);
-
-    const rarityBadge = DOMFactory.el("span", ["badge-rarity", getRarityBadgeClass(svt.rarity)]);
-    rarityBadge.textContent = getRarityStars(svt.rarity);
-    badges.appendChild(rarityBadge);
-
-    if (svt.cost !== undefined && svt.cost !== null && svt.cost !== "") {
-      const costBadge = DOMFactory.el("span", "badge-class");
-      costBadge.textContent = `Cost ${svt.cost}`;
-      badges.appendChild(costBadge);
-    }
 
     meta.appendChild(badges);
 
@@ -440,8 +410,6 @@ export const detailModalHeroMethods = {
     if (modalState) {
       modalState.heroRefs = {
         classText,
-        classIconEl,
-        rarityBadge,
         classBadge,
         nameEl,
         jpEl,
@@ -673,11 +641,8 @@ export const detailModalHeroMethods = {
     const genderVal = makeRow("Gender", activeForm.gender || "Unknown");
     const rarityVal = makeRow("Rarity", getRarityStars(activeForm.rarity));
     const paintRarity = (r) => {
-      const num = parseInt(r, 10) || 0;
-      rarityVal.className = `f-table-val ${num > 0 ? "f-rarity-stars" : ""}`;
-      rarityVal.textContent = getRarityStars(num);
+      rarityVal.textContent = getRarityStars(r);
     };
-    paintRarity(activeForm.rarity);
     card.appendChild(table);
 
     const statsGrid = DOMFactory.el("div", "f-stats-grid");
@@ -704,7 +669,7 @@ export const detailModalHeroMethods = {
 
     const deckBar = DOMFactory.el("div", "f-deck-bar");
     const deckLabel = DOMFactory.el("span", "f-table-label");
-    deckLabel.textContent = "Cards:";
+    deckLabel.textContent = "Command Card";
     const deckContainer = DOMFactory.el("div", "f-profile-deck-container");
     const hitsContainer = DOMFactory.el("div", "f-profile-hits-container");
     deckBar.append(deckLabel, deckContainer, hitsContainer);
@@ -738,19 +703,6 @@ export const detailModalHeroMethods = {
           modalState.heroRefs.classText.textContent = f.className;
           modalState.heroRefs.classBadge.hidden = false;
           modalState.heroRefs.classBadge.style.display = "";
-          const iconEl = modalState.heroRefs.classIconEl;
-          if (iconEl) {
-            const iconKey = resolveClassIconKey(f.className);
-            if (iconKey) {
-              const iconSrc = `icons/classes/${iconKey}.webp`;
-              if (iconEl.getAttribute("src") !== iconSrc) iconEl.setAttribute("src", iconSrc);
-              iconEl.hidden = false;
-              iconEl.style.display = "";
-            } else {
-              iconEl.hidden = true;
-              iconEl.style.display = "none";
-            }
-          }
         }
       }
       alignVal.textContent = f.alignment || "Unknown";

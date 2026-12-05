@@ -10,8 +10,8 @@
   --silver-text: #3f3f46;
   --gold-bg: #fefce8;
   --gold-text: #854d0e;
-  --rankup-1: #ca8a04;
-  --rankup-2: #ea580c;
+  --rankup-1: #facc15;
+  --rankup-2: #fb923c;
   --accent: #4338ca;
   --accent-hover: #3730a3;
   --accent-active: #312e81;
@@ -35,9 +35,7 @@
   --card-buster: #dc2626;
   --card-arts: #2563eb;
   --card-quick: #059669;
-  --rarity-gold-border: #eab308;
-  --rarity-silver-border: #a1a1aa;
-  --rarity-bronze-border: #cd7f32;
+  --rankup-outline: #451a03;
 }
 html[data-theme="dark"] {
   --bg: #09090b;
@@ -51,8 +49,6 @@ html[data-theme="dark"] {
   --silver-text: #d4d4d8;
   --gold-bg: #292312;
   --gold-text: #fde047;
-  --rankup-1: #fde047;
-  --rankup-2: #fb923c;
   --accent: #6366f1;
   --accent-hover: #4f46e5;
   --accent-active: #4338ca;
@@ -66,9 +62,6 @@ html[data-theme="dark"] {
   --card-buster: #dc2626;
   --card-arts: #2563eb;
   --card-quick: #059669;
-  --rarity-gold-border: #ca8a04;
-  --rarity-silver-border: #71717a;
-  --rarity-bronze-border: #b45309;
   color-scheme: dark;
 }
 [data-tier="bronze"] {
