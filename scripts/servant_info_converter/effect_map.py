@@ -90,6 +90,7 @@ BUFF_TYPE_MAP = {
             "trait_template": "Apply Special Attack {traits} by {val}",
             "divisor": 10,
             "is_percent": True,
+            "trait_condition": True,
         },
     ),
     "upDamageIndividuality": BuffTypeEntry(
@@ -101,6 +102,7 @@ BUFF_TYPE_MAP = {
             "trait_template": "Apply Special Attack {traits} by {val}",
             "divisor": 10,
             "is_percent": True,
+            "trait_condition": True,
         },
     ),
     "upDamageIndividualityActiveonly": BuffTypeEntry(
@@ -112,6 +114,7 @@ BUFF_TYPE_MAP = {
             "trait_template": "Apply Special Attack {traits} by {val}",
             "divisor": 10,
             "is_percent": True,
+            "trait_condition": True,
         },
     ),
     # NP
@@ -199,6 +202,7 @@ BUFF_TYPE_MAP = {
             "trait_source": "ckOpIndv",
             "trait_template": "Decrease {traits} Resist by {val}",
             "brackets": False,
+            "trait_condition": True,
             "special_cases": {
                 3004: "Increase Buff Success Rate when receiving a Buff by {val}"
             },
@@ -219,6 +223,7 @@ BUFF_TYPE_MAP = {
             "trait_template": "Increase {traits} Success Rate by {val}",
             "brackets": False,
             "join_sep": " / ",
+            "trait_condition": True,
         },
     ),
     "downGrantstate": BuffTypeEntry(
@@ -230,6 +235,7 @@ BUFF_TYPE_MAP = {
             "trait_template": "Decrease {traits} Success Rate by {val}",
             "brackets": False,
             "join_sep": " / ",
+            "trait_condition": True,
         },
     ),
     "upTolerance": BuffTypeEntry(
@@ -240,6 +246,7 @@ BUFF_TYPE_MAP = {
             "trait_source": "ckOpIndv",
             "trait_template": "Increase {traits} Resist by {val}",
             "brackets": False,
+            "trait_condition": True,
         },
     ),
     "upToleranceSubstate": BuffTypeEntry(
@@ -345,6 +352,7 @@ BUFF_TYPE_MAP = {
             "trait_source": "ckOpIndv_negative",
             "trait_template": "Increase damage taken that excludes {traits} by {val}",
             "join_sep": ", ",
+            "trait_condition": True,
         },
     ),
     "subSelfdamage": BuffTypeEntry(
@@ -355,6 +363,7 @@ BUFF_TYPE_MAP = {
             "trait_source": "ckOpIndv_negative",
             "trait_template": "Apply Damage Cut that excludes {traits} by {val}",
             "join_sep": ", ",
+            "trait_condition": True,
         },
     ),
     "subFuncHpReduce": BuffTypeEntry(

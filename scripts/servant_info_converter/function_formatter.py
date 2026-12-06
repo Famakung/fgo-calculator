@@ -38,6 +38,7 @@ from .utils import (
     fmt_hp_cond,
     fmt_sub_state_label,
     oc_last,
+    trait_icon_token,
 )
 
 
@@ -94,6 +95,8 @@ def _insert_buff_icon_in_template(template: str, buff) -> str:
     tok = _buff_icon_token(buff)
     if not tok:
         return template
+    if tok in template:
+        return template  # already placed by a producer (trait/condition formatter)
     if not template:
         return tok
     explain_idx = template.find(" <")
@@ -596,7 +599,9 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
             if ck_hp:
                 template = template.replace("{traits}", " / ".join(ck_hp))
         card_prefix = get_card_prefix(inner_buffs[0])
-        template = apply_card_prefix(inner_buff_type, template, card_prefix)
+        template = apply_card_prefix(
+            inner_buff_type, template, card_prefix, _buff_icon_token(inner_buffs[0])
+        )
         template = _insert_buff_icon_in_template(template, inner_buffs[0])
 
         demerit_suffix = (
@@ -1628,6 +1633,7 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
                     else template + f" while {status_label} is applied"
                 )
             raw_names = []
+            trait_icons = {}
             trait_id_set = {t.get("id", 0) for t in traits_raw}
             for t in traits_raw:
                 tid = t.get("id", 0)
@@ -1648,7 +1654,29 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
                     name = "Non-Servant" if t.get("negative") else "Servant"
                 if name not in raw_names:
                     raw_names.append(name)
+                icon = trait_icon_token(tid)
+                if icon and name not in trait_icons:
+                    trait_icons[name] = icon
 
+            effect_tok = _buff_icon_token(buff)
+            is_condition = (
+                bool(config.get("trait_condition"))
+                or "against {traits}" in template
+                or "that excludes {traits}" in template
+            )
+            bracketed = config.get("brackets", True) and not (
+                config.get("oc_no_brackets") and core.oc_times_cond
+            )
+            # Individually bracketed condition traits get their own icon, NP-style;
+            # a true AND or a long OR union stays one bracket and gets none.
+            per_trait_icons = (
+                trait_icons
+                if config.get("trait_condition")
+                and bracketed
+                and buff.get("script", {}).get("checkIndvType") != 1
+                and len(raw_names) <= 4
+                else None
+            )
             if config.get("oc_no_brackets") and core.oc_times_cond:
                 join_sep = config.get("join_sep") or (
                     " with "
@@ -1675,10 +1703,26 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
                         )
                     traits_str = _join_single_bracket(raw_names)
                 elif len(raw_names) <= 4:
-                    traits_str = _join_trait_brackets(raw_names)
+                    traits_str = _join_trait_brackets(
+                        raw_names, icons=per_trait_icons, skip_token=effect_tok
+                    )
                 else:
                     traits_str = _join_single_bracket(raw_names)
 
+            # The effect icon belongs ahead of the trait condition, not after it.
+            if effect_tok and effect_tok not in template:
+                if "against {traits}" in template:
+                    template = template.replace(
+                        "against {traits}", f"{effect_tok} against {{traits}}", 1
+                    )
+                elif "that excludes {traits}" in template:
+                    template = template.replace(
+                        "that excludes {traits}",
+                        f"{effect_tok} that excludes {{traits}}",
+                        1,
+                    )
+                elif is_condition and bracketed:
+                    template = template.replace("{traits}", f"{effect_tok} {{traits}}", 1)
             template = template.replace("{traits}", traits_str)
         divisor = config.get("divisor", divisor)
         is_pct = config.get("is_percent", is_pct)
@@ -1725,7 +1769,9 @@ def _render_buff_template(
     )
     if not already_resolved_ck:
         card_prefix = get_card_prefix(buff)
-        template = apply_card_prefix(buff_type_str, template, card_prefix)
+        template = apply_card_prefix(
+            buff_type_str, template, card_prefix, _buff_icon_token(buff)
+        )
     tag_traits = [
         TRAIT_ID_LABELS[v["id"]]
         for v in buff.get("vals", [])

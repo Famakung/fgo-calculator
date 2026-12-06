@@ -4076,7 +4076,7 @@ class ServantInfoConverterTests(unittest.TestCase):
         )
         self.assertEqual(
             passive_lines,
-            ["", "Passives", "Apply Guts [Threat to Humanity] {{icon:bufficon_304}} by 5000 (1 time) for yourself"],
+            ["", "Passives", "Apply Guts {{icon:bufficon_304}} [Threat to Humanity] by 5000 (1 time) for yourself"],
         )
 
         # tdTypeChange (single Mash, state-trait Jade Rabbit, grouped Emiya)
@@ -4750,6 +4750,106 @@ class OpIndvTraitBracketTests(unittest.TestCase):
         self.assertEqual(
             self._render([{"id": 1000}, {"id": 300}, {"id": 303}], check_indv_type=1),
             "Increase ATK against [Servant, Lawful, and Good] for yourself",
+        )
+
+
+class TraitConditionIconTests(unittest.TestCase):
+    """Condition-qualified buffs put their effect icon before the trait
+    condition and tag each bracketed trait with its own icon, NP-style."""
+
+    ICON = "https://static.atlasacademy.io/JP/BuffIcons/"
+
+    def _fn(self, buff_type, icon_stem, ck=(), ck_key="ckOpIndv", value=300):
+        buff = {
+            "id": 1,
+            "type": buff_type,
+            "name": buff_type,
+            "icon": f"{self.ICON}{icon_stem}.png",
+        }
+        if ck:
+            buff[ck_key] = list(ck)
+        return {
+            "funcId": 1,
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "buffs": [buff],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": value}],
+        }
+
+    def test_against_moves_effect_icon_only(self):
+        # Category A: upAtk against [Curse]. Not a trait_condition buff, so the
+        # effect icon moves but the trait itself gets no icon.
+        self.assertEqual(
+            fmt_function(self._fn("upAtk", "bufficon_300", [{"id": 3026}])),
+            "Increase ATK {{icon:bufficon_300}} against [Curse] by 30% (3 turns) for yourself",
+        )
+
+    def test_against_without_mapped_trait_keeps_bracket_bare(self):
+        self.assertEqual(
+            fmt_function(self._fn("upAtk", "bufficon_300", [{"id": 104}])),
+            "Increase ATK {{icon:bufficon_300}} against [Caster] by 30% (3 turns) for yourself",
+        )
+
+    def test_special_attack_moves_icon_before_bracket(self):
+        # Category B: upDamage {traits}
+        self.assertEqual(
+            fmt_function(self._fn("upDamage", "bufficon_302", [{"id": 3012}])),
+            "Apply Special Attack {{icon:bufficon_302}} [Charm] {{icon:bufficon_502}} by 30% (3 turns) for yourself",
+        )
+
+    def test_that_excludes_moves_icon_before_phrase(self):
+        # Category D3: subSelfdamage excludes [NP]
+        self.assertEqual(
+            fmt_function(
+                self._fn(
+                    "subSelfdamage",
+                    "bufficon_301",
+                    [{"id": 4007, "negative": True}],
+                    value=400,
+                )
+            ),
+            "Apply Damage Cut {{icon:bufficon_301}} that excludes [NP] by 400 (3 turns) for yourself",
+        )
+
+    def test_and_single_bracket_gets_no_per_trait_icons(self):
+        fn = self._fn("upDamage", "bufficon_302", [{"id": 3011}, {"id": 3015}])
+        fn["buffs"][0]["script"] = {"checkIndvType": 1}
+        self.assertEqual(
+            fmt_function(fn),
+            "Apply Special Attack {{icon:bufficon_302}} [Poison and Burn] by 30% (3 turns) for yourself",
+        )
+
+    def test_unbracketed_condition_icon_stays_put(self):
+        # upTolerance is brackets:False; the icon stays after the trait phrase.
+        self.assertEqual(
+            fmt_function(self._fn("upTolerance", "bufficon_506", [{"id": 3004}])),
+            "Increase Buff Resist {{icon:bufficon_506}} by 30% (3 turns) when receiving a Buff for yourself",
+        )
+
+    def test_insert_buff_icon_is_idempotent(self):
+        from servant_info_converter.function_formatter import _insert_buff_icon_in_template
+
+        template = "Increase ATK {{icon:bufficon_300}} against [Caster] by {val}"
+        self.assertEqual(
+            _insert_buff_icon_in_template(
+                template, {"icon": f"{self.ICON}bufficon_300.png"}
+            ),
+            template,
+        )
+
+    def test_generic_trait_bracket_moves_icon_only(self):
+        # Generic apply_card_prefix [Trait] branch (downAtk); not flagged, so the
+        # effect icon moves but no trait icon is appended.
+        self.assertEqual(
+            fmt_function(self._fn("downAtk", "bufficon_503", [{"id": 3025}])),
+            "Decrease ATK {{icon:bufficon_503}} [Skill Seal] by 30% (3 turns) for yourself",
+        )
+
+    def test_critical_strength_against_moves_icon(self):
+        # apply_card_prefix upCriticaldamage branch; not flagged.
+        self.assertEqual(
+            fmt_function(self._fn("upCriticaldamage", "bufficon_324", [{"id": 3012}])),
+            "Increase Critical Strength {{icon:bufficon_324}} against [Charm] enemies by 30% (3 turns) for yourself",
         )
 
 

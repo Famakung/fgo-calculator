@@ -5,7 +5,6 @@ from .effect_map import (
     CLASS_TRAIT_IDS,
     NP_TYPE_MAP,
     TARGET_LABELS,
-    TRAIT_ICON_MAP,
     TRAIT_ID_LABELS,
 )
 from .utils import (
@@ -24,6 +23,7 @@ from .utils import (
     append_chained_roll_tag,
     fmt_val_range,
     fmt_sub_state_label,
+    trait_icon_token,
 )
 from .context import FetchContext
 from .function_formatter import fmt_function, _buff_icon_token
@@ -44,8 +44,8 @@ DAMAGE_FUNC_TYPES = {
 
 def _trait_icon_part(trait_id) -> str:
     """Return ' {{icon:<stem>}}' if trait_id maps to a known buff/debuff icon."""
-    stem = TRAIT_ICON_MAP.get(trait_id) if trait_id else None
-    return f" {{{{icon:{stem}}}}}" if stem else ""
+    tok = trait_icon_token(trait_id)
+    return f" {tok}" if tok else ""
 
 
 def _fmt_trait_with_icon(trait_id) -> str:

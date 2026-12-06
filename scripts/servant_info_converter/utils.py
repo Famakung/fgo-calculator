@@ -1,6 +1,12 @@
 import os
 
-from .effect_map import TRAIT_ID_LABELS, NEGATIVE_TRAIT_LABELS
+from .effect_map import TRAIT_ID_LABELS, NEGATIVE_TRAIT_LABELS, TRAIT_ICON_MAP
+
+
+def trait_icon_token(trait_id) -> str:
+    """Return '{{icon:<stem>}}' if trait_id maps to a known buff/debuff icon, else ''."""
+    stem = TRAIT_ICON_MAP.get(trait_id) if trait_id else None
+    return f"{{{{icon:{stem}}}}}" if stem else ""
 
 
 def atomic_write_text(path, content, encoding="utf-8"):
@@ -146,7 +152,7 @@ def get_card_prefix(buff):
     return " or ".join(labels) + " "
 
 
-def apply_card_prefix(buff_type, template, card_prefix):
+def apply_card_prefix(buff_type, template, card_prefix, icon_token=""):
     if not card_prefix or buff_type in (
         "overwriteSvtCardType",
         "buffConvert",
@@ -161,7 +167,8 @@ def apply_card_prefix(buff_type, template, card_prefix):
     if buff_type == "upCriticaldamage":
         if is_card:
             return template.replace("Critical", f"{clean_prefix} Card Critical")
-        return f"Increase Critical Strength against [{clean_prefix}] enemies by {{val}}"
+        lead = f"{icon_token} " if icon_token else ""
+        return f"Increase Critical Strength {lead}against [{clean_prefix}] enemies by {{val}}"
     if "Card " in template:
         return template.replace("Card ", f"{clean_prefix} Card ")
     if is_card and "Critical" in template:
@@ -179,7 +186,8 @@ def apply_card_prefix(buff_type, template, card_prefix):
             for alt in aliases[clean_prefix]:
                 if alt in effect:
                     return template
-        return f"{effect} [{clean_prefix}] by {{val}}"
+        lead = f"{icon_token} " if icon_token else ""
+        return f"{effect} {lead}[{clean_prefix}] by {{val}}"
     if clean_prefix.lower() in template.lower():
         return template
     return f"{clean_prefix} {template}"
@@ -264,13 +272,19 @@ def _repeat_target_noun(target, labels):
     return None
 
 
-def _join_trait_brackets(labels, conjunction="and"):
+def _join_trait_brackets(labels, conjunction="and", icons=None, skip_token=""):
     """Join labels in separate brackets with an Oxford conjunction.
 
     One trait stays "[A]", two become "[A] and [B]", and three or more use the
-    Oxford comma "[A], [B], and [C]".
+    Oxford comma "[A], [B], and [C]". When `icons` (label -> token) is given,
+    each trait's own icon follows its bracket, NP Special Attack style.
     """
-    brackets = [f"[{label}]" for label in labels]
+    def bracket(label):
+        tok = icons.get(label) if icons else None
+        suffix = f" {tok}" if tok and tok != skip_token else ""
+        return f"[{label}]{suffix}"
+
+    brackets = [bracket(label) for label in labels]
     if not brackets:
         return ""
     if len(brackets) == 1:
