@@ -45,3 +45,10 @@ test("All Choices discriminator sits early and survives the 120-char cap", () =>
     "268_Space_Ishtar_All_Choices_Noble_Phantasm_(Edin_Shugurra_Quasar)_with_Servant.png",
   );
 });
+
+test("a nested-choice All Choices slot still yields a clean All_Choices filename", () => {
+  const name = buildCaptureFilename("475", "Beni-Enma", "All Choices Skill 1 (Kurakura's Meals A)");
+  assert.ok(name.includes("All_Choices"), "keeps the All Choices discriminator marker");
+  assert.ok(name.startsWith("475_Beni-Enma_All_Choices"), "marker stays early in the name");
+  assert.ok(name.endsWith(".png"));
+});

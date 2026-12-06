@@ -1070,6 +1070,148 @@ test("_saveAllChoicesCardAsPng keeps Rank Up markers on an upgraded inline slot 
   );
 });
 
+// Beni-Enma #475 skill_1: six [Nth Time] cycle choices; the 1st nests a [95% Chance]/[5% Chance] block.
+function nestedChoiceSlot() {
+  const cycle = (nth, inner) => [`[${nth} Time]`, "Gain Critical Stars by 20-30", ...inner];
+  return {
+    slotKey: "skill_1",
+    type: "skill",
+    tiers: [0],
+    activeTier: 0,
+    activeTierByForm: {},
+    variantsByTier: {
+      0: {
+        tier: 0,
+        type: "skill",
+        cleanTitle: "Skill 1 (Kurakura's Meals A)",
+        effects: [
+          ...cycle("1st", [
+            "[95% Chance]",
+            "Increase ATK by 10-20% for all allies",
+            "Increases Fullness gauge by 2 for all allies",
+            "[5% Chance]",
+            "Increase Max HP by 1000-2000 for all allies",
+            "Increase NP Gauge by 10-20% for all allies",
+          ]),
+          ...cycle("2nd", ["Increase Max HP by 1000-2000 for all allies"]),
+          ...cycle("3rd", ["Increase NP Gauge by 10-20% for all allies"]),
+          ...cycle("4th", ["Increase NP Strength by 10-20%"]),
+          ...cycle("5th", ["Increase Critical Strength by 30-50%"]),
+          ...cycle("6th", ["Restore HP by 5000-10000 for all allies"]),
+        ],
+        forms: [],
+      },
+    },
+  };
+}
+
+test("_getActiveSlotChoicesInfo attaches depth-2 subChoices only to the nesting outer choice", () => {
+  const ctx = buildCtx();
+  const plain = { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 };
+  const info = ctx._getActiveSlotChoicesInfo(choicesCard(nestedChoiceSlot()), plain);
+  assert.equal(info.source, "inline");
+  assert.equal(info.choices.length, 6);
+  assert.deepEqual(
+    info.choices[0].subChoices.map((s) => s.label),
+    ["95%", "5%"],
+  );
+  [1, 2, 3, 4, 5].forEach((i) => assert.equal(info.choices[i].subChoices, undefined, `choice ${i} has no nesting`));
+});
+
+test("_saveAllChoicesCardAsPng expands a nested choice into per-sub blocks pairing outer and inner pill bars", async () => {
+  const captured = [];
+  const ctx = buildCtx({ _captureCardNodes: async (card, nodes, title) => captured.push({ nodes, title }) });
+  const slot = nestedChoiceSlot();
+  ctx._modalState = { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 };
+  const card = choicesCard(slot);
+
+  await ctx._saveAllChoicesCardAsPng(card, false);
+
+  const box = captured[0].nodes[0];
+  assert.ok(box.classList.contains("f-section-box"), "single section box");
+  assert.equal(box.querySelectorAll(".f-section-header").length, 1, "header rendered once");
+  assert.equal(
+    box.querySelectorAll(".f-option-selector-bar").length,
+    9,
+    "2 nested sub-blocks x 2 bars + 5 single-bar blocks",
+  );
+  assert.equal(box.querySelectorAll(".f-section-separator").length, 7, "1 header + 6 inter-block dividers");
+  const hosts = box.querySelectorAll(".f-effects-container");
+  assert.equal(hosts.length, 7, "one effects list per expanded block");
+
+  const bars = box.querySelectorAll(".f-option-selector-bar");
+  const activeLabels = (bar) =>
+    bar
+      .querySelectorAll(".f-option-btn")
+      .filter((b) => b.classList.contains("active"))
+      .map((b) => b.textContent);
+  assert.deepEqual(activeLabels(bars[0]), ["1st Time"], "block 1 outer active");
+  assert.deepEqual(activeLabels(bars[1]), ["95%"], "block 1 inner active");
+  assert.deepEqual(activeLabels(bars[2]), ["1st Time"], "block 2 outer active");
+  assert.deepEqual(activeLabels(bars[3]), ["5%"], "block 2 inner active");
+  assert.equal(
+    box.children.indexOf(bars[1]) - box.children.indexOf(bars[0]),
+    1,
+    "inner bar directly follows outer bar",
+  );
+
+  assert.ok(hosts[0].textContent.includes("Increase ATK by 10-20%"), "95% block renders its own effect");
+  assert.ok(hosts[1].textContent.includes("Increase Max HP by 1000-2000"), "5% block renders its own effect");
+  assert.ok(!box.textContent.includes("[95% Chance]"), "no raw 95% header bullet");
+  assert.ok(!box.textContent.includes("[5% Chance]"), "no raw 5% header bullet");
+  assert.equal(slot.activeTier, 0, "live slot untouched");
+});
+
+// Rank-up nested choice: duplicate inner [50% Chance] labels at both tiers to force index fallback.
+function nestedRankUpSlot() {
+  const tier = (v) => [
+    "[1st Time]",
+    `Base ${v}`,
+    "[50% Chance]",
+    `Effect X ${v}`,
+    "[50% Chance]",
+    `Effect Y ${v}`,
+    "[2nd Time]",
+    `Other ${v}`,
+  ];
+  return {
+    slotKey: "skill_1",
+    type: "skill",
+    tiers: [0, 1],
+    activeTier: 1,
+    activeTierByForm: {},
+    variantsByTier: {
+      0: { tier: 0, type: "skill", cleanTitle: "Skill 1", effects: tier("100"), forms: [] },
+      1: { tier: 1, type: "skill", cleanTitle: "Skill 1", effects: tier("200"), forms: [] },
+    },
+  };
+}
+
+test("_saveAllChoicesCardAsPng keeps Rank Up markers inside expanded nested sub-blocks (duplicate inner labels fall back by index)", async () => {
+  const captured = [];
+  const ctx = buildCtx({ _captureCardNodes: async (card, nodes, title) => captured.push({ nodes, title }) });
+  ctx._modalState = { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 };
+  await ctx._saveAllChoicesCardAsPng(choicesCard(nestedRankUpSlot()), false);
+
+  const box = captured[0].nodes[0];
+  const bars = box.querySelectorAll(".f-option-selector-bar");
+  assert.equal(bars.length, 5, "2 nested sub-blocks x 2 bars + 1 flat block");
+  const activeLabels = (bar) =>
+    bar
+      .querySelectorAll(".f-option-btn")
+      .filter((b) => b.classList.contains("active"))
+      .map((b) => b.textContent);
+  assert.deepEqual(activeLabels(bars[1]), ["50%"], "first sub-block selects index 0");
+  assert.deepEqual(activeLabels(bars[3]), ["50%"], "second sub-block selects index 1");
+
+  const hosts = box.querySelectorAll(".f-effects-container");
+  assert.equal(hosts.length, 3);
+  assert.ok(hosts[0].textContent.includes("Effect X 200"), "sub 0 resolves its own tier-1 line, not the duplicate");
+  assert.ok(hosts[1].textContent.includes("Effect Y 200"), "sub 1 resolves its own tier-1 line by index");
+  assert.ok(hosts[0].textContent.includes("\u25b2"), "sub 0 marks the upgraded line");
+  assert.ok(hosts[1].querySelectorAll(".f-rankup-mark").length >= 1, "rank-up triangle survives in nested sub-block");
+});
+
 test("_saveAllChoicesCardAsPng preserves Rank Up markers on upgraded below-title NP forms", async () => {
   const captured = [];
   const ctx = buildCtx({ _captureCardNodes: async (card, nodes, title) => captured.push({ nodes, title }) });
