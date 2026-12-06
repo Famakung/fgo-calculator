@@ -34,3 +34,14 @@ test("All Forms / All Ascensions discriminator sits early and survives the 120-c
   assert.equal(long.length, 120 + ".png".length);
   assert.ok(long.startsWith("1_Arash_All_Forms"), "discriminator is not truncated");
 });
+
+test("All Choices discriminator sits early and survives the 120-char cap", () => {
+  assert.equal(
+    buildCaptureFilename("268", "Space Ishtar", "All Choices Noble Phantasm (Edin Shugurra Quasar)"),
+    "268_Space_Ishtar_All_Choices_Noble_Phantasm_(Edin_Shugurra_Quasar).png",
+  );
+  assert.equal(
+    buildCaptureFilename("268", "Space Ishtar", "All Choices Noble Phantasm (Edin Shugurra Quasar) with Servant"),
+    "268_Space_Ishtar_All_Choices_Noble_Phantasm_(Edin_Shugurra_Quasar)_with_Servant.png",
+  );
+});

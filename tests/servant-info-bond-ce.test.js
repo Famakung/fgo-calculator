@@ -657,7 +657,7 @@ function openSlotMenu(ctx, slot, modalState) {
   return { card, menu, items: menu.querySelectorAll(".f-capture-menu-item") };
 }
 
-test("multi-form and multi-ascension skill/NP cards expose dynamic All Forms/Ascensions labels", () => {
+test("multi-form and multi-ascension skill cards expose dynamic All Forms/Ascensions labels", () => {
   const cases = [
     { type: "skill", slot: servantFormSkillSlot(), modal: servantModalState(), noun: "Forms" },
     {
@@ -665,12 +665,6 @@ test("multi-form and multi-ascension skill/NP cards expose dynamic All Forms/Asc
       slot: ascensionSkillSlot(),
       modal: { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 },
       noun: "Ascensions",
-    },
-    {
-      type: "np",
-      slot: npDeviceSlot(),
-      modal: { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 },
-      noun: "Forms",
     },
   ];
   for (const c of cases) {
@@ -689,6 +683,76 @@ test("multi-form and multi-ascension skill/NP cards expose dynamic All Forms/Asc
     );
     ctx._closeCaptureMenu();
   }
+});
+
+test("below-title NP device forms classify as choices, not forms, so the menu offers All Choices", () => {
+  const ctx = buildCtx();
+  const { items } = openSlotMenu(ctx, npDeviceSlot(), {
+    svt: { formatted: {} },
+    servantForms: null,
+    activeFormIndex: 0,
+  });
+  assert.deepEqual(
+    items.map((i) => i.textContent),
+    [
+      "Save NP as Image",
+      "Save NP with Servant as Image",
+      "Save All Choices as Image",
+      "Save All Choices with Servant as Image",
+    ],
+  );
+  ctx._closeCaptureMenu();
+});
+
+test("inline option choices (Select N / Nth Time / % Chance) append the All Choices menu", () => {
+  const cases = [
+    { name: "Select N Options", effects: ["Select 2 Options", "[Option 1] Increase ATK", "[Option 2] Increase DEF"] },
+    { name: "Nth Time", effects: ["[1st Time]", "Increase ATK", "[2nd Time]", "Increase DEF"] },
+    { name: "Percent chance", effects: ["[50% Chance]", "Increase ATK", "[100% Chance]", "Increase DEF"] },
+  ];
+  for (const c of cases) {
+    const ctx = buildCtx();
+    const slot = {
+      slotKey: "skill_1",
+      type: "skill",
+      tiers: [0],
+      activeTier: 0,
+      activeTierByForm: {},
+      variantsByTier: { 0: { tier: 0, type: "skill", cleanTitle: "Skill 1", effects: c.effects, forms: [] } },
+    };
+    const { items } = openSlotMenu(ctx, slot, { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 });
+    assert.deepEqual(
+      items.map((i) => i.textContent),
+      [
+        "Save Skill as Image",
+        "Save Skill with Servant as Image",
+        "Save All Choices as Image",
+        "Save All Choices with Servant as Image",
+      ],
+      `${c.name}: menu`,
+    );
+    ctx._closeCaptureMenu();
+  }
+});
+
+test("a mixed form+choice slot offers both All Forms and All Choices", () => {
+  const ctx = buildCtx();
+  const slot = servantFormSkillSlot();
+  slot.variantsByTier[0].forms[0].effects = ["[1st Time]", "Increase ATK", "[2nd Time]", "Increase DEF"];
+  slot.variantsByTier[0].forms[1].effects = ["[1st Time]", "Increase DEF", "[2nd Time]", "Increase ATK"];
+  const { items } = openSlotMenu(ctx, slot, servantModalState());
+  assert.deepEqual(
+    items.map((i) => i.textContent),
+    [
+      "Save Skill as Image",
+      "Save Skill with Servant as Image",
+      "Save All Forms as Image",
+      "Save All Forms with Servant as Image",
+      "Save All Choices as Image",
+      "Save All Choices with Servant as Image",
+    ],
+  );
+  ctx._closeCaptureMenu();
 });
 
 test("single-form skill/NP cards keep the two-item menu", () => {
@@ -760,13 +824,6 @@ test("_saveAllFormsCardAsPng stacks a detached card per form at the active tier 
       noun: "Ascensions",
       idx: [0, 1],
     },
-    {
-      name: "NP device form",
-      slot: npDeviceSlot(),
-      modal: { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 },
-      noun: "Forms",
-      idx: [0, 1],
-    },
   ];
   for (const c of cases) {
     const captured = [];
@@ -791,6 +848,275 @@ test("_saveAllFormsCardAsPng stacks a detached card per form at the active tier 
     assert.equal(liveCard._slot.activeTier, 0, `${c.name}: live activeTier untouched`);
     assert.deepEqual(liveCard._slot.activeTierByForm, {}, `${c.name}: live tier map untouched`);
   }
+});
+
+function choicesCard(slot, { formBarVisible = false } = {}) {
+  const card = new MockElement("div");
+  card.classList.add("f-section-box");
+  card._slot = slot;
+  const formBar = new MockElement("div");
+  formBar.classList.add("f-form-selector-bar");
+  formBar.hidden = !formBarVisible;
+  if (formBarVisible) {
+    const group = new MockElement("div");
+    group.classList.add("f-option-btn-group");
+    formBar.appendChild(group);
+  }
+  card.appendChild(formBar);
+  const header = new MockElement("div");
+  header.classList.add("f-section-header");
+  const title = new MockElement("span");
+  title.classList.add("f-title-text");
+  title.textContent = "Slot Title";
+  header.appendChild(title);
+  card.appendChild(header);
+  card._refs = { titleText: title, formBar };
+  return card;
+}
+
+function inlineChoiceSlot(effects) {
+  return {
+    slotKey: "skill_1",
+    type: "skill",
+    tiers: [0],
+    activeTier: 0,
+    activeTierByForm: {},
+    variantsByTier: { 0: { tier: 0, type: "skill", cleanTitle: "Skill 1", effects, forms: [] } },
+  };
+}
+
+test("_getActiveSlotChoicesInfo classifies the three choice sources and rejects non-choice slots", () => {
+  const ctx = buildCtx();
+  const plain = {
+    svt: { formatted: {} },
+    servantForms: null,
+    activeFormIndex: 0,
+  };
+  const npCard = choicesCard(npDeviceSlot());
+  assert.equal(ctx._getActiveSlotChoicesInfo(npCard, plain).source, "npForms");
+
+  const mashSlot = {
+    slotKey: "np_1",
+    type: "np",
+    tiers: [0],
+    activeTier: 0,
+    activeTierByForm: {},
+    variantsByTier: {
+      0: {
+        tier: 0,
+        type: "np",
+        cleanTitle: "Noble Phantasm (Lord Camelot)",
+        effects: [],
+        forms: [
+          {
+            label: "Paladin",
+            name: "Lord Camelot",
+            options: [
+              { label: "Arts Special", name: "Lord Camelot", effects: ["Increase DEF"] },
+              { label: "Buster AOE", name: "Lord Camelot", effects: ["Deal damage"] },
+            ],
+          },
+        ],
+      },
+    },
+  };
+  assert.equal(ctx._getActiveSlotChoicesInfo(choicesCard(mashSlot), plain).source, "npOptions");
+
+  const inlineSlot = inlineChoiceSlot(["[1st Time]", "Increase ATK", "[2nd Time]", "Increase DEF"]);
+  assert.equal(ctx._getActiveSlotChoicesInfo(choicesCard(inlineSlot), plain).source, "inline");
+
+  const single = inlineChoiceSlot(["Increase ATK"]);
+  assert.equal(ctx._getActiveSlotChoicesInfo(choicesCard(single), plain), null, "no options: null");
+});
+
+test("_saveAllChoicesCardAsPng renders one card: header once, a pill bar + meta + effects per choice", async () => {
+  const captured = [];
+  const ctx = buildCtx({ _captureCardNodes: async (card, nodes, title) => captured.push({ nodes, title }) });
+  ctx._modalState = { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 };
+  const npSlot = npDeviceSlot();
+  npSlot.variantsByTier[0].forms[1].metaLines = [];
+  const card = choicesCard(npSlot);
+
+  await ctx._saveAllChoicesCardAsPng(card, false);
+
+  assert.equal(captured[0].title, "All Choices Slot Title");
+  assert.equal(captured[0].nodes.length, 1, "single composite card");
+  const box = captured[0].nodes[0];
+  assert.ok(box.classList.contains("f-section-box"));
+  assert.equal(box.querySelectorAll(".f-section-header").length, 1, "header rendered once");
+  assert.equal(box.querySelectorAll(".f-option-selector-bar").length, 2, "one pill bar per choice");
+  assert.equal(box.querySelectorAll(".f-section-separator").length, 2, "top separator plus one divider");
+  const labels = ["Buster", "Arts"];
+  box.querySelectorAll(".f-option-selector-bar").forEach((bar, i) => {
+    const active = bar.querySelectorAll(".f-option-btn").filter((b) => b.classList.contains("active"));
+    assert.equal(active.length, 1, "exactly one active pill");
+    assert.equal(active[0].textContent, labels[i], `choice ${i} active`);
+  });
+  assert.equal(box.querySelectorAll(".f-hit-badge").length, 1, "only the choice carrying meta gets a badge");
+  assert.equal(box.querySelectorAll(".f-effects-container").length, 2, "one effects list per choice");
+  assert.equal(npSlot.activeTier, 0, "live slot untouched");
+});
+
+test("_saveAllChoicesCardAsPng renders each inline choice's full effects under its own pill bar, no hoisting", async () => {
+  const captured = [];
+  const ctx = buildCtx({ _captureCardNodes: async (card, nodes, title) => captured.push({ nodes, title }) });
+  ctx._modalState = { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 };
+  // parseSkillOptions copies the shared "Increase ATK" line into both options; each choice must still show it in full.
+  const card = choicesCard(
+    inlineChoiceSlot(["Select 2 Options", "Increase ATK", "[Option 1] Heal", "[Option 2] Damage"]),
+  );
+
+  await ctx._saveAllChoicesCardAsPng(card, false);
+  const box = captured[0].nodes[0];
+  const hosts = box.querySelectorAll(".f-effects-container");
+  assert.equal(hosts.length, 2, "one full effects list per choice, nothing hoisted");
+  assert.equal(box.querySelectorAll(".f-section-separator").length, 2, "top separator plus one inter-choice divider");
+  assert.ok(hosts[0].textContent.includes("Increase ATK"), "choice 0 repeats the shared base line in full");
+  assert.ok(hosts[0].textContent.includes("Heal"), "choice 0 renders its own line");
+  assert.ok(hosts[1].textContent.includes("Increase ATK"), "choice 1 repeats the shared base line in full");
+  assert.ok(hosts[1].textContent.includes("Damage"), "choice 1 renders its own line");
+
+  const bars = box.querySelectorAll(".f-option-selector-bar");
+  assert.ok(box.children.indexOf(bars[0]) < box.children.indexOf(hosts[0]), "choice 0's pill bar precedes its effects");
+  assert.ok(
+    box.children.indexOf(hosts[0]) < box.children.indexOf(bars[1]),
+    "no block sits between choice 0's effects and choice 1",
+  );
+
+  const hero = new MockElement("div");
+  hero.classList.add("servant-info-hero");
+  await withModalBody(hero, () => ctx._saveAllChoicesCardAsPng(card, true));
+  assert.equal(captured[1].title, "All Choices Slot Title with Servant");
+  assert.equal(captured[1].nodes.length, 2, "hero stacked above the choices card");
+  assert.ok(captured[1].nodes[0].classList.contains("servant-info-hero"), "hero first");
+});
+
+// Elisabeth Báthory (Brave) #138 skill_3 shape: five Chance pills all labelled "20%" with an upgraded shared prefix.
+function duplicateLabelTierSlot() {
+  const prefix = (pct) => [
+    `[Usable only when your NP Gauge is ${pct} or higher]`,
+    `Decrease NP Gauge by ${pct} for yourself [Demerit]`,
+  ];
+  const own = ["Effect A", "Effect B", "Effect C", "Effect D", "Effect E"];
+  const withOptions = (pct) => [...prefix(pct), ...own.flatMap((e) => ["[20% Chance]", e])];
+  return {
+    slotKey: "skill_3",
+    type: "skill",
+    tiers: [0, 1],
+    activeTier: 1,
+    activeTierByForm: {},
+    variantsByTier: {
+      0: { tier: 0, type: "skill", cleanTitle: "Skill 3", effects: withOptions("100%"), forms: [] },
+      1: { tier: 1, type: "skill", cleanTitle: "Skill 3", effects: withOptions("50%"), forms: [] },
+    },
+  };
+}
+
+test("tier-1 live options fall back to the clicked index when pill labels collide, keeping the prefix triangle", () => {
+  const ctx = buildCtx();
+  const slot = duplicateLabelTierSlot();
+  const raw0 = slot.variantsByTier[0].effects;
+  const raw1 = slot.variantsByTier[1].effects;
+  const container = new MockElement("div");
+  const render = (idx) =>
+    ctx._renderOptionableEffects(
+      container,
+      raw1,
+      { option: String(idx), subOption: "0" },
+      (i) => render(i),
+      "No effects.",
+      [raw0, raw1],
+    );
+  render(0);
+
+  const own = ["Effect A", "Effect B", "Effect C", "Effect D", "Effect E"];
+  own.forEach((expected, k) => {
+    container.querySelectorAll(".f-option-btn")[k].dispatch("click", {});
+    const bullets = container.querySelectorAll(".f-bullet-item").map((li) => li.textContent);
+    assert.ok(
+      bullets.some((b) => b.includes(expected)),
+      `pill ${k} renders ${expected}, not stuck on option 0`,
+    );
+    assert.equal(bullets.filter((b) => b.includes(expected)).length, 1, `pill ${k} renders exactly one own line`);
+    assert.ok(bullets[0].includes("50%"), `pill ${k} shows the active-tier prefix`);
+    assert.ok(bullets[0].includes("\u25b2"), `pill ${k} marks the upgraded prefix with a Rank Up triangle`);
+  });
+});
+
+test("_saveAllChoicesCardAsPng keeps Rank Up markers on an upgraded inline slot under each pill bar", async () => {
+  const captured = [];
+  const ctx = buildCtx({ _captureCardNodes: async (card, nodes, title) => captured.push({ nodes, title }) });
+  ctx._modalState = { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 };
+  const slot = duplicateLabelTierSlot();
+  const card = choicesCard(slot);
+
+  await ctx._saveAllChoicesCardAsPng(card, false);
+
+  const box = captured[0].nodes[0];
+  const hosts = box.querySelectorAll(".f-effects-container");
+  assert.equal(hosts.length, 5, "one full effects list per choice, no hoisted prefix block");
+  assert.equal(box.querySelectorAll(".f-section-separator").length, 5, "top separator plus four inter-choice dividers");
+  ["Effect A", "Effect B", "Effect C", "Effect D", "Effect E"].forEach((expected, i) => {
+    assert.ok(hosts[i].textContent.includes(expected), `choice ${i} shows its own effect`);
+    assert.ok(hosts[i].textContent.includes("50%"), `choice ${i} repeats the active-tier 50% prefix in full`);
+    assert.ok(hosts[i].querySelectorAll(".f-rankup-mark").length >= 1, `choice ${i} keeps its Rank Up triangle`);
+  });
+
+  const bars = box.querySelectorAll(".f-option-selector-bar");
+  assert.equal(bars.length, 5, "one pill bar per choice");
+  assert.ok(
+    box.children.indexOf(bars[0]) < box.children.indexOf(hosts[0]),
+    "first pill bar follows the header separator directly",
+  );
+});
+
+test("_saveAllChoicesCardAsPng preserves Rank Up markers on upgraded below-title NP forms", async () => {
+  const captured = [];
+  const ctx = buildCtx({ _captureCardNodes: async (card, nodes, title) => captured.push({ nodes, title }) });
+  ctx._modalState = { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 };
+  const formsFor = (dmg, np) => [
+    { label: "Buster", name: "Unlimited Blade Works", effects: [`Deal damage by ${dmg}`] },
+    { label: "Arts", name: "Unlimited Blade Works", effects: [`Increase NP by ${np}`] },
+  ];
+  const slot = {
+    slotKey: "np_1",
+    type: "np",
+    tiers: [0, 1],
+    activeTier: 1,
+    activeTierByForm: {},
+    variantsByTier: {
+      0: {
+        tier: 0,
+        type: "np",
+        cleanTitle: "Noble Phantasm (UBW)",
+        effects: [],
+        forms: formsFor("300-500%", "300-500%"),
+      },
+      1: {
+        tier: 1,
+        type: "np",
+        cleanTitle: "Noble Phantasm (UBW)",
+        effects: [],
+        forms: formsFor("400-600%", "600-900%"),
+      },
+    },
+  };
+
+  await ctx._saveAllChoicesCardAsPng(choicesCard(slot), false);
+
+  const box = captured[0].nodes[0];
+  const hosts = box.querySelectorAll(".f-effects-container");
+  assert.equal(hosts.length, 2, "one effects list per NP form choice");
+  assert.equal(
+    hosts[0].textContent.trim(),
+    "Deal damage by 400-600% \u25b2",
+    "Buster keeps its upgraded value and triangle",
+  );
+  assert.equal(
+    hosts[1].textContent.trim(),
+    "Increase NP by 600-900% \u25b2",
+    "Arts keeps its upgraded value and triangle",
+  );
 });
 
 function withModalBody(hero, fn) {

@@ -1,6 +1,6 @@
 import { DOMFactory } from "../presentation.js";
-import { getVariantByTier } from "./effect-diff.js";
-import { buildCaptureFilename, buildMarkdownFilename } from "./formatters.js";
+import { annotateRankUpEffects, getVariantByTier } from "./effect-diff.js";
+import { buildCaptureFilename, buildMarkdownFilename, getFormDisplayLabel, parseSkillOptions } from "./formatters.js";
 import { buildServantMarkdown } from "./markdown-export.js";
 import { findVerticalInkBounds, computeTrimmedHeight } from "./capture-trim.js";
 
@@ -47,6 +47,16 @@ export const detailModalCaptureMethods = {
             },
           );
         }
+        // A slot can show both an above-title form bar and below-title choice pills (e.g. Flora skill_3); both menus fit.
+        if (this._getActiveSlotChoicesInfo(card, this._modalState)) {
+          items.push(
+            { label: "Save All Choices as Image", onSelect: () => this._saveAllChoicesCardAsPng(card, false) },
+            {
+              label: "Save All Choices with Servant as Image",
+              onSelect: () => this._saveAllChoicesCardAsPng(card, true),
+            },
+          );
+        }
         this._openCaptureMenu(e, card, items);
         return;
       }
@@ -69,6 +79,11 @@ export const detailModalCaptureMethods = {
       return { activeTier, variant, forms: tierForms, count: tierForms.length, noun: null };
     }
 
+    // NP device/mode pills (same-name forms) render below the title, so they belong to the All Choices export.
+    if (!isServantForm && slot.type === "np" && !this._isNpAscensionOrFormBase(variant)) {
+      return { activeTier, variant, forms: tierForms, count: 1, noun: null };
+    }
+
     const servantForms = modalState && modalState.servantForms;
     const forms = isServantForm && servantForms && servantForms.length > 1 ? servantForms : tierForms;
     const formBar = card._refs && card._refs.formBar;
@@ -77,6 +92,93 @@ export const detailModalCaptureMethods = {
       ((formBar && formBar.getAttribute("data-ascension-form") === "true") ||
         tierForms.some((f) => /ascension/i.test(f.label || "")));
     return { activeTier, variant, forms, count: forms.length, noun: isAscension ? "Ascensions" : "Forms" };
+  },
+
+  // Enumerate the below-title choice pills the card renders at its active tier: NP device/mode forms (A), the active
+  // NP form's persisted sub-options (B), or inline parsed effect options (C). Returns null when there is no choice.
+  _getActiveSlotChoicesInfo(card, modalState) {
+    const slot = card && card._slot;
+    if (!slot || !slot.variantsByTier) return null;
+    const activeTier = slot.activeTier === undefined ? 0 : slot.activeTier;
+    const variant = getVariantByTier(slot, activeTier);
+    if (!variant) return null;
+    const state = modalState || {};
+    const isServantForm = Boolean(modalState) && this._slotHasServantForms(slot, state);
+    const forms = Array.isArray(variant.forms) ? variant.forms : [];
+    const toChoice = (entry, label) => ({
+      label,
+      effects: entry.effects || [],
+      metaLines: entry.metaLines || [],
+    });
+    // Attach the per-tier effect history each choice needs so the export can run annotateRankUpEffects and keep the
+    // live "▲" Rank Up markers. Single-tier slots stay untouched (no history, raw effects rendered).
+    const withTierHistory = (choices, resolveTierEffects) =>
+      choices.map((c, i) => {
+        const tierEffects = resolveTierEffects(c, i);
+        return tierEffects && tierEffects.length > 1 ? { ...c, tierEffects } : c;
+      });
+
+    // A: same-name NP device/mode forms become the below-title pill bar.
+    if (!isServantForm && slot.type === "np" && forms.length > 1 && !this._isNpAscensionOrFormBase(variant)) {
+      return {
+        source: "npForms",
+        choices: withTierHistory(
+          forms.map((f) => toChoice(f, getFormDisplayLabel(f))),
+          (c, i) => this._buildNpTierEffectsHistory(slot, variant, forms[i], null, null, state),
+        ),
+      };
+    }
+
+    // B: the active NP form's sub-options (e.g. Mash Paladin arts/buster).
+    const activeForm = isServantForm
+      ? this._findFormEntry(variant, state.activeFormIndex || 0, state).formEntry
+      : forms.length > 0
+        ? forms[
+            Math.min(
+              Math.max(
+                0,
+                parseInt(slot.type === "np" ? card.dataset.activeNpForm : card.dataset.activeSkillForm, 10) || 0,
+              ),
+              forms.length - 1,
+            )
+          ]
+        : variant;
+    if (activeForm && Array.isArray(activeForm.options) && activeForm.options.length >= 2) {
+      return {
+        source: "npOptions",
+        choices: withTierHistory(
+          activeForm.options.map((o) => toChoice(o, getFormDisplayLabel(o))),
+          (c, i) => this._buildNpTierEffectsHistory(slot, variant, activeForm, i, activeForm.options[i], state),
+        ),
+      };
+    }
+
+    // C: inline options the effect renderer parses out of the active form's/variant's raw effect lines.
+    const rawEffects =
+      activeForm && Array.isArray(activeForm.effects) && activeForm.effects.length > 0
+        ? activeForm.effects
+        : variant.effects || [];
+    const parsed = parseSkillOptions(rawEffects);
+    if (!parsed.hasOptions || parsed.options.length < 2) return null;
+    const inlineChoices = parsed.options.map((o) => ({ label: o.label, effects: o.effects || [] }));
+    const hasServantForms = isServantForm && state.servantForms && state.servantForms.length > 1;
+    const formIdxForTier = hasServantForms
+      ? state.activeFormIndex || 0
+      : parseInt(card.dataset.activeSkillForm, 10) || 0;
+    const activeFormLabel = activeForm && activeForm.label ? activeForm.label : "";
+    const tiersUpToActive = this._getTiersUpToActive(slot, activeTier, formIdxForTier, state);
+    if (tiersUpToActive.length <= 1) return { source: "inline", choices: inlineChoices };
+    return {
+      source: "inline",
+      choices: withTierHistory(inlineChoices, (choice, choiceIdx) =>
+        tiersUpToActive.map((tier) => {
+          const v = getVariantByTier(slot, tier);
+          const f = this._resolveSkillFormEntryForTier(v, formIdxForTier, hasServantForms, activeFormLabel, state);
+          const tierRaw = f && Array.isArray(f.effects) && f.effects.length > 0 ? f.effects : (v && v.effects) || [];
+          return this._selectOptionEffectsForTier(tierRaw, choice.label || "", choiceIdx, "", 0);
+        }),
+      ),
+    };
   },
 
   _attachProfileMarkdownMenu(card, svt, displayName) {
@@ -450,6 +552,84 @@ export const detailModalCaptureMethods = {
       }
     }
     await this._captureCardNodes(card, nodes, title);
+  },
+
+  // Stack every below-title choice into one card: header once, then a divider, pill bar, NP meta and effects per choice.
+  async _saveAllChoicesCardAsPng(card, includeServant) {
+    const info = this._getActiveSlotChoicesInfo(card, this._modalState);
+    if (!info) {
+      if (includeServant) await this._saveCardWithServantAsPng(card);
+      else await this._saveCardAsPng(card);
+      return;
+    }
+    const choiceCard = this._buildAllChoicesCard(card, info);
+    const discriminator = `All Choices ${this._captureTitle(card)}`;
+    let nodes = [choiceCard];
+    let title = discriminator;
+    if (includeServant) {
+      const modalBody = document.getElementById("servantInfoModalBody");
+      const hero = modalBody && modalBody.querySelector(".servant-info-hero");
+      if (hero) {
+        nodes = [hero, choiceCard];
+        title = `${discriminator} with Servant`;
+      }
+    }
+    await this._captureCardNodes(card, nodes, title);
+  },
+
+  _buildAllChoicesCard(card, info) {
+    const box = DOMFactory.el("div", "f-section-box");
+    box._slot = { type: "choices" };
+
+    // Mixed form+choice slots keep their above-title form bar; below-title slots render it hidden, so skip it.
+    const liveFormBar = card.querySelector && card.querySelector(".f-form-selector-bar");
+    if (liveFormBar && !liveFormBar.hidden) box.appendChild(liveFormBar.cloneNode(true));
+
+    const liveHeader = card.querySelector && card.querySelector(".f-section-header");
+    box.appendChild(liveHeader ? liveHeader.cloneNode(true) : DOMFactory.el("div", "f-section-header"));
+    box.appendChild(DOMFactory.el("div", "f-section-separator", { "aria-hidden": "true" }));
+
+    // Each choice renders its full annotated effects under its own pill bar, matching the live tab 1:1 (no hoisting).
+    const choices = info.choices.map((c) => ({
+      ...c,
+      effects: c.tierEffects?.length > 1 ? annotateRankUpEffects(c.tierEffects) : c.effects,
+    }));
+
+    const buildPills = (activeIdx) => {
+      const bar = DOMFactory.el("div", "f-option-selector-bar");
+      const group = DOMFactory.el("div", "f-option-btn-group");
+      choices.forEach((choice, idx) => {
+        const pill = DOMFactory.el("span", ["f-option-btn", ...(idx === activeIdx ? ["active"] : [])]);
+        pill.textContent = choice.label;
+        group.appendChild(pill);
+      });
+      bar.appendChild(group);
+      return bar;
+    };
+    const appendEffects = (effects) => {
+      const host = DOMFactory.el("div", "f-effects-container");
+      box.appendChild(host);
+      this._renderEffectsList(host, effects);
+    };
+    const appendMeta = (choice) => {
+      const lines = choice.metaLines || [];
+      if (lines.length === 0) return;
+      const meta = DOMFactory.el("div", "f-np-meta");
+      lines.forEach((line) => {
+        const badge = DOMFactory.el("span", "f-hit-badge");
+        badge.textContent = line;
+        meta.appendChild(badge);
+      });
+      box.appendChild(meta);
+    };
+
+    choices.forEach((choice, idx) => {
+      if (idx > 0) box.appendChild(DOMFactory.el("div", "f-section-separator", { "aria-hidden": "true" }));
+      box.appendChild(buildPills(idx));
+      appendMeta(choice);
+      appendEffects(choice.effects);
+    });
+    return box;
   },
 
   // Single-card and composite exports share one offscreen frame, so every PNG carries the same gap-sized outer margin.

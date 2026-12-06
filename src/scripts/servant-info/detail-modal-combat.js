@@ -359,19 +359,21 @@ export const detailModalCombatMethods = {
       return rawEffects || [];
     }
     const lowerOpt = (optLabel || "").toLowerCase();
+    // Match by label only when it is unambiguous: duplicate labels (e.g. five "20%" Chance pills) must fall back to
+    // the clicked index, or every pill resolves to the first option and the selection appears stuck.
+    const optLabelMatches = lowerOpt ? optInfo.options.filter((o) => (o.label || "").toLowerCase() === lowerOpt) : [];
     const matchedOpt =
-      (lowerOpt && optInfo.options.find((o) => (o.label || "").toLowerCase() === lowerOpt)) ||
-      optInfo.options[optIdx] ||
-      optInfo.options[0];
+      (optLabelMatches.length === 1 ? optLabelMatches[0] : null) || optInfo.options[optIdx] || optInfo.options[0];
     let branchEffects = matchedOpt ? matchedOpt.effects || [] : [];
     if (subLabel !== null && subIdx !== null) {
       const subInfo = parseSkillOptions(branchEffects);
       if (subInfo.hasOptions && subInfo.options.length >= 2) {
         const lowerSub = (subLabel || "").toLowerCase();
+        const subLabelMatches = lowerSub
+          ? subInfo.options.filter((o) => (o.label || "").toLowerCase() === lowerSub)
+          : [];
         const matchedSub =
-          (lowerSub && subInfo.options.find((o) => (o.label || "").toLowerCase() === lowerSub)) ||
-          subInfo.options[subIdx] ||
-          subInfo.options[0];
+          (subLabelMatches.length === 1 ? subLabelMatches[0] : null) || subInfo.options[subIdx] || subInfo.options[0];
         branchEffects = matchedSub ? matchedSub.effects || [] : [];
       }
     }
@@ -686,10 +688,10 @@ export const detailModalCombatMethods = {
       if (!v) return [];
       const f = this._resolveSkillFormEntryForTier(v, formIdx, hasServantForms, targetFormLabel, modalState);
       if (f && Array.isArray(f.options) && f.options.length > 0 && npOptIdx !== null) {
-        const opt =
-          (targetOptLabel && f.options.find((o) => (o.label || "").toLowerCase() === targetOptLabel)) ||
-          f.options[npOptIdx] ||
-          f.options[0];
+        const labelMatches = targetOptLabel
+          ? f.options.filter((o) => (o.label || "").toLowerCase() === targetOptLabel)
+          : [];
+        const opt = (labelMatches.length === 1 ? labelMatches[0] : null) || f.options[npOptIdx] || f.options[0];
         return (opt && opt.effects) || [];
       }
       if (f && Array.isArray(f.effects) && f.effects.length > 0) return f.effects;
