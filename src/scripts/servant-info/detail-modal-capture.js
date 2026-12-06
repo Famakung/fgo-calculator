@@ -1,4 +1,5 @@
 import { DOMFactory } from "../presentation.js";
+import { getVariantByTier } from "./effect-diff.js";
 import { buildCaptureFilename, buildMarkdownFilename } from "./formatters.js";
 import { buildServantMarkdown } from "./markdown-export.js";
 
@@ -23,14 +24,51 @@ export const detailModalCaptureMethods = {
       const type = card._slot && card._slot.type;
       if (type === "skill" || type === "np") {
         const noun = type === "np" ? "NP" : "Skill";
-        this._openCaptureMenu(e, card, [
+        const items = [
           { label: `Save ${noun} as Image`, onSelect: () => this._saveCardAsPng(card) },
           { label: `Save ${noun} with Servant as Image`, onSelect: () => this._saveCardWithServantAsPng(card) },
-        ]);
+        ];
+        // Built per open: Rank Up toggles change the active tier's form count live (e.g. Jekyll 0 -> 2 forms).
+        const info = this._getActiveSlotFormsInfo(card, this._modalState);
+        if (info && info.count > 1) {
+          items.push(
+            { label: `Save All ${info.noun} as Image`, onSelect: () => this._saveAllFormsCardAsPng(card, false) },
+            {
+              label: `Save All ${info.noun} with Servant as Image`,
+              onSelect: () => this._saveAllFormsCardAsPng(card, true),
+            },
+          );
+        }
+        this._openCaptureMenu(e, card, items);
         return;
       }
       this._openCaptureMenu(e, card);
     });
+  },
+
+  // Enumerate the forms rendered by card at its active tier: global servant forms, per-slot ascension forms,
+  // or NP device/mode forms. Returns null when the slot has no multi-form variant to stack.
+  _getActiveSlotFormsInfo(card, modalState) {
+    const slot = card && card._slot;
+    if (!slot || !slot.variantsByTier) return null;
+    const activeTier = slot.activeTier === undefined ? 0 : slot.activeTier;
+    const variant = getVariantByTier(slot, activeTier);
+    if (!variant) return null;
+
+    const isServantForm = Boolean(modalState) && this._slotHasServantForms(slot, modalState);
+    const tierForms = Array.isArray(variant.forms) ? variant.forms : [];
+    if (tierForms.length <= 1) {
+      return { activeTier, variant, forms: tierForms, count: tierForms.length, noun: null };
+    }
+
+    const servantForms = modalState && modalState.servantForms;
+    const forms = isServantForm && servantForms && servantForms.length > 1 ? servantForms : tierForms;
+    const formBar = card._refs && card._refs.formBar;
+    const isAscension =
+      !isServantForm &&
+      ((formBar && formBar.getAttribute("data-ascension-form") === "true") ||
+        tierForms.some((f) => /ascension/i.test(f.label || "")));
+    return { activeTier, variant, forms, count: forms.length, noun: isAscension ? "Ascensions" : "Forms" };
   },
 
   _attachProfileMarkdownMenu(card, svt, displayName) {
@@ -250,6 +288,12 @@ export const detailModalCaptureMethods = {
     if (node.classList) node.classList.remove("f-capture-busy");
     if (typeof node.querySelectorAll === "function") {
       node.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+      // Wrapper sits offscreen (left: -99999px), so lazy imgs never load and modern-screenshot's
+      // waitUntilLoad stalls to the timeout. Eager the clone so media fetches immediately.
+      node.querySelectorAll("img").forEach((el) => {
+        el.loading = "eager";
+        el.setAttribute("loading", "eager");
+      });
     }
   },
 
@@ -290,7 +334,7 @@ export const detailModalCaptureMethods = {
         width,
         height,
         scale,
-        timeout: 10000,
+        timeout: 3000,
         font: false,
         backgroundColor,
         onCloneNode: (clone) => this._prepareCaptureClone(clone),
@@ -328,6 +372,51 @@ export const detailModalCaptureMethods = {
       return;
     }
     await this._captureCardNodes(card, [hero, card], `${this._captureTitle(card)} with Servant`);
+  },
+
+  // Stack one detached card per form/ascension, built through a throwaway state copy so the live modal never mutates.
+  async _saveAllFormsCardAsPng(card, includeServant) {
+    const modalState = this._modalState || {};
+    const info = this._getActiveSlotFormsInfo(card, modalState);
+    if (!info || info.count <= 1) {
+      if (includeServant) await this._saveCardWithServantAsPng(card);
+      else await this._saveCardAsPng(card);
+      return;
+    }
+    const slot = card._slot;
+    const { activeTier, forms, noun } = info;
+    const variantCards = forms.map((form, i) => {
+      const formIdx = form && form.index !== undefined ? form.index : i;
+      // Lock the viewed tier per form so Mash/Jekyll's tier-dependent form counts cannot render out of bounds.
+      const slotCopy = {
+        ...slot,
+        activeTier,
+        activeTierByForm: { ...(slot.activeTierByForm || {}), [formIdx]: activeTier },
+      };
+      const stateCopy = {
+        ...modalState,
+        activeFormIndex: formIdx,
+        slotCards: [],
+        profileCard: null,
+        heroRefs: null,
+        sgController: null,
+        _skipCaptureMenu: true,
+      };
+      return this._buildSlotCard(slotCopy, stateCopy);
+    });
+
+    const discriminator = `All ${noun} ${this._captureTitle(card)}`;
+    let nodes = variantCards;
+    let title = discriminator;
+    if (includeServant) {
+      const modalBody = document.getElementById("servantInfoModalBody");
+      const hero = modalBody && modalBody.querySelector(".servant-info-hero");
+      if (hero) {
+        nodes = [hero, ...variantCards];
+        title = `${discriminator} with Servant`;
+      }
+    }
+    await this._captureCardNodes(card, nodes, title);
   },
 
   // Single-card and composite exports share one offscreen frame, so every PNG carries the same gap-sized outer margin.

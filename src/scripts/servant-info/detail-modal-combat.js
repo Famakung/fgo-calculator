@@ -88,8 +88,9 @@ export const detailModalCombatMethods = {
     const currentFormIdx = modalState.activeFormIndex || 0;
     const validTiers = this._getSupportedTiersForForm(slot, currentFormIdx, modalState);
     const maxTier = Math.max(...validTiers);
-    slot.activeTierByForm[currentFormIdx] = maxTier;
-    slot.activeTier = maxTier;
+    // Detached multi-form captures pre-seed activeTierByForm so a stacked card keeps the viewed tier.
+    if (slot.activeTierByForm[currentFormIdx] === undefined) slot.activeTierByForm[currentFormIdx] = maxTier;
+    slot.activeTier = slot.activeTierByForm[currentFormIdx];
 
     const formBar = DOMFactory.el("div", "f-form-selector-bar");
     formBar.hidden = true;
@@ -152,7 +153,7 @@ export const detailModalCombatMethods = {
       this._renderSkillContent(card, activeVariant, String(currentFormIdx), "0", modalState);
     }
 
-    if (typeof this._attachCaptureMenu === "function") this._attachCaptureMenu(card);
+    if (!modalState._skipCaptureMenu && typeof this._attachCaptureMenu === "function") this._attachCaptureMenu(card);
     return card;
   },
 

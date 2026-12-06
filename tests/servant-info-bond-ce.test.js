@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /* ============================================
    Minimal but faithful DOM mock for the modal builders.
@@ -380,6 +383,35 @@ test("capture clone strips horizontal width/inline-size and keeps vertical sizin
   assert.equal(header.style["min-width"], "auto", "min-width kept");
 });
 
+test("capture clone flips descendant lazy imgs to eager so offscreen media loads", () => {
+  const liveImg = new MockElement("img");
+  liveImg.setAttribute("src", "buff_icons/bufficon_398.webp");
+  liveImg.setAttribute("loading", "lazy");
+  const nested = new MockElement("div");
+  nested.appendChild(liveImg);
+  const card = new MockElement("div");
+  card.classList.add("f-section-box");
+  card.setAttribute("id", "live-card");
+  card.appendChild(nested);
+
+  const clone = card.cloneNode(true);
+  detailModalCaptureMethods._scrubCaptureClone(clone);
+
+  const cloneImg = clone.querySelectorAll("img")[0];
+  assert.ok(cloneImg, "clone keeps the img");
+  assert.equal(cloneImg.getAttribute("loading"), "eager", "clone img attribute is eager");
+  assert.equal(cloneImg.loading, "eager", "clone img property is eager");
+  assert.equal(liveImg.getAttribute("loading"), "lazy", "live card img stays lazy");
+});
+
+test("capture export downgrades the modern-screenshot waitUntilLoad timeout to a 3s backstop", () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const src = fs.readFileSync(path.join(repoRoot, "src/scripts/servant-info/detail-modal-capture.js"), "utf8");
+  const fn = src.slice(src.indexOf("async _exportNodeAsPng"), src.indexOf("async _saveCardAsPng"));
+  assert.match(fn, /timeout:\s*3000/, "export uses the 3s backstop");
+  assert.doesNotMatch(fn, /timeout:\s*10000/, "the old 10s timeout is gone");
+});
+
 test("Bond CE card falls back when effects are empty and has zero inline style attributes", () => {
   const ctx = buildCtx();
   const card = ctx._buildBondCeCard([{ ...BOND_CE, effects: [] }]);
@@ -486,6 +518,296 @@ test("capture menu arrow keys wrap focus between items", () => {
   document.dispatch("keydown", { key: "ArrowUp", preventDefault() {} });
   assert.equal(document.activeElement, items[1], "ArrowUp wraps to last");
   ctx._closeCaptureMenu();
+});
+
+/* ============================================
+   Multi-form / multi-ascension capture
+   ============================================ */
+function servantModalState() {
+  return {
+    svt: { formatted: {} },
+    activeFormIndex: 0,
+    servantForms: [
+      { index: 0, label: "Form 1", key: "form 1" },
+      { index: 1, label: "Form 2", key: "form 2" },
+    ],
+    slotCards: [],
+  };
+}
+
+function servantFormSkillSlot() {
+  return {
+    slotKey: "skill_1",
+    type: "skill",
+    tiers: [0],
+    activeTier: 0,
+    activeTierByForm: {},
+    variantsByTier: {
+      0: {
+        tier: 0,
+        type: "skill",
+        cleanTitle: "Skill 1",
+        cooldown: "Cooldown 7-5 turns",
+        effects: ["Increase ATK"],
+        forms: [
+          { label: "If Form 1", name: "Alpha", effects: ["Increase ATK"] },
+          { label: "If Form 2", name: "Beta", effects: ["Increase DEF"] },
+        ],
+      },
+    },
+  };
+}
+
+function ascensionSkillSlot() {
+  return {
+    slotKey: "skill_3",
+    type: "skill",
+    tiers: [0],
+    activeTier: 0,
+    activeTierByForm: {},
+    variantsByTier: {
+      0: {
+        tier: 0,
+        type: "skill",
+        cleanTitle: "Skill 3 (Ray Horizon A)",
+        cooldown: "",
+        effects: ["Deal damage"],
+        forms: [
+          { label: "1st&2nd Ascension", name: "Ray Horizon A", effects: ["Deal damage"] },
+          { label: "3rd Ascension", name: "Ray Horizon A", effects: ["Deal more damage"] },
+        ],
+      },
+    },
+  };
+}
+
+// Emiya-like NP: same name, device modes only (buttons land in .f-np-options-bar, no ascension/servant form attr).
+function npDeviceSlot() {
+  return {
+    slotKey: "np_1",
+    type: "np",
+    tiers: [0],
+    activeTier: 0,
+    activeTierByForm: {},
+    variantsByTier: {
+      0: {
+        tier: 0,
+        type: "np",
+        cleanTitle: "Noble Phantasm (Unlimited Blade Works)",
+        metaLines: ["1 Hit"],
+        effects: ["Deal damage"],
+        forms: [
+          { label: "Buster", name: "Unlimited Blade Works", metaLines: ["1 Hit"], effects: ["Deal damage"] },
+          { label: "Arts", name: "Unlimited Blade Works", metaLines: ["1 Hit"], effects: ["Increase NP"] },
+        ],
+      },
+    },
+  };
+}
+
+function jekyllSkillSlot() {
+  return {
+    slotKey: "skill_1",
+    type: "skill",
+    tiers: [0, 1],
+    activeTier: 0,
+    activeTierByForm: {},
+    variantsByTier: {
+      0: { tier: 0, type: "skill", cleanTitle: "Skill 1", cooldown: "Cooldown 7-5 turns", effects: [], forms: [] },
+      1: {
+        tier: 1,
+        type: "skill",
+        cleanTitle: "Skill 1",
+        cooldown: "Cooldown 7-5 turns",
+        effects: ["Increase ATK"],
+        forms: [
+          { label: "If Jekyll", name: "Double Entities A+", effects: ["Increase ATK"] },
+          { label: "If Hyde", name: "Double Entities A+", effects: ["Increase Buster"] },
+        ],
+      },
+    },
+  };
+}
+
+function openSlotMenu(ctx, slot, modalState) {
+  const card = new MockElement("div");
+  card._slot = slot;
+  card._refs = { formBar: new MockElement("div") };
+  ctx._modalState = modalState;
+  ctx._attachCaptureMenu(card);
+  document.body.children = [];
+  card.dispatch("contextmenu", { preventDefault() {}, clientX: 20, clientY: 20, target: card });
+  const menu = document.body.children.find((el) => el.classList.contains("f-capture-menu"));
+  return { card, menu, items: menu.querySelectorAll(".f-capture-menu-item") };
+}
+
+test("multi-form and multi-ascension skill/NP cards expose dynamic All Forms/Ascensions labels", () => {
+  const cases = [
+    { type: "skill", slot: servantFormSkillSlot(), modal: servantModalState(), noun: "Forms" },
+    {
+      type: "skill",
+      slot: ascensionSkillSlot(),
+      modal: { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 },
+      noun: "Ascensions",
+    },
+    {
+      type: "np",
+      slot: npDeviceSlot(),
+      modal: { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 },
+      noun: "Forms",
+    },
+  ];
+  for (const c of cases) {
+    const ctx = buildCtx();
+    const { items } = openSlotMenu(ctx, c.slot, c.modal);
+    const kind = c.type === "np" ? "NP" : "Skill";
+    assert.deepEqual(
+      items.map((i) => i.textContent),
+      [
+        `Save ${kind} as Image`,
+        `Save ${kind} with Servant as Image`,
+        `Save All ${c.noun} as Image`,
+        `Save All ${c.noun} with Servant as Image`,
+      ],
+      `${c.noun} labels`,
+    );
+    ctx._closeCaptureMenu();
+  }
+});
+
+test("single-form skill/NP cards keep the two-item menu", () => {
+  const ctx = buildCtx();
+  const slot = {
+    slotKey: "skill_1",
+    type: "skill",
+    tiers: [0],
+    activeTier: 0,
+    activeTierByForm: {},
+    variantsByTier: {
+      0: { tier: 0, type: "skill", cleanTitle: "Skill 1", effects: [], forms: [{ label: "Only", name: "A" }] },
+    },
+  };
+  const { items } = openSlotMenu(ctx, slot, { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 });
+  assert.deepEqual(
+    items.map((i) => i.textContent),
+    ["Save Skill as Image", "Save Skill with Servant as Image"],
+  );
+  ctx._closeCaptureMenu();
+});
+
+test("capture menu adds All Forms items only when the active tier exposes multiple forms", () => {
+  const ctx = buildCtx();
+  const slot = jekyllSkillSlot();
+  const card = new MockElement("div");
+  card._slot = slot;
+  card._refs = { formBar: new MockElement("div") };
+  ctx._modalState = servantModalState();
+  ctx._attachCaptureMenu(card);
+
+  document.body.children = [];
+  slot.activeTier = 0;
+  card.dispatch("contextmenu", { preventDefault() {}, clientX: 20, clientY: 20, target: card });
+  let menu = document.body.children.find((el) => el.classList.contains("f-capture-menu"));
+  assert.equal(menu.querySelectorAll(".f-capture-menu-item").length, 2, "base tier: two items");
+  ctx._closeCaptureMenu();
+
+  document.body.children = [];
+  slot.activeTier = 1;
+  card.dispatch("contextmenu", { preventDefault() {}, clientX: 20, clientY: 20, target: card });
+  menu = document.body.children.find((el) => el.classList.contains("f-capture-menu"));
+  assert.deepEqual(
+    menu.querySelectorAll(".f-capture-menu-item").map((i) => i.textContent),
+    [
+      "Save Skill as Image",
+      "Save Skill with Servant as Image",
+      "Save All Forms as Image",
+      "Save All Forms with Servant as Image",
+    ],
+    "rank-up tier: four items",
+  );
+  ctx._closeCaptureMenu();
+});
+
+test("_saveAllFormsCardAsPng stacks a detached card per form at the active tier without mutating the live slot", async () => {
+  const cases = [
+    {
+      name: "global servant form",
+      slot: servantFormSkillSlot(),
+      modal: servantModalState(),
+      noun: "Forms",
+      idx: [0, 1],
+    },
+    {
+      name: "ascension form",
+      slot: ascensionSkillSlot(),
+      modal: { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 },
+      noun: "Ascensions",
+      idx: [0, 1],
+    },
+    {
+      name: "NP device form",
+      slot: npDeviceSlot(),
+      modal: { svt: { formatted: {} }, servantForms: null, activeFormIndex: 0 },
+      noun: "Forms",
+      idx: [0, 1],
+    },
+  ];
+  for (const c of cases) {
+    const captured = [];
+    const ctx = buildCtx({ _captureCardNodes: async (card, nodes, title) => captured.push({ nodes, title }) });
+    ctx._modalState = c.modal;
+    const liveCard = new MockElement("div");
+    liveCard.classList.add("f-section-box");
+    liveCard._slot = c.slot;
+    liveCard._refs = { titleText: { textContent: "Slot Title" }, formBar: new MockElement("div") };
+
+    await ctx._saveAllFormsCardAsPng(liveCard, false);
+
+    assert.equal(captured.length, 1, `${c.name}: one capture`);
+    const { nodes, title } = captured[0];
+    assert.equal(title, `All ${c.noun} Slot Title`, `${c.name}: title`);
+    assert.equal(nodes.length, c.idx.length, `${c.name}: one card per form`);
+    nodes.forEach((node, i) => {
+      const active = node.querySelectorAll(".f-option-btn").filter((b) => b.classList.contains("active"));
+      assert.equal(active.length, 1, `${c.name}: exactly one active pill per card`);
+      assert.equal(active[0].getAttribute("data-form-idx"), String(c.idx[i]), `${c.name}: form ${c.idx[i]} active`);
+    });
+    assert.equal(liveCard._slot.activeTier, 0, `${c.name}: live activeTier untouched`);
+    assert.deepEqual(liveCard._slot.activeTierByForm, {}, `${c.name}: live tier map untouched`);
+  }
+});
+
+function withModalBody(hero, fn) {
+  const body = new MockElement("div");
+  if (hero) body.appendChild(hero);
+  const prev = document.getElementById;
+  document.getElementById = (id) => (id === "servantInfoModalBody" ? body : prev(id));
+  try {
+    return fn();
+  } finally {
+    document.getElementById = prev;
+  }
+}
+
+test("_saveAllFormsCardAsPng with Servant stacks the live hero above every form card and falls back without one", async () => {
+  const captured = [];
+  const ctx = buildCtx({ _captureCardNodes: async (card, nodes, title) => captured.push({ nodes, title }) });
+  ctx._modalState = servantModalState();
+  const liveCard = new MockElement("div");
+  liveCard.classList.add("f-section-box");
+  liveCard._slot = servantFormSkillSlot();
+  liveCard._refs = { titleText: { textContent: "Skill 1" }, formBar: new MockElement("div") };
+
+  const hero = new MockElement("div");
+  hero.classList.add("servant-info-hero");
+  await withModalBody(hero, () => ctx._saveAllFormsCardAsPng(liveCard, true));
+  assert.equal(captured[0].title, "All Forms Skill 1 with Servant");
+  assert.equal(captured[0].nodes.length, 3, "hero plus two form cards");
+  assert.ok(captured[0].nodes[0].classList.contains("servant-info-hero"), "hero stacked first");
+
+  await withModalBody(null, () => ctx._saveAllFormsCardAsPng(liveCard, true));
+  assert.equal(captured[1].title, "All Forms Skill 1", "no hero: title drops the with-Servant suffix");
+  assert.equal(captured[1].nodes.length, 2, "no hero: form cards only");
 });
 
 async function captureThroughFrame(ctx, run, { hero = null } = {}) {

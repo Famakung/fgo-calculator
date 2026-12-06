@@ -20,3 +20,17 @@ test("caps the base name at 120 characters", () => {
 test("with-Servant composite titles sanitize to a distinct filename", () => {
   assert.equal(buildCaptureFilename("001", "Arash", "Skill A with Servant"), "001_Arash_Skill_A_with_Servant.png");
 });
+
+test("All Forms / All Ascensions discriminator sits early and survives the 120-char cap", () => {
+  assert.equal(
+    buildCaptureFilename("312", "Mélusine", "All Ascensions Skill 3 (Ray Horizon A)"),
+    "312_Mélusine_All_Ascensions_Skill_3_(Ray_Horizon_A).png",
+  );
+  assert.equal(
+    buildCaptureFilename("312", "Mélusine", "All Ascensions Skill 3 (Ray Horizon A) with Servant"),
+    "312_Mélusine_All_Ascensions_Skill_3_(Ray_Horizon_A)_with_Servant.png",
+  );
+  const long = buildCaptureFilename("1", "Arash", `All Forms ${"y".repeat(300)}`);
+  assert.equal(long.length, 120 + ".png".length);
+  assert.ok(long.startsWith("1_Arash_All_Forms"), "discriminator is not truncated");
+});
