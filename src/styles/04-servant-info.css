@@ -142,6 +142,16 @@
   margin-top: 4px;
   padding-top: 8px;
 }
+@media (max-width: 480px) {
+  /* Longer labels ("Save All Ascensions with Servant as Image") must wrap instead of overflowing the viewport. */
+  .f-capture-menu {
+    max-width: calc(100vw - 8px);
+  }
+  .f-capture-menu-item {
+    white-space: normal;
+    text-align: left;
+  }
+}
 .f-capture-composite {
   position: fixed;
   left: -99999px;
