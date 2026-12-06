@@ -27,6 +27,9 @@ from .utils import (
     apply_card_prefix,
     is_demerit,
     apply_tvals_target,
+    _collapse_servant_pair,
+    _join_trait_brackets,
+    _join_single_bracket,
     insert_tval_into_target,
     fmt_trait_name,
     fmt_quest_field_target,
@@ -1641,6 +1644,8 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
                         else JP_BUFF_NAME_MAP.get(t.get("name", "Unknown"), t.get("name", "Unknown"))
                     )
                 )
+                if tid in (1000, 2011):
+                    name = "Non-Servant" if t.get("negative") else "Servant"
                 if name not in raw_names:
                     raw_names.append(name)
 
@@ -1659,14 +1664,20 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
                 )
                 traits_str = join_sep.join(raw_names)
             else:
-                if len(raw_names) > 2:
-                    traits_str = f"[{', '.join(raw_names[:-1])} and {raw_names[-1]}]"
-                elif len(raw_names) == 2:
-                    traits_str = f"[{raw_names[0]} and {raw_names[1]}]"
-                elif len(raw_names) == 1:
-                    traits_str = f"[{raw_names[0]}]"
+                # OR groups split into separate brackets; a true AND
+                # (checkIndvType == 1) stays in one bracket, collapsing a
+                # two-trait Servant pair into "[{Trait} Servant]". Long OR
+                # class unions (arity >= 5) stay compact in one bracket.
+                if buff.get("script", {}).get("checkIndvType") == 1:
+                    if len(raw_names) == 2:
+                        raw_names = _collapse_servant_pair(
+                            raw_names, servant_labels=("Servant", "Servants")
+                        )
+                    traits_str = _join_single_bracket(raw_names)
+                elif len(raw_names) <= 4:
+                    traits_str = _join_trait_brackets(raw_names)
                 else:
-                    traits_str = ""
+                    traits_str = _join_single_bracket(raw_names)
 
             template = template.replace("{traits}", traits_str)
         divisor = config.get("divisor", divisor)

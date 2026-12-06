@@ -78,7 +78,7 @@ BUFF_TYPE_MAP = {
         True,
         {
             "trait_source": "ckOpIndv",
-            "trait_template": "Apply Special Defense {traits} by {val}",
+            "trait_template": "Increase DEF against {traits} by {val}",
         },
     ),
     "upDamage": BuffTypeEntry(
@@ -663,6 +663,11 @@ TRAIT_ID_LABELS = {
     2018: "Undead or Demon",
     2019: "Demonic",
     2037: "Servants with Heaven or Earth attributes (except Pseudo-Servants and Demi-Servants)",
+    # Alignment-conditional targets that carry a Special Attack (BB Dubai passives)
+    2920: "Targets with Special Attack: Good",
+    2921: "Targets with Special Attack: Evil",
+    2922: "Targets with Special Attack: Good",
+    2923: "Targets with Special Attack: Evil",
     # Quest field types
     2038: "Sunlight",
     2039: "Near Water",

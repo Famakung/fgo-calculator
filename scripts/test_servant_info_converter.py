@@ -31,8 +31,11 @@ from servant_info_converter.export_servant_info import (  # noqa: E402
 )
 from servant_info_converter import export_servant_info as export_mod  # noqa: E402
 from servant_info_converter.context import FetchContext  # noqa: E402
-from servant_info_converter.effect_map import TRAIT_ID_LABELS  # noqa: E402
-from servant_info_converter.function_formatter import fmt_function  # noqa: E402
+from servant_info_converter.effect_map import BUFF_TYPE_MAP, TRAIT_ID_LABELS  # noqa: E402
+from servant_info_converter.function_formatter import (  # noqa: E402
+    _resolve_traits_from_config,
+    fmt_function,
+)
 from servant_info_converter.np_formatter import (  # noqa: E402
     _extract_single_np_data,
     fmt_np_function,
@@ -42,7 +45,11 @@ from servant_info_converter.skill_formatter import (  # noqa: E402
     format_passives_structured,
     format_skills_structured,
 )
-from servant_info_converter.utils import fmt_trait_name, group_and_label_items  # noqa: E402
+from servant_info_converter.utils import (  # noqa: E402
+    apply_tvals_target,
+    fmt_trait_name,
+    group_and_label_items,
+)
 import sync_atlas_data  # noqa: E402
 
 
@@ -1727,7 +1734,7 @@ class ServantInfoConverterTests(unittest.TestCase):
                     "svals": [{"Turn": 3, "Value": 3000}],
                 }
             ),
-            "Apply Target Focus against [Saber and Lancer] (3 turns) for yourself",
+            "Apply Target Focus against [Saber] and [Lancer] (3 turns) for yourself",
         )
         self.assertEqual(
             fmt_function(
@@ -4510,6 +4517,275 @@ class ServantInfoConverterTests(unittest.TestCase):
             }),
             "Increase Buff Success Rate when receiving a Buff {{icon:bufficon_306}} by 20-40% (1 turn) for all allies",
         )
+
+
+class MultiTraitTargetTests(unittest.TestCase):
+    """apply_tvals_target: multi-trait functvals render as FGO NA unions/exclusions."""
+
+    def test_two_positive_traits_repeat_target_noun(self):
+        self.assertEqual(
+            apply_tvals_target("for all allies", [{"id": 115}, {"id": 2654}]),
+            "for all [Moon Cancer] allies and [Modern Human] allies",
+        )
+        self.assertEqual(
+            apply_tvals_target("for all allies", [{"id": 1}, {"id": 1177}]),
+            "for all [Male] allies and [Fae] allies",
+        )
+        self.assertEqual(
+            apply_tvals_target("for all enemies", [{"id": 1002}, {"id": 1119}]),
+            "for all [Undead] enemies and [Demon] enemies",
+        )
+        # The combined "Undead or Demon" trait (2018) is dropped when its parts are present.
+        self.assertEqual(
+            apply_tvals_target("for all enemies", [{"id": 2018}, {"id": 1002}, {"id": 1119}]),
+            "for all [Undead] enemies and [Demon] enemies",
+        )
+
+    def test_two_positive_traits_preserve_trailing_modifier(self):
+        self.assertEqual(
+            apply_tvals_target("for all allies excluding yourself", [{"id": 1110}, {"id": 2002}]),
+            "for all [Serpent] allies and [Dragon] allies excluding yourself",
+        )
+        # Singular targets do not repeat the noun; the traits join inside one slot.
+        self.assertEqual(
+            apply_tvals_target("for one enemy", [{"id": 1002}, {"id": 1119}]),
+            "for one [Undead] and [Demon] enemy",
+        )
+
+    def test_three_positive_traits_use_oxford_comma(self):
+        self.assertEqual(
+            apply_tvals_target("for all allies", [{"id": 202}, {"id": 203}, {"id": 2654}]),
+            "for all [Human Attribute], [Star Attribute], and [Modern Human] allies",
+        )
+
+    def test_two_trait_servant_collapse(self):
+        self.assertEqual(
+            apply_tvals_target("for all allies", [{"id": 2011}, {"id": 304}]),
+            "for all [Evil Servant] allies",
+        )
+        self.assertEqual(
+            apply_tvals_target("for all allies", [{"id": 304}, {"id": 2011}]),
+            "for all [Evil Servant] allies",
+        )
+        # Do not emit "Servant Servant" when the trait already ends in "Servant".
+        self.assertEqual(
+            apply_tvals_target("for all allies", [{"id": 2011}, {"id": 2821}]),
+            "for all [Beast Servant] allies",
+        )
+        # Three or more traits are never collapsed by the Servant rule.
+        self.assertEqual(
+            apply_tvals_target("for all allies", [{"id": 303}, {"id": 304}, {"id": 2011}]),
+            "for all [Good], [Evil], and [Servant] allies",
+        )
+
+    def test_multi_negative_uses_trailing_except(self):
+        self.assertEqual(
+            apply_tvals_target(
+                "for all allies",
+                [
+                    {"id": 303, "negative": True},
+                    {"id": 305, "negative": True},
+                    {"id": 304, "negative": True},
+                ],
+            ),
+            "for all allies except [Good], [Balanced], and [Evil]",
+        )
+        self.assertEqual(
+            apply_tvals_target(
+                "for all allies",
+                [
+                    {"id": 704700, "negative": True},
+                    {"id": 504500, "negative": True},
+                    {"id": 2501200, "negative": True},
+                ],
+            ),
+            "for all allies except [Altria Caster] and [Cnoc na Riabh]",
+        )
+
+    def test_mixed_positive_and_prephrased_exclusion(self):
+        nemo = [
+            {"id": 2005},
+            {"id": 2632},
+            {"id": 2821},
+            {"id": 10000, "negative": True},
+        ]
+        self.assertEqual(
+            apply_tvals_target("for all allies", nemo),
+            "for all [Wild Beasts], [Demonic Beast Servant], and [Beast Servant] allies "
+            "(excluding certain Servants)",
+        )
+        self.assertEqual(
+            apply_tvals_target("for all allies excluding yourself", nemo),
+            "for all [Wild Beasts], [Demonic Beast Servant], and [Beast Servant] allies "
+            "excluding yourself (excluding certain Servants)",
+        )
+
+    def test_single_trait_label_containing_with_is_untouched(self):
+        self.assertEqual(
+            apply_tvals_target("for all allies", [{"id": 2008}]),
+            "for all [Servant excluding servants with Power of the Star] allies",
+        )
+
+    def test_base_servants_trait_keeps_with_join(self):
+        # overWriteTvalsList pairs the base "Servants" trait (1000) with one
+        # restriction; that stays a single "Servants with X" concept.
+        self.assertEqual(
+            apply_tvals_target("for all allies", [{"id": 1000}, {"id": 10009}]),
+            "for all [Servants with Shinsengumi] allies",
+        )
+        self.assertEqual(
+            apply_tvals_target("for all allies", [{"id": 1000}, {"id": 200}]),
+            "for all [Servants with Heaven Attribute] allies",
+        )
+
+
+class OpIndvTraitBracketTests(unittest.TestCase):
+    """ckOpIndv/ckSelfIndv brackets: AND-only Servant collapse and the negative flag."""
+
+    def _render(
+        self,
+        traits,
+        check_indv_type=None,
+        trait_template="Increase ATK against {traits} for yourself",
+    ):
+        config = {
+            "trait_source": "ckOpIndv",
+            "trait_template": trait_template,
+        }
+        buff = {"ckOpIndv": traits}
+        if check_indv_type is not None:
+            buff["script"] = {"checkIndvType": check_indv_type}
+        template, _, _ = _resolve_traits_from_config(
+            SimpleNamespace(), buff, config, config["trait_template"], 1, False
+        )
+        return template
+
+    def test_and_servant_pair_collapses_to_compound(self):
+        self.assertEqual(
+            self._render([{"id": 302}, {"id": 1000}], check_indv_type=1),
+            "Increase ATK against [Neutral Servant] for yourself",
+        )
+        self.assertEqual(
+            self._render([{"id": 300}, {"id": 1000}], check_indv_type=1),
+            "Increase ATK against [Lawful Servant] for yourself",
+        )
+        self.assertEqual(
+            self._render([{"id": 1000}, {"id": 201}], check_indv_type=1),
+            "Increase ATK against [Earth Attribute Servant] for yourself",
+        )
+
+    def test_and_shadow_servants_pair_has_no_duplicate_servant(self):
+        self.assertEqual(
+            self._render([{"id": 1122}, {"id": 1000}], check_indv_type=1),
+            "Increase ATK against [Shadow Servants] for yourself",
+        )
+
+    def test_and_non_servant_pair_unchanged(self):
+        self.assertEqual(
+            self._render([{"id": 300}, {"id": 303}], check_indv_type=1),
+            "Increase ATK against [Lawful and Good] for yourself",
+        )
+
+    def test_or_pair_splits_into_separate_brackets(self):
+        self.assertEqual(
+            self._render([{"id": 1002}, {"id": 1110}]),
+            "Increase ATK against [Undead] and [Serpent] for yourself",
+        )
+        self.assertEqual(
+            self._render([{"id": 1110}, {"id": 2002}]),
+            "Increase ATK against [Serpent] and [Dragon] for yourself",
+        )
+        # A Servant trait in an OR pair stays its own bracket, never collapsed.
+        self.assertEqual(
+            self._render([{"id": 1002}, {"id": 1000}]),
+            "Increase ATK against [Undead] and [Servant] for yourself",
+        )
+
+    def test_or_three_traits_use_oxford_comma(self):
+        self.assertEqual(
+            self._render([{"id": 2000}, {"id": 1002}, {"id": 1119}]),
+            "Increase ATK against [Divine], [Undead], and [Demon] for yourself",
+        )
+
+    def test_long_or_class_union_stays_in_one_bracket(self):
+        self.assertEqual(
+            self._render(
+                [
+                    {"id": 100},
+                    {"id": 101},
+                    {"id": 102},
+                    {"id": 103},
+                    {"id": 104},
+                    {"id": 105},
+                    {"id": 106},
+                ]
+            ),
+            "Increase ATK against [Saber, Lancer, Archer, Rider, Caster, Assassin, and Berserker] for yourself",
+        )
+
+    def test_bb_dubai_atk_passive(self):
+        self.assertEqual(
+            self._render(
+                [
+                    {"id": 304},
+                    {"id": 2920},
+                    {"id": 2922},
+                    {"id": 1000, "negative": True},
+                ],
+                check_indv_type=4,
+            ),
+            "Increase ATK against [Evil], [Targets with Special Attack: Good], and [Non-Servant] for yourself",
+        )
+
+    def test_bb_dubai_def_passive_uses_increase_def(self):
+        self.assertEqual(
+            self._render(
+                [{"id": 300}, {"id": 2921}, {"id": 2923}, {"id": 1000}],
+                trait_template="Increase DEF against {traits} by 20% for yourself",
+            ),
+            "Increase DEF against [Lawful], [Targets with Special Attack: Evil], and [Servant] by 20% for yourself",
+        )
+
+    def test_and_three_traits_stay_in_one_bracket(self):
+        self.assertEqual(
+            self._render([{"id": 1000}, {"id": 300}, {"id": 303}], check_indv_type=1),
+            "Increase ATK against [Servant, Lawful, and Good] for yourself",
+        )
+
+
+class DefenceWordingTests(unittest.TestCase):
+    """Trait-scoped upDefence reads 'Increase DEF against', never 'Special Defense';
+    true upSpecialdefence keeps its 'Increase Special Defense' wording."""
+
+    def test_updefence_trait_template_is_increase_def(self):
+        trait_template = BUFF_TYPE_MAP["upDefence"].config["trait_template"]
+        self.assertEqual(trait_template, "Increase DEF against {traits} by {val}")
+        self.assertNotIn("Special Defense", trait_template)
+        self.assertEqual(BUFF_TYPE_MAP["upDefence"].template, "Increase DEF by {val}")
+
+    def test_true_special_defence_template_unchanged(self):
+        self.assertEqual(
+            BUFF_TYPE_MAP["upSpecialdefence"].template,
+            "Increase Special Defense by {val}",
+        )
+
+    def test_special_defence_buff_still_renders_special_defense(self):
+        special_def_fn = {
+            "funcId": 342,
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "funcTargetTeam": "player",
+            "buffs": [
+                {
+                    "id": 332,
+                    "type": "upSpecialdefence",
+                    "name": "Special Defense Up",
+                    "vals": [],
+                }
+            ],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 200}],
+        }
+        self.assertIn("Increase Special Defense", fmt_function(special_def_fn))
 
 
 class ExportServantInfoCliTests(unittest.TestCase):

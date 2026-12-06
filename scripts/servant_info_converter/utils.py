@@ -73,10 +73,6 @@ INDIVIDUALITIE_IGNORE = {
     3024,  # Guts
     3021,  # Evade
     3064,  # Anti-Enforcement DEF
-    2920,
-    2921,
-    2922,
-    2923,
 }
 
 FIELD_TRAITS = {
@@ -243,12 +239,91 @@ def insert_tval_into_target(target, tval_str):
     return f"{target} {tval_str}"
 
 
+# Plural target phrases whose noun can be repeated for each trait (FGO NA style).
+# Singular targets ("one enemy") repeat badly, so they keep the joined "[A] and [B]".
+_TARGET_NOUNS = [
+    ("all allies", "all", "allies"),
+    ("all enemies", "all", "enemies"),
+]
+
+
+def _repeat_target_noun(target, labels):
+    """Repeat a target's noun for each trait, or return None if there is none to repeat.
+
+    FGO NA lists two traits as "for all [A] allies and [B] allies" and three or
+    more as "for all [A], [B], and [C] allies".
+    """
+    for pattern, head, noun in _TARGET_NOUNS:
+        if pattern in target:
+            brackets = [f"[{label}]" for label in labels]
+            if len(brackets) == 2:
+                woven = f"{head} {brackets[0]} {noun} and {brackets[1]} {noun}"
+            else:
+                woven = f"{head} {', '.join(brackets[:-1])}, and {brackets[-1]} {noun}"
+            return target.replace(pattern, woven, 1)
+    return None
+
+
+def _join_trait_brackets(labels, conjunction="and"):
+    """Join labels in separate brackets with an Oxford conjunction.
+
+    One trait stays "[A]", two become "[A] and [B]", and three or more use the
+    Oxford comma "[A], [B], and [C]".
+    """
+    brackets = [f"[{label}]" for label in labels]
+    if not brackets:
+        return ""
+    if len(brackets) == 1:
+        return brackets[0]
+    if len(brackets) == 2:
+        return f"{brackets[0]} {conjunction} {brackets[1]}"
+    return ", ".join(brackets[:-1]) + f", {conjunction} {brackets[-1]}"
+
+
+def _join_single_bracket(labels, conjunction="and"):
+    """Join labels inside one bracket with an Oxford conjunction.
+
+    One trait stays "[A]", two become "[A and B]", and three or more use the
+    Oxford comma "[A, B, and C]".
+    """
+    if not labels:
+        return ""
+    if len(labels) == 1:
+        inner = labels[0]
+    elif len(labels) == 2:
+        inner = f"{labels[0]} {conjunction} {labels[1]}"
+    else:
+        inner = ", ".join(labels[:-1]) + f", {conjunction} {labels[-1]}"
+    return f"[{inner}]"
+
+
+def _collapse_servant_pair(labels, servant_labels=("Servant",)):
+    """Collapse a two-trait Servant pair into one compound label.
+
+    "[Neutral, Servants]" -> ["Neutral Servant"]. An "other" that already ends
+    with "Servant(s)" (e.g. "Shadow Servants") is kept alone, never doubled.
+    Returns ``labels`` unchanged when there is no single Servant pair to collapse.
+    """
+    if len(labels) != 2:
+        return labels
+    servants = [label for label in labels if label in servant_labels]
+    others = [label for label in labels if label not in servant_labels]
+    if len(servants) != 1 or len(others) != 1:
+        return labels
+    other = others[0]
+    if other.endswith(("Servant", "Servants")):
+        return [other]
+    return [f"{other} Servant"]
+
+
 def apply_tvals_target(target, tvals):
     if target in ("for yourself", "yourself"):
         return target
 
     tval_ids = {t.get("id") for t in tvals}
-    trait_labels = []
+    positives = []
+    negatives = []  # (display_label, base_label, is_prephrased)
+    legacy_labels = []
     for t in tvals:
         tid = t.get("id")
         if tid == 3139:
@@ -258,20 +333,52 @@ def apply_tvals_target(target, tvals):
         name = "Genderless" if tid == 3 else fmt_trait_name(t)
         if t.get("negative") and tid in NEGATIVE_TRAIT_LABELS:
             label = NEGATIVE_TRAIT_LABELS[tid]
+            if label not in [n[0] for n in negatives]:
+                negatives.append((label, label, label.startswith("excluding ")))
+        elif t.get("negative"):
+            label = f"not {name}"
+            if name not in [n[1] for n in negatives]:
+                negatives.append((label, name, False))
         else:
-            label = f"not {name}" if t.get("negative") else name
-        if label not in trait_labels:
-            trait_labels.append(label)
+            label = name
+            if name not in positives:
+                positives.append(name)
+        if label not in legacy_labels:
+            legacy_labels.append(label)
 
-    if not trait_labels:
+    if not positives and not negatives:
         return target
 
-    # Join multiple traits with "with" and wrap in a single set of brackets
-    if len(trait_labels) > 1:
-        tval_str = f"[{' with '.join(trait_labels)}]"
+    # Atlas pairs the base "Servants" trait (1000) with one restriction in
+    # overWriteTvalsList, e.g. "Servants with Shinsengumi". That is one concept,
+    # not a union, so keep the historical "with"-joined label.
+    if 1000 in tval_ids:
+        return insert_tval_into_target(target, f"[{' with '.join(legacy_labels)}]")
+
+    # Collapse a two-trait "Servant" pair into a single "{Trait} Servant" label.
+    positives = _collapse_servant_pair(positives, servant_labels=("Servant",))
+
+    # Positive union: one trait is woven in; two or more repeat the target noun.
+    if len(positives) == 1:
+        result = insert_tval_into_target(target, f"[{positives[0]}]")
+    elif len(positives) > 1:
+        result = _repeat_target_noun(target, positives) or insert_tval_into_target(
+            target, _join_trait_brackets(positives)
+        )
     else:
-        tval_str = f"[{trait_labels[0]}]"
-    return insert_tval_into_target(target, tval_str)
+        result = target
+
+    # A lone negative keeps its historical "[not X]" / "[Non-King]" form.
+    if len(negatives) == 1 and not positives:
+        return insert_tval_into_target(target, f"[{negatives[0][0]}]")
+
+    plain = [base for _, base, prephrased in negatives if not prephrased]
+    if plain:
+        result += f" except {_join_trait_brackets(plain)}"
+    for label, _, prephrased in negatives:
+        if prephrased:
+            result += f" ({label})"
+    return result
 
 
 def fmt_trait_name(trait):
