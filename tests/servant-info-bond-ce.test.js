@@ -356,7 +356,7 @@ function captureSizingStyle(init = {}) {
   return style;
 }
 
-test("capture clone strips horizontal width/inline-size and keeps vertical sizing and min-* floors", () => {
+test("capture clone strips inline sizing on both axes and keeps min-* floors and IMG sizing", () => {
   const header = new MockElement("div");
   header.classList.add("f-section-header");
   header.style = captureSizingStyle({
@@ -369,18 +369,28 @@ test("capture clone strips horizontal width/inline-size and keeps vertical sizin
     "min-inline-size": "auto",
     "min-block-size": "32px",
   });
+  const img = new MockElement("img");
+  img.style = captureSizingStyle({ width: "32px", height: "32px" });
   const clone = new MockElement("div");
   clone.appendChild(header);
+  clone.appendChild(img);
 
   detailModalCaptureMethods._prepareCaptureClone(clone);
 
   assert.equal(header.style.width, undefined, "physical width stripped so inlined widths cannot force early wrap");
   assert.equal(header.style["inline-size"], undefined, "logical inline-size stripped (same early-wrap guard)");
-  assert.equal(header.style.height, "32px", "physical height kept");
-  assert.equal(header.style["block-size"], "32px", "logical block-size kept");
+  assert.equal(
+    header.style.height,
+    undefined,
+    "physical height stripped so a frozen height cannot leave a phantom line",
+  );
+  assert.equal(header.style["block-size"], undefined, "logical block-size stripped (same phantom-height guard)");
   assert.equal(header.style["min-height"], "32px", "min-height floor kept so a short NP header cannot collapse");
   assert.equal(header.style["min-block-size"], "32px", "logical min floor kept");
   assert.equal(header.style["min-width"], "auto", "min-width kept");
+  assert.equal(header.style["min-inline-size"], "auto", "logical min-width kept");
+  assert.equal(img.style.width, "32px", "IMG sizing kept (glyph/icon geometry must survive)");
+  assert.equal(img.style.height, "32px", "IMG height kept");
 });
 
 test("capture clone flips descendant lazy imgs to eager so offscreen media loads", () => {
@@ -410,6 +420,12 @@ test("capture export downgrades the modern-screenshot waitUntilLoad timeout to a
   const fn = src.slice(src.indexOf("async _exportNodeAsPng"), src.indexOf("async _saveCardAsPng"));
   assert.match(fn, /timeout:\s*3000/, "export uses the 3s backstop");
   assert.doesNotMatch(fn, /timeout:\s*10000/, "the old 10s timeout is gone");
+  assert.match(fn, /domToCanvas/, "export renders through domToCanvas so the pixel trim can run");
+  assert.match(
+    fn,
+    /CAPTURE_HEIGHT_HEADROOM/,
+    "canvas is rendered taller than the measured frame for the trim headroom",
+  );
 });
 
 test("Bond CE card falls back when effects are empty and has zero inline style attributes", () => {
@@ -810,7 +826,7 @@ test("_saveAllFormsCardAsPng with Servant stacks the live hero above every form 
   assert.equal(captured[1].nodes.length, 2, "no hero: form cards only");
 });
 
-async function captureThroughFrame(ctx, run, { hero = null } = {}) {
+async function captureThroughFrame(ctx, run, { hero = null, liveWidth = "300px" } = {}) {
   const captured = [];
   const modalBody = new MockElement("div");
   if (hero) modalBody.appendChild(hero);
@@ -823,7 +839,7 @@ async function captureThroughFrame(ctx, run, { hero = null } = {}) {
   ctx._exportNodeAsPng = async (owner, node, opts) => captured.push({ owner, node, opts });
   document.getElementById = (id) => (id === "servantInfoModalBody" ? modalBody : null);
   document.querySelector = () => null;
-  window.getComputedStyle = () => ({ zoom: "1", width: "300px", backgroundColor: "rgb(10, 20, 30)" });
+  window.getComputedStyle = () => ({ zoom: "1", width: liveWidth, backgroundColor: "rgb(10, 20, 30)" });
   try {
     await run();
   } finally {
@@ -850,7 +866,7 @@ test("single-card capture renders through the padded capture frame with the surf
   assert.equal(captured.length, 1);
   const { node, opts } = captured[0];
   assert.ok(node.classList.contains("f-capture-composite"), "captures the shared offscreen frame");
-  assert.equal(node.style.width, "300px", "frame keeps the live card width inside the padding");
+  assert.equal(node.style.width, "616px", "frame uses the canonical capture width, ignoring the live card width");
   assert.equal(node.style.backgroundColor, "rgb(10, 20, 30)", "frame carries the surface color");
   assert.equal(opts.backgroundColor, "rgb(10, 20, 30)", "canvas gets the same surface color");
   assert.equal(opts.title, "skill");
@@ -858,6 +874,48 @@ test("single-card capture renders through the padded capture frame with the surf
   assert.equal(child.getAttribute("id"), null, "clone drops the duplicate id");
   assert.equal(child.classList.contains("f-capture-busy"), false, "clone never carries busy state");
   assert.equal(document.body.children.includes(node), false, "frame removed after capture");
+});
+
+test("capture frame width is canonical regardless of the live card width", async () => {
+  const ctx = buildCtx();
+  const mobile = await captureThroughFrame(ctx, () => ctx._saveCardAsPng(makeCaptureCard("skill")), {
+    liveWidth: "340px",
+  });
+  const desktop = await captureThroughFrame(ctx, () => ctx._saveCardAsPng(makeCaptureCard("skill")), {
+    liveWidth: "803px",
+  });
+  assert.equal(mobile[0].node.style.width, "616px", "mobile live width is ignored");
+  assert.equal(desktop[0].node.style.width, "616px", "wide desktop live width is ignored");
+});
+
+test("capture leaves the html root zoom untouched so wide-viewport saves never flash", async () => {
+  const ctx = buildCtx();
+  const card = makeCaptureCard("skill");
+  const root = document.documentElement;
+  delete root.style.zoom;
+  const prev = {
+    export: ctx._exportNodeAsPng,
+    gcs: window.getComputedStyle,
+  };
+  let zoomDuringExport = "sentinel";
+  ctx._exportNodeAsPng = async () => {
+    zoomDuringExport = root.style.zoom;
+  };
+  // Simulate a >=1400px viewport where html { zoom: min(2, 100vw/1400) } resolves above 1.
+  window.getComputedStyle = () => ({ zoom: "1.37143", backgroundColor: "rgb(10, 20, 30)" });
+  try {
+    await ctx._saveCardAsPng(card);
+  } finally {
+    ctx._exportNodeAsPng = prev.export;
+    window.getComputedStyle = prev.gcs;
+  }
+  assert.equal(zoomDuringExport, undefined, "no inline zoom written while the export runs");
+  assert.equal(root.style.zoom, undefined, "root inline style untouched so the live page never zooms out");
+  assert.equal(
+    document.body.children.some((n) => n.classList.contains("f-capture-composite")),
+    false,
+    "frame removed",
+  );
 });
 
 test("with-Servant capture stacks the hero above the card in the same padded frame", async () => {

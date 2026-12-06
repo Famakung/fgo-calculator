@@ -161,7 +161,7 @@
   gap: var(--servant-section-gap, 12px);
   padding: var(--servant-section-gap, 12px);
   pointer-events: none;
-  /* content-box: the inline width stays the exact live card width, so padding adds the frame instead of squeezing the card. */
+  /* content-box: the inline width is pinned to the canonical CAPTURE_FRAME_WIDTH, so padding adds the frame instead of squeezing the card. */
   box-sizing: content-box;
 }
 .f-capture-busy {
