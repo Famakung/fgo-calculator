@@ -2,6 +2,14 @@ import { DOMFactory } from "../presentation.js";
 import { getVariantByTier } from "./effect-diff.js";
 import { buildCaptureFilename, buildMarkdownFilename } from "./formatters.js";
 import { buildServantMarkdown } from "./markdown-export.js";
+import { findVerticalInkBounds, computeTrimmedHeight } from "./capture-trim.js";
+
+// Canonical card width so PNG exports are identical across mobile, tablet and desktop viewports.
+const CAPTURE_FRAME_WIDTH = 616;
+
+// Extra canvas height past the measured frame so the pixel trim never crops real ink when the wrapper's own trailing
+// whitespace exceeds the frozen height; clamped below the shared 4096px canvas cap.
+const CAPTURE_HEIGHT_HEADROOM = 64;
 
 const CAPTURE_MENU_LABELS = {
   np: "Save NP as Image",
@@ -267,9 +275,11 @@ export const detailModalCaptureMethods = {
 
   _prepareCaptureClone(clone) {
     if (!clone || typeof clone.querySelectorAll !== "function") return;
-    // Strip horizontal sizing (physical + logical) so inlined widths cannot cause early wrap under html { zoom };
-    // keep vertical sizing and min-* floors so no element collapses.
-    const props = ["width", "inline-size"];
+    // Strip inline sizing on both axes (physical + logical): inlined widths force early wrap under html { zoom },
+    // and an inlined height freezes the HTML-measured height into the SVG foreignObject, which leaves a phantom
+    // blank band when the reflowed clone wraps fewer lines (e.g. differing system/CJK font metrics). IMG elements
+    // and min-* floors stay, so no element collapses.
+    const props = ["width", "inline-size", "height", "block-size"];
     clone.querySelectorAll("*").forEach((el) => {
       if (el.tagName === "IMG" || !el.style) return;
       props.forEach((p) => el.style.removeProperty(p));
@@ -328,17 +338,40 @@ export const detailModalCaptureMethods = {
     const focusToRestore = activeEl && card.contains(activeEl) ? activeEl : null;
     if (focusToRestore && typeof focusToRestore.blur === "function") focusToRestore.blur();
     try {
-      const { domToPng } = await import("modern-screenshot");
+      const { domToCanvas } = await import("modern-screenshot");
       const scale = Math.max(1, Math.min(2, 4096 / Math.max(width, height)));
-      const url = await domToPng(node, {
+      const canvasCssHeight = Math.min(Math.floor(4096 / scale), height + CAPTURE_HEIGHT_HEADROOM);
+      const canvas = await domToCanvas(node, {
         width,
-        height,
+        height: canvasCssHeight,
         scale,
         timeout: 3000,
         font: false,
         backgroundColor,
         onCloneNode: (clone) => this._prepareCaptureClone(clone),
       });
+      let url = canvas.toDataURL("image/png");
+      // Pixel-exact vertical trim: measure rendered ink instead of trusting the frozen text height, so a reflow
+      // shortfall cannot leave a blank band. Any failure keeps the untrimmed canvas so export never breaks.
+      try {
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (ctx) {
+          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const bounds = findVerticalInkBounds(imageData.data, canvas.width, canvas.height);
+          const targetHeight = computeTrimmedHeight(canvas.height, bounds, canvas.height);
+          if (targetHeight > 0 && targetHeight < canvas.height) {
+            const trimmed = document.createElement("canvas");
+            trimmed.width = canvas.width;
+            trimmed.height = targetHeight;
+            trimmed
+              .getContext("2d")
+              .drawImage(canvas, 0, 0, canvas.width, targetHeight, 0, 0, canvas.width, targetHeight);
+            url = trimmed.toDataURL("image/png");
+          }
+        }
+      } catch (err) {
+        console.error("Capture trim failed", err);
+      }
       const svt = (this._modalState && this._modalState.svt) || {};
       const a = document.createElement("a");
       a.href = url;
@@ -422,10 +455,9 @@ export const detailModalCaptureMethods = {
   // Single-card and composite exports share one offscreen frame, so every PNG carries the same gap-sized outer margin.
   async _captureCardNodes(card, nodes, title) {
     if (card.classList.contains("f-capture-busy")) return;
-    const width = parseFloat(window.getComputedStyle(card).width) || card.offsetWidth;
     const backgroundColor = this._captureSurfaceColor(card);
     const wrapper = DOMFactory.el("div", "f-capture-composite");
-    wrapper.style.width = `${width}px`;
+    wrapper.style.width = `${CAPTURE_FRAME_WIDTH}px`;
     wrapper.style.backgroundColor = backgroundColor;
     nodes.forEach((node) => {
       const clone = node.cloneNode(true);
