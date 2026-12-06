@@ -228,6 +228,7 @@ const { EMPTY_EFFECTS_FALLBACK } = await import("../src/scripts/servant-info/for
 const { buildServantMarkdown } = await import("../src/scripts/servant-info/markdown-export.js");
 const { detailModalCombatMethods } = await import("../src/scripts/servant-info/detail-modal-combat.js");
 const { detailModalCaptureMethods } = await import("../src/scripts/servant-info/detail-modal-capture.js");
+const { detailModalHeroMethods } = await import("../src/scripts/servant-info/detail-modal-hero.js");
 const { ServantInfoGrid } = await import("../src/scripts/servant-info-grid.js");
 
 const BOND_CE = {
@@ -243,6 +244,7 @@ function buildCtx(overrides = {}) {
     ...ServantInfoGrid,
     ...detailModalCombatMethods,
     ...detailModalCaptureMethods,
+    ...detailModalHeroMethods,
     ...overrides,
   };
 }
@@ -1406,6 +1408,57 @@ test("with-Servant capture stacks the hero above the card in the same padded fra
   assert.equal(heroClone.classList.contains("f-capture-busy"), false);
   assert.equal(cardClone.classList.contains("f-capture-busy"), false);
   assert.equal(document.body.children.includes(node), false, "frame removed after capture");
+});
+
+test("hero header renders three neutral pills in No/Class/rarity order, including a 0-rarity servant", () => {
+  const ctx = buildCtx();
+
+  const hero = ctx._buildHero(
+    { id: "100100", collectionNo: 2, name: "Altria Pendragon", className: "Saber", rarity: 5 },
+    null,
+    null,
+  );
+  const badges = hero.querySelector(".servant-info-badges");
+  assert.ok(badges, "badge row present");
+  assert.equal(badges.children.length, 3, "exactly three hero pills");
+  const [noPill, classPill, rarityPill] = badges.children;
+  assert.ok(noPill.classList.contains("badge-no"), "No pill first");
+  assert.equal(noPill.textContent, "No.002");
+  assert.ok(classPill.classList.contains("badge-class"), "Class pill second");
+  assert.equal(classPill.textContent, "Saber");
+  assert.ok(rarityPill.classList.contains("badge-rarity"), "rarity pill third");
+  assert.equal(rarityPill.textContent, "\u26055");
+
+  // A\u014bra Mainiiu (\u26050) must render, not hide.
+  const zeroHero = ctx._buildHero(
+    { id: "1100100", collectionNo: 107, name: "A\u014bra Mainiiu", className: "Avenger", rarity: 0 },
+    null,
+    null,
+  );
+  const zeroRarity = zeroHero.querySelector(".badge-rarity");
+  assert.ok(zeroRarity && zeroRarity.classList.contains("badge-rarity"), "0-rarity pill present");
+  assert.equal(zeroRarity.textContent, "\u26050", "rarity 0 renders \u26050");
+});
+
+test("with-Servant capture keeps the hero rarity pill in the cloned hero", async () => {
+  const ctx = buildCtx();
+  const hero = ctx._buildHero(
+    { id: "100100", collectionNo: 2, name: "Altria Pendragon", className: "Saber", rarity: 5 },
+    null,
+    null,
+  );
+  const captured = await captureThroughFrame(ctx, () => ctx._saveCardWithServantAsPng(makeCaptureCard("np")), { hero });
+  assert.equal(captured.length, 1);
+  const heroClone = captured[0].node.children[0];
+  assert.ok(heroClone.classList.contains("servant-info-hero"), "hero cloned first");
+  const rarityPills = heroClone.querySelectorAll(".badge-rarity");
+  assert.equal(rarityPills.length, 1, "rarity pill survives the capture clone");
+  assert.equal(rarityPills[0].textContent, "\u26055");
+  assert.deepEqual(
+    heroClone.querySelector(".servant-info-badges").children.map((c) => c.className),
+    ["badge-no", "badge-class", "badge-rarity"],
+    "clone preserves No/Class/rarity order",
+  );
 });
 
 test("Bond CE card slot lives between Profile & Status and the Skills/NP cards", () => {
