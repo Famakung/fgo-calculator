@@ -167,16 +167,47 @@ export const detailModalCaptureMethods = {
       : parseInt(card.dataset.activeSkillForm, 10) || 0;
     const activeFormLabel = activeForm && activeForm.label ? activeForm.label : "";
     const tiersUpToActive = this._getTiersUpToActive(slot, activeTier, formIdxForTier, state);
-    if (tiersUpToActive.length <= 1) return { source: "inline", choices: inlineChoices };
+    // Resolve the literal effect lines a tier renders, so an outer pill and a nested sub-pill drive
+    // _selectOptionEffectsForTier with identical inputs.
+    const tierRawEffectsFor = (tier) => {
+      const v = getVariantByTier(slot, tier);
+      const f = this._resolveSkillFormEntryForTier(v, formIdxForTier, hasServantForms, activeFormLabel, state);
+      return f && Array.isArray(f.effects) && f.effects.length > 0 ? f.effects : (v && v.effects) || [];
+    };
+    // Depth-2 nested choices ("Choice inside Choice / Chance", e.g. Beni-Enma skill_1 1st Time -> 95%/5%).
+    // npForms/npOptions carry no nested cases in the current dataset, so only the inline source gets subChoices.
+    const withSubChoices = (choices) =>
+      choices.map((choice, choiceIdx) => {
+        const sub = parseSkillOptions(choice.effects || []);
+        if (!sub.hasOptions || sub.options.length < 2) return choice;
+        return {
+          ...choice,
+          subChoices: sub.options.map((s, si) => {
+            const subEntry = { label: s.label, effects: s.effects || [] };
+            if (tiersUpToActive.length > 1) {
+              subEntry.tierEffects = tiersUpToActive.map((tier) =>
+                this._selectOptionEffectsForTier(
+                  tierRawEffectsFor(tier),
+                  choice.label || "",
+                  choiceIdx,
+                  s.label || "",
+                  si,
+                ),
+              );
+            }
+            return subEntry;
+          }),
+        };
+      });
+    if (tiersUpToActive.length <= 1) return { source: "inline", choices: withSubChoices(inlineChoices) };
     return {
       source: "inline",
-      choices: withTierHistory(inlineChoices, (choice, choiceIdx) =>
-        tiersUpToActive.map((tier) => {
-          const v = getVariantByTier(slot, tier);
-          const f = this._resolveSkillFormEntryForTier(v, formIdxForTier, hasServantForms, activeFormLabel, state);
-          const tierRaw = f && Array.isArray(f.effects) && f.effects.length > 0 ? f.effects : (v && v.effects) || [];
-          return this._selectOptionEffectsForTier(tierRaw, choice.label || "", choiceIdx, "", 0);
-        }),
+      choices: withSubChoices(
+        withTierHistory(inlineChoices, (choice, choiceIdx) =>
+          tiersUpToActive.map((tier) =>
+            this._selectOptionEffectsForTier(tierRawEffectsFor(tier), choice.label || "", choiceIdx, "", 0),
+          ),
+        ),
       ),
     };
   },
@@ -590,17 +621,16 @@ export const detailModalCaptureMethods = {
     box.appendChild(DOMFactory.el("div", "f-section-separator", { "aria-hidden": "true" }));
 
     // Each choice renders its full annotated effects under its own pill bar, matching the live tab 1:1 (no hoisting).
-    const choices = info.choices.map((c) => ({
-      ...c,
-      effects: c.tierEffects?.length > 1 ? annotateRankUpEffects(c.tierEffects) : c.effects,
-    }));
+    const choices = info.choices;
+    const resolveEffects = (entry) =>
+      entry.tierEffects?.length > 1 ? annotateRankUpEffects(entry.tierEffects) : entry.effects;
 
-    const buildPills = (activeIdx) => {
+    const buildPills = (labels, activeIdx) => {
       const bar = DOMFactory.el("div", "f-option-selector-bar");
       const group = DOMFactory.el("div", "f-option-btn-group");
-      choices.forEach((choice, idx) => {
+      labels.forEach((label, idx) => {
         const pill = DOMFactory.el("span", ["f-option-btn", ...(idx === activeIdx ? ["active"] : [])]);
-        pill.textContent = choice.label;
+        pill.textContent = label;
         group.appendChild(pill);
       });
       bar.appendChild(group);
@@ -623,11 +653,38 @@ export const detailModalCaptureMethods = {
       box.appendChild(meta);
     };
 
+    // Layout B: a nested choice expands to one sequential block per sub-option, each carrying BOTH the outer pill
+    // bar and the inner sub-pill bar (stacked, no separator between them) so every sub-option's effects read own.
+    const outerLabels = choices.map((c) => c.label);
+    let blockIdx = 0;
+    const appendBlock = (render) => {
+      if (blockIdx > 0) box.appendChild(DOMFactory.el("div", "f-section-separator", { "aria-hidden": "true" }));
+      blockIdx += 1;
+      render();
+    };
     choices.forEach((choice, idx) => {
-      if (idx > 0) box.appendChild(DOMFactory.el("div", "f-section-separator", { "aria-hidden": "true" }));
-      box.appendChild(buildPills(idx));
-      appendMeta(choice);
-      appendEffects(choice.effects);
+      const subs = Array.isArray(choice.subChoices) && choice.subChoices.length >= 2 ? choice.subChoices : null;
+      if (subs) {
+        subs.forEach((sub, si) => {
+          appendBlock(() => {
+            box.appendChild(buildPills(outerLabels, idx));
+            box.appendChild(
+              buildPills(
+                subs.map((s) => s.label),
+                si,
+              ),
+            );
+            appendMeta(choice);
+            appendEffects(resolveEffects(sub));
+          });
+        });
+        return;
+      }
+      appendBlock(() => {
+        box.appendChild(buildPills(outerLabels, idx));
+        appendMeta(choice);
+        appendEffects(resolveEffects(choice));
+      });
     });
     return box;
   },
