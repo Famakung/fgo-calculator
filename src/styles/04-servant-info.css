@@ -60,7 +60,8 @@
   flex-wrap: wrap;
 }
 .badge-no,
-.badge-class {
+.badge-class,
+.badge-rarity {
   display: inline-flex;
   align-items: center;
   padding: 2px 8px;
@@ -69,7 +70,8 @@
   font-weight: 700;
 }
 .badge-no,
-.badge-class {
+.badge-class,
+.badge-rarity {
   background: var(--card);
   color: var(--text);
   border: 2px solid var(--border);

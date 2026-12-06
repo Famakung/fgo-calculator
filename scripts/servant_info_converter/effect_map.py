@@ -78,7 +78,7 @@ BUFF_TYPE_MAP = {
         True,
         {
             "trait_source": "ckOpIndv",
-            "trait_template": "Apply Special Defense {traits} by {val}",
+            "trait_template": "Increase DEF against {traits} by {val}",
         },
     ),
     "upDamage": BuffTypeEntry(
@@ -90,6 +90,7 @@ BUFF_TYPE_MAP = {
             "trait_template": "Apply Special Attack {traits} by {val}",
             "divisor": 10,
             "is_percent": True,
+            "trait_condition": True,
         },
     ),
     "upDamageIndividuality": BuffTypeEntry(
@@ -101,6 +102,7 @@ BUFF_TYPE_MAP = {
             "trait_template": "Apply Special Attack {traits} by {val}",
             "divisor": 10,
             "is_percent": True,
+            "trait_condition": True,
         },
     ),
     "upDamageIndividualityActiveonly": BuffTypeEntry(
@@ -112,6 +114,7 @@ BUFF_TYPE_MAP = {
             "trait_template": "Apply Special Attack {traits} by {val}",
             "divisor": 10,
             "is_percent": True,
+            "trait_condition": True,
         },
     ),
     # NP
@@ -199,6 +202,7 @@ BUFF_TYPE_MAP = {
             "trait_source": "ckOpIndv",
             "trait_template": "Decrease {traits} Resist by {val}",
             "brackets": False,
+            "trait_condition": True,
             "special_cases": {
                 3004: "Increase Buff Success Rate when receiving a Buff by {val}"
             },
@@ -219,6 +223,7 @@ BUFF_TYPE_MAP = {
             "trait_template": "Increase {traits} Success Rate by {val}",
             "brackets": False,
             "join_sep": " / ",
+            "trait_condition": True,
         },
     ),
     "downGrantstate": BuffTypeEntry(
@@ -230,6 +235,7 @@ BUFF_TYPE_MAP = {
             "trait_template": "Decrease {traits} Success Rate by {val}",
             "brackets": False,
             "join_sep": " / ",
+            "trait_condition": True,
         },
     ),
     "upTolerance": BuffTypeEntry(
@@ -240,6 +246,7 @@ BUFF_TYPE_MAP = {
             "trait_source": "ckOpIndv",
             "trait_template": "Increase {traits} Resist by {val}",
             "brackets": False,
+            "trait_condition": True,
         },
     ),
     "upToleranceSubstate": BuffTypeEntry(
@@ -345,6 +352,7 @@ BUFF_TYPE_MAP = {
             "trait_source": "ckOpIndv_negative",
             "trait_template": "Increase damage taken that excludes {traits} by {val}",
             "join_sep": ", ",
+            "trait_condition": True,
         },
     ),
     "subSelfdamage": BuffTypeEntry(
@@ -355,6 +363,7 @@ BUFF_TYPE_MAP = {
             "trait_source": "ckOpIndv_negative",
             "trait_template": "Apply Damage Cut that excludes {traits} by {val}",
             "join_sep": ", ",
+            "trait_condition": True,
         },
     ),
     "subFuncHpReduce": BuffTypeEntry(
@@ -663,6 +672,11 @@ TRAIT_ID_LABELS = {
     2018: "Undead or Demon",
     2019: "Demonic",
     2037: "Servants with Heaven or Earth attributes (except Pseudo-Servants and Demi-Servants)",
+    # Alignment-conditional targets that carry a Special Attack (BB Dubai passives)
+    2920: "Targets with Special Attack: Good",
+    2921: "Targets with Special Attack: Evil",
+    2922: "Targets with Special Attack: Good",
+    2923: "Targets with Special Attack: Evil",
     # Quest field types
     2038: "Sunlight",
     2039: "Near Water",

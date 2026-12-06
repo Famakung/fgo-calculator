@@ -392,6 +392,10 @@ export const detailModalHeroMethods = {
     }
     badges.appendChild(classBadge);
 
+    const rarityBadge = DOMFactory.el("span", "badge-rarity");
+    rarityBadge.textContent = getRarityStars(svt.rarity);
+    badges.appendChild(rarityBadge);
+
     meta.appendChild(badges);
 
     const nameEl = DOMFactory.el("div", "servant-info-name");

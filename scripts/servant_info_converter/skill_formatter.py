@@ -909,6 +909,8 @@ def _fmt_passive_skill_list(passives, ctx=None) -> list:
             if bufs and bufs[0]["type"] == "guts":
                 sv0 = (fn.get("svals") or [{}])[0]
                 card_prefix = get_card_prefix(bufs[0]).strip()
+                tok = _buff_icon_token(bufs[0])
+                icon_part = f" {tok}" if tok else ""
                 prefix_tag = f" [{card_prefix}]" if card_prefix else ""
                 val_str = f" by {sv0.get('Value', '')}" if sv0.get("Value") else ""
                 cond = fmt_condition(
@@ -917,9 +919,7 @@ def _fmt_passive_skill_list(passives, ctx=None) -> list:
                     extra=_guts_stackable_label(fn, bufs[0]),
                 )
                 activation = _guts_activation_str(sv0, sv0)
-                tok = _buff_icon_token(bufs[0])
-                icon_part = f" {tok}" if tok else ""
-                line = f"Apply Guts{prefix_tag}{icon_part}{val_str}{activation}{' ' + cond if cond else ''}"
+                line = f"Apply Guts{icon_part}{prefix_tag}{val_str}{activation}{' ' + cond if cond else ''}"
                 if k + 1 < len(sk_fns):
                     nb = sk_fns[k + 1].get("buffs", [])
                     if nb and nb[0]["type"] == "guts" and not nb[0].get("ckOpIndv"):
