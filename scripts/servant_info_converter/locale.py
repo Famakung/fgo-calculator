@@ -745,7 +745,10 @@ def postprocess_th_effect(line: str) -> str:
     suffix = f"{pre_note}{suffix}"
     head = line[: m.start()]
     is_apply = "มอบสถานะ" in head
+    is_inflict = any(k in head for k in ("มอบสถานะ", "ใส่สถานะ", "สร้างสถานะ", "ทำให้ตายทันที", "ผนึกสกิล", "ผนึกโฮกุ"))
     if not is_apply and target.startswith("ให้"):
+        target = "ของ" + target[3:]
+    elif not is_inflict and target.startswith("ใส่"):
         target = "ของ" + target[3:]
     # Apply-a-state with quoted or <...> description: place target right before outer (turns/times)
     if is_apply and ('"' in head or "<" in head):
