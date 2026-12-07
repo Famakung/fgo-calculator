@@ -566,6 +566,40 @@ _TH_STATIC_REPLACEMENTS = (
     ("[Skill Rank Up]", "[เพิ่มแรงก์สกิล]"),
     (" to all enemies", " ใส่ศัตรูทั้งหมด"),
     (" to a single enemy", " ใส่ศัตรูหนึ่งตัว"),
+    ("when receiving HP recovery or Max HP Up", "เมื่อได้รับการฟื้นฟู HP หรือเพิ่ม HP สูงสุด"),
+    ("when Target Focus เมื่อได้รับความเสียหาย", "เมื่อได้รับความเสียหายขณะมีสถานะดึงดูดเป้าหมาย"),
+    ("when entering a [Near Water] field", "เมื่อเข้าสู่สนาม [ริมน้ำ]"),
+    ("when selecting a Command Card", "เมื่อเลือกคอมมานด์การ์ด"),
+    ("when forming a Brave Chain", "เมื่อทำ Brave Chain"),
+    ("when using a skill first in the turn", "เมื่อใช้สกิลเป็นคนแรกในเทิร์น"),
+    ("when using a skill", "เมื่อใช้สกิล"),
+    ("when targeted by a Master Skill", "เมื่อตกเป็นเป้าหมายของมาสเตอร์สกิล"),
+    ("when targeted by a Command Spell", "เมื่อตกเป็นเป้าหมายของเรจู"),
+    ("when targeted by an enemy's normal action", "เมื่อตกเป็นเป้าหมายจากการโจมตีปกติของศัตรู"),
+    ("Counterattack with ", "สวนกลับด้วย "),
+    ("before Guts is activated on any ally excluding yourself", "ก่อนที่กัทส์จะทำงานบนพันธมิตรอื่นยกเว้นตนเอง"),
+    ("Convert Invincible effects granted to yourself into Anti-Enforcement DEF", "เปลี่ยนสถานะอมตะที่ได้รับเป็นป้องกันการทะลุอมตะ"),
+    ("Apply Target Focus", "มอบสถานะดึงดูดเป้าหมาย"),
+    ("for a single ally", "ให้พันธมิตรหนึ่งคน"),
+    ("from all allies excluding yourself", "จากพันธมิตรทั้งหมดยกเว้นตนเอง"),
+    ("and Pigify", "และกลายเป็นหมู"),
+    ("Pigify", "กลายเป็นหมู"),
+    ("ATK Buffs", "บัฟ ATK"),
+    ("Retreat to the sub-member slot <cannot retreat if there is only 1 allied Servant on the field>", "ถอยกลับไปยังตำแหน่งสำรอง <ไม่สามารถถอยได้หากมีเซอร์แวนต์พันธมิตรอยู่ในสนามเพียง 1 คน>"),
+    ("Double the number of hits of normal Arts attacks", "เพิ่มจำนวนฮิตของการโจมตีปกติด้วยการ์ด Arts เป็น 2 เท่า"),
+    ("ความเสียหายรวมเพิ่มขึ้น by ", "ความเสียหายรวมเพิ่มขึ้น "),
+    ("Master Affection starts at Lv. 1 (0 points); +1 Level per 10 points (Max Lv. 10 at 90 points)", "ระดับความชอบมาสเตอร์เริ่มที่ Lv. 1 (0 แต้ม); +1 เลเวลต่อ 10 แต้ม (สูงสุด Lv. 10 ที่ 90 แต้ม)"),
+    ("of the back-most single ally, excluding yourself", "ให้พันธมิตรที่อยู่ด้านหลังสุดหนึ่งคนยกเว้นตนเอง"),
+    ("Gain Critical Stars ทุกเทิร์น by ", "ได้รับดาวคริติคอลทุกเทิร์น "),
+    ("เพิ่มพลังโจมตีคริติคอล by ", "เพิ่มความแรงคริติคอล "),
+    ("when NP หลังใช้โฮกุ", "หลังใช้โฮกุ"),
+    ("when NP หลังโจมตี", "หลังโจมตีด้วยโฮกุ"),
+    ("when NP ก่อนสร้างความเสียหาย เมื่อโจมตี", "ก่อนสร้างความเสียหาย เมื่อโจมตีด้วยโฮกุ"),
+    ("when Critical หลังโจมตี", "หลังโจมตีคริติคอล"),
+    ("when Non-Critical หลังโจมตี", "หลังโจมตีแบบไม่คริติคอล"),
+    ("when Critical ก่อนสร้างความเสียหาย เมื่อโจมตี", "ก่อนสร้างความเสียหาย เมื่อโจมตีคริติคอล"),
+    ("when Arts Buster หลังโจมตี", "หลังโจมตีด้วยการ์ด Arts หรือ Buster"),
+    ("when ก่อนใช้โฮกุ", "ก่อนใช้โฮกุ"),
 )
 _TH_REDUCE_CD_RE = re.compile(r"Reduce Skill Cooldown by (\d+(?:-\d+)?)")
 _TH_SELECT_OPT_RE = re.compile(r"Select (\d+) Options")
@@ -631,15 +665,41 @@ def postprocess_th_effect(line: str) -> str:
     line = line.replace("when Normal เมื่อโจมตี", "เมื่อโจมตีปกติ")
     line = line.replace("when เมื่อ", "เมื่อ")
     line = re.sub(r"ลบล้าง (\d+) Buffs?", r"ลบล้างบัฟ \1 อัน", line)
+    line = re.sub(r"ลบล้าง (\d+) DEF Buffs?", r"ลบล้างบัฟ DEF \1 อัน", line)
+    line = re.sub(r"Apply (\d+) \[([^\]]+)\]", r"มอบสถานะ [\2] \1 ขั้น", line)
+    line = re.sub(
+        r"Apply Guts (\{\{icon:[^}]+\}\}) \[([^\]]+)\] by (\d+(?:-\d+)?%?)",
+        lambda m: f"มอบสถานะกัทส์ {m.group(1)} [{m.group(2)}] {m.group(3)}" + ("" if m.group(3).endswith("%") else " หน่วย"),
+        line,
+    )
+    line = re.sub(r"when a \[([^\]]+)\] ally excluding yourself uses NP", r"เมื่อพันธมิตร [\1] ยกเว้นตนเองใช้โฮกุ", line)
+    line = re.sub(r"If there are less than (\d+) Critical Stars,", r"หากมีดาวคริติคอลน้อยกว่า \1 ดวง,", line)
     line = re.sub(r"with (\d+(?:-\d+)?%) activation chance", r"ด้วยโอกาสทำงาน \1", line)
-    line = re.sub(r"only when on a \[([^\]]+)\] field", r"เฉพาะเมื่ออยู่ในสนาม [\1] เท่านั้น", line)
-    line = re.sub(r"when on a \[([^\]]+)\] field", r"เมื่ออยู่ในสนาม [\1]", line)
+    line = re.sub(r"only when on a (\[[^\]]+\](?:\s+หรือ\s+\[[^\]]+\])*) field", r"เฉพาะเมื่ออยู่ในสนาม \1 เท่านั้น", line)
+    line = re.sub(r"when on a (\[[^\]]+\](?:\s+หรือ\s+\[[^\]]+\])*) field", r"เมื่ออยู่ในสนาม \1", line)
+    line = re.sub(r"only when \[([^\]]+)\] is on field", r"เฉพาะเมื่อมี [\1] อยู่ในสนามเท่านั้น", line)
+    line = re.sub(r"When \[([^\]]+)\] is on field excluding yourself,", r"เมื่อมี [\1] (ยกเว้นตนเอง) อยู่ในสนาม,", line)
     line = re.sub(r"When (.+?) is on field,", r"เมื่อมี \1 อยู่ในสนาม,", line)
     line = re.sub(r"based on the number of \[([^\]]+)\] states", r"ตามจำนวนสถานะ [\1]", line)
     line = re.sub(r"according to the number of allies and enemies in \[([^\]]+)\] state", r"ตามจำนวนพันธมิตรและศัตรูที่อยู่ในสถานะ [\1]", line)
+    line = re.sub(r"according to the number of enemies in \[([^\]]+)\] state", r"ตามจำนวนศัตรูที่อยู่ในสถานะ [\1]", line)
+    line = re.sub(r"according to the number of allies \[([^\]]+)\] excluding yourself", r"ตามจำนวนพันธมิตร [\1] ยกเว้นตนเอง", line)
+    line = re.sub(r"ที่อยู่ในสถานะ \[([^\]]+)\] state", r"ที่อยู่ในสถานะ [\1]", line)
+    line = re.sub(r"Max (\d+) stacks", r"สูงสุด \1 ขั้น", line)
     line = re.sub(r"\(Max (\d+)\)", r"(สูงสุด \1)", line)
+    line = re.sub(r"when ([^\"]+?)\s+(เมื่อลงสนาม|เมื่อได้รับความเสียหาย|หลังโจมตี)", r"เมื่อ \1 \2", line)
     line = _TH_TIMING_ORDER_RE.sub(r"\2 \1", line)
     line = line.replace("หลังสร้างความเสียหาย เมื่อโจมตี", "หลังโจมตี")
+    line = (
+        line.replace("when NP หลังใช้โฮกุ", "หลังใช้โฮกุ")
+        .replace("when NP หลังโจมตี", "หลังโจมตีด้วยโฮกุ")
+        .replace("when NP ก่อนสร้างความเสียหาย เมื่อโจมตี", "ก่อนสร้างความเสียหาย เมื่อโจมตีด้วยโฮกุ")
+        .replace("when Critical หลังโจมตี", "หลังโจมตีคริติคอล")
+        .replace("when Non-Critical หลังโจมตี", "หลังโจมตีแบบไม่คริติคอล")
+        .replace("when Critical ก่อนสร้างความเสียหาย เมื่อโจมตี", "ก่อนสร้างความเสียหาย เมื่อโจมตีคริติคอล")
+        .replace("when Arts Buster หลังโจมตี", "หลังโจมตีด้วยการ์ด Arts หรือ Buster")
+    )
+    line = re.sub(r"when ([^\"]+?)\s+(หลังโจมตี)", r"เมื่อ \1 \2", line)
     line = _TH_GUTS_EN_RE.sub(
         lambda m: f"มอบสถานะกัทส์ {m.group(1)} {m.group(2)}" + ("" if m.group(2).endswith("%") else " หน่วย"),
         line,
@@ -655,11 +715,21 @@ def postprocess_th_effect(line: str) -> str:
     )
     line = line.replace("ลบล้างBuffs", "ลบล้างบัฟ").replace("ลบล้างATK Buffs", "ลบล้างบัฟ ATK")
     line = re.sub(r"ลบล้าง([A-Za-z0-9\[])", r"ลบล้าง \1", line)
-    line = re.sub(r"ต้านทาน\s+([\u0e00-\u0e7f]+)", r"ต้านทาน\1", line)
+    line = re.sub(r"Change Skill (\d+) to \[([^\]]+)\]", r"เปลี่ยนสกิล \1 เป็น [\2]", line)
+    line = re.sub(
+        r"ลดคูลดาวน์สกิลลง (\d+(?:-\d+)?) เทิร์น for Skill (\d+)",
+        r"ลดคูลดาวน์สกิล \2 ลง \1 เทิร์น",
+        line,
+    )
+    line = line.replace("สร้างสถานะ Curse ", "สร้างสถานะคำสาป ")
+    line = re.sub(r"(ต้านทาน|ภูมิคุ้มกัน|ลบล้าง|ใส่สถานะ|สร้างสถานะ)\s+([\u0e00-\u0e7f]+)", r"\1\2", line)
     line = line.replace("}}<", "}} <")
     line = _TH_MID_TARGET_RE.sub(r"\1 ของ\2", line)
     if '"' in line:
-        line = _TH_QUOTED_INNER_RE.sub(lambda m: f'"{postprocess_th_effect(m.group(1))}"', line)
+        line = _TH_QUOTED_INNER_RE.sub(
+            lambda m: '"' + " & ".join(postprocess_th_effect(p) for p in m.group(1).split(" & ")) + '"',
+            line,
+        )
     if "<เปลี่ยนประเภทการ์ดโฮกุเป็น [" in line:
         line = re.sub(
             r"<เปลี่ยนประเภทการ์ดโฮกุเป็น \[([^\]]+)\]",
@@ -689,12 +759,22 @@ def postprocess_th_effect(line: str) -> str:
         if dm:
             return f"{head[:dm.start()]} {target}{head[dm.start():]}{suffix}"
         return f"{head} {target}{suffix}"
-    vm = _TH_VAL_OR_DUR_RE.search(head)
+    search_start = 0
+    cm = re.search(r"โอกาส \d+(?:-\d+)?%\s+", head)
+    if cm:
+        search_start = cm.end()
+    vm = _TH_VAL_OR_DUR_RE.search(head, search_start)
     if vm:
         res = f"{head[:vm.start()]} {target}{head[vm.start():]}{suffix}"
     else:
         res = f"{head} {target}{suffix}"
     res = res.replace("ลด HP ลง ของ", "ลด HP ของ")
+    res = re.sub(r"ลดคูลดาวน์สกิล( \d+)?\s*ลง (ของ[^\s(]+) ", r"ลดคูลดาวน์สกิล\1 \2ลง ", res)
+    res = re.sub(
+        r"ใช้ดาวคริติคอลสูงสุด (ของ[^\s(]+) (\d+(?:-\d+)? ดวง) เพื่อเพิ่ม NP ",
+        r"ใช้ดาวคริติคอลสูงสุด \2 เพื่อเพิ่ม NP \1 ",
+        res,
+    )
     res = re.sub(
         r"เปลี่ยนคอมมานด์การ์ดทั้งหมดเป็นการ์ด (Buster|Arts|Quick) (\{\{icon:[^}]+\}\}) (ของ[^\s(]+)",
         r"เปลี่ยนคอมมานด์การ์ดทั้งหมด \2 \3เป็นการ์ด \1",
