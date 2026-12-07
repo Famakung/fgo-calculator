@@ -237,6 +237,8 @@ export const EN_OPTION_LABELS = {
   Normal: "Normal",
   "When loaded with the Holy Sword": "When loaded with the Holy Sword",
   聖剣装填時: "When loaded with the Holy Sword",
+  "Arts Special": "Arts Special",
+  "Buster AOE": "Buster AOE",
   "1st Time": "1st Time",
   "2nd Time": "2nd Time",
   "3rd Time": "3rd Time",

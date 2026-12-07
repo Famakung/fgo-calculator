@@ -144,6 +144,7 @@ def _write_version(path, jp, na):
 
 DEFAULT_DATA_DIR = os.path.join("src", "scripts", "data")
 DEFAULT_SERVANT_INFO_DIR = os.path.join("public", "servant_info")
+DEFAULT_SERVANT_INFO_TH_DIR = os.path.join("public", "servant_info_th")
 
 
 def _drops_digest(drops):
@@ -197,7 +198,22 @@ def _normalize_event_shop_js(raw_bytes):
         return raw_bytes
 
 
-def compute_data_hash(data_dir=DEFAULT_DATA_DIR, servant_info_dir=DEFAULT_SERVANT_INFO_DIR):
+def _hash_json_dir(dir_path, combined):
+    dir_hasher = hashlib.sha256()
+    if dir_path and os.path.isdir(dir_path):
+        for name in sorted(n for n in os.listdir(dir_path) if n.endswith(".json")):
+            fpath = os.path.join(dir_path, name)
+            if not os.path.isfile(fpath):
+                continue
+            with open(fpath, "rb") as f:
+                content = f.read()
+            entry = name.encode("utf-8") + b"\0" + content + b"\0"
+            dir_hasher.update(entry)
+            combined.update(entry)
+    return dir_hasher.hexdigest()[:12]
+
+
+def compute_data_hash(data_dir=DEFAULT_DATA_DIR, servant_info_dir=DEFAULT_SERVANT_INFO_DIR, servant_info_th_dir=None):
     """Return (64-char combined SHA-256 hex, dict of 12-char component prefixes)."""
     combined = hashlib.sha256()
     parts = {}
@@ -212,18 +228,14 @@ def compute_data_hash(data_dir=DEFAULT_DATA_DIR, servant_info_dir=DEFAULT_SERVAN
         parts[filename] = hashlib.sha256(payload).hexdigest()[:12]
         combined.update(filename.encode("utf-8") + b"\0" + payload + b"\0")
 
-    svt_hasher = hashlib.sha256()
-    if os.path.isdir(servant_info_dir):
-        for name in sorted(n for n in os.listdir(servant_info_dir) if n.endswith(".json")):
-            fpath = os.path.join(servant_info_dir, name)
-            if not os.path.isfile(fpath):
-                continue
-            with open(fpath, "rb") as f:
-                content = f.read()
-            entry = name.encode("utf-8") + b"\0" + content + b"\0"
-            svt_hasher.update(entry)
-            combined.update(entry)
-    parts["servant_info"] = svt_hasher.hexdigest()[:12]
+    if servant_info_th_dir is None:
+        servant_info_th_dir = (
+            DEFAULT_SERVANT_INFO_TH_DIR
+            if servant_info_dir == DEFAULT_SERVANT_INFO_DIR
+            else os.path.join(os.path.dirname(servant_info_dir), "servant_info_th")
+        )
+    parts["servant_info"] = _hash_json_dir(servant_info_dir, combined)
+    parts["servant_info_th"] = _hash_json_dir(servant_info_th_dir, combined)
     return combined.hexdigest(), parts
 
 
@@ -306,10 +318,11 @@ def main(argv=None):
     parser.add_argument("--data-hash", action="store_true")
     parser.add_argument("--data-dir", default=DEFAULT_DATA_DIR)
     parser.add_argument("--servant-info-dir", default=DEFAULT_SERVANT_INFO_DIR)
+    parser.add_argument("--servant-info-th-dir", default=None)
     args = parser.parse_args(argv)
 
     if args.data_hash:
-        combined_hex, parts = compute_data_hash(args.data_dir, args.servant_info_dir)
+        combined_hex, parts = compute_data_hash(args.data_dir, args.servant_info_dir, args.servant_info_th_dir)
         summary = " ".join(f"{k}={v}" for k, v in parts.items())
         print(f"data-hash parts: {summary}", file=sys.stderr)
         print(combined_hex)

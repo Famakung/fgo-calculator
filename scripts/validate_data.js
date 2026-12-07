@@ -180,23 +180,27 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
     }
   }
 
-  // 2c. Validate per-servant info JSONs when public/servant_info/ exists
-  const servantInfoDir = path.join(ROOT_DIR, "public", "servant_info");
+  // 2c. Validate per-servant info JSONs (EN + TH) when present
   const servantKeys = Object.keys(SERVANT_DATA);
-  if (servantKeys.length > 0 && !fs.existsSync(servantInfoDir)) {
-    warnings.push("public/servant_info/ not found; run 'npm run data:sync' to generate per-servant info JSON files");
-  } else if (fs.existsSync(servantInfoDir)) {
-    console.error(`Validating public/servant_info (${servantKeys.length} expected)...`);
+  for (const infoSubdir of ["servant_info", "servant_info_th"]) {
+    const relInfoDir = `public/${infoSubdir}`;
+    const servantInfoDir = path.join(ROOT_DIR, "public", infoSubdir);
+    if (servantKeys.length > 0 && !fs.existsSync(servantInfoDir)) {
+      warnings.push(`${relInfoDir}/ not found; run 'npm run data:sync' to generate per-servant info JSON files`);
+      continue;
+    }
+    if (!fs.existsSync(servantInfoDir)) continue;
+    console.error(`Validating ${relInfoDir} (${servantKeys.length} expected)...`);
     for (const [id, svt] of Object.entries(SERVANT_DATA)) {
       const infoPath = path.join(servantInfoDir, `${id}.json`);
       if (!fs.existsSync(infoPath)) {
-        errors.push(`Servant ${id}: Missing servant info JSON at public/servant_info/${id}.json`);
+        errors.push(`Servant ${id}: Missing servant info JSON at ${relInfoDir}/${id}.json`);
         continue;
       }
       try {
         const raw = fs.readFileSync(infoPath, "utf8");
         if (raw.includes("https://")) {
-          errors.push(`Servant ${id}: public/servant_info/${id}.json must not contain external https:// URLs`);
+          errors.push(`Servant ${id}: ${relInfoDir}/${id}.json must not contain external https:// URLs`);
         }
         const info = JSON.parse(raw);
         if (info.collectionNo !== svt.collectionNo) {
@@ -320,7 +324,7 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
           }
         }
       } catch (e) {
-        errors.push(`Servant ${id}: Invalid JSON in public/servant_info/${id}.json (${e.message})`);
+        errors.push(`Servant ${id}: Invalid JSON in ${relInfoDir}/${id}.json (${e.message})`);
       }
     }
   }
@@ -800,10 +804,15 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
                 }
               }
             }
-            const expected = computeManifestVersion({ imageVersion: IMAGE_VERSION, chunks, servantInfoDir });
+            const expected = computeManifestVersion({
+              imageVersion: IMAGE_VERSION,
+              chunks,
+              servantInfoDir: path.join(ROOT_DIR, "public", "servant_info"),
+              servantInfoThDir: path.join(ROOT_DIR, "public", "servant_info_th"),
+            });
             if (manifest.version !== expected) {
               errors.push(
-                `public/data/manifest.json version (${manifest.version}) does not match the current chunks + public/servant_info (${expected}); rerun node scripts/split_data_chunks.js`,
+                `public/data/manifest.json version (${manifest.version}) does not match the current chunks + public/servant_info{,_th} (${expected}); rerun node scripts/split_data_chunks.js`,
               );
             }
           } catch (e) {

@@ -36,8 +36,8 @@ export const MANIFEST_CHUNK_FILES = [
 ];
 
 /* Deterministic manifest version over IMAGE_VERSION, every split chunk and every
-   public/servant_info JSON, so a servant-info-only regen busts ?v=<dataVersion>. */
-export function computeManifestVersion({ imageVersion, chunks, servantInfoDir }) {
+   public/servant_info{,_th} JSON, so an EN or TH servant-info regen busts ?v=<dataVersion>. */
+export function computeManifestVersion({ imageVersion, chunks, servantInfoDir, servantInfoThDir }) {
   const hash = crypto.createHash("sha256");
   hash.update(String(imageVersion || "1"));
   hash.update("\0");
@@ -47,14 +47,17 @@ export function computeManifestVersion({ imageVersion, chunks, servantInfoDir })
     hash.update(content);
     hash.update("\0");
   };
-  for (const name of Object.keys(chunks).sort()) feed(name, chunks[name]);
-  if (servantInfoDir && fs.existsSync(servantInfoDir)) {
+  const feedJsonDir = (prefix, dirPath) => {
+    if (!dirPath || !fs.existsSync(dirPath)) return;
     const names = fs
-      .readdirSync(servantInfoDir)
+      .readdirSync(dirPath)
       .filter((name) => name.endsWith(".json"))
       .sort();
-    for (const name of names) feed(`servant_info/${name}`, fs.readFileSync(path.join(servantInfoDir, name)));
-  }
+    for (const name of names) feed(`${prefix}/${name}`, fs.readFileSync(path.join(dirPath, name)));
+  };
+  for (const name of Object.keys(chunks).sort()) feed(name, chunks[name]);
+  feedJsonDir("servant_info", servantInfoDir);
+  feedJsonDir("servant_info_th", servantInfoThDir);
   return hash.digest("hex").slice(0, 12);
 }
 
@@ -219,6 +222,7 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
       imageVersion: IMAGE_VERSION,
       chunks,
       servantInfoDir: path.join(ROOT_DIR, "public", "servant_info"),
+      servantInfoThDir: path.join(ROOT_DIR, "public", "servant_info_th"),
     }),
     servantCount: Object.keys(servantsIndex).length,
     eventCount: eventSnapshots.length,

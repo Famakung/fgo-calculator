@@ -73,6 +73,7 @@ test("ensure_data.inspectData reports missing datasets without syncing", () => {
   const missing = JSON.parse(empty.stdout);
   assert.equal(missing.missing.length, 5);
   assert.equal(missing.hasServantInfo, false);
+  assert.equal(missing.hasServantInfoTh, false);
   assert.equal(missing.hasBuffIcons, false);
 
   const dataDir = path.join(tmp, "src", "scripts", "data");
@@ -80,8 +81,10 @@ test("ensure_data.inspectData reports missing datasets without syncing", () => {
   for (const name of ["servants.js", "craft_essences.js", "traits.js", "bond_growth.js", "event_shop.js"]) {
     fs.writeFileSync(path.join(dataDir, name), "");
   }
-  fs.mkdirSync(path.join(tmp, "public", "servant_info"), { recursive: true });
-  fs.writeFileSync(path.join(tmp, "public", "servant_info", "1.json"), "{}");
+  for (const dir of ["servant_info", "servant_info_th"]) {
+    fs.mkdirSync(path.join(tmp, "public", dir), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "public", dir, "1.json"), "{}");
+  }
   for (const dir of ["skill_icons", "buff_icons"]) {
     fs.mkdirSync(path.join(tmp, "public", dir), { recursive: true });
     fs.writeFileSync(path.join(tmp, "public", dir, "x.webp"), "");
@@ -91,6 +94,8 @@ test("ensure_data.inspectData reports missing datasets without syncing", () => {
   assert.equal(full.status, 0, full.stderr);
   const present = JSON.parse(full.stdout);
   assert.equal(present.missing.length, 0);
+  assert.equal(present.hasServantInfo, true);
+  assert.equal(present.hasServantInfoTh, true);
   assert.equal(present.hasSkillIcons, true);
   assert.equal(present.hasBuffIcons, true);
 });

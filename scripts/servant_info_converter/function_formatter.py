@@ -2102,7 +2102,8 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
     elif source == "vals_ailment":
         traits_raw = [v for v in buff.get("vals", []) if v["id"] not in AILMENT_IGNORE]
         if not traits_raw and buff.get("name"):
-            traits_raw = [{"name": buff["name"]}]
+            raw_bname = buff["name"]
+            traits_raw = [{"name": JP_BUFF_NAME_MAP.get(raw_bname, raw_bname)}]
     elif source == "card_type_value":
         tid = core.sv0.get("Value")
         if tid:

@@ -2,7 +2,7 @@ import { DEBOUNCE_MS, CLASS_GROUPS } from "./constants.js";
 import { Validator, ServantFilters } from "./domain.js";
 import { FilterSections, FilterModalController } from "./filter-sections.js";
 import { ServantData } from "./data.js";
-import { CEData, CEById } from "./ce-data.js";
+import { CEData, CEById, refreshCELocale } from "./ce-data.js";
 import { DOMFactory, debounce } from "./presentation.js";
 import { ServantSelect, CEFilterStore } from "./ce-servant-select.js";
 import { ceFilterRenderMethods } from "./ce-filter/results-render.js";
@@ -198,6 +198,7 @@ export const CEFilterApp = {
     this._renderFilterRows();
 
     onLanguageChange(() => {
+      refreshCELocale();
       this._renderFilterRows();
       if (this.state.subTab === "ce") this.render();
       else ServantSelect.render();

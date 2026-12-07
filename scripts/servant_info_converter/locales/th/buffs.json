@@ -171,6 +171,7 @@
     "Triggers Each Turn (HP Recovery & Remove Debuff)": "ทำงานทุกเทิร์น (ฟื้นฟู HP และลบล้างดีบัฟ)",
     "Triggers Each Turn (NP Absorb)": "ทำงานทุกเทิร์น (ดูดซับ NP)",
     "Triggers Each Turn (ATK Down & Critical Hit Rate Down)": "ทำงานทุกเทิร์น (ลดพลังโจมตี และลดอัตราการเกิดคริติคอล)",
-    "Triggers Each Turn (NP Strength Up)": "ทำงานทุกเทิร์น (เพิ่มความแรงโฮกุ)"
+    "Triggers Each Turn (NP Strength Up)": "ทำงานทุกเทิร์น (เพิ่มความแรงโฮกุ)",
+    "HP Loss Per Turn": "ลด HP ทุกเทิร์น"
   }
 }

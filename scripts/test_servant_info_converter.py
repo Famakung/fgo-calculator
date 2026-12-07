@@ -1044,6 +1044,7 @@ class ServantInfoConverterTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             out_dir = Path(tmpdir) / "public" / "servant_info"
+            out_dir_th = Path(tmpdir) / "public" / "servant_info_th"
             cache_dir = Path(tmpdir) / ".cache" / "atlas"
             args = SimpleNamespace(
                 cache_dir=str(cache_dir),
@@ -1065,6 +1066,7 @@ class ServantInfoConverterTests(unittest.TestCase):
 
             with (
                 patch.object(sync_atlas_data, "PUBLIC_SERVANT_INFO_DIR", str(out_dir)),
+                patch.object(sync_atlas_data, "PUBLIC_SERVANT_INFO_TH_DIR", str(out_dir_th)),
                 patch.object(sync_atlas_data, "PUBLIC_SAINT_GRAPHS_DIR", str(Path(tmpdir) / "public" / "saint_graphs")),
                 patch.object(sync_atlas_data, "get_cached_json", side_effect=fake_get_cached_json),
                 patch.object(sync_atlas_data, "fetch_url", side_effect=fake_fetch_url),
@@ -1075,10 +1077,14 @@ class ServantInfoConverterTests(unittest.TestCase):
                 sync_atlas_data.sync_servant_info(args)
 
             expected = out_dir / "100100.json"
+            expected_th = out_dir_th / "100100.json"
             self.assertTrue(expected.exists())
+            self.assertTrue(expected_th.exists())
             self.assertTrue((cache_dir / "inner_skills.json").exists())
             data = json.loads(expected.read_text(encoding="utf-8"))
             self._assert_clean_schema(data)
+            data_th = json.loads(expected_th.read_text(encoding="utf-8"))
+            self._assert_clean_schema(data_th)
 
     def test_extract_saint_graphs(self):
         u = "https://static.atlasacademy.io/JP/CharaGraph/100100/100100%s@%s.png"

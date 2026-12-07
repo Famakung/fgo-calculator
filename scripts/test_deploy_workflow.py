@@ -159,6 +159,8 @@ def main():
     sync_run = sync_step["run"]
     sync_env = " ".join(str(v) for v in (sync_step.get("env") or {}).values())
     assert "src/scripts/data/" in cache_path, "data dir not in cache path"
+    assert "public/servant_info/" in cache_path, "EN servant_info dir not in cache path"
+    assert "public/servant_info_th/" in cache_path, "TH servant_info dir not in cache path"
     assert ".cache/atlas/" not in cache_path, ".cache/atlas/ must not share the script-hashed cache"
     for static_img_dir in ("public/servants/", "public/craft_essences/", "public/skill_icons/", "public/event_shop/"):
         assert static_img_dir not in cache_path, f"{static_img_dir} must not share the script-hashed cache"
@@ -208,6 +210,7 @@ def main():
     assert cache_step.get("if") == "steps.do_work.outputs.DO_WORK == 'true'", "asset cache restore must skip on idle runs"
     assert "sync_atlas_data.py" in cache_key, "cache key must hash sync_atlas_data.py"
     assert "fetch_bordered_ces.py" in cache_key, "cache key must hash fetch_bordered_ces.py"
+    assert "locales/**/*.json" in cache_key, "cache key must hash converter locale JSONs"
     assert "data_version.txt" in cache_key, "cache key must hash .ci-baselines/data_version.txt"
     check_run = next(s for s in steps if s.get("name") == "Check Atlas data version")["run"]
     assert "--check-shop" in check_run, "Check Atlas data version must pass --check-shop"
@@ -235,6 +238,7 @@ def main():
         "test_cli_utils.py",
         "test_sync_atlas_data_cli.py",
         "test_servant_info_converter.py",
+        "test_converter_locale.py",
     ):
         assert script in st_runs, f"self-test job does not run {script}"
     assert "test_node_cli.js" in st_runs, "self-test job does not run scripts/test_node_cli.js"

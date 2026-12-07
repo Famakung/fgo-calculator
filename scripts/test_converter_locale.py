@@ -1,4 +1,10 @@
+import os
+import sys
 import unittest
+
+_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
 
 from scripts.servant_info_converter import effect_map as em
 from scripts.servant_info_converter.locale import (

@@ -64,6 +64,7 @@ EVENT_SHOP_JS = os.path.join(DATA_DIR, "event_shop.js")
 DEFAULT_SHOP_PROBE_FILE = os.path.join(BASE_DIR, ".ci-baselines", "shop_probe.json")
 PUBLIC_SERVANTS_DIR = os.path.join(BASE_DIR, "public", "servants")
 PUBLIC_SERVANT_INFO_DIR = os.path.join(BASE_DIR, "public", "servant_info")
+PUBLIC_SERVANT_INFO_TH_DIR = os.path.join(BASE_DIR, "public", "servant_info_th")
 PUBLIC_SAINT_GRAPHS_DIR = os.path.join(BASE_DIR, "public", "saint_graphs")
 PUBLIC_SKILL_ICONS_DIR = os.path.join(BASE_DIR, "public", "skill_icons")
 PUBLIC_BUFF_ICONS_DIR = os.path.join(BASE_DIR, "public", "buff_icons")
@@ -1594,6 +1595,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         and lore_unchanged
         and not fetched_new_skills
         and os.path.isdir(PUBLIC_SERVANT_INFO_DIR)
+        and os.path.isdir(PUBLIC_SERVANT_INFO_TH_DIR)
     ):
         expected_ids = [
             str(s["id"])
@@ -1602,6 +1604,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         ]
         if expected_ids and all(
             os.path.exists(os.path.join(PUBLIC_SERVANT_INFO_DIR, f"{sid}.json"))
+            and os.path.exists(os.path.join(PUBLIC_SERVANT_INFO_TH_DIR, f"{sid}.json"))
             for sid in expected_ids
         ):
             skip_sg = getattr(args, "skip_saint_graphs", False)
@@ -1668,6 +1671,20 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
     if res["errors"]:
         for err in res["errors"]:
             print(f"  [WARN] {err}", file=sys.stderr)
+    res_th = export_all_servant_info(
+        nice_servants,
+        output_dir=PUBLIC_SERVANT_INFO_TH_DIR,
+        skill_by_id=skill_by_id,
+        target_ids=target_ids,
+        equip_by_id=equip_by_id,
+        equip_na_names=equip_na_names,
+        lang="th",
+        dry_run=args.dry_run,
+    )
+    print(f"Exported {res_th['exported']} TH servant info JSON file(s) to {PUBLIC_SERVANT_INFO_TH_DIR}.", file=sys.stderr)
+    if res_th["errors"]:
+        for err in res_th["errors"]:
+            print(f"  [WARN][th] {err}", file=sys.stderr)
     if not getattr(args, "skip_saint_graphs", False):
         sync_saint_graphs(res.get("saint_graph_urls", {}), force=args.force, dry_run=args.dry_run)
     if not getattr(args, "skip_faces", False):
