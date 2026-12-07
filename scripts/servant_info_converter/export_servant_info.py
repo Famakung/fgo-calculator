@@ -12,14 +12,10 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 from .context import FetchContext
+from .locale import LocaleMap, get_active_locale, use_locale
 from .servant_formatter import _make_lookup, build_formatted_servant
 from .skill_formatter import _fmt_passive_skill_list
 from .utils import atomic_write_text, find_transform_svt_id
-
-try:
-    from translations import ASCENSION_NAMES, COSTUME_LABELS
-except ImportError:
-    from scripts.translations import ASCENSION_NAMES, COSTUME_LABELS
 
 try:
     from cli_utils import CliArgumentParser
@@ -214,16 +210,12 @@ def _overwrite_skill_names(
     return result
 
 
-_ASC_LABELS = {
-    "1": "1st Ascension",
-    "2": "2nd Ascension",
-    "3": "3rd Ascension",
-    "4": "Final Ascension",
-}
+_ASC_LABELS = LocaleMap("asc_labels")
 
 
 def _asc_label(k) -> str:
-    return _ASC_LABELS.get(str(k), f"Stage {k}")
+    sk = str(k)
+    return _ASC_LABELS.get(sk) or get_active_locale().phrase("stage_fallback", k=k)
 
 
 def extract_saint_graphs(
@@ -270,7 +262,7 @@ def extract_saint_graphs(
     def names(extra, kind, k):
         name = _overwrite_name(svt, "overWriteServantName", kind, k)
         if name and name != svt.get("name"):
-            extra["name"] = ASCENSION_NAMES.get(name, name)
+            extra["name"] = name
             orig = _overwrite_name(svt, "originalOverWriteServantName", kind, k)
             if orig and orig != svt.get("originalName"):
                 extra["originalName"] = orig
@@ -315,7 +307,7 @@ def extract_saint_graphs(
             extra["face"] = rel
         names(extra, "costume", cid)
         cos_label = info.get("shortName") or info.get("name") or f"Costume {k}"
-        add(k, COSTUME_LABELS.get(cos_label, cos_label), cos[k], "costume", extra)
+        add(k, cos_label, cos[k], "costume", extra)
 
     partner_id = find_transform_svt_id(svt)
     if svt_by_id and partner_id and svt_id not in _NO_SAINT_GRAPH_FORM_IDS:
@@ -353,7 +345,7 @@ def extract_saint_graphs(
                         face_urls[rel] = _bordered_face_url(face_url)
                         extra["face"] = rel
                     label = info.get("shortName") or info.get("name") or f"Costume {k}"
-                    add(k, COSTUME_LABELS.get(label, label), partner_costumes_cg[k], "costume", extra)
+                    add(k, label, partner_costumes_cg[k], "costume", extra)
             else:
                 for k in _sg_sorted_keys(partner_asc_faces):
                     face_url = partner_asc_faces.get(str(k))
@@ -436,25 +428,7 @@ def extract_buff_icons(
     return url_by_filename
 
 
-_CLASS_DISPLAY_NAMES = {
-    "saber": "Saber",
-    "archer": "Archer",
-    "lancer": "Lancer",
-    "rider": "Rider",
-    "caster": "Caster",
-    "assassin": "Assassin",
-    "berserker": "Berserker",
-    "shielder": "Shielder",
-    "ruler": "Ruler",
-    "avenger": "Avenger",
-    "alterEgo": "Alter Ego",
-    "moonCancer": "Moon Cancer",
-    "foreigner": "Foreigner",
-    "pretender": "Pretender",
-    "beast": "Beast",
-    "beastEresh": "Beast",
-    "unBeastOlgaMarie": "Un-Beast",
-}
+_CLASS_DISPLAY_NAMES = LocaleMap("class_display_names")
 
 
 def _class_display_name(className: str) -> str:
@@ -565,14 +539,16 @@ def build_bond_ces(
             or equip.get("name")
             or equip.get("originalName", "")
         )
+        equip_line = get_active_locale().phrase(
+            "equip_line",
+            servant_name=servant_name,
+            class_name=_class_display_name(svt.get("className")),
+        )
         card = {
             "id": equip.get("id"),
             "name": name,
             "originalName": equip.get("originalName", ""),
-            "equipLine": (
-                f"Only when equipped on {servant_name} "
-                f"({_class_display_name(svt.get('className'))})"
-            ),
+            "equipLine": equip_line,
             "effects": _fmt_passive_skill_list(equip.get("skills") or [], ctx=ctx),
         }
         alt_id = _male_alt_face_id(equip)
@@ -590,8 +566,29 @@ def build_servant_info_payload(
     name_overrides: Optional[Dict[str, str]] = None,
     equip_by_id: Optional[Dict[int, dict]] = None,
     equip_na_names: Optional[Dict[str, str]] = None,
+    lang: str = "en",
 ) -> dict:
     """Build the static per-servant JSON payload without external URLs or raw markdown."""
+    with use_locale(lang):
+        return _build_servant_info_payload_impl(
+            data,
+            svt_by_id=svt_by_id,
+            skill_by_id=skill_by_id,
+            name_overrides=name_overrides,
+            equip_by_id=equip_by_id,
+            equip_na_names=equip_na_names,
+        )
+
+
+def _build_servant_info_payload_impl(
+    data: dict,
+    *,
+    svt_by_id: Optional[Dict[int, dict]] = None,
+    skill_by_id: Optional[Dict[int, dict]] = None,
+    name_overrides: Optional[Dict[str, str]] = None,
+    equip_by_id: Optional[Dict[int, dict]] = None,
+    equip_na_names: Optional[Dict[str, str]] = None,
+) -> dict:
     svt_id = data["id"]
     cno = data.get("collectionNo", 0)
     overrides = name_overrides or {}
@@ -714,8 +711,35 @@ def export_all_servant_info(
     equip_by_id: Optional[Dict[int, dict]] = None,
     equip_na_names: Optional[Dict[str, str]] = None,
     dry_run: bool = False,
+    lang: str = "en",
 ) -> dict:
     """Export per-servant formatted JSON files into output_dir/<id>.json."""
+    with use_locale(lang):
+        return _export_all_servant_info_impl(
+            nice_servants,
+            output_dir=output_dir,
+            nice_skills=nice_skills,
+            skill_by_id=skill_by_id,
+            target_ids=target_ids,
+            name_overrides=name_overrides,
+            equip_by_id=equip_by_id,
+            equip_na_names=equip_na_names,
+            dry_run=dry_run,
+        )
+
+
+def _export_all_servant_info_impl(
+    nice_servants: Iterable[dict],
+    *,
+    output_dir: str = os.path.join("public", "servant_info"),
+    nice_skills: Optional[Iterable[dict] | Dict[str, dict]] = None,
+    skill_by_id: Optional[Dict[int, dict]] = None,
+    target_ids: Optional[Iterable[str | int]] = None,
+    name_overrides: Optional[Dict[str, str]] = None,
+    equip_by_id: Optional[Dict[int, dict]] = None,
+    equip_na_names: Optional[Dict[str, str]] = None,
+    dry_run: bool = False,
+) -> dict:
     svt_by_id = build_svt_by_id(nice_servants)
     if skill_by_id is None:
         skill_by_id = build_skill_by_id(nice_servants, nice_skills=nice_skills)
@@ -808,11 +832,21 @@ def main(argv=None):
     )
     parser.add_argument(
         "--output-dir",
-        default=os.path.join("public", "servant_info"),
-        help="Destination directory for <id>.json files",
+        default=None,
+        help="Destination directory for <id>.json files (default: public/servant_info or public/servant_info_<lang>)",
+    )
+    parser.add_argument(
+        "--lang",
+        default="en",
+        help="Converter locale code (default: en)",
     )
     parser.add_argument("--dry-run", action="store_true", help="Do not write output files")
     args = parser.parse_args(argv)
+    output_dir = args.output_dir or (
+        os.path.join("public", "servant_info")
+        if args.lang == "en"
+        else os.path.join("public", f"servant_info_{args.lang}")
+    )
 
     with open(args.nice_servants, "r", encoding="utf-8") as f:
         nice_servants = json.load(f)
@@ -843,11 +877,12 @@ def main(argv=None):
 
     result = export_all_servant_info(
         nice_servants,
-        output_dir=args.output_dir,
+        output_dir=output_dir,
         nice_skills=nice_skills,
         equip_by_id=equip_by_id,
         equip_na_names=equip_na_names,
         dry_run=args.dry_run,
+        lang=args.lang,
     )
     print(f"Exported {result['exported']} servant info file(s) to {result['output_dir']}.")
     if result["errors"]:

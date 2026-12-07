@@ -1,4 +1,5 @@
 import { IMAGE_VERSION } from "../constants.js";
+import { t } from "../i18n.js";
 import { DOMFactory } from "../presentation.js";
 import { EMPTY_EFFECTS_FALLBACK, getFormDisplayLabel, parseSkillOptions } from "./formatters.js";
 import {
@@ -174,7 +175,8 @@ export const detailModalCombatMethods = {
     const frag = document.createDocumentFragment();
     rankUpTiers.forEach((tier, idx) => {
       const isColored = slot.activeTier >= tier;
-      const label = rankUpTiers.length === 1 ? "Rank Up" : `Rank Up ${idx + 1}`;
+      const label =
+        rankUpTiers.length === 1 ? t("servantInfo.modal.rankUp") : t("servantInfo.modal.rankUpN", { n: idx + 1 });
       const btn = DOMFactory.el("button", ["f-strengthen-btn", isColored ? "active" : "inactive"], {
         type: "button",
         "aria-pressed": String(isColored),
@@ -234,11 +236,11 @@ export const detailModalCombatMethods = {
     formBar.replaceChildren(group);
   },
 
-  _renderEffectsList(effectsContainer, effects, emptyFallback = "No effects.") {
+  _renderEffectsList(effectsContainer, effects, emptyFallback = t("servantInfo.modal.emptyEffects")) {
     const list = effects || [];
     if (list.length === 0) {
       const empty = DOMFactory.el("div", "f-table-val");
-      empty.textContent = emptyFallback || "No effects.";
+      empty.textContent = emptyFallback || t("servantInfo.modal.emptyEffects");
       effectsContainer.replaceChildren(empty);
       return;
     }
@@ -260,7 +262,7 @@ export const detailModalCombatMethods = {
     const titleWrap = DOMFactory.el("span", "f-section-title");
     const titleText = DOMFactory.el("span", "f-title-text");
     const names = ces.map((ce) => ce.name).filter(Boolean);
-    titleText.textContent = `Bond Craft Essence (${names.join(" / ")})`;
+    titleText.textContent = t("servantInfo.modal.bondCeTitle", { names: names.join(" / ") });
     titleWrap.appendChild(titleText);
     header.appendChild(titleWrap);
     card.appendChild(header);
@@ -280,7 +282,7 @@ export const detailModalCombatMethods = {
 
   _buildBondCePortrait(bondCE) {
     const src = `craft_essences/${bondCE.id}.webp?v=${IMAGE_VERSION}`;
-    const alt = `${bondCE.name} Bond Craft Essence card`;
+    const alt = t("servantInfo.modal.bondCeAlt", { name: bondCE.name });
     if (!bondCE.altId) {
       const img = DOMFactory.el("img", "servant-info-portrait", {
         src,
@@ -385,7 +387,7 @@ export const detailModalCombatMethods = {
     rawEffects,
     optState,
     onSelect,
-    emptyFallback = "No effects.",
+    emptyFallback = t("servantInfo.modal.emptyEffects"),
     tierEffectsHistory = null,
   ) {
     const optInfo = parseSkillOptions(rawEffects);
@@ -442,7 +444,7 @@ export const detailModalCombatMethods = {
 
     if (displayEffects.length === 0) {
       const empty = DOMFactory.el("div", "f-table-val");
-      empty.textContent = emptyFallback || "No effects.";
+      empty.textContent = emptyFallback || t("servantInfo.modal.emptyEffects");
       frag.appendChild(empty);
     } else {
       const ul = DOMFactory.el("ul", "f-bullet-list");
@@ -470,9 +472,9 @@ export const detailModalCombatMethods = {
     let activeFormLabel = "";
     const applyTitleAndCooldown = (activeForm) => {
       if (activeForm && activeForm.name) {
-        const numMatch = variant.cleanTitle.match(/^Skill\s+(\d+)/i);
-        titleText.textContent = numMatch
-          ? `Skill ${numMatch[1]} (${activeForm.name})`
+        const slotNum = slot.slotNum || (variant.cleanTitle.match(/^Skill\s+(\d+)/i) || [])[1];
+        titleText.textContent = slotNum
+          ? t("servantInfo.modal.skillNamed", { n: slotNum, name: activeForm.name })
           : `${variant.cleanTitle} (${activeForm.name})`;
       } else {
         titleText.textContent = variant.cleanTitle;
@@ -537,7 +539,7 @@ export const detailModalCombatMethods = {
       }
 
       if (variant.forms.length > 1) {
-        const isAscensionForm = variant.forms.some((f) => /ascension/i.test(f.label || ""));
+        const isAscensionForm = variant.forms.some((f) => f.isAscension || /ascension/i.test(f.label || ""));
         if (isAscensionForm) formBar.setAttribute("data-ascension-form", "true");
         else formBar.removeAttribute("data-ascension-form");
         formBar.removeAttribute("data-servant-form");
@@ -595,7 +597,7 @@ export const detailModalCombatMethods = {
     if (prevOpt !== nextOpt) {
       card.dataset.activeSubOption = "0";
     }
-    const emptyFallback = EMPTY_EFFECTS_FALLBACK[slot.type] || "No effects.";
+    const emptyFallback = EMPTY_EFFECTS_FALLBACK[slot.type] || t("servantInfo.modal.emptyEffects");
     const renderSkillEffects = (optIdx, subIdx) => {
       card.dataset.activeOption = String(optIdx);
       card.dataset.activeSubOption = String(subIdx);
@@ -652,9 +654,11 @@ export const detailModalCombatMethods = {
     optionsBar.replaceChildren(group);
 
     if (activeOpt && activeOpt.name) {
-      titleText.textContent = `Noble Phantasm (${activeOpt.name})`;
+      titleText.textContent = t("servantInfo.modal.npNamed", { name: activeOpt.name });
     } else {
-      titleText.textContent = activeForm.name ? `Noble Phantasm (${activeForm.name})` : variant.cleanTitle;
+      titleText.textContent = activeForm.name
+        ? t("servantInfo.modal.npNamed", { name: activeForm.name })
+        : variant.cleanTitle;
     }
     const tierEffectsHistory = this._buildNpTierEffectsHistory(
       card._slot,
@@ -765,7 +769,7 @@ export const detailModalCombatMethods = {
       if (this._renderNpSubOptions(card, variant, activeForm, npOptionsBar, titleText, modalState)) return;
 
       titleText.textContent =
-        activeForm && activeForm.name ? `Noble Phantasm (${activeForm.name})` : variant.cleanTitle;
+        activeForm && activeForm.name ? t("servantInfo.modal.npNamed", { name: activeForm.name }) : variant.cleanTitle;
       const tierEffectsHistory = this._buildNpTierEffectsHistory(slot, variant, activeForm, null, null, modalState);
       this._renderNpDetails(
         card,
@@ -802,7 +806,7 @@ export const detailModalCombatMethods = {
 
     if (this._isNpAscensionOrFormBase(variant)) {
       if (variant.forms.length > 1) {
-        const isAscensionForm = variant.forms.some((f) => /ascension/i.test(f.label || ""));
+        const isAscensionForm = variant.forms.some((f) => f.isAscension || /ascension/i.test(f.label || ""));
         if (isAscensionForm) formBar.setAttribute("data-ascension-form", "true");
         else formBar.removeAttribute("data-ascension-form");
         formBar.removeAttribute("data-servant-form");
@@ -864,7 +868,7 @@ export const detailModalCombatMethods = {
     }
 
     if (activeForm && activeForm.name && /^Noble Phantasm(\s+\(|$)/.test(variant.cleanTitle)) {
-      titleText.textContent = `Noble Phantasm (${activeForm.name})`;
+      titleText.textContent = t("servantInfo.modal.npNamed", { name: activeForm.name });
     } else {
       titleText.textContent = variant.cleanTitle;
     }

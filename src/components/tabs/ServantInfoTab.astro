@@ -1,19 +1,23 @@
 ---
+import { t } from "../../scripts/i18n.js";
+
 const BLANK_SERVANT_SLOTS = Array.from({ length: 30 }, (_, i) => i);
 ---
         <section class="tab-panel active" id="panel-servantinfo" role="tabpanel" aria-labelledby="tab-servantinfo">
           <div class="card">
             <div class="card-inner">
               <div class="card-title cefilter-results-header">
-                <span>Servants</span>
+                <span data-i18n="servantInfo.title">{t("servantInfo.title")}</span>
               </div>
               <div class="cefilter-search-container">
                 <input
                   type="text"
                   class="search-filter cefilter-search-input"
                   id="servantInfoSearchInput"
-                  aria-label="Search servants by ID or name"
-                  placeholder="Search by ID or name..."
+                  aria-label={t("servantInfo.searchAria")}
+                  data-i18n-aria-label="servantInfo.searchAria"
+                  placeholder={t("servantInfo.searchPlaceholder")}
+                  data-i18n-placeholder="servantInfo.searchPlaceholder"
                   autocomplete="off"
                 />
               </div>
@@ -23,30 +27,34 @@ const BLANK_SERVANT_SLOTS = Array.from({ length: 30 }, (_, i) => i);
                   class="cefilter-filter-btn"
                   id="servantInfoFilterBtn"
                   aria-haspopup="dialog"
-                  aria-label="Open filter settings modal"
+                  aria-label={t("servantInfo.filterBtnAria")}
+                  data-i18n-aria-label="servantInfo.filterBtnAria"
+                  data-i18n="servantInfo.filterBtn"
                 >
-                  Filter
+                  {t("servantInfo.filterBtn")}
                 </button>
-                <select class="select-field cefilter-sort-select" id="servantInfoSortSelect" aria-label="Sort by">
-                  <option value="id" selected>ID</option>
-                  <option value="rarity">Rarity</option>
-                  <option value="class">Class</option>
+                <select class="select-field cefilter-sort-select" id="servantInfoSortSelect" aria-label={t("servantInfo.sortByAria")} data-i18n-aria-label="servantInfo.sortByAria">
+                  <option value="id" selected data-i18n="servantInfo.sort.id">{t("servantInfo.sort.id")}</option>
+                  <option value="rarity" data-i18n="servantInfo.sort.rarity">{t("servantInfo.sort.rarity")}</option>
+                  <option value="class" data-i18n="servantInfo.sort.class">{t("servantInfo.sort.class")}</option>
                 </select>
                 <button
                   type="button"
                   class="cefilter-sort-order-btn"
                   id="servantInfoSortDirBtn"
                   data-order="desc"
-                  aria-label="Sort descending"
-                  title="Sort descending"
+                  aria-label={t("servantInfo.sortDesc")}
+                  data-i18n-aria-label="servantInfo.sortDesc"
+                  title={t("servantInfo.sortDesc")}
+                  data-i18n-title="servantInfo.sortDesc"
                 >
                   <span class="cefilter-sort-order-icon">&#9660;</span>
                 </button>
               </div>
               <div class="cefilter-pagination" id="servantInfoPaginationTop">
-                <button type="button" class="cefilter-page-btn" aria-label="Previous page" disabled>&lsaquo;</button>
+                <button type="button" class="cefilter-page-btn" aria-label={t("servantInfo.prevPage")} data-i18n-aria-label="servantInfo.prevPage" disabled>&lsaquo;</button>
                 <span class="cefilter-page-indicator">1 / &ndash;</span>
-                <button type="button" class="cefilter-page-btn" aria-label="Next page" disabled>&rsaquo;</button>
+                <button type="button" class="cefilter-page-btn" aria-label={t("servantInfo.nextPage")} data-i18n-aria-label="servantInfo.nextPage" disabled>&rsaquo;</button>
               </div>
               <div class="cefilter-results-grid grid" id="servantInfoResults">
                 {BLANK_SERVANT_SLOTS.map(() => (
@@ -57,9 +65,9 @@ const BLANK_SERVANT_SLOTS = Array.from({ length: 30 }, (_, i) => i);
                 ))}
               </div>
               <div class="cefilter-pagination" id="servantInfoPaginationBottom">
-                <button type="button" class="cefilter-page-btn" aria-label="Previous page" disabled>&lsaquo;</button>
+                <button type="button" class="cefilter-page-btn" aria-label={t("servantInfo.prevPage")} data-i18n-aria-label="servantInfo.prevPage" disabled>&lsaquo;</button>
                 <span class="cefilter-page-indicator">1 / &ndash;</span>
-                <button type="button" class="cefilter-page-btn" aria-label="Next page" disabled>&rsaquo;</button>
+                <button type="button" class="cefilter-page-btn" aria-label={t("servantInfo.nextPage")} data-i18n-aria-label="servantInfo.nextPage" disabled>&rsaquo;</button>
               </div>
             </div>
           </div>

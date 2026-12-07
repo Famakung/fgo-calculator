@@ -1,4 +1,5 @@
 import { DEBOUNCE_MS, NP_TYPE_FILTERS, NP_EFFECT_FILTERS } from "./constants.js";
+import { getLanguage, getServantInfoUrl, resolveServantName, t } from "./i18n.js";
 import { ServantData, fetchJsonWithRetry } from "./data.js";
 import { ServantFilters, ServantSort } from "./servant-filters.js";
 import { FilterSections, FilterModalController } from "./filter-sections.js";
@@ -90,7 +91,7 @@ export const ServantInfoGrid = {
     const updateSortDirUI = () => {
       if (!sortDirBtn) return;
       const isDesc = this.state.sortOrder === "desc";
-      const label = isDesc ? "Sort descending" : "Sort ascending";
+      const label = isDesc ? t("servantInfo.sortDesc") : t("servantInfo.sortAsc");
       sortDirBtn.dataset.order = this.state.sortOrder;
       sortDirBtn.setAttribute("aria-label", label);
       sortDirBtn.title = label;
@@ -308,7 +309,7 @@ export const ServantInfoGrid = {
     const queue = [];
     if (pageSlice.length === 0) {
       const empty = DOMFactory.el("div", "servant-info-empty");
-      empty.textContent = "No servants matched your search.";
+      empty.textContent = t("servantInfo.emptySearch");
       frag.appendChild(empty);
     } else {
       pageSlice.forEach((servant, idx) => {
@@ -328,7 +329,7 @@ export const ServantInfoGrid = {
     const card = DOMFactory.el("div", ["cefilter-servant-card", "servant-info-card"], {
       role: "button",
       tabindex: "0",
-      "aria-label": `View ${servant.name} info`,
+      "aria-label": t("servantInfo.viewServantAria", { name: servant.name }),
     });
 
     const slot = DOMFactory.el("div", "servant-info-portrait-slot");
@@ -395,7 +396,7 @@ export const ServantInfoGrid = {
 
       const prevBtn = DOMFactory.el("button", "cefilter-page-btn", {
         type: "button",
-        "aria-label": "Previous page",
+        "aria-label": t("servantInfo.prevPage"),
       });
       prevBtn.textContent = "\u2039";
       if (currentPage <= 1) prevBtn.disabled = true;
@@ -413,7 +414,7 @@ export const ServantInfoGrid = {
 
       const nextBtn = DOMFactory.el("button", "cefilter-page-btn", {
         type: "button",
-        "aria-label": "Next page",
+        "aria-label": t("servantInfo.nextPage"),
       });
       nextBtn.textContent = "\u203a";
       if (currentPage >= totalPages) nextBtn.disabled = true;
@@ -464,7 +465,7 @@ export const ServantInfoGrid = {
     if (titleEl) titleEl.textContent = `${noStr} ${servant.name}`;
 
     const loadingEl = DOMFactory.el("div", "servant-info-loading");
-    loadingEl.textContent = `Loading ${servant.name} info...`;
+    loadingEl.textContent = t("servantInfo.loading", { name: servant.name });
     bodyEl.replaceChildren(loadingEl);
     if (!isTabStylesheetLoaded("modals")) {
       await loadTabStylesheet("modals");
@@ -476,14 +477,24 @@ export const ServantInfoGrid = {
     if (closeBtn) closeBtn.focus();
 
     const svtId = String(servant.id);
+    const lang = getLanguage();
+    const cacheKey = `${lang}:${svtId}`;
+    const fetchInfo = async () => {
+      try {
+        return await fetchJsonWithRetry(dataUrl(getServantInfoUrl(svtId)));
+      } catch (err) {
+        if (lang !== "en") {
+          return fetchJsonWithRetry(dataUrl(`servant_info/${encodeURIComponent(svtId)}.json`));
+        }
+        throw err;
+      }
+    };
     try {
       const [, data] = await Promise.all([
         this._ensureDetailModalLoaded(),
-        this._infoCache.has(svtId)
-          ? Promise.resolve(this._infoCache.get(svtId))
-          : fetchJsonWithRetry(dataUrl(`servant_info/${encodeURIComponent(svtId)}.json`)),
+        this._infoCache.has(cacheKey) ? Promise.resolve(this._infoCache.get(cacheKey)) : fetchInfo(),
       ]);
-      this._cacheSet(svtId, data);
+      this._cacheSet(cacheKey, data);
       if (reqId !== this._activeRequestId || !modal.classList.contains("open")) return;
       this._renderDetailModal(data, servant, bodyEl, titleEl);
     } catch (_err) {
@@ -521,20 +532,21 @@ export const ServantInfoGrid = {
       );
     }
     const msg = DOMFactory.el("div", "servant-info-empty");
-    msg.textContent = "Detailed servant info data is not available yet. Run data sync to generate servant_info files.";
+    msg.textContent = t("servantInfo.fallbackEmpty");
     frag.appendChild(msg);
     bodyEl.replaceChildren(frag);
   },
 
   _renderDetailModal(svt, baseServant, bodyEl, titleEl) {
+    const displayName = resolveServantName(svt.id, (baseServant && baseServant.name) || svt.name);
     const noStr = formatServantNo(svt.collectionNo, svt.id);
-    if (titleEl) titleEl.textContent = `${noStr} ${svt.name || baseServant.name}`;
+    if (titleEl) titleEl.textContent = `${noStr} ${displayName}`;
 
     const formatted = svt.formatted || {};
     const formConfig = formatted.formConfig || svt.formConfig || null;
     const modalState = {
       svt,
-      displayName: (baseServant && baseServant.name) || svt.name || "",
+      displayName,
       activeFormIndex: 0,
       servantForms: null,
       profileCard: null,

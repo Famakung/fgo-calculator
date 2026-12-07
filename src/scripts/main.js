@@ -1,4 +1,5 @@
 import { ACTIVE_TAB_KEY, VALID_TABS } from "./constants.js";
+import { applyI18n } from "./i18n.js";
 import { ServantData } from "./data.js";
 import { TabNavigator } from "./tab-navigator.js";
 import { assetUrl } from "./asset-url.js";
@@ -86,6 +87,7 @@ function recoverFromStaleChunk() {
 }
 
 if (typeof window !== "undefined") {
+  window.__fgoApplyI18n = applyI18n;
   window.addEventListener("vite:preloadError", (event) => {
     event.preventDefault();
     recoverFromStaleChunk();

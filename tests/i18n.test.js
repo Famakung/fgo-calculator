@@ -1,0 +1,170 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+
+import {
+  applyI18n,
+  getLanguage,
+  getServantInfoUrl,
+  hasOptionLabel,
+  registerLocale,
+  resolveAscensionName,
+  resolveCeName,
+  resolveCostumeLabel,
+  resolveOptionLabel,
+  resolveSeriesName,
+  resolveServantName,
+  setLanguage,
+  t,
+  translateAscensionStageLabel,
+} from "../src/scripts/i18n.js";
+import { annotateRankUpEffects, appendHighlightedEffect } from "../src/scripts/servant-info/effect-diff.js";
+import { cleanMarkdownLine } from "../src/scripts/servant-info/markdown-export.js";
+
+test("t() interpolates variables and falls back to key when missing", () => {
+  assert.equal(t("servantInfo.viewServantAria", { name: "Artoria" }), "View Artoria info");
+  assert.equal(t("nonexistent.key"), "nonexistent.key");
+});
+
+test("registerLocale() and setLanguage() override strings with EN fallback", () => {
+  try {
+    registerLocale("th", {
+      messages: { "nav.title": "คำนวณ FGO" },
+      overrides: { servants: { 406000: "ทามาโมะ อาเรีย" } },
+    });
+    assert.equal(setLanguage("th"), "th");
+    assert.equal(getLanguage(), "th");
+    assert.equal(t("nav.title"), "คำนวณ FGO");
+    assert.equal(t("nav.tab.servantinfo"), "Servant Info");
+    assert.equal(resolveServantName("406000", "タマモアリア"), "ทามาโมะ อาเรีย");
+    assert.equal(resolveServantName("705400", "ダイダロス"), "Daedalus");
+  } finally {
+    setLanguage("en");
+    assert.equal(getLanguage(), "en");
+  }
+});
+
+test("applyI18n() updates textContent, aria-label, placeholder, and title", () => {
+  const attrs = (initial = {}) => {
+    const map = { ...initial };
+    return {
+      textContent: "",
+      getAttribute: (k) => (k in map ? map[k] : null),
+      setAttribute: (k, v) => {
+        map[k] = String(v);
+      },
+      _map: map,
+    };
+  };
+
+  const textEl = attrs({ "data-i18n": "nav.title" });
+  const ariaEl = attrs({ "data-i18n-aria-label": "filter.close" });
+  const phEl = attrs({ "data-i18n-placeholder": "servantInfo.searchPlaceholder" });
+  const titleEl = attrs({ "data-i18n-title": "servantInfo.sortDesc" });
+
+  const fakeRoot = {
+    querySelectorAll: (sel) => {
+      if (sel === "[data-i18n]") return [textEl];
+      if (sel === "[data-i18n-aria-label]") return [ariaEl];
+      if (sel === "[data-i18n-placeholder]") return [phEl];
+      if (sel === "[data-i18n-title]") return [titleEl];
+      return [];
+    },
+  };
+
+  applyI18n(fakeRoot);
+  assert.equal(textEl.textContent, "FGO Calculator");
+  assert.equal(ariaEl._map["aria-label"], "Close");
+  assert.equal(phEl._map.placeholder, "Search by ID or name...");
+  assert.equal(titleEl._map.title, "Sort descending");
+});
+
+test("name, costume, CE, series, option, and stage resolvers handle overrides and fallbacks", () => {
+  assert.equal(resolveServantName("406000", "タマモアリア"), "Tamamo Aria");
+  assert.equal(resolveServantName("999999", "Unknown"), "Unknown");
+  assert.equal(resolveAscensionName("キューティ駒"), "Cutie Koma");
+  assert.equal(resolveAscensionName("Altria"), "Altria");
+  assert.equal(resolveCostumeLabel("1101630", "マジモード"), "Serious Mode");
+  assert.equal(resolveCostumeLabel("", "笠・オフ・Re/Q"), "Hat Off Re/Q");
+  assert.equal(resolveCeName("9409490", "ガンディーラー"), "Gun Dealer");
+  assert.equal(resolveSeriesName("Twilight Portrait"), "Heroic Spirit Encounter");
+  assert.equal(resolveSeriesName("英霊逢魔"), "Heroic Spirit Encounter");
+
+  assert.equal(hasOptionLabel("消費しない"), true);
+  assert.equal(resolveOptionLabel("10個消費する"), "Expend 10 Critical Stars");
+  assert.equal(resolveOptionLabel("25個消費する"), "Expend 25 Critical Stars");
+  assert.equal(translateAscensionStageLabel("1st Ascension"), "1st Ascension");
+  assert.equal(translateAscensionStageLabel("Stage 5"), "Stage 5");
+});
+
+test("scripts/translations.py is removed and Astro templates import i18n.js", () => {
+  assert.equal(fs.existsSync(path.join(process.cwd(), "scripts", "translations.py")), false);
+  for (const rel of [
+    "src/components/tabs/ServantInfoTab.astro",
+    "src/components/modals/ServantInfoModals.astro",
+    "src/components/common/ServantFilterModal.astro",
+    "src/components/layout/Navbar.astro",
+  ]) {
+    const src = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+    assert.ok(src.includes("i18n.js"), `${rel} must import i18n.js`);
+  }
+  assert.equal(getServantInfoUrl("100100"), "servant_info/100100.json");
+});
+
+test("getServantInfoUrl, <<...>> scaling, cleanMarkdownLine, and pre-annotated Rank Up pass-through", () => {
+  try {
+    registerLocale("th", { messages: {} });
+    setLanguage("th");
+    assert.equal(getServantInfoUrl("100100"), "servant_info_th/100100.json");
+  } finally {
+    setLanguage("en");
+  }
+
+  assert.equal(cleanMarkdownLine("โจมตี <<เพิ่มพลังตาม Overcharge>>"), "โจมตี <เพิ่มพลังตาม Overcharge>");
+
+  const preAnnotated = [["เพิ่ม ATK 10% (3 เทิร์น)"], ["เพิ่ม ATK 20% [▲1] (3 เทิร์น)"]];
+  assert.deepEqual(annotateRankUpEffects(preAnnotated), ["เพิ่ม ATK 20% [▲1] (3 เทิร์น)"]);
+
+  const prevDoc = globalThis.document;
+  try {
+    const makeEl = (tag) => {
+      const el = {
+        tagName: tag.toUpperCase(),
+        className: "",
+        children: [],
+        attributes: {},
+        _text: "",
+        appendChild(c) {
+          this.children.push(c);
+          return c;
+        },
+        setAttribute(k, v) {
+          this.attributes[k] = String(v);
+        },
+        addEventListener() {},
+      };
+      Object.defineProperty(el, "textContent", {
+        get() {
+          return this._text;
+        },
+        set(v) {
+          this._text = String(v);
+        },
+      });
+      return el;
+    };
+    globalThis.document = {
+      createElement: makeEl,
+      createTextNode: (text) => ({ nodeType: 3, textContent: String(text) }),
+    };
+
+    const host = makeEl("div");
+    appendHighlightedEffect(host, "เพิ่มพลัง <<ตาม Overcharge {{icon:bufficon_300}}>>");
+    const em = host.children.find((c) => c.tagName === "EM" && c.className === "f-overcharge-note");
+    assert.ok(em, "Expected <em class='f-overcharge-note'> for <<...>>");
+    assert.ok(em.children.some((c) => c.tagName === "IMG" && c.attributes.src === "buff_icons/bufficon_300.webp"));
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});

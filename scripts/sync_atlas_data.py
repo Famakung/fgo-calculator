@@ -43,11 +43,6 @@ except ImportError:
     from scripts.atlas_http import DEFAULT_WORKERS, IMAGE_MAX_BYTES, PoliteRateLimiter, fetch_url, rate_limiter, request_semaphore
 
 try:
-    from translations import ASCENSION_NAMES, CE_NAMES, COSTUME_LABELS, SERIES_NAMES, SERVANT_NAMES
-except ImportError:
-    from scripts.translations import ASCENSION_NAMES, CE_NAMES, COSTUME_LABELS, SERIES_NAMES, SERVANT_NAMES
-
-try:
     from cli_utils import CliArgumentParser, EX_ERROR, EX_OK
 except ImportError:
     from scripts.cli_utils import CliArgumentParser, EX_ERROR, EX_OK
@@ -137,17 +132,9 @@ INTERNAL_TRAIT_OVERRIDES = {
 
 KNOWN_SPECIAL_TRAIT_IDS = {2654, 2780, 2821, 2883, 2801200}
 
-SERIES_NAME_OVERRIDES = SERIES_NAMES
-
-# Unofficial English translations for JP-only CEs unreleased in NA
-UNOFFICIAL_JP_TRANSLATIONS = CE_NAMES
-
-# Unofficial English translations for JP-only Servants unreleased in NA
-UNOFFICIAL_SERVANT_TRANSLATIONS = SERVANT_NAMES
-
+# Costumes whose individuality traits match the servant's base traits but still need stage tracking
+TRACKED_COSTUME_IDS = {"301330", "102830", "102840", "102850", "702830", "204330", "1101630", "4000130", "2301130", "600730"}
 CE_OVERRIDES = {}
-
-KNOWN_COSTUME_LABELS = COSTUME_LABELS
 
 COSTUME_STAGE_KEYS = ["300", "400", "500"]
 
@@ -433,11 +420,11 @@ def extract_servant_traits(svt_data: dict) -> Tuple[List[str], Dict[str, List[st
         c_info = costumes_profile.get(c_str, {})
         battle_chara_id = c_info.get("battleCharaId") or (int(cid) if str(cid).isdigit() else None)
         raw_label = c_info.get("shortName") or c_info.get("name")
-        label = KNOWN_COSTUME_LABELS.get(c_str) or (KNOWN_COSTUME_LABELS.get(raw_label) if raw_label else None) or raw_label
+        label = raw_label
 
         if ctraits:
             cset = parse_traits(ctraits)
-            if cset != default_set or c_str in KNOWN_COSTUME_LABELS:
+            if cset != default_set or c_str in TRACKED_COSTUME_IDS:
                 st_key = COSTUME_STAGE_KEYS[costume_idx] if costume_idx < len(COSTUME_STAGE_KEYS) else f"{300 + costume_idx * 100}"
                 costume_idx += 1
                 costume_stages[st_key] = cset
@@ -458,7 +445,6 @@ def extract_servant_traits(svt_data: dict) -> Tuple[List[str], Dict[str, List[st
     for api_idx, name_val in name_asc.items():
         if not name_val or name_val == svt_data.get("name"):
             continue
-        name_val = ASCENSION_NAMES.get(name_val, name_val)
         if api_idx in ("0",):
             option_names["000"] = name_val
         elif api_idx in ("1", "2"):
@@ -467,10 +453,13 @@ def extract_servant_traits(svt_data: dict) -> Tuple[List[str], Dict[str, List[st
             option_names["002"] = name_val
 
     if cno == 388:
-        option_labels["300"] = "Serious Mode"
+        c_388 = costumes_profile.get("1101630") or {}
+        option_labels["300"] = c_388.get("shortName") or c_388.get("name") or "1101630"
         costume_battle_ids["300"] = 1101630
     if cno == 448:
-        option_names["300"] = "Jade Rabbit"
+        svt_name = svt_data.get("name") or ""
+        if svt_name:
+            option_names["300"] = svt_name
 
     if not has_asc_diff and not has_costume_diff:
         base_traits = sorted(list(default_set), key=lambda x: (len(x), x))
@@ -653,6 +642,7 @@ def format_servant_js_entry(
     collection_no: Optional[int] = None,
     alt_id: Optional[str] = None,
     np_tags: Optional[List[str]] = None,
+    option_costume_ids: Optional[Dict[str, int]] = None,
 ) -> str:
     """Format a servant JS entry matching code conventions."""
     escaped_name = name.replace('"', '\\"')
@@ -693,6 +683,9 @@ def format_servant_js_entry(
             k_repr = f'"{k}"' if k.startswith("0") else k
             names_parts.append(f'{k_repr}: {json.dumps(v, ensure_ascii=False)}')
         lines.append(f'    optionNames: {{ {", ".join(names_parts)} }},')
+    if option_costume_ids:
+        cid_parts = [f'{k}: {json.dumps(str(v))}' for k, v in sorted(option_costume_ids.items())]
+        lines.append(f'    optionCostumeIds: {{ {", ".join(cid_parts)} }},')
     lines.append('  },')
     return "\n".join(lines)
 
@@ -895,11 +888,12 @@ def revalidate_servant_traits(playable_by_cno: Dict[int, dict], nice_servants: L
         old_key = f"{cno:03d}" if cno < 100 else str(cno)
         if key not in existing and old_key not in existing:
             continue
-        base, asc_diffs, opt_labels, opt_names, _ = extract_servant_traits(s)
-        name = UNOFFICIAL_SERVANT_TRANSLATIONS.get(key) or UNOFFICIAL_SERVANT_TRANSLATIONS.get(str(cno)) or s.get("name") or ""
+        base, asc_diffs, opt_labels, opt_names, costume_battle_ids = extract_servant_traits(s)
+        name = s.get("name") or ""
         fresh = format_servant_js_entry(
             key, name, base, asc_diffs, opt_labels, opt_names, collection_no=cno,
             np_tags=extract_servant_np_tags(s, svt_by_id),
+            option_costume_ids={k: v for k, v in costume_battle_ids.items() if k in opt_labels},
         )
         if key not in existing or fresh != existing[key]:
             print(f"  Entry change detected for servant {key} (traits/ascensions/labels differ)", file=sys.stderr)
@@ -1120,12 +1114,7 @@ def sync_servants(args):
                 print(f"  [DRY-RUN] Skipping new servant {svt_id} (bulk detail unavailable)", file=sys.stderr)
                 continue
 
-            name = (
-                UNOFFICIAL_SERVANT_TRANSLATIONS.get(svt_id)
-                or UNOFFICIAL_SERVANT_TRANSLATIONS.get(str(cno))
-                or svt_payload.get("name")
-                or s_info.get("name", f"Servant {cno}")
-            )
+            name = svt_payload.get("name") or s_info.get("name", f"Servant {cno}")
             base_traits, asc_diffs, opt_labels, opt_names, costume_battle_ids = extract_servant_traits(svt_payload)
 
             if cno == 467:
@@ -1145,6 +1134,7 @@ def sync_servants(args):
             entry_code = format_servant_js_entry(
                 svt_id, name, base_traits, asc_diffs, opt_labels, opt_names, collection_no=cno,
                 np_tags=extract_servant_np_tags(svt_payload, bulk_svt_map),
+                option_costume_ids={k: v for k, v in costume_battle_ids.items() if k in opt_labels},
             )
             new_entries[svt_id] = entry_code
         else:
@@ -1159,12 +1149,7 @@ def sync_servants(args):
                     new_entries.update(format_467_split(svt_payload, bulk_svt_map))
                     full_replacement = True
                     continue
-                name = (
-                    UNOFFICIAL_SERVANT_TRANSLATIONS.get(svt_id)
-                    or UNOFFICIAL_SERVANT_TRANSLATIONS.get(str(cno))
-                    or svt_payload.get("name")
-                    or s_info.get("name", f"Servant {cno}")
-                )
+                name = svt_payload.get("name") or s_info.get("name", f"Servant {cno}")
                 base_traits, asc_diffs, opt_labels, opt_names, costume_battle_ids = extract_servant_traits(svt_payload)
                 icon_tasks.append((svt_id, long_id, "000", None))
                 if asc_diffs:
@@ -1175,6 +1160,7 @@ def sync_servants(args):
                 new_entries[svt_id] = format_servant_js_entry(
                     svt_id, name, base_traits, asc_diffs, opt_labels, opt_names, collection_no=cno,
                     np_tags=extract_servant_np_tags(svt_payload, bulk_svt_map),
+                    option_costume_ids={k: v for k, v in costume_battle_ids.items() if k in opt_labels},
                 )
                 full_replacement = True
             elif cno == 467:
@@ -1671,7 +1657,6 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         output_dir=PUBLIC_SERVANT_INFO_DIR,
         skill_by_id=skill_by_id,
         target_ids=target_ids,
-        name_overrides=UNOFFICIAL_SERVANT_TRANSLATIONS,
         equip_by_id=equip_by_id,
         equip_na_names=equip_na_names,
         dry_run=args.dry_run,
@@ -1825,10 +1810,6 @@ def extract_bond_craft_essences(equips: List[dict], na_names: Optional[Dict[str,
         raw_name = ce.get("name", "").strip()
         if na_names and (ce_id in na_names or cid_str in na_names):
             raw_name = na_names.get(ce_id) or na_names.get(cid_str)
-        elif ce_id in UNOFFICIAL_JP_TRANSLATIONS:
-            raw_name = UNOFFICIAL_JP_TRANSLATIONS[ce_id]
-        elif cid_str in UNOFFICIAL_JP_TRANSLATIONS:
-            raw_name = UNOFFICIAL_JP_TRANSLATIONS[cid_str]
         elif ce_id in CE_OVERRIDES and "name" in CE_OVERRIDES[ce_id]:
             raw_name = CE_OVERRIDES[ce_id]["name"]
         elif cid_str in CE_OVERRIDES and "name" in CE_OVERRIDES[cid_str]:
@@ -1889,13 +1870,11 @@ def extract_bond_craft_essences(equips: List[dict], na_names: Optional[Dict[str,
         if len(g) > 1:
             last = g[-1]
             base_title = first["base_title"]
-            group_name = SERIES_NAME_OVERRIDES.get(base_title, base_title)
+            group_name = base_title
             options = {}
             group_image = None
             for opt in g:
                 opt_name = opt["name"]
-                if base_title in SERIES_NAME_OVERRIDES:
-                    opt_name = re.sub(r"^" + re.escape(base_title), group_name, opt_name)
                 options[opt["ce_id"]] = {"name": opt_name, "collectionNo": opt["cid"]}
                 if "Mash" in opt_name:
                     group_image = opt["ce_id"]

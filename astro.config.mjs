@@ -24,6 +24,7 @@ function modulepreloadIntegration() {
         const base = `${resolvedBase}_astro/`;
         const boot = [
           "main-entry",
+          "i18n-chunk",
           "constants-chunk",
           "data-chunk",
           "tab-navigator-chunk",
@@ -98,6 +99,7 @@ export default defineConfig({
           // `priority` preserves the old function's first-match-wins order.
           codeSplitting: {
             groups: [
+              { name: "i18n-chunk", test: /\/i18n(?:\.js|\/en(?:-overrides)?\.js)$/, priority: 8 },
               { name: "constants-chunk", test: /\/(?:constants|asset-url)\.js$/, priority: 7 },
               { name: "ce-data-chunk", test: /\/(?:ce-data|data\/(?:craft_essences|traits))\.js$/, priority: 6 },
               { name: "data-chunk", test: /\/data\.js$/, priority: 6 },

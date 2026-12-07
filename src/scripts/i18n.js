@@ -1,0 +1,181 @@
+import { EN_MESSAGES, EN_OPTION_LABELS } from "./i18n/en.js";
+import {
+  EN_ASCENSION_NAMES,
+  EN_CE_NAMES,
+  EN_COSTUME_LABELS,
+  EN_SERIES_NAMES,
+  EN_SERVANT_NAMES,
+} from "./i18n/en-overrides.js";
+
+const _locales = {
+  en: {
+    messages: EN_MESSAGES,
+    options: EN_OPTION_LABELS,
+    overrides: {
+      servants: EN_SERVANT_NAMES,
+      ascensions: EN_ASCENSION_NAMES,
+      costumes: EN_COSTUME_LABELS,
+      ces: EN_CE_NAMES,
+      series: EN_SERIES_NAMES,
+    },
+  },
+};
+
+let _lang = "en";
+
+export function getLanguage() {
+  return _lang;
+}
+
+export function setLanguage(lang) {
+  _lang = lang && _locales[lang] ? lang : "en";
+  return _lang;
+}
+
+export function registerLocale(lang, bundle) {
+  if (!lang || !bundle || typeof bundle !== "object") return;
+  const base = _locales.en;
+  _locales[lang] = {
+    messages: bundle.messages || {},
+    options: bundle.options || {},
+    overrides: {
+      servants: bundle.overrides?.servants || {},
+      ascensions: bundle.overrides?.ascensions || {},
+      costumes: bundle.overrides?.costumes || {},
+      ces: bundle.overrides?.ces || {},
+      series: bundle.overrides?.series || {},
+    },
+    diffPatterns: bundle.diffPatterns || null,
+    fallback: base,
+  };
+}
+
+export function getServantInfoUrl(svtId) {
+  const id = encodeURIComponent(String(svtId));
+  return _lang === "en" ? `servant_info/${id}.json` : `servant_info_${_lang}/${id}.json`;
+}
+
+export function getEffectDiffPatterns() {
+  return _locales[_lang]?.diffPatterns || null;
+}
+
+export function t(key, vars) {
+  const active = _locales[_lang]?.messages;
+  const raw =
+    active && Object.prototype.hasOwnProperty.call(active, key)
+      ? active[key]
+      : Object.prototype.hasOwnProperty.call(EN_MESSAGES, key)
+        ? EN_MESSAGES[key]
+        : key;
+  if (!vars || typeof raw !== "string") return raw;
+  return raw.replace(/\{(\w+)\}/g, (match, name) =>
+    Object.prototype.hasOwnProperty.call(vars, name) && vars[name] !== undefined && vars[name] !== null
+      ? String(vars[name])
+      : match,
+  );
+}
+
+export function applyI18n(root = typeof document !== "undefined" ? document : null) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  root.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (key) el.textContent = t(key);
+  });
+  root.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-aria-label");
+    if (key) el.setAttribute("aria-label", t(key));
+  });
+  root.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-placeholder");
+    if (key) el.setAttribute("placeholder", t(key));
+  });
+  root.querySelectorAll("[data-i18n-title]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-title");
+    if (key) el.setAttribute("title", t(key));
+  });
+}
+
+function _lookupOverride(section, key) {
+  if (key === undefined || key === null || key === "") return undefined;
+  const k = String(key);
+  const activeMap = _locales[_lang]?.overrides?.[section];
+  if (activeMap && Object.prototype.hasOwnProperty.call(activeMap, k) && activeMap[k]) {
+    return activeMap[k];
+  }
+  const enMap = _locales.en.overrides[section];
+  if (enMap && Object.prototype.hasOwnProperty.call(enMap, k) && enMap[k]) {
+    return enMap[k];
+  }
+  return undefined;
+}
+
+export function resolveServantName(id, rawName) {
+  return _lookupOverride("servants", id) || rawName || "";
+}
+
+export function resolveAscensionName(rawName) {
+  return _lookupOverride("ascensions", rawName) || rawName || "";
+}
+
+export function resolveCostumeLabel(costumeId, rawLabel) {
+  return _lookupOverride("costumes", costumeId) || _lookupOverride("costumes", rawLabel) || rawLabel || "";
+}
+
+export function resolveCeName(id, rawName) {
+  return _lookupOverride("ces", id) || rawName || "";
+}
+
+export function resolveSeriesName(rawSeries) {
+  return _lookupOverride("series", rawSeries) || rawSeries || "";
+}
+
+function _lookupOption(key) {
+  if (!key) return undefined;
+  const activeOpts = _locales[_lang]?.options;
+  if (activeOpts && Object.prototype.hasOwnProperty.call(activeOpts, key) && activeOpts[key]) {
+    return activeOpts[key];
+  }
+  if (Object.prototype.hasOwnProperty.call(EN_OPTION_LABELS, key) && EN_OPTION_LABELS[key]) {
+    return EN_OPTION_LABELS[key];
+  }
+  return _lookupOverride("costumes", key) || _lookupOverride("ascensions", key);
+}
+
+export function hasOptionLabel(rawLabel) {
+  if (!rawLabel) return false;
+  return _lookupOption(String(rawLabel).trim()) !== undefined;
+}
+
+const ASCENSION_STAGE_KEYS = {
+  "1st Ascension": "servantInfo.modal.ascension1",
+  "2nd Ascension": "servantInfo.modal.ascension2",
+  "3rd Ascension": "servantInfo.modal.ascension3",
+  "Final Ascension": "servantInfo.modal.ascensionFinal",
+  "1st&2nd Ascension": "servantInfo.modal.ascension12",
+  "1st&3rd Ascension": "servantInfo.modal.ascension13",
+  "2nd&3rd Ascension": "servantInfo.modal.ascension23",
+};
+
+export function translateAscensionStageLabel(label) {
+  if (!label) return label;
+  const clean = String(label).trim();
+  if (Object.prototype.hasOwnProperty.call(ASCENSION_STAGE_KEYS, clean)) {
+    return t(ASCENSION_STAGE_KEYS[clean]);
+  }
+  const stageMatch = clean.match(/^Stage\s+(\d+)$/i);
+  if (stageMatch) return t("servantInfo.modal.stageN", { n: stageMatch[1] });
+  return label;
+}
+
+export function resolveOptionLabel(rawLabel) {
+  if (!rawLabel) return rawLabel;
+  const clean = String(rawLabel).trim();
+  const stripped = clean.replace(/^\[+|\]+$/g, "").trim();
+  const direct = _lookupOption(clean) || _lookupOption(stripped);
+  if (direct) return direct;
+  const starMatch = clean.match(/^(\d+)個消費する$/) || stripped.match(/^(\d+)個消費する$/);
+  if (starMatch) return t("servantInfo.modal.expendStars", { n: starMatch[1] });
+  const asc = translateAscensionStageLabel(clean);
+  if (asc !== clean) return asc;
+  return clean;
+}

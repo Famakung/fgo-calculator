@@ -1,4 +1,5 @@
 import { formatNumber, formatServantNo } from "./formatters.js";
+import { resolveAscensionName, resolveServantName, t } from "../i18n.js";
 
 const ICON_TOKEN = /\{\{icon:[A-Za-z0-9_-]+\}\}/g;
 const RANKUP_MARK = /\[▲[12]\]/g;
@@ -6,6 +7,7 @@ const RANKUP_MARK = /\[▲[12]\]/g;
 // Render one effect line as plain text: drop buff-icon tokens and Rank Up markers, keep <...> notes and [Demerit].
 export function cleanMarkdownLine(text) {
   return String(text == null ? "" : text)
+    .replace(/<<([\s\S]*?)>>/g, "<$1>")
     .replace(ICON_TOKEN, "")
     .replace(RANKUP_MARK, "")
     .replace(/[ \t]{2,}/g, " ")
@@ -99,7 +101,7 @@ function joinNames(names) {
 // Ascension/true-name variants for one form, from saintGraphs[*].name (never the JP originalName).
 function stageNamesFor(svt, idx) {
   const graphs = Array.isArray(svt.saintGraphs) ? svt.saintGraphs : [];
-  return graphs.filter((g) => g && Number(g.form) === Number(idx)).map((g) => g.name);
+  return graphs.filter((g) => g && Number(g.form) === Number(idx)).map((g) => resolveAscensionName(g.name));
 }
 
 function resolveFormList(svt, displayName) {
@@ -121,12 +123,13 @@ function resolveFormList(svt, displayName) {
       svt.rarity,
       profile.rarity,
     );
+    const resolvedSvtName = resolveServantName(svt.id, svt.name);
     const nameBase =
       first(
         configForm && configForm.changeName === true ? configForm.name : "",
         profileForm && profileForm.name,
         displayName,
-        svt.name,
+        resolvedSvtName,
         profile.name,
       ) || "";
     return {
@@ -135,10 +138,11 @@ function resolveFormList(svt, displayName) {
       nameLine: joinNames([nameBase, ...stageNamesFor(svt, idx)]),
       className: first(profileForm && profileForm.className, configForm && configForm.className, svt.className) || "",
       rarityStr: first(profileForm && profileForm.rarityStr, profile.rarityStr, `${rarity || 0}★`),
-      alignment: first(profileForm && profileForm.alignment, defaultAlignment) || "Unknown",
+      alignment: first(profileForm && profileForm.alignment, defaultAlignment) || t("term.gender.unknown"),
       subAttr:
-        first(profileForm && profileForm.subAttr, configForm && configForm.attribute, defaultSubAttr) || "Unknown",
-      gender: first(profileForm && profileForm.gender, defaultGender) || "Unknown",
+        first(profileForm && profileForm.subAttr, configForm && configForm.attribute, defaultSubAttr) ||
+        t("term.gender.unknown"),
+      gender: first(profileForm && profileForm.gender, defaultGender) || t("term.gender.unknown"),
       hpBase: first(configForm && configForm.hpBase, profileForm && profileForm.hpBase, svt.hpBase),
       hpMax: first(configForm && configForm.hpMax, profileForm && profileForm.hpMax, svt.hpMax),
       atkBase: first(configForm && configForm.atkBase, profileForm && profileForm.atkBase, svt.atkBase),
@@ -171,36 +175,38 @@ function resolveFormList(svt, displayName) {
 
 function profileLines(svt, form, multi) {
   const lines = [];
-  if (multi && form.label) lines.push(`Form: ${form.label}`);
+  if (multi && form.label) lines.push(t("servantInfo.markdown.formPrefix", { label: form.label }));
   lines.push(form.nameLine || "");
   lines.push(formatServantNo(svt.collectionNo, svt.id));
-  lines.push(`Class ${form.className || ""}`.trimEnd());
-  lines.push(`Rarity ${form.rarityStr}`);
-  lines.push(`Alignment: ${form.alignment || "Unknown"}`);
-  lines.push(`Sub-Attribute: ${form.subAttr || "Unknown"}`);
-  lines.push(`Gender: ${form.gender || "Unknown"}`);
+  lines.push(t("servantInfo.markdown.classLine", { className: form.className || "" }).trimEnd());
+  lines.push(t("servantInfo.markdown.rarityLine", { rarity: form.rarityStr }));
+  lines.push(t("servantInfo.markdown.alignmentLine", { value: form.alignment || t("term.gender.unknown") }));
+  lines.push(t("servantInfo.markdown.subAttrLine", { value: form.subAttr || t("term.gender.unknown") }));
+  lines.push(t("servantInfo.markdown.genderLine", { value: form.gender || t("term.gender.unknown") }));
   return lines;
 }
 
 function statsLines(form) {
   return [
-    "HP",
-    `Base: ${formatNumber(form.hpBase)} Max: ${formatNumber(form.hpMax)}`,
-    "ATK",
-    `Base: ${formatNumber(form.atkBase)} Max: ${formatNumber(form.atkMax)}`,
+    t("servantInfo.markdown.hp"),
+    t("servantInfo.markdown.statLine", { base: formatNumber(form.hpBase), max: formatNumber(form.hpMax) }),
+    t("servantInfo.markdown.atk"),
+    t("servantInfo.markdown.statLine", { base: formatNumber(form.atkBase), max: formatNumber(form.atkMax) }),
   ];
 }
 
 function cardLines(form) {
   const lines = [];
-  if (form.cardDeck) lines.push(`Card ${form.cardDeck}`);
+  if (form.cardDeck) lines.push(t("servantInfo.markdown.cardLine", { deck: form.cardDeck }));
   (form.hits || []).forEach((hit) => lines.push(String(hit)));
   return lines.length ? lines : null;
 }
 
 function skillLines(slotNum, variant, entry, subLabel) {
   const name = entry && entry.name;
-  let title = name ? `Skill ${slotNum} (${name})` : variant.cleanTitle || `Skill ${slotNum}`;
+  let title = name
+    ? t("servantInfo.modal.skillNamed", { n: slotNum, name })
+    : variant.cleanTitle || t("servantInfo.modal.skillN", { n: slotNum });
   if (subLabel) title += ` [${subLabel}]`;
   const lines = [title];
   const cooldown = cleanMarkdownLine((entry && entry.cooldown) || variant.cooldown || "");
@@ -223,7 +229,7 @@ function skillSections(slot, ctx) {
 
 function npLines(variant, entry, subLabel) {
   const name = (entry && entry.name) || variant.name || "";
-  let title = name ? `Noble Phantasm (${name})` : "Noble Phantasm";
+  let title = name ? t("servantInfo.modal.npNamed", { name }) : t("servantInfo.modal.np");
   if (subLabel) title += ` [${subLabel}]`;
   const lines = [title];
   pushCleaned(lines, metaOf(entry, variant));
@@ -246,7 +252,7 @@ function passiveSections(slot) {
   if (!slot) return [];
   const variant = getVariant(slot, maxTierOf(slot, "", ""));
   if (!variant) return [];
-  const lines = [variant.cleanTitle || "Passives"];
+  const lines = [variant.cleanTitle || t("servantInfo.modal.passives")];
   pushCleaned(lines, variant.effects);
   return lines.length > 1 ? [lines] : [];
 }
@@ -256,7 +262,7 @@ function bondCeSections(svt) {
   return ces
     .filter((bondCE) => bondCE && typeof bondCE === "object")
     .map((bondCE) => {
-      const lines = [`## Bond Craft Essence (${bondCE.name})`];
+      const lines = [t("servantInfo.markdown.bondCeHeading", { name: bondCE.name })];
       pushCleaned(lines, bondCE.effects);
       return lines;
     });

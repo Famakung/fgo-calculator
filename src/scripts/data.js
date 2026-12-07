@@ -1,5 +1,25 @@
 import { IMAGE_VERSION } from "./constants.js";
 import { dataUrl } from "./asset-url.js";
+import { resolveAscensionName, resolveCostumeLabel, resolveServantName } from "./i18n.js";
+
+function _resolveOptionNames(rawOptionNames) {
+  if (!rawOptionNames || typeof rawOptionNames !== "object") return {};
+  const out = {};
+  for (const [k, v] of Object.entries(rawOptionNames)) {
+    out[k] = resolveAscensionName(v);
+  }
+  return out;
+}
+
+function _resolveOptionLabels(rawOptionLabels, optionCostumeIds) {
+  if (!rawOptionLabels || typeof rawOptionLabels !== "object") return {};
+  const out = {};
+  for (const [k, v] of Object.entries(rawOptionLabels)) {
+    const cid = optionCostumeIds && optionCostumeIds[k];
+    out[k] = resolveCostumeLabel(cid, v);
+  }
+  return out;
+}
 
 let SERVANT_DATA_MAP = null;
 let BOND_TABLES_MAP = null;
@@ -95,7 +115,13 @@ export const ServantData = {
             servant.traits = traits;
             servant.traitSet = new Set(traits);
             servant.hasAscensions = hasAscensions;
-            if (detail.optionLabels) servant.optionLabels = detail.optionLabels;
+            if (detail.optionCostumeIds) servant.optionCostumeIds = detail.optionCostumeIds;
+            if (detail.optionLabels) {
+              servant.optionLabels = _resolveOptionLabels(
+                detail.optionLabels,
+                detail.optionCostumeIds || servant.optionCostumeIds,
+              );
+            }
             delete servant._allTraits;
             delete servant._allTraitSet;
             if (hasAscensions) {
@@ -144,7 +170,8 @@ export const ServantData = {
     const map = sourceMap || {};
     this.servants = Object.entries(map)
       .map(([id, data]) => {
-        const name = typeof data === "string" ? data : data.name || "";
+        const rawName = typeof data === "string" ? data : data.name || "";
+        const name = resolveServantName(id, rawName);
         const collectionNo = typeof data === "object" && typeof data.collectionNo === "number" ? data.collectionNo : 0;
         const altId = typeof data === "object" && data.altId ? String(data.altId) : null;
         const np = typeof data === "object" && Array.isArray(data.np) ? data.np : [];
@@ -153,16 +180,23 @@ export const ServantData = {
         const traits = isArray ? rawTraits : rawTraits.base || [];
         const hasAscensions =
           !isArray && typeof rawTraits === "object" && Object.keys(rawTraits).some((k) => k !== "base");
-        const optionLabels = typeof data === "object" && data.optionLabels ? data.optionLabels : {};
-        const optionNames = typeof data === "object" && data.optionNames ? data.optionNames : {};
+        const optionCostumeIds = typeof data === "object" && data.optionCostumeIds ? data.optionCostumeIds : undefined;
+        const optionLabels =
+          typeof data === "object" && data.optionLabels
+            ? _resolveOptionLabels(data.optionLabels, optionCostumeIds)
+            : {};
+        const rawOptionNames = typeof data === "object" && data.optionNames ? data.optionNames : {};
+        const optionNames = _resolveOptionNames(rawOptionNames);
 
         // Pre-compute allNames (C4 optimization)
         const allNames = [name || `Servant ${id}`];
-        if (optionNames) {
-          Object.values(optionNames).forEach((n) => {
-            if (!allNames.includes(n)) allNames.push(n);
-          });
-        }
+        if (rawName && rawName !== name && !allNames.includes(rawName)) allNames.push(rawName);
+        Object.values(optionNames).forEach((n) => {
+          if (n && !allNames.includes(n)) allNames.push(n);
+        });
+        Object.values(rawOptionNames).forEach((n) => {
+          if (n && !allNames.includes(n)) allNames.push(n);
+        });
 
         // Pre-compute traitSet (C2 optimization)
         const traitSet = new Set(traits);
@@ -185,6 +219,7 @@ export const ServantData = {
           hasAscensions,
           optionLabels,
           optionNames,
+          ...(optionCostumeIds ? { optionCostumeIds } : {}),
           image: `servants/${id}/000.webp?v=${IMAGE_VERSION}`,
           _search: searchTokens.join("\n").toLowerCase(),
         };

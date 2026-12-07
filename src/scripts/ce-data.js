@@ -1,6 +1,7 @@
 import { TRAIT_DATA } from "./data/traits.js";
 import { CE_DATA } from "./data/craft_essences.js";
 import { IMAGE_VERSION } from "./constants.js";
+import { resolveCeName, resolveSeriesName } from "./i18n.js";
 
 /* Trait names lookup */
 export const TraitNames = TRAIT_DATA || {};
@@ -12,7 +13,9 @@ export const CEList = (() => {
     .map(([id, data]) => {
       const isGroup = !!data.isGroup;
       const img = `craft_essences/${id}.webp?v=${IMAGE_VERSION}`;
-      const name = data.name || `CE ${id}`;
+      const rawName = data.name || `CE ${id}`;
+      const seriesName = isGroup ? resolveSeriesName(rawName) : rawName;
+      const name = isGroup && seriesName !== rawName ? seriesName : resolveCeName(id, rawName);
       const collectionNo = typeof data.collectionNo === "number" ? data.collectionNo : 0;
       const cnoStr = collectionNo > 0 ? String(collectionNo) : "";
       const cnoPad = collectionNo > 0 ? cnoStr.padStart(4, "0") : "";
@@ -30,13 +33,17 @@ export const CEList = (() => {
         flatBonus: isGroup ? data.flatBonus || 0 : 0,
         image: img,
         thumbImage: img,
-        _search: [cnoStr, cnoPad, id, name].filter(Boolean).join("\n").toLowerCase(),
+        _search: [cnoStr, cnoPad, id, name, rawName !== name ? rawName : ""].filter(Boolean).join("\n").toLowerCase(),
       };
       if (isGroup && data.options) {
         base.options = Object.entries(data.options)
           .map(([optId, opt]) => {
             const optImg = `craft_essences/${optId}.webp?v=${IMAGE_VERSION}`;
-            const optName = opt.name || `CE ${optId}`;
+            const rawOptName = opt.name || `CE ${optId}`;
+            const optName =
+              seriesName !== rawName && rawOptName.startsWith(rawName)
+                ? `${seriesName}${rawOptName.slice(rawName.length)}`
+                : resolveCeName(optId, rawOptName);
             const optCno = typeof opt.collectionNo === "number" ? opt.collectionNo : 0;
             const optCnoStr = optCno > 0 ? String(optCno) : "";
             const optCnoPad = optCno > 0 ? optCnoStr.padStart(4, "0") : "";
@@ -46,7 +53,10 @@ export const CEList = (() => {
               name: optName,
               image: optImg,
               thumbImage: optImg,
-              _search: [optCnoStr, optCnoPad, optId, optName].filter(Boolean).join("\n").toLowerCase(),
+              _search: [optCnoStr, optCnoPad, optId, optName, rawOptName !== optName ? rawOptName : ""]
+                .filter(Boolean)
+                .join("\n")
+                .toLowerCase(),
             };
           })
           .sort((a, b) => a.collectionNo - b.collectionNo || a.id.localeCompare(b.id));

@@ -1,6 +1,13 @@
 import { IMAGE_VERSION } from "../constants.js";
 import { DOMFactory } from "../presentation.js";
 import {
+  resolveAscensionName,
+  resolveCostumeLabel,
+  resolveServantName,
+  t,
+  translateAscensionStageLabel,
+} from "../i18n.js";
+import {
   formatNumber,
   formatServantNo,
   getRarityStars,
@@ -45,7 +52,7 @@ export const detailModalHeroMethods = {
       distinctForms.forEach((f) => {
         const sf = modalState.servantForms && modalState.servantForms.find((item) => item.index === f);
         const fc = formConfig && formConfig[String(f)];
-        const rawLabel = (sf && sf.label) || (fc && (fc.label || fc.name)) || `Form ${f}`;
+        const rawLabel = (sf && sf.label) || (fc && (fc.label || fc.name)) || t("servantInfo.modal.formN", { n: f });
         const isActive = f === activeFormIdx;
         const btn = DOMFactory.el("button", ["f-option-btn", ...(isActive ? ["active"] : [])], {
           type: "button",
@@ -65,7 +72,7 @@ export const detailModalHeroMethods = {
 
     const header = DOMFactory.el("div", "f-section-header");
     const title = DOMFactory.el("span", "f-section-title");
-    title.textContent = "Saint Graph";
+    title.textContent = t("servantInfo.modal.saintGraph");
     header.appendChild(title);
     card.appendChild(header);
     card.appendChild(DOMFactory.el("div", "f-section-separator", { "aria-hidden": "true" }));
@@ -113,7 +120,7 @@ export const detailModalHeroMethods = {
         if (nextImg !== img) return;
         slot.hidden = true;
         nextImg.hidden = true;
-        errorEl.textContent = "Saint Graph image not available locally.";
+        errorEl.textContent = t("servantInfo.modal.sgUnavailable");
         errorEl.hidden = false;
       });
       img = nextImg;
@@ -129,8 +136,16 @@ export const detailModalHeroMethods = {
       idx = Math.max(0, Math.min(currentTotal - 1, idx));
       const entry = activeEntries[idx];
       const fallbackLabel =
-        ["1st Ascension", "2nd Ascension", "3rd Ascension", "Final Ascension"][idx] || `Stage ${idx + 1}`;
-      const label = translateOptionLabel(entry.label || fallbackLabel);
+        [
+          t("servantInfo.modal.ascension1"),
+          t("servantInfo.modal.ascension2"),
+          t("servantInfo.modal.ascension3"),
+          t("servantInfo.modal.ascensionFinal"),
+        ][idx] || t("servantInfo.modal.stageN", { n: idx + 1 });
+      const label =
+        entry.kind === "costume"
+          ? resolveCostumeLabel(entry.key, entry.label || fallbackLabel)
+          : translateAscensionStageLabel(entry.label || fallbackLabel);
       const nextSrc = `saint_graphs/${entry.file}?v=${IMAGE_VERSION}`;
       const alt = `${name} — ${label}`;
       caption.textContent = label;
@@ -243,13 +258,13 @@ export const detailModalHeroMethods = {
     if (entries.length > 1) {
       prev = DOMFactory.el("button", ["f-option-btn", "f-sg-nav-btn"], {
         type: "button",
-        "aria-label": "Previous stage",
+        "aria-label": t("servantInfo.modal.prevStage"),
       });
       prev.textContent = "‹";
       prev.addEventListener("click", () => step(-1));
       next = DOMFactory.el("button", ["f-option-btn", "f-sg-nav-btn"], {
         type: "button",
-        "aria-label": "Next stage",
+        "aria-label": t("servantInfo.modal.nextStage"),
       });
       next.textContent = "›";
       next.addEventListener("click", () => step(1));
@@ -267,18 +282,20 @@ export const detailModalHeroMethods = {
   _resolveSingleSlotTitle(slot, variant, sgEntry) {
     if (!variant) return "";
     if (slot && slot.type === "np") {
-      return sgEntry && sgEntry.npName ? `Noble Phantasm (${sgEntry.npName})` : variant.cleanTitle;
+      return sgEntry && sgEntry.npName ? t("servantInfo.modal.npNamed", { name: sgEntry.npName }) : variant.cleanTitle;
     }
     if (slot && slot.type === "skill") {
       const override = sgEntry && sgEntry.skillNames && sgEntry.skillNames[slot.slotKey];
       if (override) {
-        const numMatch = variant.cleanTitle.match(/^Skill\s+(\d+)/i);
-        return numMatch ? `Skill ${numMatch[1]} (${override})` : `${variant.cleanTitle} (${override})`;
+        const slotNum = slot.slotNum || (variant.cleanTitle.match(/^Skill\s+(\d+)/i) || [])[1];
+        return slotNum
+          ? t("servantInfo.modal.skillNamed", { n: slotNum, name: override })
+          : `${variant.cleanTitle} (${override})`;
       }
       return variant.cleanTitle;
     }
     if (slot && slot.type === "append") {
-      return variant.cleanTitle || "Append Skills";
+      return variant.cleanTitle || t("servantInfo.modal.appendSkills");
     }
     return variant.cleanTitle;
   },
@@ -318,7 +335,7 @@ export const detailModalHeroMethods = {
     const formConfig = modalState.svt.formatted?.formConfig || modalState.svt.formConfig;
     const formRule = formConfig && formConfig[String(formIdx)];
     const allowFormName = Boolean(formRule && formRule.changeName === true);
-    const displayName = (entry && entry.name) || (allowFormName && formRule.name) || refs.baseName;
+    const displayName = resolveAscensionName(entry && entry.name) || (allowFormName && formRule.name) || refs.baseName;
     const jpName = (entry && entry.originalName) || (allowFormName && formRule.originalName) || refs.baseOriginalName;
     refs.nameEl.textContent = displayName;
     refs.jpEl.textContent = jpName;
@@ -398,12 +415,13 @@ export const detailModalHeroMethods = {
 
     meta.appendChild(badges);
 
+    const resolvedSvtName = resolveServantName(svt.id, (baseServant && baseServant.name) || svt.name || "");
     const nameEl = DOMFactory.el("div", "servant-info-name");
-    nameEl.textContent = svt.name || (baseServant && baseServant.name) || "";
+    nameEl.textContent = resolvedSvtName;
     meta.appendChild(nameEl);
 
     const jpEl = DOMFactory.el("div", "servant-info-jp");
-    if (svt.originalName && svt.originalName !== svt.name) {
+    if (svt.originalName && svt.originalName !== resolvedSvtName) {
       jpEl.textContent = svt.originalName;
     } else {
       jpEl.hidden = true;
@@ -419,7 +437,7 @@ export const detailModalHeroMethods = {
         jpEl,
         portraitEl,
         portraitFallbackEl,
-        baseName: svt.name || (baseServant && baseServant.name) || "",
+        baseName: resolvedSvtName,
         baseOriginalName: svt.originalName || "",
         baseImgSrc: imgSrc,
         titleEl: null,
@@ -618,7 +636,7 @@ export const detailModalHeroMethods = {
 
     const header = DOMFactory.el("div", "f-section-header");
     const title = DOMFactory.el("span", "f-section-title");
-    title.textContent = "Profile & Status";
+    title.textContent = t("servantInfo.modal.profileStatus");
     header.appendChild(title);
     card.appendChild(header);
     card.appendChild(DOMFactory.el("div", "f-section-separator", { "aria-hidden": "true" }));
@@ -639,11 +657,12 @@ export const detailModalHeroMethods = {
       return val;
     };
 
-    const classVal = makeRow("Class", activeForm.className || "", !hasMultipleClasses);
-    const alignVal = makeRow("Alignment", activeForm.alignment || "Unknown");
-    const subAttrVal = makeRow("Sub-Attribute", activeForm.subAttr || "Unknown");
-    const genderVal = makeRow("Gender", activeForm.gender || "Unknown");
-    const rarityVal = makeRow("Rarity", getRarityStars(activeForm.rarity));
+    const unknownLabel = t("term.gender.unknown");
+    const classVal = makeRow(t("servantInfo.modal.class"), activeForm.className || "", !hasMultipleClasses);
+    const alignVal = makeRow(t("servantInfo.modal.alignment"), activeForm.alignment || unknownLabel);
+    const subAttrVal = makeRow(t("servantInfo.modal.subAttr"), activeForm.subAttr || unknownLabel);
+    const genderVal = makeRow(t("servantInfo.modal.gender"), activeForm.gender || unknownLabel);
+    const rarityVal = makeRow(t("servantInfo.modal.rarity"), getRarityStars(activeForm.rarity));
     const paintRarity = (r) => {
       rarityVal.textContent = getRarityStars(r);
     };
@@ -659,8 +678,8 @@ export const detailModalHeroMethods = {
       statsGrid.appendChild(col);
       return numSpan;
     };
-    const hpVal = makeStatCol("HP (Base \u2022 Max)");
-    const atkVal = makeStatCol("ATK (Base \u2022 Max)");
+    const hpVal = makeStatCol(t("servantInfo.modal.hpHeader"));
+    const atkVal = makeStatCol(t("servantInfo.modal.atkHeader"));
     const paintStat = (el, base, max) => {
       const baseText = document.createTextNode(`${formatNumber(base)} / `);
       const maxStrong = DOMFactory.el("strong");
@@ -673,7 +692,7 @@ export const detailModalHeroMethods = {
 
     const deckBar = DOMFactory.el("div", "f-deck-bar");
     const deckLabel = DOMFactory.el("span", "f-table-label");
-    deckLabel.textContent = "Command Card";
+    deckLabel.textContent = t("servantInfo.modal.commandCard");
     const deckContainer = DOMFactory.el("div", "f-profile-deck-container");
     const hitsContainer = DOMFactory.el("div", "f-profile-hits-container");
     deckBar.append(deckLabel, deckContainer, hitsContainer);
@@ -709,9 +728,10 @@ export const detailModalHeroMethods = {
           modalState.heroRefs.classBadge.style.display = "";
         }
       }
-      alignVal.textContent = f.alignment || "Unknown";
-      subAttrVal.textContent = f.subAttr || "Unknown";
-      genderVal.textContent = f.gender || "Unknown";
+      const unknownLabel = t("term.gender.unknown");
+      alignVal.textContent = f.alignment || unknownLabel;
+      subAttrVal.textContent = f.subAttr || unknownLabel;
+      genderVal.textContent = f.gender || unknownLabel;
       paintRarity(f.rarity !== undefined ? f.rarity : svt.rarity);
       paintStat(hpVal, f.hpBase, f.hpMax);
       paintStat(atkVal, f.atkBase, f.atkMax);

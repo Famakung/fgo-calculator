@@ -154,6 +154,7 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
 
     const traitEntry = { traits: rawTraits };
     if (svt.optionLabels) traitEntry.optionLabels = svt.optionLabels;
+    if (svt.optionCostumeIds) traitEntry.optionCostumeIds = svt.optionCostumeIds;
     servantsTraits[id] = traitEntry;
   }
 

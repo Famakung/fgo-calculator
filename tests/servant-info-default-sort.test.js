@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 import { ServantSort } from "../src/scripts/domain.js";
+import { t } from "../src/scripts/i18n.js";
 import { ServantInfoGrid } from "../src/scripts/servant-info-grid.js";
 import { ServantSelector } from "../src/scripts/selectors/servant-selector.js";
 
@@ -31,8 +32,9 @@ test("SSR sort button markup matches the descending default (no ascending flash)
   const html = read("../src/components/tabs/ServantInfoTab.astro");
   const btn = html.match(/id="servantInfoSortDirBtn"[\s\S]*?<\/button>/)[0];
   assert.match(btn, /data-order="desc"/);
-  assert.match(btn, /aria-label="Sort descending"/);
-  assert.match(btn, /title="Sort descending"/);
+  assert.match(btn, /aria-label=\{t\("servantInfo\.sortDesc"\)\}/);
+  assert.match(btn, /title=\{t\("servantInfo\.sortDesc"\)\}/);
+  assert.equal(t("servantInfo.sortDesc"), "Sort descending");
   assert.match(btn, /&#9660;/);
 });
 

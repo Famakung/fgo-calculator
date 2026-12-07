@@ -1,6 +1,7 @@
 import os
 
 from .effect_map import TRAIT_ID_LABELS, NEGATIVE_TRAIT_LABELS, TRAIT_ICON_MAP
+from .locale import LocaleMap, LocaleTriggerMap, get_active_locale
 
 
 def trait_icon_token(trait_id) -> str:
@@ -27,26 +28,27 @@ def atomic_write_text(path, content, encoding="utf-8"):
             pass
         raise
 
-TRIGGER_INFO = {
-    "attackBeforeFunction": ("attacking", "before damage", False),
-    "attackBeforeFunctionMainOnly": ("attacking", "before damage", False),
-    "attackAfterFunction": ("attacking", "after damage", False),
-    "attackAfterFunctionMainOnly": ("attacking", "after damage", False),
-    "damageFunction": ("damaged", "", False),
-    "gutsFunction": ("Guts is activated", "", False),
-    "commandattackBeforeFunction": ("attacking", "before damage", True),
-    "commandattackBeforeFunctionMainOnly": ("attacking", "before damage", True),
-    "commandattackAfterFunction": ("attacking", "after damage", True),
-    "commandattackAfterFunctionMainOnly": ("attacking", "after damage", True),
-    "lastSelfturnprogressFunction": ("at the end of last turn", "", False),
-    "selfturnendFunction": ("each turn at turn end", "", False),
-    "selfturnstartFunction": ("each turn at turn start", "", False),
-    "entryFunction": ("entering the field", "", False),
-    "continueFunction": ("battle continues", "", False),
-    "treasureDeviceAfterFunction": ("using NP", "", False),
-    "treasureDeviceBeforeFunction": ("using NP", "", False),
-    "npattackPrevBuff": ("attacking with NP", "before damage", False),
+_TRIGGER_COMMAND_FLAGS = {
+    "attackBeforeFunction": False,
+    "attackBeforeFunctionMainOnly": False,
+    "attackAfterFunction": False,
+    "attackAfterFunctionMainOnly": False,
+    "damageFunction": False,
+    "gutsFunction": False,
+    "commandattackBeforeFunction": True,
+    "commandattackBeforeFunctionMainOnly": True,
+    "commandattackAfterFunction": True,
+    "commandattackAfterFunctionMainOnly": True,
+    "lastSelfturnprogressFunction": False,
+    "selfturnendFunction": False,
+    "selfturnstartFunction": False,
+    "entryFunction": False,
+    "continueFunction": False,
+    "treasureDeviceAfterFunction": False,
+    "treasureDeviceBeforeFunction": False,
+    "npattackPrevBuff": False,
 }
+TRIGGER_INFO = LocaleTriggerMap(_TRIGGER_COMMAND_FLAGS)
 
 AILMENT_IGNORE = {
     2729,
@@ -100,16 +102,7 @@ CARD_MAP = {
     "buster": "B",
     "quick": "Q",
 }
-CARD_NAMES = {
-    "1": "Arts",
-    "2": "Buster",
-    "3": "Quick",
-    "4": "Extra",
-    "arts": "Arts",
-    "buster": "Buster",
-    "quick": "Quick",
-    "extra": "Extra",
-}
+CARD_NAMES = LocaleMap("card_names")
 ASC_ORD = {"1": "1st", "2": "2nd", "3": "3rd", "4": "4th"}
 STRENGTH_ORDINALS = ["1st", "2nd", "3rd", "4th", "5th"]
 NP_GAIN_CARD_KEY = {
@@ -121,15 +114,7 @@ NP_GAIN_CARD_KEY = {
     "quick": "quick",
 }
 
-ATTR_LABELS = {
-    "human": "Human",
-    "sky": "Heaven",
-    "earth": "Earth",
-    "star": "Star",
-    "beast": "Beast",
-    "void": "Void",
-    "unknown": "Unknown",
-}
+ATTR_LABELS = LocaleMap("attr_labels")
 
 
 def get_card_prefix(buff):
@@ -686,29 +671,31 @@ def fmt_sub_state_label(label: str, is_singular: bool) -> str:
 
 
 def fmt_condition(turn, count, turn_end=None, extra=None):
+    loc = get_active_locale()
     parts = []
     if count > 0:
-        parts.append(f"{count} time{'s' if count > 1 else ''}")
+        parts.append(loc.phrase("time_plural" if count > 1 else "time_singular", n=count))
     if turn > 0:
         if turn_end is not None and turn_end > 0 and turn_end != turn:
-            parts.append(f"{turn}-{turn_end} turns")
+            parts.append(loc.phrase("turn_range", start=turn, end=turn_end))
         else:
-            parts.append(f"{turn} turn{'s' if turn > 1 else ''}")
+            parts.append(loc.phrase("turn_plural" if turn > 1 else "turn_singular", n=turn))
     if extra:
         parts.append(extra)
     return f"({', '.join(parts)})" if parts else ""
 
 
 def fmt_hp_cond(buff):
+    loc = get_active_locale()
     script = buff.get("script", {})
     hp_lower = script.get("HP_LOWER")
     hp_higher = script.get("HP_HIGHER")
     if hp_lower is not None:
         pct = hp_lower // 10
-        return f" while HP is {pct}%" if pct == 1 else f" while HP is {pct}% or less"
+        return loc.phrase("hp_eq" if pct == 1 else "hp_lte", pct=pct)
     if hp_higher is not None:
         pct = hp_higher // 10
-        return f" while HP is {pct}%" if pct == 100 else f" while HP is {pct}% or more"
+        return loc.phrase("hp_eq" if pct == 100 else "hp_gte", pct=pct)
     return ""
 
 

@@ -1,4 +1,6 @@
 ---
+import { t } from "../../scripts/i18n.js";
+
 interface Props {
   prefix: "servant" | "cefilter" | "ceOverlap" | "servantInfo";
   showMatchCount?: boolean;
@@ -9,51 +11,51 @@ const { prefix, showMatchCount = false, showNpFilters = false } = Astro.props;
 <div class="servant-modal" id={`${prefix}FilterModal`} role="dialog" aria-modal="true" aria-labelledby={`${prefix}FilterModalTitle`}>
   <div class="servant-modal-content">
     <div class="servant-modal-header">
-      <span class="ascension-modal-title" id={`${prefix}FilterModalTitle`}>Filter Settings</span>
-      <button class="servant-modal-close" id={`${prefix}FilterModalClose`} type="button" aria-label="Close">
+      <span class="ascension-modal-title" id={`${prefix}FilterModalTitle`} data-i18n="filter.title">{t("filter.title")}</span>
+      <button class="servant-modal-close" id={`${prefix}FilterModalClose`} type="button" aria-label={t("filter.close")} data-i18n-aria-label="filter.close">
         &#10005;
       </button>
     </div>
     <div class="cefilter-modal-body">
       <div class="cefilter-modal-section">
-        <div class="cefilter-modal-label" id={`${prefix}RarityLabel`}>Rarity</div>
+        <div class="cefilter-modal-label" id={`${prefix}RarityLabel`} data-i18n="filter.rarity">{t("filter.rarity")}</div>
         <div class="rarity-filter" id={`${prefix}RarityFilter`} role="group" aria-labelledby={`${prefix}RarityLabel`}></div>
       </div>
       <div class="cefilter-modal-divider"></div>
       <div class="cefilter-modal-section">
-        <div class="cefilter-modal-label" id={`${prefix}ClassLabel`}>Class</div>
+        <div class="cefilter-modal-label" id={`${prefix}ClassLabel`} data-i18n="filter.class">{t("filter.class")}</div>
         <div class="class-filter" id={`${prefix}ClassFilter`} role="group" aria-labelledby={`${prefix}ClassLabel`}></div>
       </div>
       <div class="cefilter-modal-divider"></div>
       <div class="cefilter-modal-section">
-        <div class="cefilter-modal-label" id={`${prefix}GroupLabel`}>Class (Group)</div>
+        <div class="cefilter-modal-label" id={`${prefix}GroupLabel`} data-i18n="filter.classGroup">{t("filter.classGroup")}</div>
         <div class="rarity-filter cefilter-modal-row" id={`${prefix}GroupFilter`} role="group" aria-labelledby={`${prefix}GroupLabel`}></div>
       </div>
       <div class="cefilter-modal-divider"></div>
       <div class="cefilter-modal-section">
-        <div class="cefilter-modal-label" id={`${prefix}AliLabel`}>Alignment (Lawful/Neutral/Chaotic)</div>
+        <div class="cefilter-modal-label" id={`${prefix}AliLabel`} data-i18n="filter.alignmentLnc">{t("filter.alignmentLnc")}</div>
         <div class="rarity-filter" id={`${prefix}AliFilter`} role="group" aria-labelledby={`${prefix}AliLabel`}></div>
       </div>
       <div class="cefilter-modal-divider"></div>
       <div class="cefilter-modal-section">
-        <div class="cefilter-modal-label" id={`${prefix}SubAliLabel`}>Alignment (Good/Balanced/Evil)</div>
+        <div class="cefilter-modal-label" id={`${prefix}SubAliLabel`} data-i18n="filter.alignmentGbe">{t("filter.alignmentGbe")}</div>
         <div class="rarity-filter" id={`${prefix}SubAliFilter`} role="group" aria-labelledby={`${prefix}SubAliLabel`}></div>
       </div>
       <div class="cefilter-modal-divider"></div>
       <div class="cefilter-modal-section">
-        <div class="cefilter-modal-label" id={`${prefix}AttrLabel`}>Sub-Attribute</div>
+        <div class="cefilter-modal-label" id={`${prefix}AttrLabel`} data-i18n="filter.subAttr">{t("filter.subAttr")}</div>
         <div class="rarity-filter" id={`${prefix}AttrFilter`} role="group" aria-labelledby={`${prefix}AttrLabel`}></div>
       </div>
       <div class="cefilter-modal-divider"></div>
       <div class="cefilter-modal-section">
-        <div class="cefilter-modal-label" id={`${prefix}GenderLabel`}>Gender</div>
+        <div class="cefilter-modal-label" id={`${prefix}GenderLabel`} data-i18n="filter.gender">{t("filter.gender")}</div>
         <div class="rarity-filter" id={`${prefix}GenderFilter`} role="group" aria-labelledby={`${prefix}GenderLabel`}></div>
       </div>
       {showMatchCount && (
         <>
           <div class="cefilter-modal-divider"></div>
           <div class="cefilter-modal-section">
-            <div class="cefilter-modal-label" id={`${prefix}MatchLabel`}>CE Bonus</div>
+            <div class="cefilter-modal-label" id={`${prefix}MatchLabel`} data-i18n="filter.ceBonus">{t("filter.ceBonus")}</div>
             <div class="ce-count-filter" id={`${prefix}MatchCount`} role="group" aria-labelledby={`${prefix}MatchLabel`}></div>
           </div>
         </>
@@ -62,12 +64,12 @@ const { prefix, showMatchCount = false, showNpFilters = false } = Astro.props;
         <>
           <div class="cefilter-modal-divider"></div>
           <div class="cefilter-modal-section">
-            <div class="cefilter-modal-label" id={`${prefix}NpTypeLabel`}>NP Type</div>
+            <div class="cefilter-modal-label" id={`${prefix}NpTypeLabel`} data-i18n="filter.npType">{t("filter.npType")}</div>
             <div class="rarity-filter" id={`${prefix}NpTypeFilter`} role="group" aria-labelledby={`${prefix}NpTypeLabel`}></div>
           </div>
           <div class="cefilter-modal-divider"></div>
           <div class="cefilter-modal-section">
-            <div class="cefilter-modal-label" id={`${prefix}NpEffectLabel`}>NP Effect</div>
+            <div class="cefilter-modal-label" id={`${prefix}NpEffectLabel`} data-i18n="filter.npEffect">{t("filter.npEffect")}</div>
             <div class="rarity-filter" id={`${prefix}NpEffectFilter`} role="group" aria-labelledby={`${prefix}NpEffectLabel`}></div>
           </div>
         </>
@@ -75,12 +77,12 @@ const { prefix, showMatchCount = false, showNpFilters = false } = Astro.props;
     </div>
     <div class="cefilter-modal-footer">
       <div class="cefilter-modal-footer-left">
-        <button type="button" class="cefilter-footer-btn" id={`${prefix}FilterDefaultBtn`}>Default</button>
-        <button type="button" class="cefilter-footer-btn" id={`${prefix}FilterSelectAllBtn`}>Select All</button>
+        <button type="button" class="cefilter-footer-btn" id={`${prefix}FilterDefaultBtn`} data-i18n="filter.default">{t("filter.default")}</button>
+        <button type="button" class="cefilter-footer-btn" id={`${prefix}FilterSelectAllBtn`} data-i18n="filter.selectAll">{t("filter.selectAll")}</button>
       </div>
       <div class="cefilter-modal-footer-right">
-        <button type="button" class="cefilter-footer-btn" id={`${prefix}FilterCancelBtn`}>Cancel</button>
-        <button type="button" class="cefilter-footer-btn cefilter-footer-btn--primary" id={`${prefix}FilterOkBtn`}>OK</button>
+        <button type="button" class="cefilter-footer-btn" id={`${prefix}FilterCancelBtn`} data-i18n="filter.cancel">{t("filter.cancel")}</button>
+        <button type="button" class="cefilter-footer-btn cefilter-footer-btn--primary" id={`${prefix}FilterOkBtn`} data-i18n="filter.ok">{t("filter.ok")}</button>
       </div>
     </div>
   </div>

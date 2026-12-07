@@ -1,4 +1,5 @@
 import { DOMFactory } from "./presentation.js";
+import { t } from "./i18n.js";
 import { ServantFilters } from "./servant-filters.js";
 import {
   CLASS_FILTERS,
@@ -19,22 +20,25 @@ import {
    so a chip is a button and carries aria-pressed, disabled and the --disabled class together. */
 export const FilterSections = {
   _setChipContent(btn, chip) {
+    const label = chip.labelKey ? t(chip.labelKey) : chip.label;
     if (chip.icon) {
       // src, never data-src: nothing promotes a deferred icon once the row sits inside a modal.
       btn.appendChild(
         DOMFactory.el("img", "", {
           src: `icons/classes/${chip.icon}.webp`,
-          alt: chip.label,
+          alt: label,
         }),
       );
     } else {
-      btn.textContent = chip.label;
+      if (chip.labelKey) btn.setAttribute("data-i18n", chip.labelKey);
+      btn.textContent = label;
     }
   },
 
   /* `className` wins, then icon / group / count decide: the CE Bonus row counts numbers, not traits, and
      the house `ce-count-btn` box is the one that sizes it. */
   chipEl(chip, isActive, isDisabled, className, isWord) {
+    const label = chip.labelKey ? t(chip.labelKey) : chip.label;
     const baseCls =
       className || (chip.icon ? "class-btn" : chip.count ? "ce-count-btn" : chip.group ? "ce-group-btn" : "rarity-btn");
     const wordModifier = !className && (isWord || chip.word) ? " rarity-btn--word" : "";
@@ -42,7 +46,8 @@ export const FilterSections = {
     const disabledModifier = isDisabled ? " " + baseCls + "--disabled" : "";
     const btn = DOMFactory.el("button", baseCls + wordModifier + activeModifier + disabledModifier, {
       type: "button",
-      title: chip.label,
+      title: label,
+      ...(chip.labelKey ? { "data-i18n-title": chip.labelKey } : {}),
     });
     btn.setAttribute("aria-pressed", String(isActive));
     btn.dataset.traitId = chip.id === null || chip.id === undefined ? String(chip.value) : chip.id;
@@ -173,7 +178,13 @@ export const FilterModalController = {
   _renderClassAndGroupRows(prefix, filterState, toggle, p, opts) {
     const scope = ServantFilters.rowScope(filterState.groupClassFilters, opts.lockedClasses);
     const isLocked = (c) => Boolean(opts.lockedClasses) && !c.classes.some((id) => opts.lockedClasses.includes(id));
-    const groupChips = CLASS_GROUPS.map((g) => ({ id: g.key, label: g.label, group: true, classes: g.classes }));
+    const groupChips = CLASS_GROUPS.map((g) => ({
+      id: g.key,
+      label: g.label,
+      labelKey: g.labelKey,
+      group: true,
+      classes: g.classes,
+    }));
     const allClasses = [...CLASS_FILTERS.standard, ...CLASS_FILTERS.extra];
 
     FilterSections.renderRow(
