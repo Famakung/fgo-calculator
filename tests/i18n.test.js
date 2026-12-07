@@ -229,6 +229,10 @@ test("th locale translates Mash (800100) overrides and annotates Thai Rank Up di
     assert.equal(t("servantInfo.capture.saveNp"), "บันทึกโฮกุเป็นรูปภาพ");
     assert.equal(t("filter.title"), "ตั้งค่าตัวกรอง");
     assert.equal(t("term.align.lawful"), "ระเบียบ");
+    assert.equal(t("term.align.neutral"), "กลาง");
+    assert.equal(t("term.align.balanced"), "สมดุล");
+    assert.equal(t("filter.alignmentLnc"), "คุณลักษณะ (ระเบียบ/กลาง/โกลาหล)");
+    assert.equal(t("filter.alignmentGbe"), "คุณลักษณะ (ดี/สมดุล/ชั่วร้าย)");
     assert.equal(t("term.class.saber"), "Saber");
     const annotated = annotateRankUpEffects([
       [
