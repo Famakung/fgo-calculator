@@ -86,7 +86,7 @@
     "trait_non_servant": "ไม่ใช่เซอร์แวนต์",
     "trait_animal": "สัตว์",
     "servants_with_trait": "เซอร์แวนต์ที่มี {trait}",
-    "servants_with_attr": "เซอร์แวนต์คุณสมบัติ{trait}",
+    "servants_with_attr": "เซอร์แวนต์{trait}",
     "from_target_fallback": "จาก{target}",
     "np_scope_support": "สนับสนุน",
     "np_class_servant_with": "เซอร์แวนต์คลาส {cls} พร้อม {other}",
