@@ -95,6 +95,7 @@ summary: "Specifies the Servant Info tab architecture, the Python static convert
   3. Full-catalog sanity scan across `public/servant_info/*.json`: assert 0 `"https://"` URLs, 0 `"[unknown"` tokens, 0 lowercase effect starts, and 0 `"Increase Charge"` / `"Decrease Charge for yourself"` leaks.
   4. UI/JS/CSS validation: `npm run lint`, `npm run test`, `npm run build`, `npm run check:build`, `npm run data:validate`.
 - **Offline Effect Lookup (`tools/query_effect.py`)**: Inspect raw Atlas skill/NP functions (`--svt`, `--name`, `--skill`, `--func`, `--buff`, `--kind`, `--fmt`) and formatted display text (`--text`) locally via `tools/query_effect.py`, which auto-caches `.cache/atlas/effects.db` (SQLite, ~9 MB, auto-rebuilt on source mtime change) with compact deduplicated `svals` (`--full-svals` for all 10 levels). Never fetch Atlas API or read `.cache/atlas/nice_servant_lore_lang_en.json` (100 MB) directly, and never run plain `rg` content mode on minified `public/servant_info/*.json` (use `--text` or `rg -l`).
+- **Layer-2 Multi-Form Overrides & Servant 001 (`th/servants/800100.json`)**: `apply_servant_override()` and `i18n_tool.py extract/preview` support `profile.forms` (`alignment`, `subAttr`, `gender`, `hits`), tier `metaLines`, `forms[i].name`/`metaLines`, and `forms[i].options[j]` (`name`, `metaLines`, `effects`); `i18n_tool.py extract` also embeds `jpRef` (`originalName`, `ruby`, `detail`, costumes, Bond CEs) as translator reference metadata; `build_servant_info_payload(lang=None)` inherits the active `use_locale(...)` context; `detail-modal-combat.js` routes form pills through `getFormDisplayLabel(sf)` and `effect-diff.js` uses `TH_DIFF_PATTERNS` (`duration`, `target`, `value`, `turn`, `time`) for Thai `[▲1]` Rank-Up diffing, demonstrated end-to-end on Mash Kyrielight (`800100`) with JP-grounded full names and effects.
 
 ## Key Files, Symbols & Tests
 
@@ -111,6 +112,7 @@ summary: "Specifies the Servant Info tab architecture, the Python static convert
 - [[zero-commit-data-pipeline|Zero-Commit Data Pipeline]] ([Zero-Commit Data Pipeline](../concepts/zero-commit-data-pipeline.md)) — CI caches, `ensure_data.js`, and lossless WebP sync steps
 - [[data-schemas-and-traits|Data Schemas and Traits]] ([Data Schemas and Traits](../references/data-schemas-and-traits.md)) — trait IDs, ascension diffs, and asset paths
 - [[security-and-dom-safety|Security and DOM Safety]] ([Security and DOM Safety](../concepts/security-and-dom-safety.md)) — Trusted Types compliance in `#servantInfoModal`
+- [[thai-translation-guide|Thai Translation Guide]] ([Thai Translation Guide](../references/thai-translation-guide.md)) — two-layer Thai manual translation workflow, JP accuracy rules, and Mash `800100` glossary
 
 ## Sources
 

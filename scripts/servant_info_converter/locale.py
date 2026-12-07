@@ -309,6 +309,24 @@ def apply_servant_override(
         if isinstance(profile, dict):
             profile["name"] = name_ov
 
+    profile_ov = override.get("profile")
+    if isinstance(profile_ov, dict):
+        p_forms_ov = profile_ov.get("forms")
+        p_forms = ((payload.get("formatted") or {}).get("profile") or {}).get("forms")
+        if isinstance(p_forms_ov, dict) and isinstance(p_forms, list):
+            for f_idx_str, f_ov in p_forms_ov.items():
+                if not isinstance(f_ov, dict) or not str(f_idx_str).isdigit():
+                    continue
+                f_idx = int(f_idx_str)
+                if not (0 <= f_idx < len(p_forms)):
+                    continue
+                pf = p_forms[f_idx]
+                for field in ("alignment", "subAttr", "gender"):
+                    val = _pick_override_text(f_ov.get(field), lang)
+                    if val is not None:
+                        pf[field] = val
+                _apply_effects_override(pf.get("hits"), f_ov.get("hits"), lang)
+
     slots_ov = override.get("slots")
     if isinstance(slots_ov, dict):
         for slot in (payload.get("formatted") or {}).get("slots") or []:
@@ -326,6 +344,7 @@ def apply_servant_override(
                 cd_ov = _pick_override_text(tier_ov.get("cooldown"), lang)
                 if cd_ov is not None:
                     variant["cooldown"] = cd_ov
+                _apply_effects_override(variant.get("metaLines"), tier_ov.get("metaLines"), lang)
                 _apply_effects_override(variant.get("effects"), tier_ov.get("effects"), lang)
 
                 forms_ov = tier_ov.get("forms")
@@ -338,6 +357,9 @@ def apply_servant_override(
                         if not (0 <= f_idx < len(forms)):
                             continue
                         form_obj = forms[f_idx]
+                        f_name = _pick_override_text(f_ov.get("name"), lang)
+                        if f_name is not None:
+                            form_obj["name"] = f_name
                         f_title = _pick_override_text(f_ov.get("title"), lang)
                         if f_title is not None:
                             form_obj["cleanTitle"] = f_title
@@ -345,6 +367,7 @@ def apply_servant_override(
                         f_cd = _pick_override_text(f_ov.get("cooldown"), lang)
                         if f_cd is not None:
                             form_obj["cooldown"] = f_cd
+                        _apply_effects_override(form_obj.get("metaLines"), f_ov.get("metaLines"), lang)
                         _apply_effects_override(form_obj.get("effects"), f_ov.get("effects"), lang)
                         opts_ov = f_ov.get("options")
                         opts = form_obj.get("options")
@@ -354,8 +377,13 @@ def apply_servant_override(
                                     continue
                                 o_idx = int(o_idx_str)
                                 if 0 <= o_idx < len(opts):
+                                    opt_obj = opts[o_idx]
+                                    o_name = _pick_override_text(o_ov.get("name"), lang)
+                                    if o_name is not None:
+                                        opt_obj["name"] = o_name
+                                    _apply_effects_override(opt_obj.get("metaLines"), o_ov.get("metaLines"), lang)
                                     _apply_effects_override(
-                                        opts[o_idx].get("effects"),
+                                        opt_obj.get("effects"),
                                         o_ov.get("effects"),
                                         lang,
                                     )

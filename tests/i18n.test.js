@@ -69,14 +69,14 @@ test("loadLocale('th') and switchLanguage() notify listeners and restore EN", as
 
 test("ServantData.refreshLocale() updates servant names and _search on language switch", () => {
   try {
-    registerLocale("th", {
+    registerLocale("th_refresh", {
       overrides: { servants: { 100100: "อาเธอเรีย" } },
     });
     ServantData.load({
       100100: { name: "Altria Pendragon", collectionNo: 2, np: [], traits: [] },
     });
     assert.equal(ServantData.byId.get("100100").name, "Altria Pendragon");
-    setLanguage("th");
+    setLanguage("th_refresh");
     ServantData.refreshLocale();
     const svt = ServantData.byId.get("100100");
     assert.equal(svt.name, "อาเธอเรีย");
@@ -157,9 +157,9 @@ test("scripts/translations.py is removed and Astro templates import i18n.js", ()
 
 test("getServantInfoUrl, <<...>> scaling, cleanMarkdownLine, and pre-annotated Rank Up pass-through", () => {
   try {
-    registerLocale("th", { messages: {} });
-    setLanguage("th");
-    assert.equal(getServantInfoUrl("100100"), "servant_info_th/100100.json");
+    registerLocale("th_url", { messages: {} });
+    setLanguage("th_url");
+    assert.equal(getServantInfoUrl("100100"), "servant_info_th_url/100100.json");
   } finally {
     setLanguage("en");
   }
@@ -209,5 +209,50 @@ test("getServantInfoUrl, <<...>> scaling, cleanMarkdownLine, and pre-annotated R
     assert.ok(em.children.some((c) => c.tagName === "IMG" && c.attributes.src === "buff_icons/bufficon_300.webp"));
   } finally {
     globalThis.document = prevDoc;
+  }
+});
+
+test("th locale translates Mash (800100) overrides and annotates Thai Rank Up diffs", async () => {
+  try {
+    await loadLocale("th");
+    setLanguage("th");
+    assert.equal(resolveServantName("800100", "Mash Kyrielight"), "มาชู คิริเอไลท์");
+    assert.equal(resolveCostumeLabel("800150", "Ortinax (Refurbished)"), "Ortinax (รุ่นปรับปรุง)");
+    assert.equal(resolveCostumeLabel("800190", "Paladin"), "Paladin");
+    assert.equal(resolveOptionLabel("All Ascensions"), "ทุกขั้นจุติใหม่");
+    assert.equal(resolveOptionLabel("Spiritron Dress: Paladin"), "อาภรณ์วิญญาณ: Paladin");
+    assert.equal(resolveOptionLabel("When loaded with the Holy Sword"), "ขณะบรรจุดาบศักดิ์สิทธิ์");
+    assert.equal(t("servantInfo.modal.bondCeTitle", { names: "A" }), "พิธีภัณฑ์สายสัมพันธ์ (A)");
+    assert.equal(t("servantInfo.modal.appendSkills"), "Append Skill");
+    assert.equal(t("servantInfo.modal.np"), "สมบัติวีรชน");
+    assert.equal(t("servantInfo.modal.expendStars", { n: 10 }), "ใช้ดาวคริติคอล 10 ดวง");
+    assert.equal(t("servantInfo.capture.saveNp"), "บันทึกสมบัติวีรชนเป็นรูปภาพ");
+    assert.equal(t("filter.title"), "ตั้งค่าตัวกรอง");
+    assert.equal(t("term.align.lawful"), "ระเบียบ");
+    assert.equal(t("term.class.saber"), "Saber");
+    const annotated = annotateRankUpEffects([
+      [
+        "เพิ่มพลังป้องกัน {{icon:bufficon_301}} 10-15% (3 เทิร์น) ให้พันธมิตรทั้งหมด",
+        "ได้รับดาวคริติคอล 10 ดวง",
+        "ลด HP ของตนเองลง 2500-500 หน่วย [Demerit]",
+        "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} 100-1000 หน่วย (3 เทิร์น) ให้พันธมิตรทั้งหมด",
+      ],
+      [
+        "เพิ่มพลังป้องกัน {{icon:bufficon_301}} 15-20% (3 เทิร์น) ให้พันธมิตรทั้งหมด",
+        "ได้รับดาวคริติคอล 20 ดวง",
+        "ลด HP ของตนเองลง 1500-500 หน่วย [Demerit]",
+        "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} 1000-2000 หน่วย (3 เทิร์น) ให้พันธมิตรทั้งหมด",
+        "ลดพลังป้องกัน 10% (3 เทิร์น) ใส่ศัตรูทั้งหมด",
+      ],
+    ]);
+    assert.deepEqual(annotated, [
+      "เพิ่มพลังป้องกัน {{icon:bufficon_301}} 15-20% [▲1] (3 เทิร์น) ให้พันธมิตรทั้งหมด",
+      "ได้รับดาวคริติคอล 20 [▲1] ดวง",
+      "ลด HP ของตนเองลง 1500-500 [▲1] หน่วย [Demerit]",
+      "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} 1000-2000 [▲1] หน่วย (3 เทิร์น) ให้พันธมิตรทั้งหมด",
+      "ลดพลังป้องกัน 10% (3 เทิร์น) ใส่ศัตรูทั้งหมด [▲1]",
+    ]);
+  } finally {
+    setLanguage("en");
   }
 });

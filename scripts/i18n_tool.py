@@ -231,6 +231,7 @@ def cmd_preview(lang: str, svt_query: str, atlas_dir: Path) -> int:
             skill_by_id=skill_by_id,
             equip_by_id=equip_by_id,
             equip_na_names=equip_na_names,
+            lang=lang,
         )
 
     print(f"[{lang}] {payload['name']} (ID: {payload['id']}, No.{payload['collectionNo']})")
@@ -247,9 +248,18 @@ def cmd_preview(lang: str, svt_query: str, atlas_dir: Path) -> int:
                 print(f"    * {e}")
             for fi, form in enumerate(tv.get("forms") or []):
                 fcd = f" ({form['cooldown']})" if form.get("cooldown") else ""
-                print(f"    Form {fi} [{form.get('label', '')}]: {form.get('cleanTitle') or ''}{fcd}")
+                fname = form.get("name") or form.get("cleanTitle") or ""
+                print(f"    Form {fi} [{form.get('label', '')}]: {fname}{fcd}")
+                if form.get("metaLines"):
+                    print(f"      Meta: {' | '.join(form['metaLines'])}")
                 for e in form.get("effects") or []:
                     print(f"      * {e}")
+                for oi, opt in enumerate(form.get("options") or []):
+                    print(f"      Option {oi} [{opt.get('label', '')}]: {opt.get('name') or ''}")
+                    if opt.get("metaLines"):
+                        print(f"        Meta: {' | '.join(opt['metaLines'])}")
+                    for e in opt.get("effects") or []:
+                        print(f"        * {e}")
     return 0
 
 
@@ -269,6 +279,69 @@ def _merge_effects_list(en_effects: list, existing_list: Any, lang: str) -> List
         prev = old[i] if i < len(old) else None
         out.append(_merge_pair(text, prev, lang))
     return out
+
+
+def _build_jp_ref(svt: dict, en_payload: dict, equip_by_id: Optional[dict]) -> Dict[str, Any]:
+    costumes = {}
+    for cid, c in ((svt.get("profile") or {}).get("costume") or {}).items():
+        costumes[str(cid)] = {"jp": c.get("name", ""), "en": c.get("shortName", "")}
+
+    skills = [
+        {
+            "id": sk.get("id"),
+            "num": sk.get("num"),
+            "priority": sk.get("priority"),
+            "en": sk.get("name", ""),
+            "jp": sk.get("originalName", ""),
+            "detail": sk.get("detail", ""),
+        }
+        for sk in (svt.get("skills") or [])
+    ]
+
+    nps = [
+        {
+            "id": np.get("id"),
+            "num": np.get("num"),
+            "priority": np.get("priority"),
+            "en": np.get("name", ""),
+            "jp": np.get("originalName", ""),
+            "ruby": np.get("ruby", ""),
+            "detail": np.get("detail", ""),
+        }
+        for np in (svt.get("noblePhantasms") or [])
+        if np.get("detail") != "不明"
+    ]
+
+    class_passive = [
+        {"en": sk.get("name", ""), "jp": sk.get("originalName", ""), "detail": sk.get("detail", "")}
+        for sk in (svt.get("classPassive") or [])
+    ]
+
+    append_passive = []
+    for ap in svt.get("appendPassive") or []:
+        sk = ap.get("skill") or {}
+        append_passive.append({"en": sk.get("name", ""), "jp": sk.get("originalName", ""), "detail": sk.get("detail", "")})
+
+    bond_ces = {}
+    if isinstance(equip_by_id, dict):
+        for ce in en_payload.get("bondCEs") or []:
+            eq = equip_by_id.get(int(ce["id"]))
+            if eq:
+                bond_ces[str(ce["id"])] = {
+                    "en": eq.get("name", ""),
+                    "jp": eq.get("originalName", ""),
+                    "detail": ((eq.get("skills") or [{}])[0]).get("detail", ""),
+                }
+
+    return {
+        "name": svt.get("originalName", ""),
+        "costumes": costumes,
+        "skills": skills,
+        "noblePhantasms": nps,
+        "classPassive": class_passive,
+        "appendPassive": append_passive,
+        "bondCEs": bond_ces,
+    }
 
 
 def cmd_extract(lang: str, svt_query: str, atlas_dir: Path) -> int:
@@ -299,8 +372,26 @@ def cmd_extract(lang: str, svt_query: str, atlas_dir: Path) -> int:
         "id": en_payload["id"],
         "collectionNo": en_payload["collectionNo"],
         "name": _merge_pair(en_payload["name"], existing.get("name"), lang),
-        "slots": {},
     }
+
+    en_p_forms = ((en_payload.get("formatted") or {}).get("profile") or {}).get("forms") or []
+    if en_p_forms:
+        ex_prof = existing.get("profile") if isinstance(existing.get("profile"), dict) else {}
+        ex_p_forms = ex_prof.get("forms") if isinstance(ex_prof.get("forms"), dict) else {}
+        p_forms_obj: Dict[str, Any] = {}
+        for pfi, pf in enumerate(en_p_forms):
+            ex_pf = ex_p_forms.get(str(pfi)) if isinstance(ex_p_forms.get(str(pfi)), dict) else {}
+            pf_obj: Dict[str, Any] = {
+                "alignment": _merge_pair(pf.get("alignment") or "", ex_pf.get("alignment"), lang),
+                "subAttr": _merge_pair(pf.get("subAttr") or "", ex_pf.get("subAttr"), lang),
+                "gender": _merge_pair(pf.get("gender") or "", ex_pf.get("gender"), lang),
+            }
+            if pf.get("hits"):
+                pf_obj["hits"] = _merge_effects_list(pf["hits"], ex_pf.get("hits"), lang)
+            p_forms_obj[str(pfi)] = pf_obj
+        out["profile"] = {"forms": p_forms_obj}
+
+    out["slots"] = {}
 
     ex_slots = existing.get("slots") if isinstance(existing.get("slots"), dict) else {}
     for slot in (en_payload.get("formatted") or {}).get("slots") or []:
@@ -314,6 +405,8 @@ def cmd_extract(lang: str, svt_query: str, atlas_dir: Path) -> int:
             }
             if tv.get("cooldown"):
                 tier_obj["cooldown"] = _merge_pair(tv["cooldown"], ex_tier.get("cooldown"), lang)
+            if tv.get("metaLines"):
+                tier_obj["metaLines"] = _merge_effects_list(tv["metaLines"], ex_tier.get("metaLines"), lang)
             if tv.get("effects"):
                 tier_obj["effects"] = _merge_effects_list(tv["effects"], ex_tier.get("effects"), lang)
             if tv.get("forms"):
@@ -322,12 +415,32 @@ def cmd_extract(lang: str, svt_query: str, atlas_dir: Path) -> int:
                 for fi, form in enumerate(tv["forms"]):
                     ex_form = ex_forms.get(str(fi)) if isinstance(ex_forms.get(str(fi)), dict) else {}
                     f_obj: Dict[str, Any] = {}
+                    if form.get("name"):
+                        f_obj["name"] = _merge_pair(form["name"], ex_form.get("name"), lang)
                     if form.get("cleanTitle"):
                         f_obj["title"] = _merge_pair(form["cleanTitle"], ex_form.get("title"), lang)
                     if form.get("cooldown"):
                         f_obj["cooldown"] = _merge_pair(form["cooldown"], ex_form.get("cooldown"), lang)
+                    if form.get("metaLines"):
+                        f_obj["metaLines"] = _merge_effects_list(form["metaLines"], ex_form.get("metaLines"), lang)
                     if form.get("effects"):
                         f_obj["effects"] = _merge_effects_list(form["effects"], ex_form.get("effects"), lang)
+                    if form.get("options"):
+                        ex_opts = ex_form.get("options") if isinstance(ex_form.get("options"), dict) else {}
+                        opts_obj: Dict[str, Any] = {}
+                        for oi, opt in enumerate(form["options"]):
+                            ex_opt = ex_opts.get(str(oi)) if isinstance(ex_opts.get(str(oi)), dict) else {}
+                            o_obj: Dict[str, Any] = {}
+                            if opt.get("name"):
+                                o_obj["name"] = _merge_pair(opt["name"], ex_opt.get("name"), lang)
+                            if opt.get("metaLines"):
+                                o_obj["metaLines"] = _merge_effects_list(
+                                    opt["metaLines"], ex_opt.get("metaLines"), lang
+                                )
+                            if opt.get("effects"):
+                                o_obj["effects"] = _merge_effects_list(opt["effects"], ex_opt.get("effects"), lang)
+                            opts_obj[str(oi)] = o_obj
+                        f_obj["options"] = opts_obj
                     forms_obj[str(fi)] = f_obj
                 tier_obj["forms"] = forms_obj
             slot_obj[str(tk)] = tier_obj
@@ -347,6 +460,7 @@ def cmd_extract(lang: str, svt_query: str, atlas_dir: Path) -> int:
         out["bondCEs"] = ces_obj
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    out["jpRef"] = _build_jp_ref(svt, en_payload, equip_by_id)
     out_path.write_text(json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"Extracted {out_path.relative_to(ROOT)}")
     return 0

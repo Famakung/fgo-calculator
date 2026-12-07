@@ -515,7 +515,7 @@ export const detailModalCombatMethods = {
       this._renderFormSelectorButtons(
         formBar,
         servantForms.map((sf) => ({
-          label: sf.label,
+          label: getFormDisplayLabel(sf),
           formIdx: sf.index,
           formLabel: sf.label,
           active: sf.index === currentFormIdx,
@@ -755,7 +755,7 @@ export const detailModalCombatMethods = {
       this._renderFormSelectorButtons(
         formBar,
         servantForms.map((sf) => ({
-          label: sf.label,
+          label: getFormDisplayLabel(sf),
           formIdx: sf.index,
           formLabel: sf.label,
           active: sf.index === currentFormIdx,

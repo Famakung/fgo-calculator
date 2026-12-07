@@ -572,9 +572,18 @@ def build_servant_info_payload(
     name_overrides: Optional[Dict[str, str]] = None,
     equip_by_id: Optional[Dict[int, dict]] = None,
     equip_na_names: Optional[Dict[str, str]] = None,
-    lang: str = "en",
+    lang: Optional[str] = None,
 ) -> dict:
     """Build the static per-servant JSON payload without external URLs or raw markdown."""
+    if lang is None:
+        return _build_servant_info_payload_impl(
+            data,
+            svt_by_id=svt_by_id,
+            skill_by_id=skill_by_id,
+            name_overrides=name_overrides,
+            equip_by_id=equip_by_id,
+            equip_na_names=equip_na_names,
+        )
     with use_locale(lang):
         return _build_servant_info_payload_impl(
             data,

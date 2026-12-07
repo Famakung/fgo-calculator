@@ -222,12 +222,15 @@ function maskQuotedInner(line) {
  * Normalize an effect line into a comparison signature across Rank Up tiers.
  */
 export function normalizeEffectSignature(line) {
+  const custom = getEffectDiffPatterns();
+  const durationRe = (custom && custom.duration) || /\([^)]*(?:turn|time)[^)]*\)/gi;
+  const targetRe = (custom && custom.target) || TARGET_PHRASE_REGEX;
   return maskQuotedInner(line)
     .replace(/\{\{icon:[A-Za-z0-9_-]+\}\}/g, "")
     .replace(/\[Demerit\]/gi, "")
-    .replace(/\([^)]*(?:turn|time)[^)]*\)/gi, "(#D)")
+    .replace(durationRe, "(#D)")
     .replace(/\b\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?%?/g, "#N")
-    .replace(TARGET_PHRASE_REGEX, "#T")
+    .replace(targetRe, "#T")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();

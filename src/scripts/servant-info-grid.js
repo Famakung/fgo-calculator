@@ -69,7 +69,7 @@ export const ServantInfoGrid = {
       }
       const detailModal = document.getElementById("servantInfoModal");
       if (detailModal?.classList.contains("open") && this._modalState?.baseServant) {
-        void this._openDetailModal(this._modalState.baseServant);
+        void this._openDetailModal(this._modalState.baseServant, this._modalOpener, { preserveOpen: true });
       }
     });
     this.render();
@@ -465,29 +465,36 @@ export const ServantInfoGrid = {
     return this._detailHelpers;
   },
 
-  async _openDetailModal(servant, openerEl) {
+  async _openDetailModal(servant, openerEl, { preserveOpen = false } = {}) {
     const modal = document.getElementById("servantInfoModal");
     const titleEl = document.getElementById("servantInfoModalTitle");
     const bodyEl = document.getElementById("servantInfoModalBody");
     if (!modal || !bodyEl) return;
 
-    this._modalOpener = openerEl || document.activeElement;
+    const keepOpen = Boolean(preserveOpen && modal.classList.contains("open"));
+    const prevFormIdx = keepOpen ? this._modalState?.activeFormIndex || 0 : 0;
+    const prevScrollTop = keepOpen ? bodyEl.scrollTop : 0;
+    if (!keepOpen) {
+      this._modalOpener = openerEl || document.activeElement;
+    }
     const reqId = ++this._activeRequestId;
     const noStr = formatServantNo(servant.collectionNo, servant.id);
 
     if (titleEl) titleEl.textContent = `${noStr} ${servant.name}`;
 
-    const loadingEl = DOMFactory.el("div", "servant-info-loading");
-    loadingEl.textContent = t("servantInfo.loading", { name: servant.name });
-    bodyEl.replaceChildren(loadingEl);
-    if (!isTabStylesheetLoaded("modals")) {
-      await loadTabStylesheet("modals");
-      if (reqId !== this._activeRequestId) return;
-    }
-    modal.classList.add("open");
+    if (!keepOpen) {
+      const loadingEl = DOMFactory.el("div", "servant-info-loading");
+      loadingEl.textContent = t("servantInfo.loading", { name: servant.name });
+      bodyEl.replaceChildren(loadingEl);
+      if (!isTabStylesheetLoaded("modals")) {
+        await loadTabStylesheet("modals");
+        if (reqId !== this._activeRequestId) return;
+      }
+      modal.classList.add("open");
 
-    const closeBtn = document.getElementById("servantInfoModalClose");
-    if (closeBtn) closeBtn.focus();
+      const closeBtn = document.getElementById("servantInfoModalClose");
+      if (closeBtn) closeBtn.focus();
+    }
 
     const svtId = String(servant.id);
     const lang = getLanguage();
@@ -510,6 +517,12 @@ export const ServantInfoGrid = {
       this._cacheSet(cacheKey, data);
       if (reqId !== this._activeRequestId || !modal.classList.contains("open")) return;
       this._renderDetailModal(data, servant, bodyEl, titleEl);
+      if (keepOpen) {
+        if (prevFormIdx > 0 && this._modalState?.servantForms?.some((f) => f.index === prevFormIdx)) {
+          this._syncAllCardsToForm(this._modalState, prevFormIdx, true);
+        }
+        bodyEl.scrollTop = prevScrollTop;
+      }
     } catch (_err) {
       if (reqId !== this._activeRequestId || !modal.classList.contains("open")) return;
       await this._ensureDetailModalLoaded().catch(() => {});
@@ -559,6 +572,7 @@ export const ServantInfoGrid = {
     const formConfig = formatted.formConfig || svt.formConfig || null;
     const modalState = {
       svt,
+      baseServant,
       displayName,
       activeFormIndex: 0,
       servantForms: null,

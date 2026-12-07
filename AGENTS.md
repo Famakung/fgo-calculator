@@ -9,7 +9,7 @@ FGO Calculator: Astro static site (Astro 7 + Vite 8/Rolldown), deployed to GitHu
 Read only the matched `.wiki/wiki/` article for your task instead of loading whole docs or traversing `_index.md` hops:
 
 - **Concepts** (`.wiki/wiki/concepts/`): `architecture-and-bundling.md`, `security-and-dom-safety.md`, `zero-commit-data-pipeline.md`
-- **References** (`.wiki/wiki/references/`): `code-style-and-conventions.md`, `data-schemas-and-traits.md`, `atlas-academy-fetch-reference.md`
+- **References** (`.wiki/wiki/references/`): `code-style-and-conventions.md`, `data-schemas-and-traits.md`, `atlas-academy-fetch-reference.md`, `thai-translation-guide.md`
 - **Topics** (`.wiki/wiki/topics/`): `bond-gain-ce-and-filters.md`, `bond-calculator.md`, `servant-info-system.md`, `event-shop-calculator.md`, `project-history-and-decisions.md`
 
 ## The rules that break the site if ignored

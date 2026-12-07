@@ -119,6 +119,144 @@ class ConverterLocaleTests(unittest.TestCase):
         self.assertEqual(payload["bondCEs"][0]["name"], "มงกุฎแห่งดวงดาว")
         self.assertEqual(payload["bondCEs"][0]["effects"][0], "Increase ATK by 15%")
 
+    def test_apply_servant_override_forms_options_and_profile(self):
+        from scripts.servant_info_converter.locale import load_servant_override
+
+        payload = {
+            "id": 800100,
+            "name": "Mash Kyrielight",
+            "formatted": {
+                "profile": {
+                    "name": "Mash Kyrielight",
+                    "forms": [
+                        {
+                            "alignment": "Lawful-Good",
+                            "subAttr": "Earth",
+                            "gender": "Female",
+                            "hits": ["Buster 1 Hit"],
+                        }
+                    ],
+                },
+                "slots": [
+                    {
+                        "slotKey": "np_1",
+                        "variantsByTier": {
+                            "0": {
+                                "rawTitle": "Noble Phantasm",
+                                "cleanTitle": "Noble Phantasm",
+                                "metaLines": ["Arts Special"],
+                                "forms": [
+                                    {
+                                        "name": "Lord Chaldeas",
+                                        "metaLines": ["Arts Special"],
+                                        "effects": ["Increase DEF"],
+                                        "options": [
+                                            {
+                                                "name": "Rayproof Kyrielight",
+                                                "metaLines": ["Buster AOE 5 Hits"],
+                                                "effects": ["Remove Buffs"],
+                                            }
+                                        ],
+                                    }
+                                ],
+                            }
+                        },
+                    }
+                ],
+            },
+        }
+        override = {
+            "profile": {
+                "forms": {
+                    "0": {
+                        "alignment": {"en": "Lawful-Good", "th": "เคร่งครัด-ดี"},
+                        "subAttr": {"en": "Earth", "th": "โลก"},
+                        "gender": {"en": "Female", "th": "หญิง"},
+                        "hits": [{"en": "Buster 1 Hit", "th": "Buster 1 ฮิต"}],
+                    }
+                }
+            },
+            "slots": {
+                "np_1": {
+                    "0": {
+                        "metaLines": [{"en": "Arts Special", "th": "Arts พิเศษ"}],
+                        "forms": {
+                            "0": {
+                                "name": {"en": "Lord Chaldeas", "th": "ลอร์ด คาลเดียส"},
+                                "metaLines": [{"en": "Arts Special", "th": "Arts พิเศษ"}],
+                                "effects": [{"en": "Increase DEF", "th": "เพิ่ม DEF"}],
+                                "options": {
+                                    "0": {
+                                        "name": {"en": "Rayproof Kyrielight", "th": "เรย์พรูฟ คิริเอไลท์"},
+                                        "metaLines": [{"en": "Buster AOE 5 Hits", "th": "Buster โจมตีหมู่ 5 ฮิต"}],
+                                        "effects": [{"en": "Remove Buffs", "th": "ลบบัฟ"}],
+                                    }
+                                },
+                            }
+                        },
+                    }
+                }
+            },
+        }
+        apply_servant_override(payload, override, lang="th")
+        pf = payload["formatted"]["profile"]["forms"][0]
+        self.assertEqual(pf["alignment"], "เคร่งครัด-ดี")
+        self.assertEqual(pf["hits"][0], "Buster 1 ฮิต")
+        v0 = payload["formatted"]["slots"][0]["variantsByTier"]["0"]
+        self.assertEqual(v0["metaLines"][0], "Arts พิเศษ")
+        self.assertEqual(v0["forms"][0]["name"], "ลอร์ด คาลเดียส")
+        self.assertEqual(v0["forms"][0]["options"][0]["name"], "เรย์พรูฟ คิริเอไลท์")
+        self.assertEqual(v0["forms"][0]["options"][0]["effects"][0], "ลบบัฟ")
+
+        mash_ov = load_servant_override("th", 800100)
+        self.assertIsInstance(mash_ov, dict)
+        self.assertEqual(mash_ov["name"]["th"], "มาชู คิริเอไลท์")
+        self.assertEqual(mash_ov["jpRef"]["name"], "マシュ・キリエライト")
+        self.assertEqual(mash_ov["slots"]["passive_1"]["0"]["title"]["th"], "สกิลประจำคลาส")
+        self.assertEqual(mash_ov["slots"]["append_1"]["0"]["title"]["th"], "Append Skill")
+        self.assertTrue(mash_ov["slots"]["np_1"]["0"]["forms"]["0"]["name"]["th"].startswith("Lord Chaldeas — "))
+        self.assertIn("ครรลองมนุษยชาติ", mash_ov["slots"]["np_1"]["0"]["forms"]["0"]["name"]["th"])
+        self.assertIn(
+            "เมื่อมีศัตรูที่มีคุณสมบัติ [ภัยคุกคามต่อมนุษยชาติ] อยู่ในสนาม",
+            mash_ov["slots"]["np_1"]["0"]["forms"]["2"]["options"]["0"]["effects"][4]["th"],
+        )
+
+    def test_export_all_servant_info_respects_lang(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from scripts.servant_info_converter.export_servant_info import export_all_servant_info
+
+        mash_stub = {
+            "id": 800100,
+            "collectionNo": 1,
+            "name": "Mash Kyrielight",
+            "originalName": "マシュ・キリエライト",
+            "className": "shielder",
+            "type": "normal",
+            "flag": "normal",
+            "rarity": 4,
+            "cost": 0,
+            "hpBase": 2060,
+            "hpMax": 11516,
+            "atkBase": 1455,
+            "atkMax": 7815,
+            "cards": ["arts", "arts", "buster", "buster", "quick"],
+            "hitsDistribution": {"buster": [1], "arts": [2], "quick": [2], "extra": [3]},
+            "skills": [],
+            "noblePhantasms": [],
+            "classPassive": [],
+            "appendPassive": [],
+            "extraAssets": {},
+            "ascensionAdd": {},
+            "profile": {},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            res = export_all_servant_info([mash_stub], output_dir=tmp, lang="th")
+            self.assertEqual(res["exported"], 1)
+            out_data = json.loads((Path(tmp) / "800100.json").read_text(encoding="utf-8"))
+            self.assertEqual(out_data["name"], "มาชู คิริเอไลท์")
+
     def test_i18n_tool_helpers(self):
         from scripts import i18n_tool
 
