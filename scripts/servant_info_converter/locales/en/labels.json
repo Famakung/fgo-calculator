@@ -43,6 +43,11 @@
     "void": "Void",
     "unknown": "Unknown"
   },
+  "gender_labels": {
+    "1": "Male",
+    "2": "Female",
+    "3": "Unknown"
+  },
   "card_names": {
     "1": "Arts",
     "2": "Buster",
