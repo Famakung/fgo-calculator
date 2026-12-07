@@ -9,6 +9,7 @@ from .locale import get_active_locale
 from .utils import (
     CARD_MAP,
     CARD_NAMES,
+    GENDER_LABELS,
     fmt_attribute,
     fmt_attribute_blocks,
     fmt_alignment_blocks,
@@ -98,7 +99,7 @@ def format_profile_structured(
         p_cls = svt_obj.get("className", "").capitalize()
         p_attr = attr_override or fmt_attribute(svt_obj)
         p_align = align_override or fmt_trait_by_asc(svt_obj, "alignment", TRAIT_ID_LABELS)
-        p_gender = gender_override or fmt_trait_by_asc(svt_obj, "gender", TRAIT_ID_LABELS)
+        p_gender = gender_override or fmt_trait_by_asc(svt_obj, "gender", GENDER_LABELS)
         p_cards = "".join(CARD_MAP.get(str(c), "?") for c in svt_obj.get("cards", []))
         p_hits = svt_obj.get("hitsDistribution", {})
         hit_keys = ("2", "1", "3", "4")

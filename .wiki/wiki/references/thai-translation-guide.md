@@ -84,6 +84,7 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 | `秩序・善` / Lawful-Good | `ระเบียบ・ดี` |
 | `地` / Earth, `人` / Human | `ดิน`, `มนุษย์` |
 | `副属性` / Sub-Attribute | `คุณสมบัติ` |
+| `性別` / Gender (profile) | `เพศ`: `ชาย` / `หญิง` / `ไม่ระบุ` (`labels.json` `gender_labels`; effect brackets `1`–`3` stay `[เพศชาย]` / `[เพศหญิง]` / `[ไม่ทราบเพศ]`) |
 | `防御力アップ` / Increase DEF | `เพิ่มพลังป้องกัน` |
 | `攻撃力アップ` / Increase ATK | `เพิ่มพลังโจมตี` |
 | `被ダメージカット` / Incoming Damage Cut | `ลดความเสียหายที่ได้รับ ... หน่วย` (flat damage cut uses unit `หน่วย`, matching HP) |

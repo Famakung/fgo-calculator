@@ -115,6 +115,7 @@ NP_GAIN_CARD_KEY = {
 }
 
 ATTR_LABELS = LocaleMap("attr_labels")
+GENDER_LABELS = LocaleMap("gender_labels", int_keys=True)
 
 
 def get_card_prefix(buff):
@@ -516,7 +517,7 @@ def get_ascension_profile_variants(data):
                 gender_traits = [t for t in t_list if t["id"] in gender_ids]
                 if gender_traits:
                     break
-        gender_label = _join_trait_labels(gender_traits, TRAIT_ID_LABELS)
+        gender_label = _join_trait_labels(gender_traits, GENDER_LABELS)
 
         result.append({
             "tag": asc_tag,
@@ -592,7 +593,7 @@ def fmt_gender_blocks(data):
     base_traits = [t for t in data.get("traits", []) if t.get("name", "").startswith("gender")]
     indv = data.get("ascensionAdd", {}).get("individuality", {}).get("ascension", {})
     if not indv:
-        return [f"Gender: {_join_trait_labels(base_traits, TRAIT_ID_LABELS)}"]
+        return [f"Gender: {_join_trait_labels(base_traits, GENDER_LABELS)}"]
 
     all_genders = {}
     for a in (0, 1, 2, 3, 4):
@@ -602,7 +603,7 @@ def fmt_gender_blocks(data):
 
     first_ids = tuple(sorted(t["id"] for t in all_genders[0]))
     if all(tuple(sorted(t["id"] for t in v)) == first_ids for v in all_genders.values()):
-        return [f"Gender: {_join_trait_labels(all_genders[0], TRAIT_ID_LABELS)}"]
+        return [f"Gender: {_join_trait_labels(all_genders[0], GENDER_LABELS)}"]
 
     groups = {}
     for a in (0, 1, 2, 3, 4):
@@ -613,7 +614,7 @@ def fmt_gender_blocks(data):
     for trait_ids, ascs in sorted(groups.items(), key=lambda item: min(item[1])):
         asc_label = fmt_asc_ordinal(sorted(set(ascs)))
         matching = next(t for t in all_genders.values() if tuple(sorted(t2["id"] for t2 in t)) == trait_ids)
-        label = _join_trait_labels(matching, TRAIT_ID_LABELS)
+        label = _join_trait_labels(matching, GENDER_LABELS)
         lines.append(f"[{asc_label}]")
         lines.append(f"Gender: {label}")
     return lines
