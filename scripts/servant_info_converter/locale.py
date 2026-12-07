@@ -496,6 +496,12 @@ _TH_STATIC_REPLACEMENTS = (
     ("strength greatly decreases for each hit, but overall damage increases", "พลังโจมตีต่อฮิตลดลงมาก แต่ความเสียหายรวมเพิ่มขึ้น"),
     ("when countdown reaches 0 to trigger ", "เมื่อนับถอยหลังถึง 0 จะเปิดใช้งาน "),
     ("Disastrous Curse by ", "คำสาปร้ายแรง "),
+    ("[Servants พร้อม ฟ้า]", "[เซอร์แวนต์คุณสมบัติฟ้า]"),
+    ("[Servants พร้อม ชินเซ็นกุมิ]", "[เซอร์แวนต์ชินเซนกุมิ]"),
+    ("[Servants พร้อม ", "[เซอร์แวนท์ที่มี "),
+    ("Servants เพิ่มความต้านทานโฮกุ", "เพิ่มความต้านทานโฮกุจากเซอร์แวนท์"),
+    ("[Servants with multiple beings in one]", "[เซอร์แวนท์ที่มีหลายตัวตนในร่างเดียว]"),
+    ("[Servants with Heaven or Earth attributes (except Pseudo-Servants and Demi-Servants)]", "[เซอร์แวนต์คุณสมบัติฟ้าหรือดิน (ยกเว้น Pseudo-Servant และ Demi-Servant)]"),
     ("Negate the DEF disadvantage due to Class attributes", "ยกเลิกความเสียเปรียบด้านพลังป้องกันจากคลาส"),
     ("based on the number of enemies", "ตามจำนวนศัตรู"),
     ("depending on number of enemies", "ตามจำนวนศัตรู"),
@@ -633,6 +639,7 @@ def postprocess_th_effect(line: str) -> str:
     line = re.sub(r"according to the number of allies and enemies in \[([^\]]+)\] state", r"ตามจำนวนพันธมิตรและศัตรูที่อยู่ในสถานะ [\1]", line)
     line = re.sub(r"\(Max (\d+)\)", r"(สูงสุด \1)", line)
     line = _TH_TIMING_ORDER_RE.sub(r"\2 \1", line)
+    line = line.replace("หลังสร้างความเสียหาย เมื่อโจมตี", "หลังโจมตี")
     line = _TH_GUTS_EN_RE.sub(
         lambda m: f"มอบสถานะกัทส์ {m.group(1)} {m.group(2)}" + ("" if m.group(2).endswith("%") else " หน่วย"),
         line,
