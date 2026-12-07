@@ -134,6 +134,7 @@ test("public/sw.js: contains Cache-First, SWR, split media/SG caches, scoped evi
   assert.ok(sw.includes('request.cache === "no-store"'));
   assert.ok(sw.includes("cacheFirst"));
   assert.ok(sw.includes("staleWhileRevalidate"));
+  assert.ok(sw.includes("servant_info_th/"));
   assert.ok(sw.includes("self.registration.scope"));
   assert.ok(sw.includes("CACHE_PREFIXES"));
   assert.ok(sw.includes("SKIP_WAITING"));
