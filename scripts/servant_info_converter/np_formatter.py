@@ -249,14 +249,24 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                             t for t in and_list if t != 1000 and t != class_traits[0]
                         ]
                         if other:
-                            other_str = " with ".join(
+                            with_word = loc.phrase("conj_with")
+                            other_str = f" {with_word} ".join(
                                 TRAIT_ID_LABELS.get(t, f"{t}:Unknown") for t in other
                             )
-                            trait = f"{cls_name}-class Servant with {other_str}"
+                            trait = (
+                                f"เซอร์แวนต์คลาส {cls_name} {with_word} {other_str}"
+                                if loc.lang == "th"
+                                else f"{cls_name}-class Servant with {other_str}"
+                            )
                         else:
-                            trait = f"{cls_name}-class Servant"
+                            trait = (
+                                f"เซอร์แวนต์คลาส {cls_name}"
+                                if loc.lang == "th"
+                                else f"{cls_name}-class Servant"
+                            )
                     else:
-                        trait = " with ".join(
+                        with_word = loc.phrase("conj_with")
+                        trait = f" {with_word} ".join(
                             TRAIT_ID_LABELS.get(t, f"{t}:Unknown") for t in and_list
                         )
                 elif or_list:
@@ -265,7 +275,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                         lbl = TRAIT_ID_LABELS.get(t, f"{t}:Unknown")
                         if lbl not in labels:
                             labels.append(lbl)
-                    trait = " or ".join(labels)
+                    trait = f" {loc.phrase('conj_or')} ".join(labels)
                 else:
                     trait_id = sv0.get("Target")
                     trait = (
@@ -279,7 +289,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 if max_count == 0:
                     target_list = sv0.get("TargetList") or []
                     if target_list:
-                        trait = " or ".join(
+                        trait = f" {loc.phrase('conj_or')} ".join(
                             _fmt_trait_with_icon(t) for t in target_list
                         )
                     else:
@@ -294,7 +304,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                     )
                     trait_icon = _trait_icon_part(trait_id)
             elif func_type == "damageNpRare":
-                trait = "Low Rarity"
+                trait = "ความหายากต่ำ" if loc.lang == "th" else "Low Rarity"
             elif func_type in ("damageNpHpratioLow", "damageNpHpratioHigh", "damageNpBattlePointPhase"):
                 trait = ""
             else:
@@ -328,11 +338,14 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
             )
             else ""
         )
-        bare_target = (
-            target[4:]
-            if target.startswith("for ")
-            else (target[3:] if target.startswith("of ") else target)
-        )
+        if target.startswith("for "):
+            bare_target = target[4:]
+        elif target.startswith("of "):
+            bare_target = target[3:]
+        elif target.startswith(("ให้", "ของ", "ใส่")):
+            bare_target = target[3:]
+        else:
+            bare_target = target
         return loc.phrase(
             "np_force_death",
             ignore_guts=ignore_guts,

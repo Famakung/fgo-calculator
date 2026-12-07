@@ -314,3 +314,44 @@ test("single-form skill/NP headers localize prefix while keeping EN/JP names", a
     setLanguage("en");
   }
 });
+
+test("Thai Select N Options, form labels, and enemy target Rank Up diffs", async () => {
+  const { getFormDisplayLabel, parseSkillOptions } = await import("../src/scripts/servant-info/formatters.js");
+  try {
+    await loadLocale("th");
+    setLanguage("th");
+    const parsed = parseSkillOptions([
+      "Select 2 Options ([สวรรค์ (เสริมพลัง Arts)] / [นรก (เสริมพลัง Buster)])",
+      "[สวรรค์ (เสริมพลัง Arts)] เปลี่ยนสนามเป็น [สวรรค์] ของตนเอง (5 เทิร์น)",
+      "[นรก (เสริมพลัง Buster)] เปลี่ยนสนามเป็น [นรก] ของตนเอง (5 เทิร์น)",
+    ]);
+    assert.equal(parsed.hasOptions, true);
+    assert.deepEqual(
+      parsed.options.map((o) => o.label),
+      ["สวรรค์ (เสริมพลัง Arts)", "นรก (เสริมพลัง Buster)"],
+    );
+    assert.equal(parsed.options[0].effects[0], "เปลี่ยนสนามเป็น [สวรรค์] ของตนเอง (5 เทิร์น)");
+
+    assert.equal(
+      getFormDisplayLabel({ label: "Form 1", metaLines: ["Buster โจมตีเดี่ยว 8 ฮิต"] }),
+      "Buster โจมตีเดี่ยว",
+    );
+
+    const diffed = annotateRankUpEffects([
+      [
+        "ลดพลังป้องกัน {{icon:bufficon_504}} ของศัตรูหนึ่งตัว 20% (3 เทิร์น)",
+        "ได้รับดาวคริติคอลทุกเทิร์น {{icon:bufficon_320}} ของตนเอง 5 ดวง (3 เทิร์น)",
+      ],
+      [
+        "ลดพลังป้องกัน {{icon:bufficon_504}} ของศัตรูทั้งหมด 30% (3 เทิร์น)",
+        "ได้รับดาวคริติคอลทุกเทิร์น {{icon:bufficon_320}} ของตนเอง 10 ดวง (3 เทิร์น)",
+      ],
+    ]);
+    assert.deepEqual(diffed, [
+      "ลดพลังป้องกัน {{icon:bufficon_504}} ของศัตรูทั้งหมด [▲1] 30% [▲1] (3 เทิร์น)",
+      "ได้รับดาวคริติคอลทุกเทิร์น {{icon:bufficon_320}} ของตนเอง 10 ดวง [▲1] (3 เทิร์น)",
+    ]);
+  } finally {
+    setLanguage("en");
+  }
+});

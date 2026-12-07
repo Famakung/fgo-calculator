@@ -134,7 +134,8 @@ def get_card_prefix(buff):
                 labels.append(s_label)
     if not labels:
         return ""
-    return " or ".join(labels) + " "
+    or_word = get_active_locale().phrase("conj_or")
+    return f" {or_word} ".join(labels) + " "
 
 
 def apply_card_prefix(buff_type, template, card_prefix, icon_token=""):
@@ -149,6 +150,44 @@ def apply_card_prefix(buff_type, template, card_prefix, icon_token=""):
         return template
     clean_prefix = card_prefix.strip()
     is_card = clean_prefix in ("Arts", "Buster", "Quick", "Extra")
+    if get_active_locale().lang == "th":
+        lead = f"{icon_token} " if icon_token else ""
+        if is_card:
+            if "การ์ด " in template:
+                return template.replace("การ์ด ", f"การ์ด {clean_prefix} ", 1)
+            if buff_type == "upCriticaldamage":
+                return f"เพิ่มความแรงคริติคอลการ์ด {clean_prefix} {{val}}"
+            if buff_type == "downCriticaldamage":
+                return f"ลดความแรงคริติคอลการ์ด {clean_prefix} {{val}}"
+            if buff_type == "upStarweight":
+                return f"เพิ่มอัตราการดึงดูดดาวคริติคอลการ์ด {clean_prefix} {{val}}"
+            if buff_type == "downStarweight":
+                return f"ลดอัตราการดึงดูดดาวคริติคอลการ์ด {clean_prefix} {{val}}"
+        else:
+            if buff_type == "upCriticaldamage":
+                return f"เพิ่มความแรงคริติคอล {lead}ต่อศัตรู [{clean_prefix}] {{val}}"
+            if buff_type == "upGrantstate" and clean_prefix in ("Buff", "บัฟ"):
+                return template.replace("ดีบัฟ", "บัฟ")
+            if buff_type == "downDefencecommandall" and clean_prefix in ("Critical", "คริติคอล"):
+                return "ลดความต้านทานการโจมตีคริติคอล {val}"
+            if buff_type == "downDefence" and clean_prefix in ("Critical", "คริติคอล"):
+                return "ลดพลังป้องกันต่อการโจมตีคริติคอล {val}"
+            if buff_type == "upSpecialdefence" and clean_prefix == "NP":
+                return "เพิ่มพลังป้องกันพิเศษต่อโฮกุ {val}"
+            if buff_type == "upCriticalpoint":
+                return f"เพิ่มอัตราดรอปดาวคริติคอลต่อ [{clean_prefix}] {{val}}"
+            if buff_type == "upGrantInstantdeath":
+                return f"เพิ่มอัตราสำเร็จการตายทันทีต่อ [{clean_prefix}] {{val}}"
+            th_aliases = {
+                "เผาไหม้": ("ไฟลุกลาม",),
+                "พิษ": ("พิษกัดกร่อน",),
+                "คำสาป": ("คำสาปร้ายแรง",),
+            }
+            for alt in th_aliases.get(clean_prefix, ()):
+                if alt in template:
+                    return template
+            if clean_prefix in template:
+                return template
     if buff_type == "upCriticaldamage":
         if is_card:
             return template.replace("Critical", f"{clean_prefix} Card Critical")

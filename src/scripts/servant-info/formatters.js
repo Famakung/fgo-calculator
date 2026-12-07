@@ -36,9 +36,10 @@ export function getFormDisplayLabel(form) {
       else if (form.metaLines.some((m) => /^Buster\b/i.test(m))) card = t("term.card.buster");
       else if (form.metaLines.some((m) => /^Quick\b/i.test(m))) card = t("term.card.quick");
 
-      if (form.metaLines.some((m) => /\bSingle-Target\b/i.test(m))) type = t("term.npTarget.st");
-      else if (form.metaLines.some((m) => /\bAOE\b/i.test(m))) type = t("term.npTarget.aoe");
-      else if (form.metaLines.some((m) => /\bSpecial\b|\bSupport\b/i.test(m))) type = t("term.npTarget.special");
+      if (form.metaLines.some((m) => /\bSingle-Target\b|โจมตีเดี่ยว/i.test(m))) type = t("term.npTarget.st");
+      else if (form.metaLines.some((m) => /\bAOE\b|โจมตีหมู่/i.test(m))) type = t("term.npTarget.aoe");
+      else if (form.metaLines.some((m) => /\bSpecial\b|\bSupport\b|พิเศษ|สนับสนุน/i.test(m)))
+        type = t("term.npTarget.special");
 
       if (card && type) return `${card} ${type}`;
       if (card) return card;

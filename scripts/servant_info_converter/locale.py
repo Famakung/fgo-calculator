@@ -430,21 +430,110 @@ _TH_QUOTED_INNER_RE = re.compile(r'"([^"]+)"')
 _TH_MID_TARGET_RE = re.compile(r"(เพิ่ม NP|ฟื้นฟู HP|ลดคูลดาวน์สกิล(?:\s+สกิล\s+\d+)?)\s+ให้(ตนเอง|พันธมิตร)")
 _TH_TARGET_RE = re.compile(
     r"((?:\s+<<[^>]+>>)*)\s+("
-    r"(?:ให้|ของ)(?:ตนเอง|พันธมิตร[^\s<(]*(?:\s+(?:(?:และ|หรือ|ยกเว้น)\s+)?\[[^\]]+\][^\s<(]*|\s+\([^)]+\)[^\s<(]*)*)"
-    r"|ใส่ศัตรู[^\s<(]*(?:\s+(?:(?:และ|หรือ|ยกเว้น)\s+)?\[[^\]]+\][^\s<(]*|\s+\([^)]+\)[^\s<(]*)*"
+    r"(?:ให้|ของ)(?:พันธมิตรที่มีสัดส่วน HP ต่ำที่สุด|พันธมิตรที่อยู่ด้านหลังสุดหนึ่งคนยกเว้นตนเอง|พันธมิตรแถวหน้าสุดหนึ่งคนยกเว้นตนเอง|พันธมิตรทั้งหมด \(รวม(?:แนวหลัง|สมาชิกสำรอง)\) ยกเว้นตนเอง|พันธมิตรและศัตรูทั้งหมดยกเว้นตนเอง|(?:ตนเอง|พันธมิตร[^\s<(]*)(?:\s+(?:(?:และ|หรือ|ยกเว้น)\s+)?\[(?!Demerit\])[^\]]+\][^\s<(]*|\s+\([^)]+\)[^\s<(]*)*)"
+    r"|ใส่ศัตรู[^\s<(]*(?:\s+(?:(?:และ|หรือ|ยกเว้น)\s+)?\[(?!Demerit\])[^\]]+\][^\s<(]*|\s+\([^)]+\)[^\s<(]*)*"
     r")"
-    r"((?:\s+<<[^>]+>>|\s+\[Demerit\]|\s+ระหว่างที่ตนเองอยู่ในสนาม)*)$"
+    r"((?:\s+<<[^>]+>>|\s+\[Demerit\]|\s+ระหว่างที่ตนเองอยู่ในสนาม|\s+\d+\s*ขั้น|\s+<ทำงานซ้ำ[^>]+>|\s+<ไม่สนความต้านทาน[^>]+>|\s+เฉพาะเมื่ออยู่ในสนาม\s+\[[^\]]+\](?:\s*(?:,|หรือ|และ)\s*\[[^\]]+\])*|\s+เฉพาะเมื่อมี\s+\[[^\]]+\]\s+อยู่ในสนามเท่านั้น|\s+ขณะที่ HP\s+(?:เท่ากับ|ไม่เกิน|ตั้งแต่)\s+\d+(?:-\d+)?%(?:\s+ขึ้นไป)?)*)$"
 )
-_TH_VAL_OR_DUR_RE = re.compile(r"\s+(?=\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?(?:%|\s*หน่วย|\s*ดวง|\s*เทิร์น|\s*ครั้ง|\s*ขั้น)|\()")
+_TH_VAL_OR_DUR_RE = re.compile(
+    r"\s+(?=\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?(?:%|\s+ถึง\s+\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?%?|\s*หน่วย|\s*ดวง|\s*เทิร์น|\s*ครั้ง|\s*ขั้น|x)|\([^)]*(?:เทิร์น|ครั้ง)[^)]*\)|ด้วย\s+\d|ลง\s+\d)"
+)
 _TH_DUR_RE = re.compile(r"\s+(?=\([^)]*(?:เทิร์น|ครั้ง)[^)]*\))")
+_TH_COND_PREFIX_RE = re.compile(
+    r"^(?:"
+    r"โอกาส\s+\d+(?:-\d+)?%\s+"
+    r"|เมื่อมีดาวคริติคอล(?:\s+ไม่เกิน)?\s+\d+(?:-\d+)?\s+ดวง(?:ขึ้นไป)?\s+"
+    r"|เมื่อ HP ต่ำกว่า\s+\d+(?:-\d+)?%\s+"
+    r"|เมื่อ\s+ระดับความชอบมาสเตอร์\s+(?:เท่ากับ|ตั้งแต่)\s+\d+(?:\s+ขึ้นไป)?\s+"
+    r"|เมื่อมี\s+.+?\s+อยู่ในสนาม,?\s+"
+    r"|เมื่อโจมตี(?:ปกติ)?\s+ใช้\s+\[[^\]]+\]\s+\d+\s+ขั้น\s+เพื่อ"
+    r"|เมื่อโจมตีด้วย Extra Attack\s+ใช้\s+\[[^\]]+\]\s+ทั้งหมด\s+เพื่อ"
+    r"|หากมีดาวคริติคอลน้อยกว่า\s+\d+\s+ดวง,?\s+"
+    r"|หาก(?:ไม่มีสถานะ\s+)?\[[^\]]+\]\s+"
+    r")+"
+)
+
+
+def _split_leading_option_tag(line: str) -> tuple[str, str]:
+    """Peel a leading '[OptionTag] ' prefix (preserving balanced brackets) so target splicing never enters it."""
+    if not line.startswith("["):
+        return "", line
+    depth = 0
+    for i, ch in enumerate(line):
+        if ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                if i + 2 <= len(line) and line[i + 1] == " ":
+                    tag = line[1:i]
+                    if tag != "Demerit":
+                        return line[: i + 2], line[i + 2 :]
+                return "", line
+    return "", line
+
+
+def _find_splice_pos(head: str, search_start: int) -> Optional[int]:
+    """Find the first value/duration splice offset outside [...], <...>, and \"...\"."""
+    bracket_depth = 0
+    angle_depth = 0
+    in_quotes = False
+    for m in _TH_VAL_OR_DUR_RE.finditer(head, search_start):
+        pos = m.start()
+        # Scan depth up to pos
+        bracket_depth = 0
+        angle_depth = 0
+        in_quotes = False
+        for ch in head[:pos]:
+            if ch == '"':
+                in_quotes = not in_quotes
+            elif not in_quotes:
+                if ch == "[":
+                    bracket_depth += 1
+                elif ch == "]" and bracket_depth > 0:
+                    bracket_depth -= 1
+                elif ch == "<":
+                    angle_depth += 1
+                elif ch == ">" and angle_depth > 0:
+                    angle_depth -= 1
+        if bracket_depth == 0 and angle_depth == 0 and not in_quotes:
+            return pos
+    return None
+
+
+def _extract_top_level_demerit(head: str) -> tuple[str, bool]:
+    """Remove top-level ' [Demerit]' from head (outside quotes/angles) so it stays at line end."""
+    if "[Demerit]" not in head:
+        return head, False
+    in_quotes = False
+    angle_depth = 0
+    i = 0
+    n = len(head)
+    while i < n:
+        ch = head[i]
+        if ch == '"':
+            in_quotes = not in_quotes
+        elif not in_quotes:
+            if ch == "<":
+                angle_depth += 1
+            elif ch == ">" and angle_depth > 0:
+                angle_depth -= 1
+            elif angle_depth == 0 and head.startswith("[Demerit]", i):
+                before = head[:i].rstrip()
+                after = head[i + len("[Demerit]") :].lstrip()
+                merged = f"{before} {after}".strip() if (before and after) else (before or after)
+                return merged, True
+        i += 1
+    return head, False
 
 
 _TH_STATIC_REPLACEMENTS = (
     ("Remove DEF Buffs", "ลบล้างบัฟป้องกัน"),
     ("Remove ATK Buffs", "ลบล้างบัฟโจมตี"),
     ("Remove Buffs", "ลบล้างบัฟ"),
+    ("Mental Debuffs", "ดีบัฟทางจิต"),
     ("Mental Debuff", "ดีบัฟทางจิต"),
-    ("ATK Debuffs", "ดีบัฟ ATK"),
+    ("ATK Debuffs", "ดีบัฟโจมตี"),
     ("DEF Buffs", "บัฟป้องกัน"),
     ("Remove Debuffs", "ลบล้างดีบัฟ"),
     ("Removes Buffs", "ลบล้างบัฟ"),
@@ -454,39 +543,43 @@ _TH_STATIC_REPLACEMENTS = (
     ("เพิ่มอัตราสำเร็จ Buff", "เพิ่มอัตราสำเร็จบัฟ"),
     ("Increase Master Skill cooldown by ", "เพิ่มคูลดาวน์มาสเตอร์สกิล "),
     ("Increases Fullness gauge by ", "เพิ่มเกจความอิ่ม "),
+    ("Increases เกจความอิ่ม by ", "เพิ่มเกจความอิ่ม "),
     ("Increases Master Affection Gauge by ", "เพิ่มเกจความชอบมาสเตอร์ "),
     ("Increase Master Affection Gauge by ", "เพิ่มเกจความชอบมาสเตอร์ "),
+    ("Increases เกจความชอบมาสเตอร์ by ", "เพิ่มเกจความชอบมาสเตอร์ "),
+    ("Increase เกจความชอบมาสเตอร์ by ", "เพิ่มเกจความชอบมาสเตอร์ "),
     ("Increase Guts HP recovery amount by ", "เพิ่มปริมาณฟื้นฟู HP ของกัทส์ "),
     ("Increase Quick Card effectiveness by ", "เพิ่มประสิทธิภาพการ์ด Quick "),
     ("Increase NP Strength by ", "เพิ่มความแรงโฮกุ "),
     ("Increase ATK by ", "เพิ่มพลังโจมตี "),
-    ("Increase Buff Success Rate when receiving a Buff", "เพิ่มอัตราความสำเร็จของบัฟเมื่อได้รับบัฟ"),
-    ("Increase Critical Strength ", "เพิ่มพลังโจมตีคริติคอล "),
+    ("Increase Buff Success Rate when receiving a Buff by ", "เพิ่มอัตราสำเร็จบัฟเมื่อได้รับบัฟ "),
+    ("Increase Buff Success Rate when receiving a Buff", "เพิ่มอัตราสำเร็จบัฟเมื่อได้รับบัฟ"),
+    ("Increase Critical Strength ", "เพิ่มความแรงคริติคอล "),
     ("Increase NP Gauge by ", "เพิ่ม NP "),
     ("Decrease DEF by ", "ลดพลังป้องกัน "),
     ("Decrease NP Gauge by ", "ลด NP "),
     ("Decrease Quick Card resistance by ", "ลดความต้านทานการ์ด Quick "),
     ("Decrease ดีบัฟ Resist by ", "ลดความต้านทานดีบัฟ "),
     ("Decrease Robin Counter by ", "ลด Robin Counter ลง "),
-    ("Decrease Charge ", "ลดเกจชาร์จ "),
+    ("Decrease Charge ", "ลดชาร์จ "),
     ("equal to 2-3x the damage taken during the turn", "เท่ากับ 2-3 เท่าของความเสียหายที่ได้รับในเทิร์นนั้น"),
-    ("[HP Recovery per Turn, NP Gain per Turn, Critical Stars per Turn]", "[ฟื้นฟู HP ต่อเทิร์น, เพิ่ม NP ต่อเทิร์น, ได้รับดาวคริติคอลต่อเทิร์น]"),
+    ("[HP Recovery per Turn, NP Gain per Turn, Critical Stars per Turn]", "[ฟื้นฟู HP ทุกเทิร์น, เพิ่ม NP ทุกเทิร์น, ได้รับดาวคริติคอลทุกเทิร์น]"),
     ("Decrease HP by ", "ลด HP "),
     ("Restore HP by ", "ฟื้นฟู HP "),
     ("Change Extra Attacks to attack all enemies", "เปลี่ยน Extra Attack ให้โจมตีศัตรูทั้งหมด"),
     ("Change NP Card type to ", "เปลี่ยนประเภทการ์ดโฮกุเป็น "),
     ("Change Noble Phantasm to ", "เปลี่ยนโฮกุเป็น "),
     ("Gain advantage against ", "ได้รับความได้เปรียบคลาสต่อ "),
-    ("Deal significant Quick damage by ", "โจมตี Quick อย่างรุนแรง "),
+    ("Deal significant Quick damage by ", "โจมตี Quick อย่างรุนแรงมาก "),
     ("Deal damage to all enemies", "สร้างความเสียหายใส่ศัตรูทั้งหมด"),
     ("NP Absorb", "ดูดซับ NP"),
     ("Absorb ", "ดูดซับ "),
     ("Extend duration of removable ", "ขยายระยะเวลาของผลที่ลบล้างได้ "),
     ("Extend duration of ", "ขยายระยะเวลาของ "),
     ("Transform into ", "แปลงร่างเป็น "),
-    ("Inflict ", "สร้างสถานะ "),
-    ("Apply Death <Ignore Guts>", "มอบสถานะความตาย <ทะลุผ่านกัทส์>"),
-    ("Apply Death", "มอบสถานะความตาย"),
+    ("Inflict ", "ใส่สถานะ "),
+    ("Apply Death <Ignore Guts>", "ทำให้ตายทันที <<ไม่สนกัทส์>>"),
+    ("Apply Death", "ทำให้ตายทันที"),
     ("Apply Invincible", "มอบสถานะอมตะ"),
     ("Apply a state that ", "มอบสถานะ "),
     ("Apply a state", "มอบสถานะ"),
@@ -494,17 +587,22 @@ _TH_STATIC_REPLACEMENTS = (
     ("effect increases when HP is low", "ผลเพิ่มขึ้นเมื่อ HP ต่ำ"),
     ("effect increases with Level", "ผลเพิ่มขึ้นตามเลเวล"),
     ("effect increases with Overcharge", "ผลเพิ่มขึ้นตาม Overcharge"),
+    ("stackable with Guts states other than those with an activation chance", "ทับซ้อนกับสถานะกัทส์อื่นได้ ยกเว้นกัทส์ที่มีโอกาสทำงาน"),
     ("stackable with other Guts", "ทับซ้อนกับกัทส์อื่นได้"),
     ("Double the number of hits of normal attacks", "เพิ่มจำนวนฮิตของการโจมตีปกติเป็น 2 เท่า"),
     ("strength greatly decreases for each hit, but overall damage increases", "พลังโจมตีต่อฮิตลดลงมาก แต่ความเสียหายรวมเพิ่มขึ้น"),
     ("when countdown reaches 0 to trigger ", "เมื่อนับถอยหลังถึง 0 จะเปิดใช้งาน "),
     ("Disastrous Curse by ", "คำสาปร้ายแรง "),
     ("[Servants พร้อม ฟ้า]", "[เซอร์แวนต์คุณสมบัติฟ้า]"),
-    ("[Servants พร้อม ชินเซ็นกุมิ]", "[เซอร์แวนต์ชินเซนกุมิ]"),
+    ("[Servants พร้อม ชินเซ็นกุมิ]", "[เซอร์แวนต์ชินเซ็นกุมิ]"),
+    ("[เซอร์แวนต์ พร้อม ฟ้า]", "[เซอร์แวนต์คุณสมบัติฟ้า]"),
+    ("[เซอร์แวนต์ พร้อม ชินเซ็นกุมิ]", "[เซอร์แวนต์ชินเซ็นกุมิ]"),
     ("[Servants พร้อม ", "[เซอร์แวนต์ที่มี "),
+    ("[เซอร์แวนต์ พร้อม ", "[เซอร์แวนต์ที่มี "),
     ("Servants เพิ่มความต้านทานโฮกุ", "เพิ่มความต้านทานโฮกุจากเซอร์แวนต์"),
     ("[Servants with multiple beings in one]", "[เซอร์แวนต์ที่มีหลายตัวตนในร่างเดียว]"),
     ("[Servants with Heaven or Earth attributes (except Pseudo-Servants and Demi-Servants)]", "[เซอร์แวนต์คุณสมบัติฟ้าหรือดิน (ยกเว้น Pseudo-Servant และ Demi-Servant)]"),
+    ("Negate the DEF disadvantage due to Class attributes against ", "ยกเลิกความเสียเปรียบด้านพลังป้องกันจากคลาสต่อ "),
     ("Negate the DEF disadvantage due to Class attributes", "ยกเลิกความเสียเปรียบด้านพลังป้องกันจากคลาส"),
     ("based on the number of enemies", "ตามจำนวนศัตรู"),
     ("depending on number of enemies", "ตามจำนวนศัตรู"),
@@ -520,7 +618,6 @@ _TH_STATIC_REPLACEMENTS = (
     ("per Master Skill drained", "ต่อมาสเตอร์สกิลที่ดูดซับ"),
     ("when receiving a Buff", "เมื่อได้รับบัฟ"),
     ("เพิ่มความต้านทาน Buff", "เพิ่มความต้านทานบัฟ"),
-    ("stackable with Guts states other than", "ทับซ้อนกับสถานะกัทส์อื่นได้ยกเว้น"),
     (" and ฟื้นฟู HP", " และฟื้นฟู HP"),
     (" and Immobilize and Bind and Pigify", ", หยุดนิ่ง, พันธนาการ และกลายเป็นหมู"),
     ("}} or [", "}} หรือ ["),
@@ -532,17 +629,27 @@ _TH_STATIC_REPLACEMENTS = (
     ("Charm", "หลงใหล"),
     ("Fear", "หวาดกลัว"),
     ("Confusion", "สับสน"),
+    ("Bind", "พันธนาการ"),
+    ("Immobilize", "หยุดนิ่ง"),
+    ("Sleep", "หลับใหล"),
+    ("Standby", "รอทำงาน"),
+    ("Eternal Slumber", "นิทราอันเป็นนิรันดร์"),
+    ("Ending of Dreams", "จุดจบแห่งความฝัน"),
+    ("Taisui's Calamity", "มหันตภัยแห่งไท่ซุ่ย"),
     ("nullify Resistance, unable to remove", "ไม่สนความต้านทาน, ไม่สามารถลบล้างได้"),
+    ("unable to select Sacrifice", "ไม่สามารถเลือกเป็นเป้าหมายเสียสละได้"),
     ("unable to Order Change", "ไม่สามารถสลับตัวได้"),
     ("unable to select", "ไม่สามารถเลือกได้"),
     ("for the triggered ally", "ให้พันธมิตรที่เปิดใช้งาน"),
     ("based on NP consumed", "ตามจำนวน NP ที่ใช้"),
     ("while Guts is applied", "ระหว่างที่มีสถานะกัทส์"),
+    ("while กัทส์ is applied", "ระหว่างที่มีสถานะกัทส์"),
     ("activates a special Invincible [Guardian Parry] that also activates for allies other than yourself", "เปิดใช้งานอมตะพิเศษ [Guardian Parry] ที่ทำงานกับพันธมิตรอื่นนอกจากตนเองด้วย"),
     ("Reduces the fullness gauge by ", "ลดเกจความอิ่มลง "),
+    ("Reduces เกจความอิ่ม by ", "ลดเกจความอิ่มลง "),
     (" and เพิ่ม NP", " และเพิ่ม NP"),
-    ("On Instant Death", "เมื่อถูกสังหารทันที"),
-    ("Instant Death", "สังหารทันที"),
+    ("On Instant Death", "เมื่อตายทันที"),
+    ("Instant Death", "ตายทันที"),
     ("Sacrifice", "เสียสละ"),
     ("at enemy turn end", "เมื่อจบเทิร์นศัตรู"),
     ("at turn end", "เมื่อจบเทิร์น"),
@@ -567,10 +674,12 @@ _TH_STATIC_REPLACEMENTS = (
     ("[Switch]", "[สลับตัว]"),
     ("[Reflect Damage]", "[สะท้อนความเสียหาย]"),
     ("[Skill Rank Up]", "[เพิ่มแรงก์สกิล]"),
+    ("[Animal]", "[สัตว์]"),
     (" to all enemies", " ใส่ศัตรูทั้งหมด"),
     (" to a single enemy", " ใส่ศัตรูหนึ่งตัว"),
     ("when receiving HP recovery or Max HP Up", "เมื่อได้รับการฟื้นฟู HP หรือเพิ่ม HP สูงสุด"),
     ("when Target Focus เมื่อได้รับความเสียหาย", "เมื่อได้รับความเสียหายขณะมีสถานะดึงดูดเป้าหมาย"),
+    ("when ดึงดูดเป้าหมาย เมื่อได้รับความเสียหาย", "เมื่อได้รับความเสียหายขณะมีสถานะดึงดูดเป้าหมาย"),
     ("when entering a [Near Water] field", "เมื่อเข้าสู่สนาม [ริมน้ำ]"),
     ("when selecting a Command Card", "เมื่อเลือกคอมมานด์การ์ด"),
     ("when forming a Brave Chain", "เมื่อทำ Brave Chain"),
@@ -587,14 +696,14 @@ _TH_STATIC_REPLACEMENTS = (
     ("from all allies excluding yourself", "จากพันธมิตรทั้งหมดยกเว้นตนเอง"),
     ("and Pigify", "และกลายเป็นหมู"),
     ("Pigify", "กลายเป็นหมู"),
-    ("ATK Buffs", "บัฟ ATK"),
+    ("ATK Buffs", "บัฟโจมตี"),
     ("Retreat to the sub-member slot <cannot retreat if there is only 1 allied Servant on the field>", "ถอยกลับไปยังตำแหน่งสำรอง <ไม่สามารถถอยได้หากมีเซอร์แวนต์พันธมิตรอยู่ในสนามเพียง 1 คน>"),
     ("Double the number of hits of normal Arts attacks", "เพิ่มจำนวนฮิตของการโจมตีปกติด้วยการ์ด Arts เป็น 2 เท่า"),
     ("ความเสียหายรวมเพิ่มขึ้น by ", "ความเสียหายรวมเพิ่มขึ้น "),
     ("Master Affection starts at Lv. 1 (0 points); +1 Level per 10 points (Max Lv. 10 at 90 points)", "ระดับความชอบมาสเตอร์เริ่มที่ Lv. 1 (0 แต้ม); +1 เลเวลต่อ 10 แต้ม (สูงสุด Lv. 10 ที่ 90 แต้ม)"),
     ("of the back-most single ally, excluding yourself", "ให้พันธมิตรที่อยู่ด้านหลังสุดหนึ่งคนยกเว้นตนเอง"),
     ("Gain Critical Stars ทุกเทิร์น by ", "ได้รับดาวคริติคอลทุกเทิร์น "),
-    ("เพิ่มพลังโจมตีคริติคอล by ", "เพิ่มความแรงคริติคอล "),
+    ("เพิ่มความแรงคริติคอล by ", "เพิ่มความแรงคริติคอล "),
     ("when NP หลังใช้โฮกุ", "หลังใช้โฮกุ"),
     ("when NP หลังโจมตี", "หลังโจมตีด้วยโฮกุ"),
     ("when NP ก่อนสร้างความเสียหาย เมื่อโจมตี", "ก่อนสร้างความเสียหาย เมื่อโจมตีด้วยโฮกุ"),
@@ -606,6 +715,7 @@ _TH_STATIC_REPLACEMENTS = (
     ("[Genderless]", "[ไม่ทราบเพศ]"),
     ("[Non-Servant]", "[ไม่ใช่เซอร์แวนต์]"),
     ("[Servant]", "[เซอร์แวนต์]"),
+    ("[Servants]", "[เซอร์แวนต์]"),
     ("[Serpent]", "[งู]"),
     ("[Round Table Knights]", "[อัศวินโต๊ะกลม]"),
     ("[Targets with Special Attack: Good], [เป้าหมายโจมตีพิเศษ: ดี]", "[เป้าหมายโจมตีพิเศษ: ดี]"),
@@ -615,7 +725,6 @@ _TH_STATIC_REPLACEMENTS = (
     ("Quick ผนึกการ์ด", "ผนึกการ์ด Quick"),
     ("(Female)", "(เพศหญิง)"),
     ("(HP Recovery & ลบล้าง Debuff)", "(ฟื้นฟู HP และลบล้างดีบัฟ)"),
-    ("those with an activation chance", "ที่มีโอกาสทำงาน"),
     ("(NP Strength Up)", "(เพิ่มความแรงโฮกุ)"),
     ("(ATK Down & Critical Hit Rate Down)", "(ลดพลังโจมตี และลดอัตราการเกิดคริติคอล)"),
     ("When attacking", "เมื่อโจมตี"),
@@ -623,15 +732,16 @@ _TH_STATIC_REPLACEMENTS = (
     ("Buff Success Rate Up", "เพิ่มอัตราสำเร็จบัฟ"),
     ("Sure Hit", "โจมตีแม่นยำ"),
     ("HP Loss Per Turn", "ลด HP ทุกเทิร์น"),
-    ("Multiply NP Gauge by ", "คูณเกจ NP ด้วย "),
+    ("Multiply NP Gauge by ", "คูณ NP ด้วย "),
     ("DEF Debuffs", "ดีบัฟป้องกัน"),
     ("or Excluded from Animals", "หรือ [ยกเว้นจากสัตว์]"),
     ("increases by ", "เพิ่มขึ้น "),
     (" with [", " พร้อม ["),
+    ("หาก not [", "หากไม่มีสถานะ ["),
+    ("เมื่อ ตราบาป หลังโจมตี", "หลังโจมตีเมื่อมีสถานะ [ตราบาป]"),
 )
 _TH_REDUCE_CD_RE = re.compile(r"Reduce Skill Cooldown by (\d+(?:-\d+)?)")
-_TH_SELECT_OPT_RE = re.compile(r"Select (\d+) Options")
-_TH_INFLICT_BY_RE = re.compile(r"(สร้างสถานะ\s+[^\s(]+(?:\s+\{\{icon:[^}]+\}\})?)\s+by\s+(\d+(?:-\d+)?%?)")
+_TH_INFLICT_BY_RE = re.compile(r"(ใส่สถานะ\s+[^\s(]+(?:\s+\{\{icon:[^}]+\}\})?)\s+by\s+(\d+(?:-\d+)?%?)")
 _TH_PER_STATE_RE = re.compile(r"per \[([^\]]+)\] state")
 _TH_PER_CONSUMED_RE = re.compile(r"per \[([^\]]+)\] consumed")
 
@@ -656,9 +766,12 @@ def postprocess_th_effect(line: str) -> str:
     """Apply Thai target-before-value order and Apply=ให้ / Inflict=ใส่ / Other=ของ rules."""
     if not isinstance(line, str) or not line:
         return line
+    # Preserve Select N Options wire header verbatim so frontend parseSkillOptions() builds option tabs.
+    if line.startswith("Select ") and " Options" in line:
+        return line
+    option_prefix, line = _split_leading_option_tag(line)
     line = _TH_CHANCE_RE.sub(r"โอกาส \1% ", line)
     line = _TH_REDUCE_CD_RE.sub(r"ลดคูลดาวน์สกิลลง \1 เทิร์น", line)
-    line = _TH_SELECT_OPT_RE.sub(r"เลือก \1 ตัวเลือก", line)
     line = re.sub(
         r"Usable only when there are more than (\d+) Critical Stars",
         r"ใช้งานได้เมื่อมีดาวคริติคอลมากกว่า \1 ดวงเท่านั้น",
@@ -693,7 +806,10 @@ def postprocess_th_effect(line: str) -> str:
     line = line.replace("when Normal เมื่อโจมตี", "เมื่อโจมตีปกติ")
     line = line.replace("when เมื่อ", "เมื่อ")
     line = re.sub(r"ลบล้าง (\d+) Buffs?", r"ลบล้างบัฟ \1 อัน", line)
-    line = re.sub(r"ลบล้าง (\d+) DEF Buffs?", r"ลบล้างบัฟ DEF \1 อัน", line)
+    line = re.sub(r"ลบล้าง (\d+) DEF Buffs?", r"ลบล้างบัฟป้องกัน \1 อัน", line)
+    line = re.sub(r"ลบล้าง (\d+) (ดีบัฟ|บัฟป้องกัน|บัฟโจมตี|คำสาป|กัทส์|Guts)", r"ลบล้าง\2 \1 อัน", line)
+    line = re.sub(r"ลบล้าง (\d+) (\[[^\]]+\])", r"ลบล้าง \2 \1 อัน", line)
+    line = line.replace("ลบล้าง Guts", "ลบล้างกัทส์").replace("ลบล้างGuts", "ลบล้างกัทส์")
     line = re.sub(r"Apply (\d+) \[([^\]]+)\]", r"มอบสถานะ [\2] \1 ขั้น", line)
     line = re.sub(
         r"Apply Guts (\{\{icon:[^}]+\}\}) \[([^\]]+)\] by (\d+(?:-\d+)?%?)",
@@ -732,6 +848,7 @@ def postprocess_th_effect(line: str) -> str:
         .replace("when Arts Buster หลังโจมตี", "หลังโจมตีด้วยการ์ด Arts หรือ Buster")
     )
     line = re.sub(r"when ([^\"]+?)\s+(หลังโจมตี|ก่อนโจมตี)", r"เมื่อ \1 \2", line)
+    line = line.replace("เมื่อ ตราบาป หลังโจมตี", "หลังโจมตีเมื่อมีสถานะ [ตราบาป]")
     line = re.sub(r"เมื่อโจมตี,\s*consume (\d+) (\[[^\]]+\]) to ", r"เมื่อโจมตี ใช้ \2 \1 ขั้น เพื่อ", line)
     line = re.sub(r"ใช้ (\d+) (\[[^\]]+\]) to ", r"ใช้ \2 \1 ขั้น เพื่อ", line)
     line = re.sub(r"ใช้ทั้งหมด (\[[^\]]+\]) to ", r"ใช้ \1 ทั้งหมด เพื่อ", line)
@@ -748,7 +865,7 @@ def postprocess_th_effect(line: str) -> str:
         r"ใช้ดาวคริติคอลสูงสุด \1 ดวง เพื่อเพิ่ม NP \2 ต่อดาวคริติคอลที่ใช้",
         line,
     )
-    line = line.replace("ลบล้างBuffs", "ลบล้างบัฟ").replace("ลบล้างATK Buffs", "ลบล้างบัฟ ATK")
+    line = line.replace("ลบล้างBuffs", "ลบล้างบัฟ").replace("ลบล้างATK Buffs", "ลบล้างบัฟโจมตี")
     line = re.sub(r"ลบล้าง([A-Za-z0-9\[])", r"ลบล้าง \1", line)
     line = re.sub(r"Change Skill (\d+) to \[([^\]]+)\]", r"เปลี่ยนสกิล \1 เป็น [\2]", line)
     line = re.sub(
@@ -756,14 +873,33 @@ def postprocess_th_effect(line: str) -> str:
         r"ลดคูลดาวน์สกิล \2 ลง \1 เทิร์น",
         line,
     )
-    line = line.replace("สร้างสถานะ Curse ", "สร้างสถานะคำสาป ")
-    line = re.sub(r"(ต้านทาน|ภูมิคุ้มกัน|ลบล้าง|ใส่สถานะ|สร้างสถานะ)\s+([\u0e00-\u0e7f]+)", r"\1\2", line)
+    line = line.replace("ใส่สถานะ Curse ", "ใส่สถานะคำสาป ")
+    line = re.sub(r"(ต้านทาน|ภูมิคุ้มกัน|ลบล้าง|ใส่สถานะ|สร้างสถานะ|อัตราสำเร็จ)\s+([\u0e00-\u0e7f]+)", r"\1\2", line)
+    line = re.sub(r"(เมื่อได้รับบัฟ\s+\{\{icon:[^}]+\}\})\s+by\s+", r"\1 ", line)
+    # Ensure flat DoT / HP / star units inside triggered/inner effects
+    line = re.sub(
+        r"(ใส่สถานะ(?:เผาไหม้|คำสาป|พิษ)(?:\s+\{\{icon:[^}]+\}\})?\s+\d+(?:-\d+)?)(?!\d|-|\s*หน่วย|%)",
+        r"\1 หน่วย",
+        line,
+    )
+    line = re.sub(r"(ฟื้นฟู HP\s+\d{3,}(?:-\d{3,})?)(?!\d|-|\s*หน่วย|%)", r"\1 หน่วย", line)
+    line = re.sub(r"(ได้รับดาวคริติคอลทุกเทิร์น\s+\d+(?:-\d+)?)(?!\d|-|\s*ดวง|%)", r"\1 ดวง", line)
     line = line.replace("}}<", "}} <")
     line = re.sub(r"\(x(\d+)\)", r"\1 ขั้น", line)
     line = _TH_MID_TARGET_RE.sub(r"\1 ของ\2", line)
     if '"' in line:
         line = _TH_QUOTED_INNER_RE.sub(
             lambda m: '"' + " & ".join(postprocess_th_effect(p) for p in m.group(1).split(" & ")) + '"',
+            line,
+        )
+    # Countdown debuffs applied to enemies: inner self-references target that enemy
+    if "เมื่อนับถอยหลังถึง 0 จะเปิดใช้งาน" in line and "ใส่ศัตรู" in line:
+        line = _TH_QUOTED_INNER_RE.sub(
+            lambda m: '"'
+            + m.group(1)
+            .replace("ทำให้ตายทันที ของตนเอง", "ทำให้ตายทันที ใส่ศัตรูตัวนั้น")
+            .replace("ของตนเอง", "ของศัตรูตัวนั้น")
+            + '"',
             line,
         )
     if "<เปลี่ยนประเภทการ์ดโฮกุเป็น [" in line:
@@ -773,46 +909,100 @@ def postprocess_th_effect(line: str) -> str:
             line,
         )
     if line.startswith("โจมตี") and "ใส่ศัตรู" in line:
-        return line
+        return f"{option_prefix}{line}"
     if "ยกเว้น [" not in line and "ลดความเสียหายจาก [" not in line:
         line = re.sub(r"(\[[^\]]+\]),\s+และ\s+(\[[^\]]+\])", r"\1 หรือ \2", line)
         line = re.sub(r"(\[[^\]]+\])\s+และ\s+(\[[^\]]+\])", r"\1 หรือ \2", line)
+    # Two-clause drain patterns (NP drain, HP drain, Charge drain): keep each clause's own target
+    m_np_drain = re.fullmatch(
+        r"ลด NP (\d+(?:-\d+)?%) (?:ให้|ของ|ใส่)(.+?) และเพิ่ม NP (\d+(?:-\d+)?%) ตามจำนวนที่ลดลง (?:ให้|ของ)(.+)",
+        line,
+    )
+    if m_np_drain:
+        return f"{option_prefix}ลด NP ของ{m_np_drain.group(2)} {m_np_drain.group(1)} และเพิ่ม NP ของ{m_np_drain.group(4)} {m_np_drain.group(3)} ตามจำนวนที่ลดลง"
+    m_hp_drain = re.fullmatch(
+        r"ลด HP (\d+(?:-\d+)?)(?: หน่วย)? (?:ใส่|ของ)(.+?) และฟื้นฟู HP (\d+(?:-\d+)?)(?: หน่วย)? ตามจำนวนที่ลดลง (?:ให้|ของ)(.+)",
+        line,
+    )
+    if m_hp_drain:
+        return f"{option_prefix}ลด HP ของ{m_hp_drain.group(2)} {m_hp_drain.group(1)} หน่วย และฟื้นฟู HP ของ{m_hp_drain.group(4)} {m_hp_drain.group(3)} หน่วย ตามจำนวนที่ลดลง"
+    m_chg_drain = re.fullmatch(
+        r"ลดชาร์จ (?:ใส่|ของ)(.+?) และเพิ่ม NP (\d+(?:-\d+)?%) ตามจำนวนที่ลดลง (?:ให้|ของ)(.+)",
+        line,
+    )
+    if m_chg_drain:
+        return f"{option_prefix}ลดชาร์จ ของ{m_chg_drain.group(1)} และเพิ่ม NP ของ{m_chg_drain.group(3)} {m_chg_drain.group(2)} ตามจำนวนที่ลดลง"
+    # "เพิ่ม NP X% ให้ตนเอง ตามจำนวน..." (gainNpIndividualSum)
+    line = re.sub(
+        r"^(เพิ่ม NP)\s+(\d+(?:-\d+)?%)\s+(?:ให้|ของ)(ตนเอง|พันธมิตร[^\s]+)\s+(ตามจำนวน.+)$",
+        r"\1 ของ\3 \2 \4",
+        line,
+    )
+    # "ขยายระยะเวลาของผลที่ลบล้างได้ [X] เพิ่มขึ้น 3 เทิร์น ให้..."
+    m_ext = re.fullmatch(
+        r"(ขยายระยะเวลาของ[^\[]+\[[^\]]+\])\s+เพิ่มขึ้น\s+(\d+(?:-\d+)?\s+เทิร์น)\s+(?:ให้|ของ)(.+)",
+        line,
+    )
+    if m_ext:
+        return f"{option_prefix}{m_ext.group(1)} ของ{m_ext.group(3)} {m_ext.group(2)}"
+    # Standalone gauge/counter lines
+    m_gauge = re.fullmatch(
+        r"(เพิ่มเกจความอิ่ม|เพิ่มเกจความชอบมาสเตอร์)\s+(\d+(?:-\d+)?)\s*(<<[^>]+>>)?\s*(?:ให้|ของ)(.+?)(?:\s+(<<[^>]+>>))?$",
+        line,
+    )
+    if m_gauge:
+        oc = m_gauge.group(3) or m_gauge.group(5) or ""
+        oc_part = f" {oc}" if oc else ""
+        return f"{option_prefix}{m_gauge.group(1)} ของ{m_gauge.group(4)} {m_gauge.group(2)}{oc_part}"
     m = _TH_TARGET_RE.search(line)
     if not m:
-        return line
+        return f"{option_prefix}{line}"
     pre_note, target, suffix = m.group(1), m.group(2), m.group(3)
     suffix = f"{pre_note}{suffix}"
     head = line[: m.start()]
-    is_apply = "มอบสถานะ" in head
-    is_inflict = any(k in head for k in ("มอบสถานะ", "ใส่สถานะ", "สร้างสถานะ", "ทำให้ตายทันที", "ผนึกสกิล", "ผนึกโฮกุ"))
+    head, had_demerit = _extract_top_level_demerit(head)
+    if had_demerit and "[Demerit]" not in suffix:
+        suffix = f"{suffix} [Demerit]"
+    if " [Demerit]" in suffix and not suffix.endswith(" [Demerit]"):
+        suffix = suffix.replace(" [Demerit]", "") + " [Demerit]"
+    is_apply = "มอบสถานะ" in head or head.startswith("หลังผ่านไป")
+    is_inflict = any(
+        k in head for k in ("มอบสถานะ", "ใส่สถานะ", "สร้างสถานะ", "ทำให้ตายทันที", "ผนึกสกิล", "ผนึกโฮกุ", "หลังผ่านไป")
+    )
     if not is_apply and target.startswith("ให้"):
         target = "ของ" + target[3:]
     elif not is_inflict and target.startswith("ใส่"):
         target = "ของ" + target[3:]
-    # Apply-a-state with quoted or <...> description: place target right before outer (turns/times)
-    if is_apply and ('"' in head or "<" in head):
+    # Apply/Inflict/Delayed state with quoted or <...> state description: place target right before outer (turns/times)
+    has_state_angle = "<" in head and "<ผลเพิ่มขึ้น" not in head and "<เพิ่มขึ้น" not in head
+    is_quoted_state = (
+        is_apply or head.startswith("ใส่สถานะ") or head.startswith("สร้างสถานะ")
+    ) and ('"' in head or has_state_angle)
+    if is_quoted_state:
         tail_start = max(head.rfind('"'), head.rfind(">")) + 1
         dm = _TH_DUR_RE.search(head, tail_start)
         if dm:
-            return f"{head[:dm.start()]} {target}{head[dm.start():]}{suffix}"
-        return f"{head} {target}{suffix}"
+            res = f"{head[:dm.start()]} {target}{head[dm.start():]}{suffix}"
+        else:
+            res = f"{head} {target}{suffix}"
+        return f"{option_prefix}{res}"
     if "ลดคูลดาวน์ของสกิลที่ใช้ลง" in head:
         dm = _TH_DUR_RE.search(head)
         if dm:
-            return f"{head[:dm.start()]} {target}{head[dm.start():]}{suffix}"
-        return f"{head} {target}{suffix}"
+            return f"{option_prefix}{head[:dm.start()]} {target}{head[dm.start():]}{suffix}"
+        return f"{option_prefix}{head} {target}{suffix}"
     search_start = 0
-    cm = re.search(r"โอกาส \d+(?:-\d+)?%\s+", head)
+    cm = _TH_COND_PREFIX_RE.match(head)
     if cm:
         search_start = cm.end()
-    vm = _TH_VAL_OR_DUR_RE.search(head, search_start)
-    if vm:
-        res = f"{head[:vm.start()]} {target}{head[vm.start():]}{suffix}"
+    splice_pos = _find_splice_pos(head, search_start)
+    if splice_pos is not None:
+        res = f"{head[:splice_pos]} {target}{head[splice_pos:]}{suffix}"
     else:
         res = f"{head} {target}{suffix}"
     res = res.replace("ลด HP ลง ของ", "ลด HP ของ")
     res = re.sub(r"(ของตนเอง|ให้ตนเอง)\s+\1", r"\1", res)
-    res = re.sub(r"ลดคูลดาวน์สกิล( \d+)?\s*ลง (ของ[^\s(]+) ", r"ลดคูลดาวน์สกิล\1 \2ลง ", res)
+    res = re.sub(r"ลดคูลดาวน์สกิล( \d+)?\s*ลง (ของ[^\s(]+) ", r"ลดคูลดาวน์สกิล\1 \2 ลง ", res)
     res = re.sub(
         r"ใช้ดาวคริติคอลสูงสุด (ของ[^\s(]+) (\d+(?:-\d+)? ดวง) เพื่อเพิ่ม NP ",
         r"ใช้ดาวคริติคอลสูงสุด \2 เพื่อเพิ่ม NP \1 ",
@@ -820,20 +1010,21 @@ def postprocess_th_effect(line: str) -> str:
     )
     res = re.sub(
         r"เปลี่ยนคอมมานด์การ์ดทั้งหมดเป็นการ์ด (Buster|Arts|Quick) (\{\{icon:[^}]+\}\}) (ของ[^\s(]+)",
-        r"เปลี่ยนคอมมานด์การ์ดทั้งหมด \2 \3เป็นการ์ด \1",
+        r"เปลี่ยนคอมมานด์การ์ดทั้งหมด \2 \3 เป็นการ์ด \1",
         res,
     )
-
     res = re.sub(
         r"เปลี่ยนประเภทการ์ดโฮกุเป็น \[([^\]]+)\] (\{\{icon:[^}]+\}\}) (ของ[^\s(]+)",
-        lambda m: f"เปลี่ยนประเภทการ์ดโฮกุ {m.group(2)} {m.group(3)}เป็น{_fmt_th_np_type(m.group(1))}",
+        lambda m: f"เปลี่ยนประเภทการ์ดโฮกุ {m.group(2)} {m.group(3)} เป็น{_fmt_th_np_type(m.group(1))}",
         res,
     )
-    return re.sub(
+    res = re.sub(
         r"เปลี่ยนประเภทการ์ดโฮกุเป็น \[([^\]]+)\]",
         lambda m: f"เปลี่ยนประเภทการ์ดโฮกุเป็น{_fmt_th_np_type(m.group(1))}",
         res,
     )
+    res = re.sub(r"(ของ(?:ตนเอง|พันธมิตร[^\s(]*|ศัตรู[^\s(]*))(ลง |เป็น)", r"\1 \2", res)
+    return f"{option_prefix}{res}"
 
 
 def _postprocess_th_effect_list(items: Any) -> None:

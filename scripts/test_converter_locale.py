@@ -283,8 +283,80 @@ class ConverterLocaleTests(unittest.TestCase):
         self.assertEqual(i18n_tool._count_leaf_strings("NONE", "", "buff.none", []), (0, 0))
         synced = i18n_tool._merge_sync({"a": "One", "b": "Two"}, {"a": "หนึ่ง"})
         self.assertEqual(synced, {"a": "หนึ่ง", "b": ""})
-        merged = i18n_tool._merge_pair("Hello", {"en": "Old", "th": "สวัสดี"}, "th")
-        self.assertEqual(merged, {"en": "Hello", "th": "สวัสดี"})
+        self.assertEqual(i18n_tool._merge_pair("Hello", {"en": "Old", "th": "สวัสดี"}, "th"), {"en": "Hello", "th": "สวัสดี"})
+
+    def test_postprocess_th_effect_edge_cases(self):
+        from scripts.servant_info_converter.locale import postprocess_th_effect
+        from scripts.servant_info_converter.utils import apply_card_prefix
+
+        # Preserve Select N Options wire header and protect leading [Option] prefixes
+        self.assertEqual(
+            postprocess_th_effect("Select 2 Options ([สวรรค์ (เสริมพลัง Arts)] / [นรก (เสริมพลัง Buster)])"),
+            "Select 2 Options ([สวรรค์ (เสริมพลัง Arts)] / [นรก (เสริมพลัง Buster)])",
+        )
+        self.assertEqual(
+            postprocess_th_effect("[สวรรค์ (เสริมพลัง Arts)] เปลี่ยนสนามเป็น [สวรรค์] {{icon:bufficon_416}} (5 เทิร์น) ให้ตนเอง"),
+            "[สวรรค์ (เสริมพลัง Arts)] เปลี่ยนสนามเป็น [สวรรค์] {{icon:bufficon_416}} ของตนเอง (5 เทิร์น)",
+        )
+        self.assertEqual(
+            postprocess_th_effect("[กัทส์ (ฟื้นฟู HP 50%)] มอบสถานะกัทส์ {{icon:bufficon_304}} 50% (1 ครั้ง, 6 เทิร์น) ให้ตนเอง"),
+            "[กัทส์ (ฟื้นฟู HP 50%)] มอบสถานะกัทส์ {{icon:bufficon_304}} ให้ตนเอง 50% (1 ครั้ง, 6 เทิร์น)",
+        )
+        # Condition/delay prefixes, non-duration parens, and ranges never swallow target
+        self.assertEqual(
+            postprocess_th_effect("เมื่อมีดาวคริติคอล 10 ดวงขึ้นไป เพิ่มพลังโจมตี {{icon:bufficon_300}} 20% (3 เทิร์น) ให้ตนเอง"),
+            "เมื่อมีดาวคริติคอล 10 ดวงขึ้นไป เพิ่มพลังโจมตี {{icon:bufficon_300}} ของตนเอง 20% (3 เทิร์น)",
+        )
+        self.assertEqual(
+            postprocess_th_effect('หลังผ่านไป 1 เทิร์น {{icon:bufficon_331}} "เพิ่มความแรงโฮกุ {{icon:bufficon_310}} 20% (1 เทิร์น) ให้ตนเอง" (1 เทิร์น) ให้ตนเอง'),
+            'หลังผ่านไป 1 เทิร์น {{icon:bufficon_331}} "เพิ่มความแรงโฮกุ {{icon:bufficon_310}} ของตนเอง 20% (1 เทิร์น)" ให้ตนเอง (1 เทิร์น)',
+        )
+        self.assertEqual(
+            postprocess_th_effect("เพิ่มพลังโจมตี {{icon:bufficon_300}} 0 to 30-50% <effect increases when HP is low> (3 เทิร์น) ให้ตนเอง"),
+            "เพิ่มพลังโจมตี {{icon:bufficon_300}} ของตนเอง 0 ถึง 30-50% <ผลเพิ่มขึ้นเมื่อ HP ต่ำ> (3 เทิร์น)",
+        )
+        self.assertEqual(
+            postprocess_th_effect("Gain advantage against (Caster) class {{icon:bufficon_520}} (3 เทิร์น) ให้ตนเอง"),
+            "ได้รับความได้เปรียบคลาสต่อ (Caster) {{icon:bufficon_520}} ของตนเอง (3 เทิร์น)",
+        )
+        # Dual-clause NP & HP drain preserve each clause's own target
+        self.assertEqual(
+            postprocess_th_effect(
+                "Decrease NP Gauge by 20-30% ให้พันธมิตรทั้งหมดยกเว้นตนเอง and Increase NP Gauge by 20-30% corresponding to the amount decreased ให้ตนเอง"
+            ),
+            "ลด NP ของพันธมิตรทั้งหมดยกเว้นตนเอง 20-30% และเพิ่ม NP ของตนเอง 20-30% ตามจำนวนที่ลดลง",
+        )
+        self.assertEqual(
+            postprocess_th_effect(
+                "Decrease HP by 2000-3000 ใส่ศัตรูหนึ่งตัว and Restore HP by 2000-3000 corresponding to the amount decreased ให้ตนเอง"
+            ),
+            "ลด HP ของศัตรูหนึ่งตัว 2000-3000 หน่วย และฟื้นฟู HP ของตนเอง 2000-3000 หน่วย ตามจำนวนที่ลดลง",
+        )
+        # [Demerit] stays at line end; inner DoTs keep หน่วย without backtracking corruption
+        self.assertEqual(
+            postprocess_th_effect("ลดความแรงโฮกุ {{icon:bufficon_508}} 50% (1 เทิร์น) ให้พันธมิตรทั้งหมดยกเว้นตนเอง [Demerit]"),
+            "ลดความแรงโฮกุ {{icon:bufficon_508}} ของพันธมิตรทั้งหมดยกเว้นตนเอง 50% (1 เทิร์น) [Demerit]",
+        )
+        self.assertEqual(
+            postprocess_th_effect(
+                'มอบสถานะ {{icon:bufficon_528}} "Inflict พิษ {{icon:bufficon_500}} by 300-500 (3 turns) ใส่ศัตรูหนึ่งตัว" หลังโจมตี (3 เทิร์น) ให้ตนเอง'
+            ),
+            'มอบสถานะ {{icon:bufficon_528}} "ใส่สถานะพิษ {{icon:bufficon_500}} ใส่ศัตรูหนึ่งตัว 300-500 หน่วย (3 เทิร์น)" หลังโจมตี ให้ตนเอง (3 เทิร์น)',
+        )
+        # Thai card/trait prefixes in apply_card_prefix
+        with use_locale("th"):
+            self.assertEqual(
+                apply_card_prefix("upStarweight", "เพิ่มอัตราการดึงดูดดาวคริติคอล {val}", "Buster "),
+                "เพิ่มอัตราการดึงดูดดาวคริติคอลการ์ด Buster {val}",
+            )
+            self.assertEqual(
+                apply_card_prefix("upGrantstate", "เพิ่มอัตราสำเร็จดีบัฟ {val}", "Buff "),
+                "เพิ่มอัตราสำเร็จบัฟ {val}",
+            )
+            self.assertEqual(
+                apply_card_prefix("downDefencecommandall", "ลดความต้านทานการ์ด {val}", "Critical "),
+                "ลดความต้านทานการโจมตีคริติคอล {val}",
+            )
 
 
 if __name__ == "__main__":

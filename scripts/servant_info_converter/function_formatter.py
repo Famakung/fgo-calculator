@@ -527,9 +527,10 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                 v for v in inner_buffs[0].get("vals", [])
                 if v.get("id") not in (3004, 3005, 3009)
             ]
+            raw_inner_name = inner_buffs[0].get("name")
             label = (
                 (TRAIT_ID_LABELS.get(trait_id) if trait_id and trait_id != 9999 else None)
-                or inner_buffs[0].get("name")
+                or (JP_BUFF_NAME_MAP.get(raw_inner_name, raw_inner_name) if raw_inner_name else None)
                 or (fmt_trait_name(valid_vals[0]) if valid_vals else None)
                 or (fmt_trait_name(trait_id) if trait_id and trait_id != 9999 else None)
             )
@@ -1675,7 +1676,10 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
                     )
                 )
                 if tid in (1000, 2011):
-                    name = "Non-Servant" if t.get("negative") else "Servant"
+                    if get_active_locale().lang == "th":
+                        name = "ไม่ใช่เซอร์แวนต์" if t.get("negative") else "เซอร์แวนต์"
+                    else:
+                        name = "Non-Servant" if t.get("negative") else "Servant"
                 if name not in raw_names:
                     raw_names.append(name)
                 icon = trait_icon_token(tid)
@@ -1701,18 +1705,19 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
                 and len(raw_names) <= 4
                 else None
             )
+            _loc = get_active_locale()
             if config.get("oc_no_brackets") and core.oc_times_cond:
                 join_sep = config.get("join_sep") or (
-                    " with "
+                    f" {_loc.phrase('conj_with')} "
                     if buff.get("script", {}).get("checkIndvType") == 1
-                    else " and "
+                    else f" {_loc.phrase('conj_and')} "
                 )
                 traits_str = join_sep.join(raw_names)
             elif not config.get("brackets", True):
                 join_sep = config.get("join_sep") or (
-                    " with "
+                    f" {_loc.phrase('conj_with')} "
                     if buff.get("script", {}).get("checkIndvType") == 1
-                    else " and "
+                    else f" {_loc.phrase('conj_and')} "
                 )
                 traits_str = join_sep.join(raw_names)
             else:
@@ -2149,7 +2154,8 @@ def _handle_gain_np_individual_sum(core):
         f"{TRAIT_ID_LABELS.get(t['id'], fmt_trait_name(t))}"
         for t in core.fn.get("traitVals", [])
     ]
-    return f"Increase NP Gauge by {val_str} {core.target} according to the number of {trait_check_target} in [{' and '.join(trait_labels)}] state"
+    and_word = get_active_locale().phrase("conj_and")
+    return f"Increase NP Gauge by {val_str} {core.target} according to the number of {trait_check_target} in [{f' {and_word} '.join(trait_labels)}] state"
 
 
 def _handle_gain_np_buff_individual_sum(core):
@@ -2345,7 +2351,8 @@ def _fmt_function_core(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
             return None
         gauge_name = BATTLE_POINT_NAMES[bp_id][0]
         target_str = f" {core.target}" if core.target else ""
-        return f"Increase {gauge_name} by 0-20 <effect increases with Overcharge>{target_str}"
+        oc_note = get_active_locale().scaling_note("note_oc")
+        return f"Increase {gauge_name} by 0-20 {oc_note}{target_str}"
     if core.func_type == "addStateShortUserEquipSkillAvailable":
         val_str = fmt_val_range(core.val0, core.val9, 10, True)
         max_count = core.sv0.get("ParamAddMaxCount")
