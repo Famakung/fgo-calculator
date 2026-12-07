@@ -350,7 +350,10 @@ export const detailModalHeroMethods = {
     const formConfig = modalState.svt.formatted?.formConfig || modalState.svt.formConfig;
     const formRule = formConfig && formConfig[String(formIdx)];
     const allowFormName = Boolean(formRule && formRule.changeName === true);
-    const displayName = resolveAscensionName(entry && entry.name) || (allowFormName && formRule.name) || refs.baseName;
+    const displayName =
+      resolveAscensionName(entry && entry.name) ||
+      (allowFormName && resolveAscensionName(formRule.name)) ||
+      refs.baseName;
     const jpName = (entry && entry.originalName) || (allowFormName && formRule.originalName) || refs.baseOriginalName;
     refs.nameEl.textContent = displayName;
     refs.jpEl.textContent = jpName;
@@ -386,8 +389,9 @@ export const detailModalHeroMethods = {
     const hero = DOMFactory.el("div", "servant-info-hero");
     const imgSrc = (baseServant && baseServant.image) || `servants/${svt.id}/000.webp?v=${IMAGE_VERSION}`;
 
+    const resolvedSvtName = resolveServantName(svt.id, (baseServant && baseServant.name) || svt.name || "");
     const portraitEl = DOMFactory.el("img", "servant-info-portrait", {
-      alt: svt.name || "",
+      alt: resolvedSvtName,
     });
     const portraitFallbackEl = DOMFactory.el("div", "servant-slot-portrait-fallback");
     portraitFallbackEl.textContent = String(svt.id);
@@ -430,7 +434,6 @@ export const detailModalHeroMethods = {
 
     meta.appendChild(badges);
 
-    const resolvedSvtName = resolveServantName(svt.id, (baseServant && baseServant.name) || svt.name || "");
     const nameEl = DOMFactory.el("div", "servant-info-name");
     nameEl.textContent = resolvedSvtName;
     meta.appendChild(nameEl);

@@ -160,8 +160,18 @@ export function resolveServantName(id, rawName) {
   return _lookupOverride("servants", id) || rawName || "";
 }
 
+export function getEnglishServantName(id) {
+  if (id === undefined || id === null || id === "") return "";
+  return _locales.en.overrides.servants[String(id)] || "";
+}
+
 export function resolveAscensionName(rawName) {
   return _lookupOverride("ascensions", rawName) || rawName || "";
+}
+
+export function getEnglishAscensionName(rawName) {
+  if (!rawName) return "";
+  return _locales.en.overrides.ascensions[String(rawName)] || "";
 }
 
 export function resolveCostumeLabel(costumeId, rawLabel) {

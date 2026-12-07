@@ -1,3 +1,5 @@
+import { TH_ASCENSION_NAMES, TH_SERVANT_NAMES } from "./th-servants.js";
+
 export const TH_MESSAGES = {
   "app.title": "",
   "app.description":
@@ -225,10 +227,8 @@ export const TH_OPTION_LABELS = {
 };
 
 export const TH_OVERRIDES = {
-  servants: {
-    800100: "มาชู คิริเอไลท์",
-  },
-  ascensions: {},
+  servants: TH_SERVANT_NAMES,
+  ascensions: TH_ASCENSION_NAMES,
   costumes: {
     800130: "ชุดว่ายน้ำฤดูร้อนนิรันดร์",
     800140: "Ortinax",

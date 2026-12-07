@@ -20,7 +20,7 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 
 - **Layer 1 (`scripts/servant_info_converter/locales/th.json`)**: Converter-level Thai templates (`func_no_buff`, `buff_templates`, `buff_trait_templates`, `targets`, `np_types`, `phrases`, `traits`, etc.) + `postprocess_th_payload()` in `scripts/servant_info_converter/locale.py` translate all servants automatically with target-before-value order and Apply=`ให้` / Inflict=`ใส่` / Other=`ของ`.
 - **Layer 2 (`scripts/servant_info_converter/locales/th/servants/<atlasId>.json`)**: Optional per-servant override JSON (not used by default; generated `public/servant_info_th/*.json` stays gitignored).
-- **Frontend (`src/scripts/i18n/th.js`)**: Lazy-loaded on `#langToggle` (`TH_MESSAGES`, `TH_OPTION_LABELS`, `TH_OVERRIDES`, `TH_DIFF_PATTERNS`). Empty values fall back to `en.js`; keep `"nav.title": ""` so the navbar brand stays `"FGO Calculator"`.
+- **Frontend (`src/scripts/i18n/th.js` + `src/scripts/i18n/th-servants.js`)**: Lazy-loaded on `#langToggle` (`TH_MESSAGES`, `TH_OPTION_LABELS`, `TH_OVERRIDES`, `TH_DIFF_PATTERNS`). `th-servants.js` holds full Thai transliterations for all 475 playable servants (`TH_SERVANT_NAMES`) and 46 ascension/form names (`TH_ASCENSION_NAMES`) inside the lazy `th` chunk, while `ServantData.refreshLocale()` preserves EN override names in `_search` and `CEFilterApp`, `BondApp`, and `ServantInfoApp` re-render on `onLanguageChange`. Empty values fall back to `en.js`; keep `"nav.title": ""` so the navbar brand stays `"FGO Calculator"`.
 - **Generated Output**: `public/servant_info_th/<atlasId>.json` (gitignored) is copied to `dist/servant_info_th/` on `npm run build`.
 
 ## Manual Translation Workflow (`scripts/i18n_tool.py`)

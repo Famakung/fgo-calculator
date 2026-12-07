@@ -1,6 +1,12 @@
 import { IMAGE_VERSION } from "./constants.js";
 import { dataUrl } from "./asset-url.js";
-import { resolveAscensionName, resolveCostumeLabel, resolveServantName } from "./i18n.js";
+import {
+  getEnglishAscensionName,
+  getEnglishServantName,
+  resolveAscensionName,
+  resolveCostumeLabel,
+  resolveServantName,
+} from "./i18n.js";
 
 function _resolveOptionNames(rawOptionNames) {
   if (!rawOptionNames || typeof rawOptionNames !== "object") return {};
@@ -191,11 +197,15 @@ export const ServantData = {
 
         // Pre-compute allNames (C4 optimization)
         const allNames = [name || `Servant ${id}`];
+        const enName = getEnglishServantName(id);
+        if (enName && !allNames.includes(enName)) allNames.push(enName);
         if (rawName && rawName !== name && !allNames.includes(rawName)) allNames.push(rawName);
         Object.values(optionNames).forEach((n) => {
           if (n && !allNames.includes(n)) allNames.push(n);
         });
         Object.values(rawOptionNames).forEach((n) => {
+          const enOpt = getEnglishAscensionName(n);
+          if (enOpt && !allNames.includes(enOpt)) allNames.push(enOpt);
           if (n && !allNames.includes(n)) allNames.push(n);
         });
 
@@ -275,11 +285,15 @@ export const ServantData = {
         ? _resolveOptionLabels(servant.rawOptionLabels, servant.optionCostumeIds)
         : {};
       const allNames = [name];
+      const enName = getEnglishServantName(servant.id);
+      if (enName && !allNames.includes(enName)) allNames.push(enName);
       if (rawName && rawName !== name && !allNames.includes(rawName)) allNames.push(rawName);
       Object.values(optionNames).forEach((n) => {
         if (n && !allNames.includes(n)) allNames.push(n);
       });
       Object.values(rawOptionNames).forEach((n) => {
+        const enOpt = getEnglishAscensionName(n);
+        if (enOpt && !allNames.includes(enOpt)) allNames.push(enOpt);
         if (n && !allNames.includes(n)) allNames.push(n);
       });
       const cnoStr = servant.collectionNo > 0 ? String(servant.collectionNo) : "";

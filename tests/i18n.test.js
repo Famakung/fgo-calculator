@@ -355,3 +355,54 @@ test("Thai Select N Options, form labels, and enemy target Rank Up diffs", async
     setLanguage("en");
   }
 });
+
+test("th locale translates every playable servant and ascension name and keeps EN searchable", async () => {
+  const { TH_ASCENSION_NAMES, TH_SERVANT_NAMES } = await import("../src/scripts/i18n/th-servants.js");
+  ServantData.load();
+  assert.ok(ServantData.servants.length >= 475, `Expected full servant dataset, got ${ServantData.servants.length}`);
+  try {
+    await loadLocale("th");
+    setLanguage("th");
+    ServantData.refreshLocale();
+
+    const missingServants = ServantData.servants
+      .filter((s) => !TH_SERVANT_NAMES[s.id] || !TH_SERVANT_NAMES[s.id].trim())
+      .map((s) => `${s.id}:${s.rawName}`);
+    assert.deepEqual(missingServants, [], `Missing TH servant names: ${missingServants.join(", ")}`);
+
+    const missingAscensions = [];
+    for (const s of ServantData.servants) {
+      for (const rawOpt of Object.values(s.rawOptionNames || {})) {
+        if (rawOpt && (!TH_ASCENSION_NAMES[rawOpt] || !TH_ASCENSION_NAMES[rawOpt].trim())) {
+          missingAscensions.push(`${s.id}:${rawOpt}`);
+        }
+      }
+    }
+    assert.deepEqual(missingAscensions, [], `Missing TH ascension names: ${missingAscensions.join(", ")}`);
+
+    const cjkRe = /[\u3040-\u30ff\u4e00-\u9fff]/;
+    const leaked = [...Object.entries(TH_SERVANT_NAMES), ...Object.entries(TH_ASCENSION_NAMES)].filter(([, v]) =>
+      cjkRe.test(v),
+    );
+    assert.deepEqual(leaked, [], `Untranslated CJK chars found: ${JSON.stringify(leaked)}`);
+
+    assert.equal(resolveServantName("100100", "Altria Pendragon"), "อาเธอเรีย เพนดราก้อน");
+    assert.equal(resolveServantName("406000", "タマモアリア"), "ทามาโมะ อาเรีย");
+    assert.equal(resolveAscensionName("Tam Lin Gawain"), "อัศวินภูต กาวเวน");
+    assert.equal(resolveAscensionName("Beach Queen Morgan"), "ราชินีวารี มอร์แกน");
+    assert.equal(resolveAscensionName("キューティ駒"), "คิวตี้ โคมะ");
+
+    const aria = ServantData.getServant("406000");
+    assert.equal(aria.name, "ทามาโมะ อาเรีย");
+    assert.ok(aria._search.includes("tamamo aria"), "EN override must stay searchable in TH mode");
+    assert.ok(aria._search.includes("ทามาโมะ อาเรีย"), "TH name must be searchable in TH mode");
+
+    const rikyu = ServantData.getServant("2501700");
+    assert.equal(rikyu.name, "ไดนาไมต์ ริคิว");
+    assert.equal(rikyu.optionNames["001"], "คิวตี้ โคมะ");
+    assert.ok(rikyu._search.includes("cutie koma"), "EN ascension override must stay searchable in TH mode");
+  } finally {
+    setLanguage("en");
+    ServantData.refreshLocale();
+  }
+});

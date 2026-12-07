@@ -7,6 +7,7 @@ import { DOMFactory, debounce } from "./presentation.js";
 import { ServantSelect, CEFilterStore } from "./ce-servant-select.js";
 import { ceFilterRenderMethods } from "./ce-filter/results-render.js";
 import { isTabStylesheetLoaded, loadTabStylesheet } from "./tab-styles.js";
+import { onLanguageChange } from "./i18n.js";
 
 /* The #cefilterMode select's option values; a stored mode outside this list is ignored. */
 const CE_MODES = ["all", "any", "custom"];
@@ -195,6 +196,12 @@ export const CEFilterApp = {
     });
 
     this._renderFilterRows();
+
+    onLanguageChange(() => {
+      this._renderFilterRows();
+      if (this.state.subTab === "ce") this.render();
+      else ServantSelect.render();
+    });
 
     // Render immediately (synchronous computation) for faster first paint. Going through
     // _switchSubTab also restores the saved sub-tab — the markup ships with "ce" visible.
