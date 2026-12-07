@@ -613,6 +613,20 @@ _TH_STATIC_REPLACEMENTS = (
     ("Arts ผนึกการ์ด", "ผนึกการ์ด Arts"),
     ("Buster ผนึกการ์ด", "ผนึกการ์ด Buster"),
     ("Quick ผนึกการ์ด", "ผนึกการ์ด Quick"),
+    ("(Female)", "(เพศหญิง)"),
+    ("(HP Recovery & ลบล้าง Debuff)", "(ฟื้นฟู HP และลบล้างดีบัฟ)"),
+    ("those with an activation chance", "ที่มีโอกาสทำงาน"),
+    ("(NP Strength Up)", "(เพิ่มความแรงโฮกุ)"),
+    ("(ATK Down & Critical Hit Rate Down)", "(ลดพลังโจมตี และลดอัตราการเกิดคริติคอล)"),
+    ("When attacking", "เมื่อโจมตี"),
+    ("Transform to 1st Ascension", "แปลงร่างเป็นร่างยกระดับขั้นที่ 1"),
+    ("Buff Success Rate Up", "เพิ่มอัตราสำเร็จบัฟ"),
+    ("Sure Hit", "โจมตีแม่นยำ"),
+    ("HP Loss Per Turn", "ลด HP ทุกเทิร์น"),
+    ("Multiply NP Gauge by ", "คูณเกจ NP ด้วย "),
+    ("DEF Debuffs", "ดีบัฟป้องกัน"),
+    ("or Excluded from Animals", "หรือ [ยกเว้นจากสัตว์]"),
+    ("increases by ", "เพิ่มขึ้น "),
 )
 _TH_REDUCE_CD_RE = re.compile(r"Reduce Skill Cooldown by (\d+(?:-\d+)?)")
 _TH_SELECT_OPT_RE = re.compile(r"Select (\d+) Options")
@@ -788,6 +802,7 @@ def postprocess_th_effect(line: str) -> str:
     else:
         res = f"{head} {target}{suffix}"
     res = res.replace("ลด HP ลง ของ", "ลด HP ของ")
+    res = re.sub(r"(ของตนเอง|ให้ตนเอง)\s+\1", r"\1", res)
     res = re.sub(r"ลดคูลดาวน์สกิล( \d+)?\s*ลง (ของ[^\s(]+) ", r"ลดคูลดาวน์สกิล\1 \2ลง ", res)
     res = re.sub(
         r"ใช้ดาวคริติคอลสูงสุด (ของ[^\s(]+) (\d+(?:-\d+)? ดวง) เพื่อเพิ่ม NP ",
