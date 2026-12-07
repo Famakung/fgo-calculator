@@ -208,33 +208,28 @@ class ConverterLocaleTests(unittest.TestCase):
         self.assertEqual(v0["forms"][0]["options"][0]["name"], "เรย์พรูฟ คิริเอไลท์")
         self.assertEqual(v0["forms"][0]["options"][0]["effects"][0], "ลบบัฟ")
 
-        mash_ov = load_servant_override("th", 800100)
-        self.assertIsInstance(mash_ov, dict)
-        self.assertEqual(mash_ov["name"]["th"], "มาชู คิริเอไลท์")
-        self.assertEqual(mash_ov["jpRef"]["name"], "マシュ・キリエライト")
-        self.assertEqual(mash_ov["slots"]["passive_1"]["0"]["title"]["th"], "สกิลประจำคลาส")
-        self.assertEqual(mash_ov["slots"]["append_1"]["0"]["title"]["th"], "แอพเพนด์สกิล")
-        for skey in ("skill_1", "skill_2", "skill_3", "np_1"):
-            for tier_ov in mash_ov["slots"][skey].values():
-                self.assertNotIn("title", tier_ov)
-                for form_ov in (tier_ov.get("forms") or {}).values():
-                    self.assertNotIn("name", form_ov)
-                    self.assertNotIn("title", form_ov)
-                    for opt_ov in (form_ov.get("options") or {}).values():
-                        self.assertNotIn("name", opt_ov)
-        for ce_ov in (mash_ov.get("bondCEs") or {}).values():
-            self.assertNotIn("name", ce_ov)
-        paladin_np_fx = mash_ov["slots"]["np_1"]["0"]["forms"]["2"]["options"]["0"]["effects"]
-        self.assertIn(
-            "เมื่อมีศัตรูที่มีคุณสมบัติ [ภัยคุกคามต่อมนุษยชาติ] อยู่ในสนาม",
-            paladin_np_fx[4]["th"],
-        )
-        self.assertIn("[Rayproof Kyrielight]", paladin_np_fx[5]["th"])
-        self.assertIn("[Timeworn Bullet Kindling of Amethyst B]", paladin_np_fx[6]["th"])
-
+        from scripts.servant_info_converter.locale import postprocess_th_effect
         from scripts.servant_info_converter.skill_formatter import _skill_name
         from scripts.servant_info_converter.np_formatter import _extract_single_np_data
 
+        self.assertEqual(
+            postprocess_th_effect("เพิ่มพลังป้องกัน {{icon:bufficon_301}} 15-20% (3 เทิร์น) ให้พันธมิตรทั้งหมด"),
+            "เพิ่มพลังป้องกัน {{icon:bufficon_301}} ของพันธมิตรทั้งหมด 15-20% (3 เทิร์น)",
+        )
+        self.assertEqual(
+            postprocess_th_effect("มอบสถานะอมตะ {{icon:bufficon_311}} (1 เทิร์น) ให้พันธมิตรหนึ่งคน"),
+            "มอบสถานะอมตะ {{icon:bufficon_311}} ให้พันธมิตรหนึ่งคน (1 เทิร์น)",
+        )
+        self.assertEqual(
+            postprocess_th_effect(
+                "มอบสถานะ {{icon:bufficon_331}} \"ได้รับดาวคริติคอล 5-10 ดวง\" (3 เทิร์น) ให้ตนเอง"
+            ),
+            "มอบสถานะ {{icon:bufficon_331}} \"ได้รับดาวคริติคอล 5-10 ดวง\" ให้ตนเอง (3 เทิร์น)",
+        )
+        self.assertEqual(
+            postprocess_th_effect("โจมตีอย่างรุนแรง 400-600% <<ผลเพิ่มขึ้นตามเลเวล>> ใส่ศัตรูทั้งหมด"),
+            "โจมตีอย่างรุนแรง 400-600% <<ผลเพิ่มขึ้นตามเลเวล>> ใส่ศัตรูทั้งหมด",
+        )
         self.assertEqual(_skill_name({"name": "", "originalName": "カリスマ B"}), "カリスマ B")
         self.assertEqual(_skill_name({"name": "Charisma B", "originalName": "カリスマ B"}), "Charisma B")
         np_info = _extract_single_np_data(
@@ -276,7 +271,7 @@ class ConverterLocaleTests(unittest.TestCase):
             res = export_all_servant_info([mash_stub], output_dir=tmp, lang="th")
             self.assertEqual(res["exported"], 1)
             out_data = json.loads((Path(tmp) / "800100.json").read_text(encoding="utf-8"))
-            self.assertEqual(out_data["name"], "มาชู คิริเอไลท์")
+            self.assertEqual(out_data["id"], 800100)
 
     def test_i18n_tool_helpers(self):
         from scripts import i18n_tool

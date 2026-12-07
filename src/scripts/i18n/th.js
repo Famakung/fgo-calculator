@@ -125,7 +125,7 @@ export const TH_MESSAGES = {
   "servantInfo.modal.rarity": "ความหายาก",
   "servantInfo.modal.hpHeader": "HP (เริ่มต้น • สูงสุด)",
   "servantInfo.modal.atkHeader": "ATK (เริ่มต้น • สูงสุด)",
-  "servantInfo.modal.commandCard": "Command Card",
+  "servantInfo.modal.commandCard": "คอมมานด์การ์ด",
   "servantInfo.modal.bondCeTitle": "บอนด์คราฟต์เอสเซนส์ ({names})",
   "servantInfo.modal.bondCeAlt": "บอนด์คราฟต์เอสเซนส์ {name}",
   "servantInfo.modal.skillN": "สกิล {n}",
@@ -174,7 +174,7 @@ export const TH_MESSAGES = {
   "servantInfo.markdown.hp": "HP",
   "servantInfo.markdown.atk": "ATK",
   "servantInfo.markdown.statLine": "เริ่มต้น: {base} สูงสุด: {max}",
-  "servantInfo.markdown.cardLine": "Command Card {deck}",
+  "servantInfo.markdown.cardLine": "คอมมานด์การ์ด {deck}",
   "servantInfo.markdown.bondCeHeading": "## บอนด์คราฟต์เอสเซนส์ ({name})",
 };
 

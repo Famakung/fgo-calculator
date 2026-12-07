@@ -18,8 +18,8 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 
 ## Architecture (Two-Layer Overrides + Frontend i18n)
 
-- **Layer 1 (`scripts/servant_info_converter/locales/th.json`)**: Kept intentionally empty during per-servant manual translation so untranslated servants render clean English instead of half-translated sentences.
-- **Layer 2 (`scripts/servant_info_converter/locales/th/servants/<atlasId>.json`)**: Per-servant manual override JSON (`name`, `profile.forms`, `slots[slotKey][tier]` with `cooldown` / `metaLines` / `effects` / `forms[i]` / `forms[i].options[j]`, `bondCEs`, plus translator-only `jpRef`) applied by `apply_servant_override()` in `scripts/servant_info_converter/locale.py`.
+- **Layer 1 (`scripts/servant_info_converter/locales/th.json`)**: Converter-level Thai templates (`func_no_buff`, `buff_templates`, `buff_trait_templates`, `targets`, `np_types`, `phrases`, `traits`, etc.) + `postprocess_th_payload()` in `scripts/servant_info_converter/locale.py` translate all servants automatically with target-before-value order and Apply=`ให้` / Inflict=`ใส่` / Other=`ของ`.
+- **Layer 2 (`scripts/servant_info_converter/locales/th/servants/<atlasId>.json`)**: Optional per-servant override JSON (not used by default; generated `public/servant_info_th/*.json` stays gitignored).
 - **Frontend (`src/scripts/i18n/th.js`)**: Lazy-loaded on `#langToggle` (`TH_MESSAGES`, `TH_OPTION_LABELS`, `TH_OVERRIDES`, `TH_DIFF_PATTERNS`). Empty values fall back to `en.js`; keep `"nav.title": ""` so the navbar brand stays `"FGO Calculator"`.
 - **Generated Output**: `public/servant_info_th/<atlasId>.json` (gitignored) is copied to `dist/servant_info_th/` on `npm run build`.
 
@@ -39,9 +39,9 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 - **Type-Moon / FGO Unique Lore Terms**: Always translate unique lore words (`霊基再臨`, `霊衣`, `クラススキル`, `人理`, etc.) directly from their original Japanese kanji/reading rather than English localizations.
 - **Skill, Noble Phantasm & Bond CE Names**: Never translate active skill, Noble Phantasm, or Bond Craft Essence names (including inside effect text); always use Atlas English with Japanese (`originalName`) fallback. `scripts/i18n_tool.py extract` omits `title`/`name` on `skill_*` and `np_*` slots and `name` on `bondCEs`, and the frontend (`_resolveSingleSlotTitle` / `detail-modal-combat.js` / `markdown-export.js`) formats `สกิล {n} ({name})`, `โฮกุ ({name})`, and `บอนด์คราฟต์เอสเซนส์ ({names})` automatically.
 - **Servant Names**: Full Thai transliteration (e.g., `มาชู คิริเอไลท์`); English names remain searchable automatically via `ServantData._search`.
-- **English-Kept & Transliterated UI Terms**: Keep universal JP English codes/cards/classes (`HP`, `ATK`, `NP`, `Buster`/`Arts`/`Quick`/`Extra`, `Overcharge`, class names), `Command Card`, and katakana-English proper names (`Ortinax`, `Paladin`, `Bright Voyager`) in English. Transliterate `Craft Essence` (`คราฟต์เอสเซนส์` / `บอนด์คราฟต์เอสเซนส์`), `Append Skill` (`แอพเพนด์สกิล`), `Noble Phantasm` (`โฮกุ`), and `Guts` (`กัทส์`, no leading space after Thai words like `มอบสถานะกัทส์`) into Thai. Translate `Saint Graph` as `ร่างวิญญาณ`.
+- **English-Kept & Transliterated UI Terms**: Keep universal JP English codes/cards/classes (`HP`, `ATK`, `NP`, `Buster`/`Arts`/`Quick`/`Extra`, `Overcharge`, class names) and katakana-English proper names (`Ortinax`, `Paladin`, `Bright Voyager`) in English. Transliterate `Craft Essence` (`คราฟต์เอสเซนส์` / `บอนด์คราฟต์เอสเซนส์`), `Append Skill` (`แอพเพนด์สกิล`), `Command Card` (`คอมมานด์การ์ด`), `Noble Phantasm` (`โฮกุ`), and `Guts` (`กัทส์`, no leading space after Thai words like `มอบสถานะกัทส์`) into Thai. Translate `Saint Graph` as `ร่างวิญญาณ`.
 - **Omit Non-Dynamic Subjective Qualifiers**: Omit `อย่างมาก` (`大アップ`), `เล็กน้อย` (`少し`), and `จำนวนมาก` (`大量`) from manual translations because the converter does not apply them dynamically across other servants and exact values are already shown. Dynamic NP damage words (`อย่างรุนแรง` = `np_damage_heavy`) remain allowed.
-- **Effect Sentence Order (Target Before Value)**: Place the target phrase immediately after the effect verb and icon, before values and durations (e.g., `เพิ่มพลังป้องกัน {{icon:...}} ของพันธมิตรทั้งหมด 15-20% (3 เทิร์น)`). Target preposition rule: **Apply** (`มอบสถานะ...`) uses `ให้`, **Inflict** (debuffs/damage on enemies) uses `ใส่`, **Other** (stat/gauge/cooldown/skill/HP changes) uses `ของ`. Exception: NP damage lines keep `ใส่ศัตรู...` at the end.
+- **Effect Sentence Order (Target Before Value)**: Place the target phrase immediately after the effect verb and icon, before values and durations (e.g., `เพิ่มพลังป้องกัน {{icon:...}} ของพันธมิตรทั้งหมด 15-20% (3 เทิร์น)`). For "Apply a state" lines with quoted or `<...>` descriptions, keep the state description with the verb and place the target right before the turn/time duration (e.g., `มอบสถานะ {{icon:...}} "..." ให้ตนเอง (3 เทิร์น)`). Target preposition rule: **Apply** (`มอบสถานะ...`) uses `ให้`, **Inflict** (debuffs/damage on enemies) uses `ใส่`, **Other** (stat/gauge/cooldown/skill/HP changes) uses `ของ`. Exception: NP damage lines keep `ใส่ศัตรู...` at the end.
 - **Full Coverage**: Translate all tiers (Tier `0` non-rankup + all Rank-Up tiers), all Ascension / Spiritron Dress forms, and all option branches.
 
 ## Wire Tokens, Titles & Rank-Up Diff Contracts
@@ -65,7 +65,7 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 | `宝具` (*Hōgu*) | Noble Phantasm | Heroic Spirit trump card | `โฮกุ` |
 | `クラススキル` (*Kurasu Sukiru*) | Passives | Class-inherent skills | `สกิลประจำคลาส` |
 | `アペンドスキル` (*Apendo Sukiru*) | Append Skills | Appended extra skills | `แอพเพนด์สกิล` |
-| `コマンドカード` (*Komando Kādo*) | Command Card | Battle command card | `Command Card` |
+| `コマンドカード` (*Komando Kādo*) | Command Card | Battle command card | `คอมมานด์การ์ด` |
 | `人理` (*Jinri*) | Human Order | Principle / order of humanity | `ครรลองมนุษยชาติ` |
 | `対粛正防御` (*Tai-Shukusei Bōgyo*) | Anti-Enforcement DEF | Anti-Purge / Enforcement defense | `ป้องกันการทะลุอมตะ` |
 | `人類の脅威` (*Jinrui no Kyōi*) | Threat to Humanity | Threat to humanity | `ภัยคุกคามต่อมนุษยชาติ` |

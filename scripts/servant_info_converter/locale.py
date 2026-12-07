@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 import json
+import re
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -402,4 +403,127 @@ def apply_servant_override(
                 ce["equipLine"] = ce_equip
             _apply_effects_override(ce.get("effects"), ce_ov.get("effects"), lang)
 
+    return payload
+
+
+_TH_CHANCE_RE = re.compile(r"(\d+(?:-\d+)?)% Chance to ")
+_TH_EN_TIMES_RE = re.compile(r"(\d+(?:-\d+)?)\s+times?\b")
+_TH_EN_TURNS_RE = re.compile(r"(\d+(?:-\d+)?)\s+turns?\b")
+_TH_CARD_PREFIX_RE = re.compile(
+    r"\b(Buster|Arts|Quick|Extra)\s+(เพิ่มประสิทธิภาพการ์ด|ลดความต้านทานการ์ด|เพิ่มความต้านทานการ์ด|เพิ่มความแรงการ์ด|ลดความแรงการ์ด)"
+)
+_TH_WHEN_CARD_RE = re.compile(r"when\s+(Buster|Arts|Quick|Extra)\s+เมื่อโจมตี")
+_TH_TIMING_ORDER_RE = re.compile(
+    r"(เมื่อโจมตี(?:ด้วยการ์ด (?:Buster|Arts|Quick|Extra)|ด้วยโฮกุ)?)\s+(ก่อนสร้างความเสียหาย|หลังสร้างความเสียหาย)"
+)
+_TH_GUTS_EN_RE = re.compile(r"Apply Guts (\{\{icon:[^}]+\}\}) by (\d+(?:-\d+)?%?)")
+_TH_GAIN_STAR_EN_RE = re.compile(r"Gain Critical Stars by (\d+(?:-\d+)?)")
+_TH_SKILL_RELOAD_EN_RE = re.compile(
+    r"Reduce used skill's cooldown by (\d+) after Skill Use(.*?)\(([^)]+), max (\d+) ครั้ง per skill\)"
+)
+_TH_CONSUME_STAR_NP_RE = re.compile(
+    r"Consume up to (\d+) Critical Stars to Increase NP Gauge by (\d+(?:-\d+)?%) per Critical Star consumed"
+)
+_TH_QUOTED_INNER_RE = re.compile(r'"([^"]+)"')
+_TH_MID_TARGET_RE = re.compile(r"(เพิ่ม NP|ฟื้นฟู HP|ลดคูลดาวน์สกิล(?:\s+สกิล\s+\d+)?)\s+ให้(ตนเอง|พันธมิตร)")
+_TH_TARGET_RE = re.compile(
+    r"((?:\s+<<[^>]+>>)*)\s+((?:ให้|ของ)(?:ตนเอง|พันธมิตร[^\s<(]*(?:\s+\[[^\]]+\][^\s<(]*|\s+\([^)]+\)[^\s<(]*)*)|ใส่ศัตรู[^\s<(]*)"
+    r"((?:\s+<<[^>]+>>|\s+\[Demerit\]|\s+ระหว่างที่ตนเองอยู่ในสนาม)*)$"
+)
+_TH_VAL_OR_DUR_RE = re.compile(r"\s+(?=\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?(?:%|\s*หน่วย|\s*ดวง|\s*เทิร์น|\s*ครั้ง)|\()")
+_TH_DUR_RE = re.compile(r"\s+(?=\([^)]*(?:เทิร์น|ครั้ง)[^)]*\))")
+
+
+def postprocess_th_effect(line: str) -> str:
+    """Apply Thai target-before-value order and Apply=ให้ / Inflict=ใส่ / Other=ของ rules."""
+    if not isinstance(line, str) or not line:
+        return line
+    line = _TH_CHANCE_RE.sub(r"โอกาส \1% ", line)
+    line = line.replace(" to all enemies", " ใส่ศัตรูทั้งหมด").replace(" to a single enemy", " ใส่ศัตรูหนึ่งตัว")
+    line = _TH_EN_TIMES_RE.sub(r"\1 ครั้ง", line)
+    line = _TH_EN_TURNS_RE.sub(r"\1 เทิร์น", line)
+    line = _TH_CARD_PREFIX_RE.sub(r"\2 \1", line)
+    line = _TH_WHEN_CARD_RE.sub(r"เมื่อโจมตีด้วยการ์ด \1", line)
+    line = line.replace("when เมื่อ", "เมื่อ")
+    line = _TH_TIMING_ORDER_RE.sub(r"\2 \1", line)
+    line = _TH_GUTS_EN_RE.sub(
+        lambda m: f"มอบสถานะกัทส์ {m.group(1)} {m.group(2)}" + ("" if m.group(2).endswith("%") else " หน่วย"),
+        line,
+    )
+    line = _TH_GAIN_STAR_EN_RE.sub(r"ได้รับดาวคริติคอล \1 ดวง", line)
+    line = _TH_SKILL_RELOAD_EN_RE.sub(
+        r"ลดคูลดาวน์ของสกิลที่ใช้ลง \1 เทิร์นหลังใช้สกิล\2(\3, สูงสุด \4 ครั้งต่อสกิล)",
+        line,
+    )
+    line = _TH_CONSUME_STAR_NP_RE.sub(
+        r"ใช้ดาวคริติคอลสูงสุด \1 ดวง เพื่อเพิ่ม NP \2 ต่อดาวคริติคอลที่ใช้",
+        line,
+    )
+    line = line.replace("ลบล้างBuffs", "ลบล้างบัฟ").replace("ลบล้างATK Buffs", "ลบล้างบัฟ ATK")
+    line = _TH_MID_TARGET_RE.sub(r"\1 ของ\2", line)
+    if '"' in line:
+        line = _TH_QUOTED_INNER_RE.sub(lambda m: f'"{postprocess_th_effect(m.group(1))}"', line)
+    if line.startswith("โจมตี") and "ใส่ศัตรู" in line:
+        return line
+    m = _TH_TARGET_RE.search(line)
+    if not m:
+        return line
+    pre_note, target, suffix = m.group(1), m.group(2), m.group(3)
+    suffix = f"{pre_note}{suffix}"
+    head = line[: m.start()]
+    is_apply = "มอบสถานะ" in head
+    if not is_apply and target.startswith("ให้"):
+        target = "ของ" + target[3:]
+    # Apply-a-state with quoted or <...> description: place target right before outer (turns/times)
+    if is_apply and ('"' in head or "<" in head):
+        tail_start = max(head.rfind('"'), head.rfind(">")) + 1
+        dm = _TH_DUR_RE.search(head, tail_start)
+        if dm:
+            return f"{head[:dm.start()]} {target}{head[dm.start():]}{suffix}"
+        return f"{head} {target}{suffix}"
+    if "ลดคูลดาวน์ของสกิลที่ใช้ลง" in head:
+        dm = _TH_DUR_RE.search(head)
+        if dm:
+            return f"{head[:dm.start()]} {target}{head[dm.start():]}{suffix}"
+        return f"{head} {target}{suffix}"
+    vm = _TH_VAL_OR_DUR_RE.search(head)
+    if vm:
+        res = f"{head[:vm.start()]} {target}{head[vm.start():]}{suffix}"
+    else:
+        res = f"{head} {target}{suffix}"
+    res = res.replace("ลด HP ลง ของ", "ลด HP ของ")
+    return re.sub(
+        r"เปลี่ยนคอมมานด์การ์ดทั้งหมดเป็นการ์ด (Buster|Arts|Quick) (\{\{icon:[^}]+\}\}) (ของ[^\s(]+)",
+        r"เปลี่ยนคอมมานด์การ์ดทั้งหมด \2 \3เป็นการ์ด \1",
+        res,
+    )
+
+
+def _postprocess_th_effect_list(items: Any) -> None:
+    if isinstance(items, list):
+        for i, item in enumerate(items):
+            if isinstance(item, str):
+                items[i] = postprocess_th_effect(item)
+
+
+def postprocess_th_payload(payload: dict) -> dict:
+    """Post-process converter-generated Thai payload for slot titles and effect sentence order."""
+    formatted = payload.get("formatted")
+    if isinstance(formatted, dict):
+        for slot in formatted.get("slots") or []:
+            skey = slot.get("slotKey")
+            for variant in (slot.get("variantsByTier") or {}).values():
+                if skey == "passive_1" and variant.get("cleanTitle") == "Passives":
+                    variant["cleanTitle"] = "สกิลประจำคลาส"
+                    variant["rawTitle"] = "สกิลประจำคลาส"
+                elif skey == "append_1" and variant.get("cleanTitle") == "Append Skills":
+                    variant["cleanTitle"] = "แอพเพนด์สกิล"
+                    variant["rawTitle"] = "แอพเพนด์สกิล"
+                _postprocess_th_effect_list(variant.get("effects"))
+                for form in variant.get("forms") or []:
+                    _postprocess_th_effect_list(form.get("effects"))
+                    for opt in form.get("options") or []:
+                        _postprocess_th_effect_list(opt.get("effects"))
+    for ce in payload.get("bondCEs") or []:
+        _postprocess_th_effect_list(ce.get("effects"))
     return payload

@@ -17,6 +17,7 @@ from .locale import (
     apply_servant_override,
     get_active_locale,
     load_servant_override,
+    postprocess_th_payload,
     use_locale,
 )
 from .servant_formatter import _make_lookup, build_formatted_servant
@@ -654,6 +655,8 @@ def _build_servant_info_payload_impl(
     if bond_ces:
         payload["bondCEs"] = bond_ces
     loc = get_active_locale()
+    if loc.lang == "th":
+        postprocess_th_payload(payload)
     override = load_servant_override(loc.lang, svt_id)
     if override:
         apply_servant_override(payload, override, lang=loc.lang)
