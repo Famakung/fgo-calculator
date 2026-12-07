@@ -35,19 +35,20 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 
 ## Japanese Source Accuracy Rules
 
-- **Ground in `jpRef`, cross-check `"en"`**: Always translate from `jpRef` (`originalName`, NP `ruby`, full `detail`, `bondCEs`, `costumes`) while verifying exact numbers and icons against `"en"`. This catches EN converter inaccuracies (e.g. Paladin Mash's `[Threat to Humanity]` enemy-on-field check, Append 2 start-of-battle NP charge, and Bond CE names/traits).
-- **Type-Moon / FGO Unique Lore Terms**: Always translate unique lore words (`霊基再臨`, `霊衣`, `概念礼装`/`絆礼装`, `クラススキル`, `人理`, etc.) directly from their original Japanese kanji/reading rather than English localizations.
-- **Skill & Noble Phantasm Names**: Never translate active skill or Noble Phantasm names (including inside effect text); always use Atlas English with Japanese (`originalName`) fallback. `scripts/i18n_tool.py extract` omits `title`/`name` on `skill_*` and `np_*` slots, and the frontend (`_resolveSingleSlotTitle` / `detail-modal-combat.js` / `markdown-export.js`) formats `สกิล {n} ({name})` and `สมบัติวีรชน ({name})` automatically.
+- **Ground in `jpRef`, cross-check `"en"`**: Always translate from `jpRef` (`originalName`, NP `ruby`, full `detail`, `bondCEs`, `costumes`) while verifying exact numbers and icons against `"en"`. This catches EN converter inaccuracies (e.g. Paladin Mash's `[Threat to Humanity]` enemy-on-field check, Append 2 start-of-battle NP charge, and Bond CE traits/effects).
+- **Type-Moon / FGO Unique Lore Terms**: Always translate unique lore words (`霊基再臨`, `霊衣`, `クラススキル`, `人理`, etc.) directly from their original Japanese kanji/reading rather than English localizations.
+- **Skill, Noble Phantasm & Bond CE Names**: Never translate active skill, Noble Phantasm, or Bond Craft Essence names (including inside effect text); always use Atlas English with Japanese (`originalName`) fallback. `scripts/i18n_tool.py extract` omits `title`/`name` on `skill_*` and `np_*` slots and `name` on `bondCEs`, and the frontend (`_resolveSingleSlotTitle` / `detail-modal-combat.js` / `markdown-export.js`) formats `สกิล {n} ({name})`, `โฮกุ ({name})`, and `บอนด์คราฟต์เอสเซนส์ ({names})` automatically.
 - **Servant Names**: Full Thai transliteration (e.g., `มาชู คิริเอไลท์`); English names remain searchable automatically via `ServantData._search`.
-- **English-Kept Katakana & UI Terms**: Keep universal JP English codes/cards/classes (`HP`, `ATK`, `NP`, `Buster`/`Arts`/`Quick`/`Extra`, `Overcharge`, class names), katakana-only UI/mechanics (`Saint Graph`, `Command Card`, `Append Skill`, `Guts`), and katakana-English proper names (`Ortinax`, `Paladin`, `Bright Voyager`) in English rather than Thai transliteration.
+- **English-Kept & Transliterated UI Terms**: Keep universal JP English codes/cards/classes (`HP`, `ATK`, `NP`, `Buster`/`Arts`/`Quick`/`Extra`, `Overcharge`, class names), `Command Card`, and katakana-English proper names (`Ortinax`, `Paladin`, `Bright Voyager`) in English. Transliterate `Craft Essence` (`คราฟต์เอสเซนส์` / `บอนด์คราฟต์เอสเซนส์`), `Append Skill` (`แอพเพนด์สกิล`), `Noble Phantasm` (`โฮกุ`), and `Guts` (`กัทส์`, no leading space after Thai words like `มอบสถานะกัทส์`) into Thai. Translate `Saint Graph` as `ร่างวิญญาณ`.
 - **Omit Non-Dynamic Subjective Qualifiers**: Omit `อย่างมาก` (`大アップ`), `เล็กน้อย` (`少し`), and `จำนวนมาก` (`大量`) from manual translations because the converter does not apply them dynamically across other servants and exact values are already shown. Dynamic NP damage words (`อย่างรุนแรง` = `np_damage_heavy`) remain allowed.
+- **Effect Sentence Order (Target Before Value)**: Place the target phrase immediately after the effect verb and icon, before values and durations (e.g., `เพิ่มพลังป้องกัน {{icon:...}} ของพันธมิตรทั้งหมด 15-20% (3 เทิร์น)`). Target preposition rule: **Apply** (`มอบสถานะ...`) uses `ให้`, **Inflict** (debuffs/damage on enemies) uses `ใส่`, **Other** (stat/gauge/cooldown/skill/HP changes) uses `ของ`. Exception: NP damage lines keep `ใส่ศัตรู...` at the end.
 - **Full Coverage**: Translate all tiers (Tier `0` non-rankup + all Rank-Up tiers), all Ascension / Spiritron Dress forms, and all option branches.
 
 ## Wire Tokens, Titles & Rank-Up Diff Contracts
 
 - **Preserve Canonical Wire Tokens Verbatim**: Never translate `{{icon:bufficon_XXX}}`, `[Demerit]`, `[Normal]`, `[When loaded with the Holy Sword]`, or any `[Option]` selector prefix inside effect strings.
 - **Note Delimiters**: Wrap scaling notes in `<<...>>` (`.f-overcharge-note`) and state descriptions in `<...>` (`.f-effect-note`).
-- **Slot Titles**: `skill_1`–`skill_3` and `np_1` do not carry `title`/`name` in per-servant overrides; translate `"title"` on `passive_1` (`สกิลประจำคลาส`) and `append_1` (`Append Skill`).
+- **Slot Titles**: `skill_1`–`skill_3` and `np_1` do not carry `title`/`name` in per-servant overrides; translate `"title"` on `passive_1` (`สกิลประจำคลาส`) and `append_1` (`แอพเพนด์สกิล`).
 - **Rank-Up Diff Parity**: Keep identical Thai wording across Tier `0` → Tier `1`/`2` for unchanged parts of upgraded lines so `normalizeEffectSignature()` matches and inserts `[▲1]` / `[▲2]`. Keep `TH_DIFF_PATTERNS` (`value`, `turn`, `time`, `duration`, `target`) in `src/scripts/i18n/th.js` synced with any new flat-value or target phrasing.
 
 ## Type-Moon & FGO Lore Terminology (Original Japanese → Thai)
@@ -55,20 +56,20 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 | Original JP (Reading) | EN Localization | JP Meaning | Canonical Thai |
 |---|---|---|---|
 | `霊基` (*Reiki*) | Spirit Origin | Spirit foundation / vessel | `รากฐานวิญญาณ` |
-| `セイントグラフ` (*Seinto Gurafu*) | Saint Graph | Summoned Servant card | `Saint Graph` |
-| `霊基再臨` (*Reiki Sairin*) / `第一〜最終再臨` | Ascension | Re-descent of spirit origin | `การจุติใหม่แห่งรากฐานวิญญาณ` (`จุติใหม่ขั้นที่ 1–3`, `จุติใหม่ขั้นสุดท้าย`, `ทุกขั้นจุติใหม่`) |
+| `セイントグラフ` (*Seinto Gurafu*) | Saint Graph | Summoned Servant card | `ร่างวิญญาณ` |
+| `霊基再臨` (*Reiki Sairin*) / `第一〜最終再臨` | Ascension | Re-descent of spirit origin | `การยกระดับร่างวิญญาณ` (`ยกระดับร่างวิญญาณขั้นที่ 1–3`, `ยกระดับร่างวิญญาณขั้นสุดท้าย`, `ยกระดับร่างวิญญาณทุกขั้น`) |
 | `霊衣` (*Reii*) | Spiritron Dress | Spirit garment / costume | `อาภรณ์วิญญาณ` |
 | `礼装` (*Reisō*) / `魔術礼装` (*Majutsu Reisō*) | Formal Craft / Mystic Code | Ritual / magecraft attire & gear | `พิธีภัณฑ์` / `พิธีภัณฑ์เวท` |
-| `概念礼装` (*Gainen Reisō*) | Craft Essence | Conceptual ritual equipment | `พิธีภัณฑ์มโนทัศน์` |
-| `絆礼装` (*Kizuna Reisō*) | Bond Craft Essence | Bond ritual equipment | `พิธีภัณฑ์สายสัมพันธ์` |
-| `宝具` (*Hōgu*) | Noble Phantasm | Heroic Spirit trump card | `สมบัติวีรชน` |
+| `概念礼装` (*Gainen Reisō*) | Craft Essence | Conceptual ritual equipment | `คราฟต์เอสเซนส์` |
+| `絆礼装` (*Kizuna Reisō*) | Bond Craft Essence | Bond ritual equipment | `บอนด์คราฟต์เอสเซนส์` |
+| `宝具` (*Hōgu*) | Noble Phantasm | Heroic Spirit trump card | `โฮกุ` |
 | `クラススキル` (*Kurasu Sukiru*) | Passives | Class-inherent skills | `สกิลประจำคลาส` |
-| `アペンドスキル` (*Apendo Sukiru*) | Append Skills | Appended extra skills | `Append Skill` |
+| `アペンドスキル` (*Apendo Sukiru*) | Append Skills | Appended extra skills | `แอพเพนด์สกิล` |
 | `コマンドカード` (*Komando Kādo*) | Command Card | Battle command card | `Command Card` |
 | `人理` (*Jinri*) | Human Order | Principle / order of humanity | `ครรลองมนุษยชาติ` |
-| `対粛正防御` (*Tai-Shukusei Bōgyo*) | Anti-Enforcement DEF | Anti-Purge / Enforcement defense | `ป้องกันการชำระล้าง` |
+| `対粛正防御` (*Tai-Shukusei Bōgyo*) | Anti-Enforcement DEF | Anti-Purge / Enforcement defense | `ป้องกันการทะลุอมตะ` |
 | `人類の脅威` (*Jinrui no Kyōi*) | Threat to Humanity | Threat to humanity | `ภัยคุกคามต่อมนุษยชาติ` |
-| `今を生きる人類` (*Ima o Ikiru Jinrui*) | Modern Human | Humanity living in the present | `มนุษยชาติผู้มีชีวิตอยู่ในปัจจุบัน` |
+| `今を生きる人類` (*Ima o Ikiru Jinrui*) | Modern Human | Humanity living in the present | `มนุษย์ผู้มีชีวิตอยู่ในปัจจุบัน` |
 | `属性` (*Zokusei*) | Alignment | Character alignment (`秩序・中立・混沌` / `善・中庸・悪・狂・夏・花嫁`) | `คุณลักษณะ` (`ระเบียบ・เป็นกลาง・โกลาหล` / `ดี・สายกลาง・ชั่วร้าย・คลั่ง・ฤดูร้อน・เจ้าสาว`) |
 | `天地人属性` / `隠し属性` | Sub-Attribute | Heaven/Earth/Human/Star/Beast | `คุณลักษณะแฝง` (`ฟ้า・ดิน・มนุษย์・ดวงดาว・สัตว์ร้าย`) |
 | `三騎士` / `四騎士` | Three Knights / Four Cavalries | Base class groups | `สามอัศวิน` / `สี่อาชา` |
@@ -88,17 +89,17 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 | `無敵` / Invincible, `無敵貫通` / Ignore Invincible | `อมตะ`, `ทะลุอมตะ` |
 | `防御無視` / Ignore DEF | `ไม่สนพลังป้องกัน` |
 | `ターゲット集中` / Target Focus | `ดึงดูดเป้าหมาย` |
-| `対粛正防御` / Anti-Enforcement DEF | `ป้องกันการชำระล้าง` |
-| `宝具` / Noble Phantasm | `สมบัติวีรชน` |
+| `対粛正防御` / Anti-Enforcement DEF | `ป้องกันการทะลุอมตะ` |
+| `宝具` / Noble Phantasm | `โฮกุ` |
 | `クリティカルスター` / Critical Star | `ดาวคริติคอล` |
-| `絆礼装` / Bond CE | `พิธีภัณฑ์สายสัมพันธ์` |
+| `絆礼装` / Bond CE | `บอนด์คราฟต์เอสเซนส์` |
 | `強化状態を解除` / Remove Buffs | `ลบล้างบัฟ` |
 | `弱体無効` / `弱体耐性` | `ภูมิคุ้มกันดีบัฟ` / `ความต้านทานดีบัฟ` |
 | `NPを増やす` / `NPを...%チャージ` | `เพิ่ม NP` / `ชาร์จ NP` (Append 2; JP never writes `NPゲージ`) |
 | `HPを...減らす` / `HP...回復` | `ลด HP ของตนเองลง ... หน่วย` / `ฟื้นฟู HP ... หน่วย` (HP uses unit `หน่วย`, matching `ดวง` for Critical Stars) |
-| `クリティカル威力` / `宝具威力` | `ความแรงคริติคอล` / `ความแรงสมบัติวีรชน` |
+| `クリティカル威力` / `宝具威力` | `ความแรงคริติคอล` / `ความแรงโฮกุ` |
 | `デメリット` / `[Demerit]` | `ข้อเสีย` |
-| `自身に` / `味方全体に` / `味方単体に` / `敵全体に` / `敵単体に` | `ให้ตนเอง` / `ให้พันธมิตรทั้งหมด` / `ให้พันธมิตรหนึ่งคน` / `ใส่ศัตรูทั้งหมด` / `ใส่ศัตรูหนึ่งตัว` |
+| `自身に` / `味方全体に` / `味方単体に` / `敵全体に` / `敵単体に` | `ของ/ให้ตนเอง` / `ของ/ให้พันธมิตรทั้งหมด` / `ของ/ให้พันธมิตรหนึ่งคน` / `ใส่ศัตรูทั้งหมด` / `ใส่ศัตรูหนึ่งตัว` (Apply=`ให้`, Inflict=`ใส่`, Other=`ของ`) |
 | `3ターン` / `1回` | `(3 เทิร์น)` / `(1 ครั้ง)` |
 
 ### Common Statuses & Mechanics (Servant 002+ Baseline)
@@ -114,7 +115,7 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 | `魅了` / Charm | `หลงใหล` |
 | `即死` / Instant Death | `ตายทันที` |
 | `やけど` / `毒` / `呪い` | `เผาไหม้` / `พิษ` / `คำสาป` |
-| `スキル封印` / `宝具封印` | `ผนึกสกิล` / `ผนึกสมบัติวีรชน` |
+| `スキル封印` / `宝具封印` | `ผนึกสกิล` / `ผนึกโฮกุ` |
 | `チャージを減らす` / Decrease Charge | `ลดชาร์จ` |
 
 ## Zero-CLS Toggle & Verification Gate

@@ -89,7 +89,7 @@
             "effects": [
               {
                 "en": "Increase DEF {{icon:bufficon_301}} by 10-15% (3 turns) for all allies",
-                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} 10-15% (3 เทิร์น) ให้พันธมิตรทั้งหมด"
+                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} ของพันธมิตรทั้งหมด 10-15% (3 เทิร์น)"
               }
             ]
           },
@@ -101,11 +101,11 @@
             "effects": [
               {
                 "en": "Increase Buster Card effectiveness {{icon:bufficon_314}} by 30-50% (1 time, 3 turns) for yourself",
-                "th": "เพิ่มประสิทธิภาพการ์ด Buster {{icon:bufficon_314}} 30-50% (1 ครั้ง, 3 เทิร์น) ให้ตนเอง"
+                "th": "เพิ่มประสิทธิภาพการ์ด Buster {{icon:bufficon_314}} ของตนเอง 30-50% (1 ครั้ง, 3 เทิร์น)"
               },
               {
                 "en": "Increase Buster Card Critical Strength {{icon:bufficon_324}} by 30-50% (1 time, 3 turns) for yourself",
-                "th": "เพิ่มความแรงคริติคอลของการโจมตี Buster {{icon:bufficon_324}} 30-50% (1 ครั้ง, 3 เทิร์น) ให้ตนเอง"
+                "th": "เพิ่มความแรงคริติคอลของการโจมตี Buster {{icon:bufficon_324}} ของตนเอง 30-50% (1 ครั้ง, 3 เทิร์น)"
               }
             ]
           },
@@ -117,19 +117,19 @@
             "effects": [
               {
                 "en": "Increase DEF {{icon:bufficon_301}} by 15-20% (3 turns) for all allies",
-                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} 15-20% (3 เทิร์น) ให้พันธมิตรทั้งหมด"
+                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} ของพันธมิตรทั้งหมด 15-20% (3 เทิร์น)"
               },
               {
                 "en": "Increase NP Gauge by 10-20% for all allies",
-                "th": "เพิ่ม NP 10-20% ให้พันธมิตรทั้งหมด"
+                "th": "เพิ่ม NP ของพันธมิตรทั้งหมด 10-20%"
               },
               {
                 "en": "Increase ATK {{icon:bufficon_300}} by 20-30% (3 turns) for yourself",
-                "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} 20-30% (3 เทิร์น) ให้ตนเอง"
+                "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} ของตนเอง 20-30% (3 เทิร์น)"
               },
               {
                 "en": "Increase Critical Strength {{icon:bufficon_324}} by 20-30% (3 turns) for yourself",
-                "th": "เพิ่มความแรงคริติคอล {{icon:bufficon_324}} 20-30% (3 เทิร์น) ให้ตนเอง"
+                "th": "เพิ่มความแรงคริติคอล {{icon:bufficon_324}} ของตนเอง 20-30% (3 เทิร์น)"
               }
             ]
           }
@@ -149,11 +149,11 @@
             "effects": [
               {
                 "en": "Increase DEF {{icon:bufficon_301}} by 15-20% (3 turns) for all allies",
-                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} 15-20% (3 เทิร์น) ให้พันธมิตรทั้งหมด"
+                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} ของพันธมิตรทั้งหมด 15-20% (3 เทิร์น)"
               },
               {
                 "en": "Apply Incoming Damage Cut {{icon:bufficon_301}} by 2000 (1 time) for all allies",
-                "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} 2000 หน่วย (1 ครั้ง) ให้พันธมิตรทั้งหมด"
+                "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} ให้พันธมิตรทั้งหมด 2000 หน่วย (1 ครั้ง)"
               }
             ]
           },
@@ -165,15 +165,15 @@
             "effects": [
               {
                 "en": "Increase Buster Card effectiveness {{icon:bufficon_314}} by 50-100% (1 time, 3 turns) for yourself",
-                "th": "เพิ่มประสิทธิภาพการ์ด Buster {{icon:bufficon_314}} 50-100% (1 ครั้ง, 3 เทิร์น) ให้ตนเอง"
+                "th": "เพิ่มประสิทธิภาพการ์ด Buster {{icon:bufficon_314}} ของตนเอง 50-100% (1 ครั้ง, 3 เทิร์น)"
               },
               {
                 "en": "Increase Buster Card Critical Strength {{icon:bufficon_324}} by 50-100% (1 time, 3 turns) for yourself",
-                "th": "เพิ่มความแรงคริติคอลของการโจมตี Buster {{icon:bufficon_324}} 50-100% (1 ครั้ง, 3 เทิร์น) ให้ตนเอง"
+                "th": "เพิ่มความแรงคริติคอลของการโจมตี Buster {{icon:bufficon_324}} ของตนเอง 50-100% (1 ครั้ง, 3 เทิร์น)"
               },
               {
                 "en": "Apply Ignore DEF {{icon:bufficon_351}} (3 turns) for yourself",
-                "th": "มอบสถานะไม่สนพลังป้องกัน {{icon:bufficon_351}} (3 เทิร์น) ให้ตนเอง"
+                "th": "มอบสถานะไม่สนพลังป้องกัน {{icon:bufficon_351}} ให้ตนเอง (3 เทิร์น)"
               }
             ]
           }
@@ -195,11 +195,11 @@
             "effects": [
               {
                 "en": "Apply Invincible {{icon:bufficon_311}} (1 turn) for a single ally",
-                "th": "มอบสถานะอมตะ {{icon:bufficon_311}} (1 เทิร์น) ให้พันธมิตรหนึ่งคน"
+                "th": "มอบสถานะอมตะ {{icon:bufficon_311}} ให้พันธมิตรหนึ่งคน (1 เทิร์น)"
               },
               {
                 "en": "Increase NP Gauge by 10-20% for a single ally",
-                "th": "เพิ่ม NP 10-20% ให้พันธมิตรหนึ่งคน"
+                "th": "เพิ่ม NP ของพันธมิตรหนึ่งคน 10-20%"
               }
             ]
           },
@@ -211,11 +211,11 @@
             "effects": [
               {
                 "en": "Apply Target Focus {{icon:bufficon_323}} (1 turn) for yourself",
-                "th": "มอบสถานะดึงดูดเป้าหมาย {{icon:bufficon_323}} (1 เทิร์น) ให้ตนเอง"
+                "th": "มอบสถานะดึงดูดเป้าหมาย {{icon:bufficon_323}} ให้ตนเอง (1 เทิร์น)"
               },
               {
                 "en": "Increase NP Gauge by 10-20% for yourself",
-                "th": "เพิ่ม NP 10-20% ให้ตนเอง"
+                "th": "เพิ่ม NP ของตนเอง 10-20%"
               }
             ]
           },
@@ -227,23 +227,23 @@
             "effects": [
               {
                 "en": "[Normal] Apply Anti-Enforcement DEF {{icon:bufficon_368}} <disregard [Ignore Invincible] and reduce ATK damage received to 0> (1 turn) for a single ally",
-                "th": "[Normal] มอบสถานะป้องกันการชำระล้าง {{icon:bufficon_368}} <ไม่สน [ทะลุอมตะ] และลดความเสียหายจากการโจมตีเป็น 0> (1 เทิร์น) ให้พันธมิตรหนึ่งคน"
+                "th": "[Normal] มอบสถานะป้องกันการทะลุอมตะ {{icon:bufficon_368}} ให้พันธมิตรหนึ่งคน <ไม่สน [ทะลุอมตะ] และลดความเสียหายจากการโจมตีเป็น 0> (1 เทิร์น)"
               },
               {
                 "en": "[Normal] Increase NP Gauge by 20-30% for a single ally",
-                "th": "[Normal] เพิ่ม NP 20-30% ให้พันธมิตรหนึ่งคน"
+                "th": "[Normal] เพิ่ม NP ของพันธมิตรหนึ่งคน 20-30%"
               },
               {
                 "en": "[Normal] Apply Invincible {{icon:bufficon_311}} (1 turn) on all allies other than the one selected ally",
-                "th": "[Normal] มอบสถานะอมตะ {{icon:bufficon_311}} (1 เทิร์น) ให้พันธมิตรทั้งหมดยกเว้นพันธมิตรหนึ่งคนที่เลือก"
+                "th": "[Normal] มอบสถานะอมตะ {{icon:bufficon_311}} ให้พันธมิตรทั้งหมดยกเว้นพันธมิตรหนึ่งคนที่เลือก (1 เทิร์น)"
               },
               {
                 "en": "[When loaded with the Holy Sword] Increase NP Strength {{icon:bufficon_310}} by 50-100% (3 turns) for yourself",
-                "th": "[When loaded with the Holy Sword] เพิ่มความแรงสมบัติวีรชน {{icon:bufficon_310}} 50-100% (3 เทิร์น) ให้ตนเอง"
+                "th": "[When loaded with the Holy Sword] เพิ่มความแรงโฮกุ {{icon:bufficon_310}} ของตนเอง 50-100% (3 เทิร์น)"
               },
               {
                 "en": "[When loaded with the Holy Sword] Consume up to 50 Critical Stars to Increase NP Gauge by 4% per Critical Star consumed for yourself",
-                "th": "[When loaded with the Holy Sword] ใช้ดาวคริติคอลสูงสุด 50 ดวง เพื่อเพิ่ม NP ตามจำนวนที่ใช้ (ดวงละ 4%) ให้ตนเอง"
+                "th": "[When loaded with the Holy Sword] ใช้ดาวคริติคอลสูงสุด 50 ดวง เพื่อเพิ่ม NP ของตนเองตามจำนวนที่ใช้ (ดวงละ 4%)"
               },
               {
                 "en": "[When loaded with the Holy Sword] Decrease HP by 2000 for yourself [Demerit]",
@@ -269,11 +269,11 @@
             "effects": [
               {
                 "en": "Apply Target Focus {{icon:bufficon_323}} (1 turn) for yourself",
-                "th": "มอบสถานะดึงดูดเป้าหมาย {{icon:bufficon_323}} (1 เทิร์น) ให้ตนเอง"
+                "th": "มอบสถานะดึงดูดเป้าหมาย {{icon:bufficon_323}} ให้ตนเอง (1 เทิร์น)"
               },
               {
                 "en": "Increase NP Gain {{icon:bufficon_303}} by 200-400% (1 turn) for yourself",
-                "th": "เพิ่มอัตราการได้รับ NP {{icon:bufficon_303}} 200-400% (1 เทิร์น) ให้ตนเอง"
+                "th": "เพิ่มอัตราการได้รับ NP {{icon:bufficon_303}} ของตนเอง 200-400% (1 เทิร์น)"
               }
             ]
           },
@@ -285,11 +285,11 @@
             "effects": [
               {
                 "en": "Apply Invincible {{icon:bufficon_311}} (1 turn) for yourself",
-                "th": "มอบสถานะอมตะ {{icon:bufficon_311}} (1 เทิร์น) ให้ตนเอง"
+                "th": "มอบสถานะอมตะ {{icon:bufficon_311}} ให้ตนเอง (1 เทิร์น)"
               },
               {
                 "en": "Apply Target Focus {{icon:bufficon_323}} (1 turn) for yourself",
-                "th": "มอบสถานะดึงดูดเป้าหมาย {{icon:bufficon_323}} (1 เทิร์น) ให้ตนเอง"
+                "th": "มอบสถานะดึงดูดเป้าหมาย {{icon:bufficon_323}} ให้ตนเอง (1 เทิร์น)"
               },
               {
                 "en": "Decrease HP by 2500-500 for yourself [Demerit]",
@@ -305,15 +305,15 @@
             "effects": [
               {
                 "en": "Apply Target Focus {{icon:bufficon_323}} (1 turn) for yourself",
-                "th": "มอบสถานะดึงดูดเป้าหมาย {{icon:bufficon_323}} (1 เทิร์น) ให้ตนเอง"
+                "th": "มอบสถานะดึงดูดเป้าหมาย {{icon:bufficon_323}} ให้ตนเอง (1 เทิร์น)"
               },
               {
                 "en": "Increase NP Gain {{icon:bufficon_303}} by 200-400% (1 turn) for yourself",
-                "th": "เพิ่มอัตราการได้รับ NP {{icon:bufficon_303}} 200-400% (1 เทิร์น) ให้ตนเอง"
+                "th": "เพิ่มอัตราการได้รับ NP {{icon:bufficon_303}} ของตนเอง 200-400% (1 เทิร์น)"
               },
               {
                 "en": "Apply a state {{icon:bufficon_331}} that \"Gain Critical Stars by 5-10\" when damaged (3 turns) for yourself",
-                "th": "มอบสถานะ {{icon:bufficon_331}} \"ได้รับดาวคริติคอล 5-10 ดวงเมื่อได้รับความเสียหาย\" (3 เทิร์น) ให้ตนเอง"
+                "th": "มอบสถานะ {{icon:bufficon_331}} ให้ตนเอง \"ได้รับดาวคริติคอล 5-10 ดวงเมื่อได้รับความเสียหาย\" (3 เทิร์น)"
               }
             ]
           }
@@ -333,15 +333,15 @@
             "effects": [
               {
                 "en": "Apply Invincible {{icon:bufficon_311}} (1 turn) for yourself",
-                "th": "มอบสถานะอมตะ {{icon:bufficon_311}} (1 เทิร์น) ให้ตนเอง"
+                "th": "มอบสถานะอมตะ {{icon:bufficon_311}} ให้ตนเอง (1 เทิร์น)"
               },
               {
                 "en": "Apply Target Focus {{icon:bufficon_323}} (1 turn) for yourself",
-                "th": "มอบสถานะดึงดูดเป้าหมาย {{icon:bufficon_323}} (1 เทิร์น) ให้ตนเอง"
+                "th": "มอบสถานะดึงดูดเป้าหมาย {{icon:bufficon_323}} ให้ตนเอง (1 เทิร์น)"
               },
               {
                 "en": "Apply Ignore Invincible {{icon:bufficon_329}} (3 turns) for yourself",
-                "th": "มอบสถานะทะลุอมตะ {{icon:bufficon_329}} (3 เทิร์น) ให้ตนเอง"
+                "th": "มอบสถานะทะลุอมตะ {{icon:bufficon_329}} ให้ตนเอง (3 เทิร์น)"
               },
               {
                 "en": "Decrease HP by 2500-500 for yourself [Demerit]",
@@ -383,11 +383,11 @@
             "effects": [
               {
                 "en": "Increase DEF {{icon:bufficon_301}} by 30-50% (3 turns) for all allies <effect increases with Overcharge>",
-                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} 30-50% (3 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตาม Overcharge>>"
+                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} ของพันธมิตรทั้งหมด 30-50% (3 เทิร์น) <<ผลเพิ่มขึ้นตาม Overcharge>>"
               },
               {
                 "en": "Apply Incoming Damage Cut {{icon:bufficon_301}} by 100-1000 (3 turns) for all allies <effect increases with Level>",
-                "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} 100-1000 หน่วย (3 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตามเลเวล>>"
+                "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} ให้พันธมิตรทั้งหมด 100-1000 หน่วย (3 เทิร์น) <<ผลเพิ่มขึ้นตามเลเวล>>"
               }
             ]
           },
@@ -405,11 +405,11 @@
             "effects": [
               {
                 "en": "Increase DEF {{icon:bufficon_301}} by 30-50% (3 turns) for all allies <effect increases with Overcharge>",
-                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} 30-50% (3 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตาม Overcharge>>"
+                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} ของพันธมิตรทั้งหมด 30-50% (3 เทิร์น) <<ผลเพิ่มขึ้นตาม Overcharge>>"
               },
               {
                 "en": "Apply Incoming Damage Cut {{icon:bufficon_301}} by 100-1000 (3 times, 5 turns) for all allies <effect increases with Level>",
-                "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} 100-1000 หน่วย (3 ครั้ง, 5 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตามเลเวล>>"
+                "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} ให้พันธมิตรทั้งหมด 100-1000 หน่วย (3 ครั้ง, 5 เทิร์น) <<ผลเพิ่มขึ้นตามเลเวล>>"
               }
             ]
           },
@@ -427,35 +427,35 @@
             "effects": [
               {
                 "en": "Increase DEF {{icon:bufficon_301}} by 30-50% (3 turns) for all allies <effect increases with Overcharge>",
-                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} 30-50% (3 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตาม Overcharge>>"
+                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} ของพันธมิตรทั้งหมด 30-50% (3 เทิร์น) <<ผลเพิ่มขึ้นตาม Overcharge>>"
               },
               {
                 "en": "Apply Incoming Damage Cut {{icon:bufficon_301}} by 1000-2000 (3 turns) for all allies <effect increases with Level>",
-                "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} 1000-2000 หน่วย (3 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตามเลเวล>>"
+                "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} ให้พันธมิตรทั้งหมด 1000-2000 หน่วย (3 เทิร์น) <<ผลเพิ่มขึ้นตามเลเวล>>"
               },
               {
                 "en": "Apply Debuff Immune {{icon:bufficon_322}} (1 time, 3 turns) for all allies",
-                "th": "มอบสถานะภูมิคุ้มกันดีบัฟ {{icon:bufficon_322}} (1 ครั้ง, 3 เทิร์น) ให้พันธมิตรทั้งหมด"
+                "th": "มอบสถานะภูมิคุ้มกันดีบัฟ {{icon:bufficon_322}} ให้พันธมิตรทั้งหมด (1 ครั้ง, 3 เทิร์น)"
               },
               {
                 "en": "Increase ATK {{icon:bufficon_300}} by 30% (3 turns) for all allies",
-                "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} 30% (3 เทิร์น) ให้พันธมิตรทั้งหมด"
+                "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} ของพันธมิตรทั้งหมด 30% (3 เทิร์น)"
               },
               {
                 "en": "Increase NP Strength {{icon:bufficon_310}} by 50% (3 turns) for all [Threat to Humanity] allies",
-                "th": "เมื่อมีศัตรูที่มีคุณสมบัติ [ภัยคุกคามต่อมนุษยชาติ] อยู่ในสนาม เพิ่มความแรงสมบัติวีรชน {{icon:bufficon_310}} 50% (3 เทิร์น) ให้พันธมิตรทั้งหมด"
+                "th": "เมื่อมีศัตรูที่มีคุณสมบัติ [ภัยคุกคามต่อมนุษยชาติ] อยู่ในสนาม เพิ่มความแรงโฮกุ {{icon:bufficon_310}} ของพันธมิตรทั้งหมด 50% (3 เทิร์น)"
               },
               {
                 "en": "Apply [Holy Sword Loaded] {{icon:bufficon_393}} & Change Noble Phantasm to [Rayproof Kyrielight] (3 turns) for yourself",
-                "th": "มอบสถานะ [บรรจุดาบศักดิ์สิทธิ์] {{icon:bufficon_393}} <เปลี่ยนสมบัติวีรชนเป็นสมบัติวีรชนโจมตี Buster [Rayproof Kyrielight]> (3 เทิร์น) ให้ตนเอง"
+                "th": "มอบสถานะ [บรรจุดาบศักดิ์สิทธิ์] {{icon:bufficon_393}} ให้ตนเอง <เปลี่ยนโฮกุเป็นโฮกุโจมตี Buster [Rayproof Kyrielight]> (3 เทิร์น)"
               },
               {
                 "en": "Change Skill 2 to [Timeworn Bullet Kindling of Amethyst B] {{icon:bufficon_419}} (3 turns) for yourself",
-                "th": "เปลี่ยนสกิล 2 เป็น [Timeworn Bullet Kindling of Amethyst B] {{icon:bufficon_419}} (3 เทิร์น) ให้ตนเอง"
+                "th": "เปลี่ยนสกิล 2 เป็น [Timeworn Bullet Kindling of Amethyst B] {{icon:bufficon_419}} ของตนเอง (3 เทิร์น)"
               },
               {
                 "en": "Reduce Skill Cooldown by 5 for Skill 2 for yourself",
-                "th": "ลดคูลดาวน์สกิล 2 ลง 5 เทิร์น ให้ตนเอง"
+                "th": "ลดคูลดาวน์สกิล 2 ของตนเอง 5 เทิร์น"
               }
             ],
             "options": {
@@ -473,35 +473,35 @@
                 "effects": [
                   {
                     "en": "Increase DEF {{icon:bufficon_301}} by 30-50% (3 turns) for all allies <effect increases with Overcharge>",
-                    "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} 30-50% (3 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตาม Overcharge>>"
+                    "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} ของพันธมิตรทั้งหมด 30-50% (3 เทิร์น) <<ผลเพิ่มขึ้นตาม Overcharge>>"
                   },
                   {
                     "en": "Apply Incoming Damage Cut {{icon:bufficon_301}} by 1000-2000 (3 turns) for all allies <effect increases with Level>",
-                    "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} 1000-2000 หน่วย (3 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตามเลเวล>>"
+                    "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} ให้พันธมิตรทั้งหมด 1000-2000 หน่วย (3 เทิร์น) <<ผลเพิ่มขึ้นตามเลเวล>>"
                   },
                   {
                     "en": "Apply Debuff Immune {{icon:bufficon_322}} (1 time, 3 turns) for all allies",
-                    "th": "มอบสถานะภูมิคุ้มกันดีบัฟ {{icon:bufficon_322}} (1 ครั้ง, 3 เทิร์น) ให้พันธมิตรทั้งหมด"
+                    "th": "มอบสถานะภูมิคุ้มกันดีบัฟ {{icon:bufficon_322}} ให้พันธมิตรทั้งหมด (1 ครั้ง, 3 เทิร์น)"
                   },
                   {
                     "en": "Increase ATK {{icon:bufficon_300}} by 30% (3 turns) for all allies",
-                    "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} 30% (3 เทิร์น) ให้พันธมิตรทั้งหมด"
+                    "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} ของพันธมิตรทั้งหมด 30% (3 เทิร์น)"
                   },
                   {
                     "en": "Increase NP Strength {{icon:bufficon_310}} by 50% (3 turns) for all [Threat to Humanity] allies",
-                    "th": "เมื่อมีศัตรูที่มีคุณสมบัติ [ภัยคุกคามต่อมนุษยชาติ] อยู่ในสนาม เพิ่มความแรงสมบัติวีรชน {{icon:bufficon_310}} 50% (3 เทิร์น) ให้พันธมิตรทั้งหมด"
+                    "th": "เมื่อมีศัตรูที่มีคุณสมบัติ [ภัยคุกคามต่อมนุษยชาติ] อยู่ในสนาม เพิ่มความแรงโฮกุ {{icon:bufficon_310}} ของพันธมิตรทั้งหมด 50% (3 เทิร์น)"
                   },
                   {
                     "en": "Apply [Holy Sword Loaded] {{icon:bufficon_393}} & Change Noble Phantasm to [Rayproof Kyrielight] (3 turns) for yourself",
-                    "th": "มอบสถานะ [บรรจุดาบศักดิ์สิทธิ์] {{icon:bufficon_393}} <เปลี่ยนสมบัติวีรชนเป็นสมบัติวีรชนโจมตี Buster [Rayproof Kyrielight]> (3 เทิร์น) ให้ตนเอง"
+                    "th": "มอบสถานะ [บรรจุดาบศักดิ์สิทธิ์] {{icon:bufficon_393}} ให้ตนเอง <เปลี่ยนโฮกุเป็นโฮกุโจมตี Buster [Rayproof Kyrielight]> (3 เทิร์น)"
                   },
                   {
                     "en": "Change Skill 2 to [Timeworn Bullet Kindling of Amethyst B] {{icon:bufficon_419}} (3 turns) for yourself",
-                    "th": "เปลี่ยนสกิล 2 เป็น [Timeworn Bullet Kindling of Amethyst B] {{icon:bufficon_419}} (3 เทิร์น) ให้ตนเอง"
+                    "th": "เปลี่ยนสกิล 2 เป็น [Timeworn Bullet Kindling of Amethyst B] {{icon:bufficon_419}} ของตนเอง (3 เทิร์น)"
                   },
                   {
                     "en": "Reduce Skill Cooldown by 5 for Skill 2 for yourself",
-                    "th": "ลดคูลดาวน์สกิล 2 ลง 5 เทิร์น ให้ตนเอง"
+                    "th": "ลดคูลดาวน์สกิล 2 ของตนเอง 5 เทิร์น"
                   }
                 ]
               },
@@ -519,15 +519,15 @@
                 "effects": [
                   {
                     "en": "Apply Ignore Invincible {{icon:bufficon_329}} (1 turn) for yourself",
-                    "th": "มอบสถานะทะลุอมตะ {{icon:bufficon_329}} (1 เทิร์น) ให้ตนเอง"
+                    "th": "มอบสถานะทะลุอมตะ {{icon:bufficon_329}} ให้ตนเอง (1 เทิร์น)"
                   },
                   {
                     "en": "Apply Ignore DEF {{icon:bufficon_351}} (1 turn) for yourself",
-                    "th": "มอบสถานะไม่สนพลังป้องกัน {{icon:bufficon_351}} (1 เทิร์น) ให้ตนเอง"
+                    "th": "มอบสถานะไม่สนพลังป้องกัน {{icon:bufficon_351}} ให้ตนเอง (1 เทิร์น)"
                   },
                   {
                     "en": "Increase Buster Card effectiveness {{icon:bufficon_314}} by 20-40% (1 turn) for yourself <effect increases with Overcharge>",
-                    "th": "เพิ่มประสิทธิภาพการ์ด Buster {{icon:bufficon_314}} 20-40% (1 เทิร์น) ให้ตนเอง <<ผลเพิ่มขึ้นตาม Overcharge>>"
+                    "th": "เพิ่มประสิทธิภาพการ์ด Buster {{icon:bufficon_314}} ของตนเอง 20-40% (1 เทิร์น) <<ผลเพิ่มขึ้นตาม Overcharge>>"
                   },
                   {
                     "en": "Deal heavy Special Attack [Threat to Humanity] by 200% damage by 400-600% <effect increases with Level> to all enemies",
@@ -569,15 +569,15 @@
             "effects": [
               {
                 "en": "Increase DEF {{icon:bufficon_301}} by 30-50% (3 turns) for all allies <effect increases with Overcharge>",
-                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} 30-50% (3 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตาม Overcharge>>"
+                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} ของพันธมิตรทั้งหมด 30-50% (3 เทิร์น) <<ผลเพิ่มขึ้นตาม Overcharge>>"
               },
               {
                 "en": "Apply Incoming Damage Cut {{icon:bufficon_301}} by 100-1000 (3 turns) for all allies <effect increases with Level>",
-                "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} 100-1000 หน่วย (3 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตามเลเวล>>"
+                "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} ให้พันธมิตรทั้งหมด 100-1000 หน่วย (3 เทิร์น) <<ผลเพิ่มขึ้นตามเลเวล>>"
               },
               {
                 "en": "Increase ATK {{icon:bufficon_300}} by 30% (3 turns) for all allies excluding yourself",
-                "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} 30% (3 เทิร์น) ให้พันธมิตรทั้งหมดยกเว้นตนเอง"
+                "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} ของพันธมิตรทั้งหมดยกเว้นตนเอง 30% (3 เทิร์น)"
               }
             ]
           },
@@ -595,15 +595,15 @@
             "effects": [
               {
                 "en": "Increase DEF {{icon:bufficon_301}} by 30-50% (3 turns) for all allies <effect increases with Overcharge>",
-                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} 30-50% (3 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตาม Overcharge>>"
+                "th": "เพิ่มพลังป้องกัน {{icon:bufficon_301}} ของพันธมิตรทั้งหมด 30-50% (3 เทิร์น) <<ผลเพิ่มขึ้นตาม Overcharge>>"
               },
               {
                 "en": "Apply Incoming Damage Cut {{icon:bufficon_301}} by 100-1000 (3 times, 5 turns) for all allies <effect increases with Level>",
-                "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} 100-1000 หน่วย (3 ครั้ง, 5 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตามเลเวล>>"
+                "th": "มอบสถานะลดความเสียหายที่ได้รับ {{icon:bufficon_301}} ให้พันธมิตรทั้งหมด 100-1000 หน่วย (3 ครั้ง, 5 เทิร์น) <<ผลเพิ่มขึ้นตามเลเวล>>"
               },
               {
                 "en": "Increase ATK {{icon:bufficon_300}} by 20-40% (3 turns) for all allies <effect increases with Overcharge>",
-                "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} 20-40% (3 เทิร์น) ให้พันธมิตรทั้งหมด <<ผลเพิ่มขึ้นตาม Overcharge>>"
+                "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} ของพันธมิตรทั้งหมด 20-40% (3 เทิร์น) <<ผลเพิ่มขึ้นตาม Overcharge>>"
               }
             ]
           }
@@ -619,11 +619,11 @@
         "effects": [
           {
             "en": "Increase Debuff Resist {{icon:bufficon_306}} by 20% for yourself",
-            "th": "เพิ่มความต้านทานดีบัฟ {{icon:bufficon_306}} 20% ให้ตนเอง"
+            "th": "เพิ่มความต้านทานดีบัฟ {{icon:bufficon_306}} ของตนเอง 20%"
           },
           {
             "en": "Increase Quick Card effectiveness {{icon:bufficon_312}} by 6% for yourself",
-            "th": "เพิ่มประสิทธิภาพการ์ด Quick {{icon:bufficon_312}} 6% ให้ตนเอง"
+            "th": "เพิ่มประสิทธิภาพการ์ด Quick {{icon:bufficon_312}} ของตนเอง 6%"
           }
         ]
       }
@@ -632,28 +632,28 @@
       "0": {
         "title": {
           "en": "Append Skills",
-          "th": "Append Skill"
+          "th": "แอพเพนด์สกิล"
         },
         "effects": [
           {
             "en": "Increase Extra Card effectiveness {{icon:bufficon_302}} by 30-50% for yourself",
-            "th": "เพิ่มประสิทธิภาพการ์ด Extra Attack {{icon:bufficon_302}} 30-50% ให้ตนเอง"
+            "th": "เพิ่มประสิทธิภาพการ์ด Extra Attack {{icon:bufficon_302}} ของตนเอง 30-50%"
           },
           {
             "en": "Increase NP Gauge by 10-20% for yourself",
-            "th": "เริ่มการต่อสู้โดยชาร์จ NP 10-20% ให้ตนเอง"
+            "th": "เริ่มการต่อสู้โดยชาร์จ NP ของตนเอง 10-20%"
           },
           {
             "en": "Increase ATK {{icon:bufficon_300}} against [Shielder, Ruler, Avenger, Moon Cancer, Alter Ego, Foreigner, Pretender, and Beast] by 20-30% for yourself",
-            "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} ต่อ [คลาส Extra: Shielder, Ruler, Avenger, Moon Cancer, Alter Ego, Foreigner, Pretender และ Beast] 20-30% ให้ตนเอง"
+            "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} ของตนเองต่อ [คลาส Extra: Shielder, Ruler, Avenger, Moon Cancer, Alter Ego, Foreigner, Pretender และ Beast] 20-30%"
           },
           {
             "en": "Increase Critical Strength {{icon:bufficon_324}} by 20-30% for yourself",
-            "th": "เพิ่มความแรงคริติคอล {{icon:bufficon_324}} 20-30% ให้ตนเอง"
+            "th": "เพิ่มความแรงคริติคอล {{icon:bufficon_324}} ของตนเอง 20-30%"
           },
           {
             "en": "Reduce used skill's cooldown by 1 after Skill Use (1-3 times, max 1 time per skill) for yourself",
-            "th": "มอบสถานะ \"ลดคูลดาวน์ของสกิลที่ใช้ลง 1 เทิร์นหลังใช้สกิล\" (1-3 ครั้ง, สูงสุด 1 ครั้งต่อสกิล) ให้ตนเอง"
+            "th": "มอบสถานะให้ตนเอง \"ลดคูลดาวน์ของสกิลที่ใช้ลง 1 เทิร์นหลังใช้สกิล\" (1-3 ครั้ง, สูงสุด 1 ครั้งต่อสกิล)"
           }
         ]
       }
@@ -661,10 +661,6 @@
   },
   "bondCEs": {
     "9309050": {
-      "name": {
-        "en": "The Back of the Exalted Cross",
-        "th": "ยอดเขากางเขนอันสูงส่ง"
-      },
       "equipLine": {
         "en": "Only when equipped on Mash Kyrielight (Shielder)",
         "th": "เฉพาะเมื่อสวมใส่ให้ มาชู คิริเอไลท์ (Shielder, Shielder・Paladin)"
@@ -672,19 +668,15 @@
       "effects": [
         {
           "en": "Increase ATK {{icon:bufficon_300}} by 30% for yourself",
-          "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} 30% ให้ตนเอง"
+          "th": "เพิ่มพลังโจมตี {{icon:bufficon_300}} ของตนเอง 30%"
         },
         {
           "en": "Apply Guts {{icon:bufficon_304}} by 3000 (1 time) for yourself",
-          "th": "มอบสถานะ Guts {{icon:bufficon_304}} (1 ครั้ง, ฟื้นฟู HP 3000 หน่วย) ให้ตนเอง"
+          "th": "มอบสถานะกัทส์ {{icon:bufficon_304}} ให้ตนเอง (1 ครั้ง, ฟื้นฟู HP 3000 หน่วย)"
         }
       ]
     },
     "9311670": {
-      "name": {
-        "en": "To the Promised Future",
-        "th": "สู่อนาคตแห่งคำสัญญา"
-      },
       "equipLine": {
         "en": "Only when equipped on Mash Kyrielight (Shielder)",
         "th": "เฉพาะเมื่อสวมใส่ให้ มาชู คิริเอไลท์ (Shielder, Shielder・Paladin)"
@@ -692,11 +684,11 @@
       "effects": [
         {
           "en": "Increase ATK {{icon:bufficon_300}} by 10% for all allies when you are on the field",
-          "th": "ระหว่างที่ตนเองอยู่ในสนาม เพิ่มพลังโจมตี {{icon:bufficon_300}} 10% ให้พันธมิตรทั้งหมด"
+          "th": "ระหว่างที่ตนเองอยู่ในสนาม เพิ่มพลังโจมตี {{icon:bufficon_300}} ของพันธมิตรทั้งหมด 10%"
         },
         {
           "en": "Increase ATK {{icon:bufficon_300}} by 15% for all [Modern Human] allies when you are on the field",
-          "th": "ระหว่างที่ตนเองอยู่ในสนาม เพิ่มพลังโจมตี {{icon:bufficon_300}} 15% ให้พันธมิตร [มนุษยชาติผู้มีชีวิตอยู่ในปัจจุบัน] ทั้งหมด"
+          "th": "ระหว่างที่ตนเองอยู่ในสนาม เพิ่มพลังโจมตี {{icon:bufficon_300}} ของพันธมิตร [มนุษย์ผู้มีชีวิตอยู่ในปัจจุบัน] ทั้งหมด 15%"
         }
       ]
     }

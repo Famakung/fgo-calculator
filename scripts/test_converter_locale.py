@@ -213,7 +213,7 @@ class ConverterLocaleTests(unittest.TestCase):
         self.assertEqual(mash_ov["name"]["th"], "มาชู คิริเอไลท์")
         self.assertEqual(mash_ov["jpRef"]["name"], "マシュ・キリエライト")
         self.assertEqual(mash_ov["slots"]["passive_1"]["0"]["title"]["th"], "สกิลประจำคลาส")
-        self.assertEqual(mash_ov["slots"]["append_1"]["0"]["title"]["th"], "Append Skill")
+        self.assertEqual(mash_ov["slots"]["append_1"]["0"]["title"]["th"], "แอพเพนด์สกิล")
         for skey in ("skill_1", "skill_2", "skill_3", "np_1"):
             for tier_ov in mash_ov["slots"][skey].values():
                 self.assertNotIn("title", tier_ov)
@@ -222,6 +222,8 @@ class ConverterLocaleTests(unittest.TestCase):
                     self.assertNotIn("title", form_ov)
                     for opt_ov in (form_ov.get("options") or {}).values():
                         self.assertNotIn("name", opt_ov)
+        for ce_ov in (mash_ov.get("bondCEs") or {}).values():
+            self.assertNotIn("name", ce_ov)
         paladin_np_fx = mash_ov["slots"]["np_1"]["0"]["forms"]["2"]["options"]["0"]["effects"]
         self.assertIn(
             "เมื่อมีศัตรูที่มีคุณสมบัติ [ภัยคุกคามต่อมนุษยชาติ] อยู่ในสนาม",

@@ -455,7 +455,6 @@ def cmd_extract(lang: str, svt_query: str, atlas_dir: Path) -> int:
             ce_id = str(ce["id"])
             ex_ce = ex_ces.get(ce_id) if isinstance(ex_ces.get(ce_id), dict) else {}
             ces_obj[ce_id] = {
-                "name": _merge_pair(ce.get("name") or "", ex_ce.get("name"), lang),
                 "equipLine": _merge_pair(ce.get("equipLine") or "", ex_ce.get("equipLine"), lang),
                 "effects": _merge_effects_list(ce.get("effects") or [], ex_ce.get("effects"), lang),
             }

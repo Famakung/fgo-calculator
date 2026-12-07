@@ -219,14 +219,14 @@ test("th locale translates Mash (800100) overrides and annotates Thai Rank Up di
     assert.equal(resolveServantName("800100", "Mash Kyrielight"), "มาชู คิริเอไลท์");
     assert.equal(resolveCostumeLabel("800150", "Ortinax (Refurbished)"), "Ortinax (รุ่นปรับปรุง)");
     assert.equal(resolveCostumeLabel("800190", "Paladin"), "Paladin");
-    assert.equal(resolveOptionLabel("All Ascensions"), "ทุกขั้นจุติใหม่");
+    assert.equal(resolveOptionLabel("All Ascensions"), "ยกระดับร่างวิญญาณทุกขั้น");
     assert.equal(resolveOptionLabel("Spiritron Dress: Paladin"), "อาภรณ์วิญญาณ: Paladin");
     assert.equal(resolveOptionLabel("When loaded with the Holy Sword"), "ขณะบรรจุดาบศักดิ์สิทธิ์");
-    assert.equal(t("servantInfo.modal.bondCeTitle", { names: "A" }), "พิธีภัณฑ์สายสัมพันธ์ (A)");
-    assert.equal(t("servantInfo.modal.appendSkills"), "Append Skill");
-    assert.equal(t("servantInfo.modal.np"), "สมบัติวีรชน");
+    assert.equal(t("servantInfo.modal.bondCeTitle", { names: "A" }), "บอนด์คราฟต์เอสเซนส์ (A)");
+    assert.equal(t("servantInfo.modal.appendSkills"), "แอพเพนด์สกิล");
+    assert.equal(t("servantInfo.modal.np"), "โฮกุ");
     assert.equal(t("servantInfo.modal.expendStars", { n: 10 }), "ใช้ดาวคริติคอล 10 ดวง");
-    assert.equal(t("servantInfo.capture.saveNp"), "บันทึกสมบัติวีรชนเป็นรูปภาพ");
+    assert.equal(t("servantInfo.capture.saveNp"), "บันทึกโฮกุเป็นรูปภาพ");
     assert.equal(t("filter.title"), "ตั้งค่าตัวกรอง");
     assert.equal(t("term.align.lawful"), "ระเบียบ");
     assert.equal(t("term.class.saber"), "Saber");
@@ -269,7 +269,7 @@ test("single-form skill/NP headers localize prefix while keeping EN/JP names", a
     await loadLocale("th");
     setLanguage("th");
     assert.equal(detailModalHeroMethods._resolveSingleSlotTitle(skillSlot, skillVar, null), "สกิล 1 (Charisma B)");
-    assert.equal(detailModalHeroMethods._resolveSingleSlotTitle(npSlot, npVar, null), "สมบัติวีรชน (対魔力)");
+    assert.equal(detailModalHeroMethods._resolveSingleSlotTitle(npSlot, npVar, null), "โฮกุ (対魔力)");
 
     const md = buildServantMarkdown({
       id: 100100,
@@ -309,7 +309,7 @@ test("single-form skill/NP headers localize prefix while keeping EN/JP names", a
       },
     });
     assert.ok(md.includes("สกิล 1 (Charisma B)"));
-    assert.ok(md.includes("สมบัติวีรชน (Excalibur)"));
+    assert.ok(md.includes("โฮกุ (Excalibur)"));
   } finally {
     setLanguage("en");
   }
