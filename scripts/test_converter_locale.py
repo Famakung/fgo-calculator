@@ -394,6 +394,25 @@ class ConverterLocaleTests(unittest.TestCase):
                 "ลดความต้านทานการโจมตีคริติคอล {val}",
             )
 
+    def test_profile_gender_labels_and_caenis_filter(self):
+        from scripts.servant_info_converter.utils import GENDER_LABELS, fmt_gender_blocks, fmt_trait_by_asc
+
+        caenis = {
+            "traits": [
+                {"id": 3, "name": "genderUnknown"},
+                {"id": 2615, "name": "genderCaenisServant"},
+            ]
+        }
+        female = {"traits": [{"id": 2, "name": "genderFemale"}]}
+        with use_locale("en"):
+            self.assertEqual(fmt_trait_by_asc(caenis, "gender", GENDER_LABELS), "Unknown")
+            self.assertEqual(fmt_gender_blocks(caenis), ["Gender: Unknown"])
+            self.assertEqual(fmt_trait_by_asc(female, "gender", GENDER_LABELS), "Female")
+        with use_locale("th"):
+            self.assertEqual(fmt_trait_by_asc(caenis, "gender", GENDER_LABELS), "ไม่ระบุ")
+            self.assertEqual(fmt_gender_blocks(caenis), ["Gender: ไม่ระบุ"])
+            self.assertEqual(fmt_trait_by_asc(female, "gender", GENDER_LABELS), "หญิง")
+
 
 if __name__ == "__main__":
     unittest.main()

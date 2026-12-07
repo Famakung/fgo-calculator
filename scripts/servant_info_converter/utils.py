@@ -116,6 +116,14 @@ NP_GAIN_CARD_KEY = {
 
 ATTR_LABELS = LocaleMap("attr_labels")
 GENDER_LABELS = LocaleMap("gender_labels", int_keys=True)
+_GENDER_TRAIT_IDS = frozenset((1, 2, 3))
+
+
+def _match_profile_traits(traits, prefix):
+    """Filter profile trait entries, restricting gender to canonical IDs 1/2/3 (skips e.g. 2615 genderCaenisServant)."""
+    if prefix == "gender":
+        return [t for t in traits if t.get("id") in _GENDER_TRAIT_IDS]
+    return [t for t in traits if t.get("name", "").startswith(prefix)]
 
 
 def get_card_prefix(buff):
@@ -471,16 +479,16 @@ def get_ascension_profile_variants(data):
         attrs[a] = ATTR_LABELS.get(raw, raw.capitalize()) if raw else base_attr
 
     indv_map = data.get("ascensionAdd", {}).get("individuality", {}).get("ascension", {})
-    base_align = [t for t in data.get("traits", []) if t.get("name", "").startswith("alignment")]
-    base_gender = [t for t in data.get("traits", []) if t.get("name", "").startswith("gender")]
+    base_align = _match_profile_traits(data.get("traits", []), "alignment")
+    base_gender = _match_profile_traits(data.get("traits", []), "gender")
 
     aligns = {}
     genders = {}
     for a in (0, 1, 2, 3, 4):
         t_list = indv_map.get(str(a), [])
-        m_align = [t for t in t_list if t.get("name", "").startswith("alignment")]
+        m_align = _match_profile_traits(t_list, "alignment")
         aligns[a] = tuple(sorted(t["id"] for t in (m_align or base_align)))
-        m_gender = [t for t in t_list if t.get("name", "").startswith("gender")]
+        m_gender = _match_profile_traits(t_list, "gender")
         genders[a] = tuple(sorted(t["id"] for t in (m_gender or base_gender)))
 
     has_diff = (
@@ -590,7 +598,7 @@ def fmt_alignment_blocks(data):
 
 def fmt_gender_blocks(data):
     """Format Gender line(s)."""
-    base_traits = [t for t in data.get("traits", []) if t.get("name", "").startswith("gender")]
+    base_traits = _match_profile_traits(data.get("traits", []), "gender")
     indv = data.get("ascensionAdd", {}).get("individuality", {}).get("ascension", {})
     if not indv:
         return [f"Gender: {_join_trait_labels(base_traits, GENDER_LABELS)}"]
@@ -598,7 +606,7 @@ def fmt_gender_blocks(data):
     all_genders = {}
     for a in (0, 1, 2, 3, 4):
         t_list = indv.get(str(a), [])
-        m_gender = [t for t in t_list if t.get("name", "").startswith("gender")]
+        m_gender = _match_profile_traits(t_list, "gender")
         all_genders[a] = m_gender or base_traits
 
     first_ids = tuple(sorted(t["id"] for t in all_genders[0]))
@@ -625,7 +633,7 @@ _ASC_DISPLAY = {0: 1, 1: 2, 2: 2, 3: 3, 4: 3}
 
 def fmt_trait_by_asc(data, trait_prefix, label_map):
     """Resolve a trait value across ascensions from individuality data."""
-    base_traits = [t for t in data.get("traits", []) if t.get("name", "").startswith(trait_prefix)]
+    base_traits = _match_profile_traits(data.get("traits", []), trait_prefix)
     indv = data.get("ascensionAdd", {}).get("individuality", {}).get("ascension", {})
     if not indv:
         return _join_trait_labels(base_traits, label_map)
@@ -633,7 +641,7 @@ def fmt_trait_by_asc(data, trait_prefix, label_map):
     by_asc = {}
     for asc_key, traits in sorted(indv.items()):
         asc_num = int(asc_key)
-        matching = [t for t in traits if t.get("name", "").startswith(trait_prefix)]
+        matching = _match_profile_traits(traits, trait_prefix)
         by_asc[asc_num] = matching if matching else base_traits
 
     if not any(by_asc.values()):
