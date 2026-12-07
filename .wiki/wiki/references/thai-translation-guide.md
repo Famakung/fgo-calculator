@@ -72,7 +72,7 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 | `人類の脅威` (*Jinrui no Kyōi*) | Threat to Humanity | Threat to humanity | `ภัยคุกคามต่อมนุษยชาติ` |
 | `今を生きる人類` (*Ima o Ikiru Jinrui*) | Modern Human | Humanity living in the present | `มนุษย์ผู้มีชีวิตอยู่ในปัจจุบัน` |
 | `属性` (*Zokusei*) | Alignment | Character alignment (`秩序・中立・混沌` / `善・中庸・悪・狂・夏・花嫁`) | `คุณลักษณะ` (`ระเบียบ・กลาง・โกลาหล` / `ดี・สมดุล・ชั่วร้าย・คลั่ง・ฤดูร้อน・เจ้าสาว`) |
-| `天地人属性` / `隠し属性` | Sub-Attribute | Heaven/Earth/Human/Star/Beast | `คุณสมบัติ` (`ฟ้า・ดิน・มนุษย์・ดวงดาว・สัตว์ร้าย`) |
+| `天地人属性` / `隠し属性` | Sub-Attribute | Heaven/Earth/Human/Star/Beast | `คุณสมบัติ` (`ฟ้า・ดิน・มนุษย์・ดวงดาว・สัตว์ร้าย`; effect trait brackets `200`–`204` use `[คุณสมบัติฟ้า]` / `[คุณสมบัติดิน]` / `[คุณสมบัติมนุษย์]` / `[คุณสมบัติดวงดาว]` / `[คุณสมบัติสัตว์ร้าย]`) |
 | `三騎士` / `四騎士` | Three Knights / Four Cavalries | Base class groups | `สามอัศวิน` / `สี่อาชา` |
 | `強化` (*Kyōka*) | Rank Up | Strengthening | `เสริมแกร่ง` |
 | `聖晶石` (*Seishōseki*) | Saint Quartz | Sacred crystal stone | `ศิลาผลึกศักดิ์สิทธิ์` (or `เซนต์ควอตซ์`) |
