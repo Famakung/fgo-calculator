@@ -432,7 +432,7 @@ _TH_TARGET_RE = re.compile(
     r"((?:\s+<<[^>]+>>)*)\s+((?:ให้|ของ)(?:ตนเอง|พันธมิตร[^\s<(]*(?:\s+\[[^\]]+\][^\s<(]*|\s+\([^)]+\)[^\s<(]*)*)|ใส่ศัตรู[^\s<(]*)"
     r"((?:\s+<<[^>]+>>|\s+\[Demerit\]|\s+ระหว่างที่ตนเองอยู่ในสนาม)*)$"
 )
-_TH_VAL_OR_DUR_RE = re.compile(r"\s+(?=\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?(?:%|\s*หน่วย|\s*ดวง|\s*เทิร์น|\s*ครั้ง)|\()")
+_TH_VAL_OR_DUR_RE = re.compile(r"\s+(?=\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?(?:%|\s*หน่วย|\s*ดวง|\s*เทิร์น|\s*ครั้ง|\s*ขั้น)|\()")
 _TH_DUR_RE = re.compile(r"\s+(?=\([^)]*(?:เทิร์น|ครั้ง)[^)]*\))")
 
 
@@ -498,9 +498,9 @@ _TH_STATIC_REPLACEMENTS = (
     ("Disastrous Curse by ", "คำสาปร้ายแรง "),
     ("[Servants พร้อม ฟ้า]", "[เซอร์แวนต์คุณสมบัติฟ้า]"),
     ("[Servants พร้อม ชินเซ็นกุมิ]", "[เซอร์แวนต์ชินเซนกุมิ]"),
-    ("[Servants พร้อม ", "[เซอร์แวนท์ที่มี "),
-    ("Servants เพิ่มความต้านทานโฮกุ", "เพิ่มความต้านทานโฮกุจากเซอร์แวนท์"),
-    ("[Servants with multiple beings in one]", "[เซอร์แวนท์ที่มีหลายตัวตนในร่างเดียว]"),
+    ("[Servants พร้อม ", "[เซอร์แวนต์ที่มี "),
+    ("Servants เพิ่มความต้านทานโฮกุ", "เพิ่มความต้านทานโฮกุจากเซอร์แวนต์"),
+    ("[Servants with multiple beings in one]", "[เซอร์แวนต์ที่มีหลายตัวตนในร่างเดียว]"),
     ("[Servants with Heaven or Earth attributes (except Pseudo-Servants and Demi-Servants)]", "[เซอร์แวนต์คุณสมบัติฟ้าหรือดิน (ยกเว้น Pseudo-Servant และ Demi-Servant)]"),
     ("Negate the DEF disadvantage due to Class attributes", "ยกเลิกความเสียเปรียบด้านพลังป้องกันจากคลาส"),
     ("based on the number of enemies", "ตามจำนวนศัตรู"),
