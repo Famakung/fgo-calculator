@@ -627,6 +627,7 @@ _TH_STATIC_REPLACEMENTS = (
     ("DEF Debuffs", "ดีบัฟป้องกัน"),
     ("or Excluded from Animals", "หรือ [ยกเว้นจากสัตว์]"),
     ("increases by ", "เพิ่มขึ้น "),
+    (" with [", " พร้อม ["),
 )
 _TH_REDUCE_CD_RE = re.compile(r"Reduce Skill Cooldown by (\d+(?:-\d+)?)")
 _TH_SELECT_OPT_RE = re.compile(r"Select (\d+) Options")
@@ -717,16 +718,23 @@ def postprocess_th_effect(line: str) -> str:
     line = re.sub(r"when ([^\"]+?)\s+(เมื่อลงสนาม|เมื่อได้รับความเสียหาย|หลังโจมตี)", r"เมื่อ \1 \2", line)
     line = _TH_TIMING_ORDER_RE.sub(r"\2 \1", line)
     line = line.replace("หลังสร้างความเสียหาย เมื่อโจมตี", "หลังโจมตี")
+    line = line.replace("ก่อนสร้างความเสียหาย เมื่อโจมตี", "ก่อนโจมตี")
+    line = re.sub(r"เมื่อโจมตี(ปกติ(?:แบบคริติคอล|ด้วยการ์ด (?:Buster|Arts|Quick|Extra))?)\s+หลังสร้างความเสียหาย", r"หลังโจมตี\1", line)
+    line = re.sub(r"เมื่อโจมตี(ปกติ(?:แบบคริติคอล|ด้วยการ์ด (?:Buster|Arts|Quick|Extra))?)\s+ก่อนสร้างความเสียหาย", r"ก่อนโจมตี\1", line)
+    line = line.replace("เมื่อโจมตีด้วยการ์ด Artsด้วยโฮกุ ก่อนสร้างความเสียหาย", "ก่อนโจมตีด้วยการ์ด Arts หรือโฮกุ")
     line = (
         line.replace("when NP หลังใช้โฮกุ", "หลังใช้โฮกุ")
         .replace("when NP หลังโจมตี", "หลังโจมตีด้วยโฮกุ")
-        .replace("when NP ก่อนสร้างความเสียหาย เมื่อโจมตี", "ก่อนสร้างความเสียหาย เมื่อโจมตีด้วยโฮกุ")
+        .replace("when NP ก่อนโจมตี", "ก่อนโจมตีด้วยโฮกุ")
         .replace("when Critical หลังโจมตี", "หลังโจมตีคริติคอล")
         .replace("when Non-Critical หลังโจมตี", "หลังโจมตีแบบไม่คริติคอล")
-        .replace("when Critical ก่อนสร้างความเสียหาย เมื่อโจมตี", "ก่อนสร้างความเสียหาย เมื่อโจมตีคริติคอล")
+        .replace("when Critical ก่อนโจมตี", "ก่อนโจมตีคริติคอล")
         .replace("when Arts Buster หลังโจมตี", "หลังโจมตีด้วยการ์ด Arts หรือ Buster")
     )
-    line = re.sub(r"when ([^\"]+?)\s+(หลังโจมตี)", r"เมื่อ \1 \2", line)
+    line = re.sub(r"when ([^\"]+?)\s+(หลังโจมตี|ก่อนโจมตี)", r"เมื่อ \1 \2", line)
+    line = re.sub(r"เมื่อโจมตี,\s*consume (\d+) (\[[^\]]+\]) to ", r"เมื่อโจมตี ใช้ \2 \1 ขั้น เพื่อ", line)
+    line = re.sub(r"ใช้ (\d+) (\[[^\]]+\]) to ", r"ใช้ \2 \1 ขั้น เพื่อ", line)
+    line = re.sub(r"ใช้ทั้งหมด (\[[^\]]+\]) to ", r"ใช้ \1 ทั้งหมด เพื่อ", line)
     line = _TH_GUTS_EN_RE.sub(
         lambda m: f"มอบสถานะกัทส์ {m.group(1)} {m.group(2)}" + ("" if m.group(2).endswith("%") else " หน่วย"),
         line,
@@ -751,6 +759,7 @@ def postprocess_th_effect(line: str) -> str:
     line = line.replace("สร้างสถานะ Curse ", "สร้างสถานะคำสาป ")
     line = re.sub(r"(ต้านทาน|ภูมิคุ้มกัน|ลบล้าง|ใส่สถานะ|สร้างสถานะ)\s+([\u0e00-\u0e7f]+)", r"\1\2", line)
     line = line.replace("}}<", "}} <")
+    line = re.sub(r"\(x(\d+)\)", r"\1 ขั้น", line)
     line = _TH_MID_TARGET_RE.sub(r"\1 ของ\2", line)
     if '"' in line:
         line = _TH_QUOTED_INNER_RE.sub(
