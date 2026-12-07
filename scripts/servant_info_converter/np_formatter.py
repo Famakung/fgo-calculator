@@ -462,7 +462,7 @@ def _extract_single_np_data(np_data, ctx=None) -> dict:
         _append_np_fx(functions)
 
     return {
-        "name": np_data.get("name", ""),
+        "name": np_data.get("name") or np_data.get("originalName") or "",
         "card": card_name,
         "scope": scope,
         "hits": hits,

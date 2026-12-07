@@ -214,12 +214,31 @@ class ConverterLocaleTests(unittest.TestCase):
         self.assertEqual(mash_ov["jpRef"]["name"], "マシュ・キリエライト")
         self.assertEqual(mash_ov["slots"]["passive_1"]["0"]["title"]["th"], "สกิลประจำคลาส")
         self.assertEqual(mash_ov["slots"]["append_1"]["0"]["title"]["th"], "Append Skill")
-        self.assertTrue(mash_ov["slots"]["np_1"]["0"]["forms"]["0"]["name"]["th"].startswith("Lord Chaldeas — "))
-        self.assertIn("ครรลองมนุษยชาติ", mash_ov["slots"]["np_1"]["0"]["forms"]["0"]["name"]["th"])
+        for skey in ("skill_1", "skill_2", "skill_3", "np_1"):
+            for tier_ov in mash_ov["slots"][skey].values():
+                self.assertNotIn("title", tier_ov)
+                for form_ov in (tier_ov.get("forms") or {}).values():
+                    self.assertNotIn("name", form_ov)
+                    self.assertNotIn("title", form_ov)
+                    for opt_ov in (form_ov.get("options") or {}).values():
+                        self.assertNotIn("name", opt_ov)
+        paladin_np_fx = mash_ov["slots"]["np_1"]["0"]["forms"]["2"]["options"]["0"]["effects"]
         self.assertIn(
             "เมื่อมีศัตรูที่มีคุณสมบัติ [ภัยคุกคามต่อมนุษยชาติ] อยู่ในสนาม",
-            mash_ov["slots"]["np_1"]["0"]["forms"]["2"]["options"]["0"]["effects"][4]["th"],
+            paladin_np_fx[4]["th"],
         )
+        self.assertIn("[Rayproof Kyrielight]", paladin_np_fx[5]["th"])
+        self.assertIn("[Timeworn Bullet Kindling of Amethyst B]", paladin_np_fx[6]["th"])
+
+        from scripts.servant_info_converter.skill_formatter import _skill_name
+        from scripts.servant_info_converter.np_formatter import _extract_single_np_data
+
+        self.assertEqual(_skill_name({"name": "", "originalName": "カリスマ B"}), "カリスマ B")
+        self.assertEqual(_skill_name({"name": "Charisma B", "originalName": "カリスマ B"}), "Charisma B")
+        np_info = _extract_single_np_data(
+            {"name": "", "originalName": "約束された勝利の剣", "card": "buster", "functions": []}
+        )
+        self.assertEqual(np_info["name"], "約束された勝利の剣")
 
     def test_export_all_servant_info_respects_lang(self):
         import json

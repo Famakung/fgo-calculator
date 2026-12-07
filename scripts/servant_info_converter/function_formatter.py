@@ -1214,7 +1214,7 @@ def _handle_skill_rank_up(core, buff):
             base_sk_id, target_ids = non_empty[0]
             inner_id = target_ids[0]
             inner_sk = (core.ctx.fetch_inner_skill(inner_id) if core.ctx.fetch_inner_skill else None) or {}
-            sk_name = inner_sk.get("name")
+            sk_name = inner_sk.get("name") or inner_sk.get("originalName")
             if sk_name:
                 slot = None
                 for sk in core.ctx.svt_data.get("skills", []):

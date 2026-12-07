@@ -203,10 +203,16 @@ function cardLines(form) {
 }
 
 function skillLines(slotNum, variant, entry, subLabel) {
-  const name = entry && entry.name;
+  let name = entry && entry.name;
+  if (!name && variant && variant.cleanTitle) {
+    const skMatch = String(variant.cleanTitle)
+      .trim()
+      .match(/^Skill\s+\d+\s*\((.+)\)$/i);
+    if (skMatch) name = skMatch[1];
+  }
   let title = name
     ? t("servantInfo.modal.skillNamed", { n: slotNum, name })
-    : variant.cleanTitle || t("servantInfo.modal.skillN", { n: slotNum });
+    : t("servantInfo.modal.skillN", { n: slotNum });
   if (subLabel) title += ` [${subLabel}]`;
   const lines = [title];
   const cooldown = cleanMarkdownLine((entry && entry.cooldown) || variant.cooldown || "");

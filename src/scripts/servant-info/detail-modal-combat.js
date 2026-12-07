@@ -769,7 +769,9 @@ export const detailModalCombatMethods = {
       if (this._renderNpSubOptions(card, variant, activeForm, npOptionsBar, titleText, modalState)) return;
 
       titleText.textContent =
-        activeForm && activeForm.name ? t("servantInfo.modal.npNamed", { name: activeForm.name }) : variant.cleanTitle;
+        activeForm && activeForm.name
+          ? t("servantInfo.modal.npNamed", { name: activeForm.name })
+          : this._resolveSingleSlotTitle(slot, variant, modalState.activeSgEntry);
       const tierEffectsHistory = this._buildNpTierEffectsHistory(slot, variant, activeForm, null, null, modalState);
       this._renderNpDetails(
         card,
@@ -870,7 +872,7 @@ export const detailModalCombatMethods = {
     if (activeForm && activeForm.name && /^Noble Phantasm(\s+\(|$)/.test(variant.cleanTitle)) {
       titleText.textContent = t("servantInfo.modal.npNamed", { name: activeForm.name });
     } else {
-      titleText.textContent = variant.cleanTitle;
+      titleText.textContent = this._resolveSingleSlotTitle(slot, variant, modalState.activeSgEntry);
     }
 
     const tierEffectsHistory = this._buildNpTierEffectsHistory(slot, variant, activeForm, null, null, modalState);

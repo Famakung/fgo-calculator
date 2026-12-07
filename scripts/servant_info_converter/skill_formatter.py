@@ -2,6 +2,10 @@ import os
 import re
 from urllib.parse import urlparse
 
+
+def _skill_name(sk: dict) -> str:
+    return sk.get("name") or sk.get("originalName") or ""
+
 from .effect_map import (
     TARGET_LABELS,
     TRAIT_ID_LABELS,
@@ -432,7 +436,7 @@ def _fmt_mash_skills_structured(skills, svt_id, ctx=None) -> list:
             if not sks:
                 continue
             base_sk = sks[0]
-            base_name = base_sk.get("name", "")
+            base_name = _skill_name(base_sk)
             cd = base_sk.get("coolDown") or [0]
             cd_str = get_active_locale().phrase("cooldown", range=f"{cd[0]}-{cd[-1]}" if cd[0] != cd[-1] else str(cd[0]))
 
@@ -500,7 +504,7 @@ def _fmt_mash_skills_structured(skills, svt_id, ctx=None) -> list:
                 sks = form_tiers[f]
                 if len(sks) > 1:
                     st_sk = sks[1]
-                    st_name = st_sk.get("name", "")
+                    st_name = _skill_name(st_sk)
                     cd = st_sk.get("coolDown") or [0]
                     cd_str = get_active_locale().phrase("cooldown", range=f"{cd[0]}-{cd[-1]}" if cd[0] != cd[-1] else str(cd[0]))
                     fx_lines = []
@@ -537,7 +541,7 @@ def _fmt_mash_skills_structured(skills, svt_id, ctx=None) -> list:
                 sks = form_tiers[f]
                 if len(sks) > 2:
                     st_sk = sks[2]
-                    st_name = st_sk.get("name", "")
+                    st_name = _skill_name(st_sk)
                     cd = st_sk.get("coolDown") or [0]
                     cd_str = get_active_locale().phrase("cooldown", range=f"{cd[0]}-{cd[-1]}" if cd[0] != cd[-1] else str(cd[0]))
                     fx_lines = []
@@ -619,7 +623,7 @@ def format_skills_structured(
             t_ss = t_sk.get("strengthStatus")
             if t_ss is not None:
                 trans_map_by_num_ss.setdefault((num, t_ss), t_sk)
-            name = t_sk.get("name", "")
+            name = _skill_name(t_sk)
             trans_map_by_num_name.setdefault((num, name), t_sk)
             trans_map_by_num.setdefault(num, t_sk)
 
@@ -674,7 +678,7 @@ def format_skills_structured(
             form0 = {
                 "formIndex": 0,
                 "label": f"If {main_name}",
-                "name": sk0.get("name", ""),
+                "name": _skill_name(sk0),
                 "cooldown": cd_str0,
                 "effects": fx0,
             }
@@ -683,7 +687,7 @@ def format_skills_structured(
             form1 = {
                 "formIndex": 1,
                 "label": f"If {trans_name}",
-                "name": trans_sk.get("name", ""),
+                "name": _skill_name(trans_sk),
                 "cooldown": cd_str1,
                 "effects": fx1,
             }
@@ -731,7 +735,7 @@ def format_skills_structured(
                 form_entry = {
                     "formIndex": idx,
                     "label": asc_str.replace("[", "").replace("]", "").strip(),
-                    "name": sk.get("name", ""),
+                    "name": _skill_name(sk),
                     "cooldown": cd_str,
                     "effects": fx,
                 }
@@ -813,7 +817,7 @@ def format_skills_structured(
             cd_str = get_active_locale().phrase("cooldown", range=f"{cd[0]}-{cd[-1]}" if cd[0] != cd[-1] else str(cd[0]))
             fx = []
             _fmt_skill_functions_to_lines(fx, sk, ctx=ctx)
-            sk_name = (sk.get("name") or "").strip()
+            sk_name = _skill_name(sk).strip()
             clean_title = f"Skill {num} ({sk_name})" if sk_name else f"Skill {num}"
 
             variant = {

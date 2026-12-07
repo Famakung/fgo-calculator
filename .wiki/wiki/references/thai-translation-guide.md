@@ -37,9 +37,9 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 
 - **Ground in `jpRef`, cross-check `"en"`**: Always translate from `jpRef` (`originalName`, NP `ruby`, full `detail`, `bondCEs`, `costumes`) while verifying exact numbers and icons against `"en"`. This catches EN converter inaccuracies (e.g. Paladin Mash's `[Threat to Humanity]` enemy-on-field check, Append 2 start-of-battle NP charge, and Bond CE names/traits).
 - **Type-Moon / FGO Unique Lore Terms**: Always translate unique lore words (`霊基再臨`, `霊衣`, `概念礼装`/`絆礼装`, `クラススキル`, `人理`, etc.) directly from their original Japanese kanji/reading rather than English localizations.
-- **Noble Phantasm Naming**: Format as `<English Ruby> — <Thai Kanji Title>` (never nested parentheses, because `servantInfo.modal.npNamed` wraps `{name}` in `สมบัติวีรชน ({name})`).
+- **Skill & Noble Phantasm Names**: Never translate active skill or Noble Phantasm names (including inside effect text); always use Atlas English with Japanese (`originalName`) fallback. `scripts/i18n_tool.py extract` omits `title`/`name` on `skill_*` and `np_*` slots, and the frontend (`_resolveSingleSlotTitle` / `detail-modal-combat.js` / `markdown-export.js`) formats `สกิล {n} ({name})` and `สมบัติวีรชน ({name})` automatically.
 - **Servant Names**: Full Thai transliteration (e.g., `มาชู คิริเอไลท์`); English names remain searchable automatically via `ServantData._search`.
-- **English-Kept Katakana & UI Terms**: Keep universal JP English codes/cards/classes (`HP`, `ATK`, `NP`, `Buster`/`Arts`/`Quick`/`Extra`, `Overcharge`, class names), katakana-only UI/mechanics (`Saint Graph`, `Command Card`, `Append Skill`, `Guts`), and katakana-English proper names (`Ortinax`, `Paladin`, `Bright Voyager`, `Bunker Bolt A`, `Black Barrel B`, `Amalgam Goad D`, `Paradox Cylinder C`) in English rather than Thai transliteration.
+- **English-Kept Katakana & UI Terms**: Keep universal JP English codes/cards/classes (`HP`, `ATK`, `NP`, `Buster`/`Arts`/`Quick`/`Extra`, `Overcharge`, class names), katakana-only UI/mechanics (`Saint Graph`, `Command Card`, `Append Skill`, `Guts`), and katakana-English proper names (`Ortinax`, `Paladin`, `Bright Voyager`) in English rather than Thai transliteration.
 - **Omit Non-Dynamic Subjective Qualifiers**: Omit `อย่างมาก` (`大アップ`), `เล็กน้อย` (`少し`), and `จำนวนมาก` (`大量`) from manual translations because the converter does not apply them dynamically across other servants and exact values are already shown. Dynamic NP damage words (`อย่างรุนแรง` = `np_damage_heavy`) remain allowed.
 - **Full Coverage**: Translate all tiers (Tier `0` non-rankup + all Rank-Up tiers), all Ascension / Spiritron Dress forms, and all option branches.
 
@@ -47,7 +47,7 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 
 - **Preserve Canonical Wire Tokens Verbatim**: Never translate `{{icon:bufficon_XXX}}`, `[Demerit]`, `[Normal]`, `[When loaded with the Holy Sword]`, or any `[Option]` selector prefix inside effect strings.
 - **Note Delimiters**: Wrap scaling notes in `<<...>>` (`.f-overcharge-note`) and state descriptions in `<...>` (`.f-effect-note`).
-- **Slot Titles**: Keep `"title": {"th": ""}` empty on `skill_1`–`skill_3` and `np_1` tiers so `detail-modal-combat.js` formats `สกิล {n} ({name})` / `สมบัติวีรชน ({name})` from `form.name` / `option.name`; translate `"title"` on `passive_1` (`สกิลประจำคลาส`) and `append_1` (`Append Skill`).
+- **Slot Titles**: `skill_1`–`skill_3` and `np_1` do not carry `title`/`name` in per-servant overrides; translate `"title"` on `passive_1` (`สกิลประจำคลาส`) and `append_1` (`Append Skill`).
 - **Rank-Up Diff Parity**: Keep identical Thai wording across Tier `0` → Tier `1`/`2` for unchanged parts of upgraded lines so `normalizeEffectSignature()` matches and inserts `[▲1]` / `[▲2]`. Keep `TH_DIFF_PATTERNS` (`value`, `turn`, `time`, `duration`, `target`) in `src/scripts/i18n/th.js` synced with any new flat-value or target phrasing.
 
 ## Type-Moon & FGO Lore Terminology (Original Japanese → Thai)

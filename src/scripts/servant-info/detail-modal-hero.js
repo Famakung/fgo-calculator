@@ -281,16 +281,31 @@ export const detailModalHeroMethods = {
 
   _resolveSingleSlotTitle(slot, variant, sgEntry) {
     if (!variant) return "";
+    const title = String(variant.cleanTitle || "").trim();
     if (slot && slot.type === "np") {
-      return sgEntry && sgEntry.npName ? t("servantInfo.modal.npNamed", { name: sgEntry.npName }) : variant.cleanTitle;
+      if (sgEntry && sgEntry.npName) {
+        return t("servantInfo.modal.npNamed", { name: sgEntry.npName });
+      }
+      const npMatch = title.match(/^Noble Phantasm(?:\s*\((.+)\))?$/i);
+      if (npMatch) {
+        const npName = npMatch[1] || variant.name;
+        return npName ? t("servantInfo.modal.npNamed", { name: npName }) : t("servantInfo.modal.np");
+      }
+      return variant.cleanTitle;
     }
     if (slot && slot.type === "skill") {
+      const skMatch = title.match(/^Skill\s+(\d+)(?:\s*\((.+)\))?$/i);
+      const slotNum = slot.slotNum || (skMatch && skMatch[1]);
       const override = sgEntry && sgEntry.skillNames && sgEntry.skillNames[slot.slotKey];
       if (override) {
-        const slotNum = slot.slotNum || (variant.cleanTitle.match(/^Skill\s+(\d+)/i) || [])[1];
         return slotNum
           ? t("servantInfo.modal.skillNamed", { n: slotNum, name: override })
           : `${variant.cleanTitle} (${override})`;
+      }
+      if (skMatch) {
+        return skMatch[2]
+          ? t("servantInfo.modal.skillNamed", { n: slotNum, name: skMatch[2] })
+          : t("servantInfo.modal.skillN", { n: slotNum });
       }
       return variant.cleanTitle;
     }

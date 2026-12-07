@@ -256,3 +256,61 @@ test("th locale translates Mash (800100) overrides and annotates Thai Rank Up di
     setLanguage("en");
   }
 });
+
+test("single-form skill/NP headers localize prefix while keeping EN/JP names", async () => {
+  const { detailModalHeroMethods } = await import("../src/scripts/servant-info/detail-modal-hero.js");
+  const { buildServantMarkdown } = await import("../src/scripts/servant-info/markdown-export.js");
+  const skillSlot = { slotKey: "skill_1", slotNum: 1, type: "skill" };
+  const skillVar = { cleanTitle: "Skill 1 (Charisma B)", effects: [] };
+  const npSlot = { slotKey: "np_1", type: "np" };
+  const npVar = { cleanTitle: "Noble Phantasm (対魔力)", effects: [] };
+
+  try {
+    await loadLocale("th");
+    setLanguage("th");
+    assert.equal(detailModalHeroMethods._resolveSingleSlotTitle(skillSlot, skillVar, null), "สกิล 1 (Charisma B)");
+    assert.equal(detailModalHeroMethods._resolveSingleSlotTitle(npSlot, npVar, null), "สมบัติวีรชน (対魔力)");
+
+    const md = buildServantMarkdown({
+      id: 100100,
+      collectionNo: 2,
+      name: "Altria Pendragon",
+      className: "saber",
+      rarity: 5,
+      hpBase: 2222,
+      hpMax: 15150,
+      atkBase: 1734,
+      atkMax: 11221,
+      formatted: {
+        profile: { alignmentBlocks: ["Alignment: Lawful-Good"] },
+        slots: [
+          {
+            slotKey: "skill_1",
+            slotNum: 1,
+            type: "skill",
+            tiers: [0],
+            variantsByTier: {
+              0: {
+                cleanTitle: "Skill 1 (Charisma B)",
+                cooldown: "คูลดาวน์ 7-5 เทิร์น",
+                effects: ["เพิ่มพลังโจมตี 9-18%"],
+              },
+            },
+          },
+          {
+            slotKey: "np_1",
+            type: "np",
+            tiers: [0],
+            variantsByTier: {
+              0: { cleanTitle: "Noble Phantasm (Excalibur)", name: "Excalibur", metaLines: [], effects: ["โจมตีหมู่"] },
+            },
+          },
+        ],
+      },
+    });
+    assert.ok(md.includes("สกิล 1 (Charisma B)"));
+    assert.ok(md.includes("สมบัติวีรชน (Excalibur)"));
+  } finally {
+    setLanguage("en");
+  }
+});

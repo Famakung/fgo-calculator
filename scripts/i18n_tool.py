@@ -396,13 +396,14 @@ def cmd_extract(lang: str, svt_query: str, atlas_dir: Path) -> int:
     ex_slots = existing.get("slots") if isinstance(existing.get("slots"), dict) else {}
     for slot in (en_payload.get("formatted") or {}).get("slots") or []:
         skey = slot.get("slotKey")
+        is_skill_or_np = str(skey or "").startswith(("skill_", "np_"))
         ex_slot = ex_slots.get(skey) if isinstance(ex_slots.get(skey), dict) else {}
         slot_obj: Dict[str, Any] = {}
         for tk, tv in (slot.get("variantsByTier") or {}).items():
             ex_tier = ex_slot.get(str(tk)) if isinstance(ex_slot.get(str(tk)), dict) else {}
-            tier_obj: Dict[str, Any] = {
-                "title": _merge_pair(tv.get("cleanTitle") or "", ex_tier.get("title"), lang),
-            }
+            tier_obj: Dict[str, Any] = {}
+            if not is_skill_or_np:
+                tier_obj["title"] = _merge_pair(tv.get("cleanTitle") or "", ex_tier.get("title"), lang)
             if tv.get("cooldown"):
                 tier_obj["cooldown"] = _merge_pair(tv["cooldown"], ex_tier.get("cooldown"), lang)
             if tv.get("metaLines"):
@@ -415,10 +416,11 @@ def cmd_extract(lang: str, svt_query: str, atlas_dir: Path) -> int:
                 for fi, form in enumerate(tv["forms"]):
                     ex_form = ex_forms.get(str(fi)) if isinstance(ex_forms.get(str(fi)), dict) else {}
                     f_obj: Dict[str, Any] = {}
-                    if form.get("name"):
-                        f_obj["name"] = _merge_pair(form["name"], ex_form.get("name"), lang)
-                    if form.get("cleanTitle"):
-                        f_obj["title"] = _merge_pair(form["cleanTitle"], ex_form.get("title"), lang)
+                    if not is_skill_or_np:
+                        if form.get("name"):
+                            f_obj["name"] = _merge_pair(form["name"], ex_form.get("name"), lang)
+                        if form.get("cleanTitle"):
+                            f_obj["title"] = _merge_pair(form["cleanTitle"], ex_form.get("title"), lang)
                     if form.get("cooldown"):
                         f_obj["cooldown"] = _merge_pair(form["cooldown"], ex_form.get("cooldown"), lang)
                     if form.get("metaLines"):
@@ -431,7 +433,7 @@ def cmd_extract(lang: str, svt_query: str, atlas_dir: Path) -> int:
                         for oi, opt in enumerate(form["options"]):
                             ex_opt = ex_opts.get(str(oi)) if isinstance(ex_opts.get(str(oi)), dict) else {}
                             o_obj: Dict[str, Any] = {}
-                            if opt.get("name"):
+                            if not is_skill_or_np and opt.get("name"):
                                 o_obj["name"] = _merge_pair(opt["name"], ex_opt.get("name"), lang)
                             if opt.get("metaLines"):
                                 o_obj["metaLines"] = _merge_effects_list(

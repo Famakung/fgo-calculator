@@ -76,20 +76,12 @@
   "slots": {
     "skill_1": {
       "0": {
-        "title": {
-          "en": "Skill 1",
-          "th": ""
-        },
         "cooldown": {
           "en": "Cooldown 7-5 turns",
           "th": "คูลดาวน์ 7-5 เทิร์น"
         },
         "forms": {
           "0": {
-            "name": {
-              "en": "Transient Wall of Snowflakes",
-              "th": "กำแพงเกล็ดหิมะอันเปราะบางในยามนี้"
-            },
             "cooldown": {
               "en": "Cooldown 7-5 turns",
               "th": "คูลดาวน์ 7-5 เทิร์น"
@@ -102,10 +94,6 @@
             ]
           },
           "1": {
-            "name": {
-              "en": "Bunker Bolt A",
-              "th": "Bunker Bolt A"
-            },
             "cooldown": {
               "en": "Cooldown 6-4 turns",
               "th": "คูลดาวน์ 6-4 เทิร์น"
@@ -122,10 +110,6 @@
             ]
           },
           "2": {
-            "name": {
-              "en": "Venerated Shield of Snowflakes B",
-              "th": "โล่เกล็ดหิมะอันทรงเกียรติสูงส่ง B"
-            },
             "cooldown": {
               "en": "Cooldown 8-6 turns",
               "th": "คูลดาวน์ 8-6 เทิร์น"
@@ -152,20 +136,12 @@
         }
       },
       "1": {
-        "title": {
-          "en": "Skill 1",
-          "th": ""
-        },
         "cooldown": {
           "en": "Cooldown 7-5 turns",
           "th": "คูลดาวน์ 7-5 เทิร์น"
         },
         "forms": {
           "0": {
-            "name": {
-              "en": "Honorable Wall of Snowflakes",
-              "th": "กำแพงเกล็ดหิมะอันทรงเกียรติและมั่นคง"
-            },
             "cooldown": {
               "en": "Cooldown 7-5 turns",
               "th": "คูลดาวน์ 7-5 เทิร์น"
@@ -182,10 +158,6 @@
             ]
           },
           "1": {
-            "name": {
-              "en": "Black Barrel B",
-              "th": "Black Barrel B"
-            },
             "cooldown": {
               "en": "Cooldown 6-4 turns",
               "th": "คูลดาวน์ 6-4 เทิร์น"
@@ -210,20 +182,12 @@
     },
     "skill_2": {
       "0": {
-        "title": {
-          "en": "Skill 2",
-          "th": ""
-        },
         "cooldown": {
           "en": "Cooldown 9-7 turns",
           "th": "คูลดาวน์ 9-7 เทิร์น"
         },
         "forms": {
           "0": {
-            "name": {
-              "en": "Obscurant Wall of Chalk",
-              "th": "กำแพงชอล์กขาวพร่าหมอกในบางครา"
-            },
             "cooldown": {
               "en": "Cooldown 9-7 turns",
               "th": "คูลดาวน์ 9-7 เทิร์น"
@@ -240,10 +204,6 @@
             ]
           },
           "1": {
-            "name": {
-              "en": "Amalgam Goad D",
-              "th": "Amalgam Goad D"
-            },
             "cooldown": {
               "en": "Cooldown 7-5 turns",
               "th": "คูลดาวน์ 7-5 เทิร์น"
@@ -260,10 +220,6 @@
             ]
           },
           "2": {
-            "name": {
-              "en": "Obscurant Wall of Chalk A",
-              "th": "กำแพงชอล์กขาวพร่าหมอกในบางครา A"
-            },
             "cooldown": {
               "en": "Cooldown 10-8 turns",
               "th": "คูลดาวน์ 10-8 เทิร์น"
@@ -300,20 +256,12 @@
     },
     "skill_3": {
       "0": {
-        "title": {
-          "en": "Skill 3",
-          "th": ""
-        },
         "cooldown": {
           "en": "Cooldown 8-6 turns",
           "th": "คูลดาวน์ 8-6 เทิร์น"
         },
         "forms": {
           "0": {
-            "name": {
-              "en": "Shield of Rousing Resolution",
-              "th": "โล่แห่งปณิธานอันเด็ดเดี่ยว"
-            },
             "cooldown": {
               "en": "Cooldown 8-6 turns",
               "th": "คูลดาวน์ 8-6 เทิร์น"
@@ -330,10 +278,6 @@
             ]
           },
           "1": {
-            "name": {
-              "en": "Tragic Shield of Rousal",
-              "th": "โล่แห่งความฮึกเหิมอันโศกสลด"
-            },
             "cooldown": {
               "en": "Cooldown 9-7 turns",
               "th": "คูลดาวน์ 9-7 เทิร์น"
@@ -354,10 +298,6 @@
             ]
           },
           "2": {
-            "name": {
-              "en": "Shield of Rousing Resolution A",
-              "th": "โล่แห่งปณิธานอันเด็ดเดี่ยว A"
-            },
             "cooldown": {
               "en": "Cooldown 8-6 turns",
               "th": "คูลดาวน์ 8-6 เทิร์น"
@@ -380,20 +320,12 @@
         }
       },
       "1": {
-        "title": {
-          "en": "Skill 3",
-          "th": ""
-        },
         "cooldown": {
           "en": "Cooldown 9-7 turns",
           "th": "คูลดาวน์ 9-7 เทิร์น"
         },
         "forms": {
           "0": {
-            "name": {
-              "en": "Paradox Cylinder C",
-              "th": "Paradox Cylinder C"
-            },
             "cooldown": {
               "en": "Cooldown 9-7 turns",
               "th": "คูลดาวน์ 9-7 เทิร์น"
@@ -426,10 +358,6 @@
     },
     "np_1": {
       "0": {
-        "title": {
-          "en": "Noble Phantasm",
-          "th": ""
-        },
         "metaLines": [
           {
             "en": "Arts Special",
@@ -442,10 +370,6 @@
         ],
         "forms": {
           "0": {
-            "name": {
-              "en": "Lord Chaldeas",
-              "th": "Lord Chaldeas — สมบัติวีรชนจำลอง กางเขตแดนเทียม／รากฐานแห่งครรลองมนุษยชาติ"
-            },
             "metaLines": [
               {
                 "en": "Arts Special",
@@ -468,10 +392,6 @@
             ]
           },
           "1": {
-            "name": {
-              "en": "Mold Camelot",
-              "th": "Mold Camelot — ปราสาทแห่งความฝันอันเปราะบางในยามนี้"
-            },
             "metaLines": [
               {
                 "en": "Arts Special",
@@ -494,10 +414,6 @@
             ]
           },
           "2": {
-            "name": {
-              "en": "Lord Chaldeas",
-              "th": "Lord Chaldeas — โล่แห่งครรลองมนุษยชาติผู้ก่อร่างความหวัง"
-            },
             "metaLines": [
               {
                 "en": "Arts Special",
@@ -531,11 +447,11 @@
               },
               {
                 "en": "Apply [Holy Sword Loaded] {{icon:bufficon_393}} & Change Noble Phantasm to [Rayproof Kyrielight] (3 turns) for yourself",
-                "th": "มอบสถานะ [บรรจุดาบศักดิ์สิทธิ์] {{icon:bufficon_393}} <เปลี่ยนสมบัติวีรชนเป็นสมบัติวีรชนโจมตี Buster [Rayproof Kyrielight — ดาบแห่งครรลองมนุษยชาติผู้พิสูจน์ความหวัง]> (3 เทิร์น) ให้ตนเอง"
+                "th": "มอบสถานะ [บรรจุดาบศักดิ์สิทธิ์] {{icon:bufficon_393}} <เปลี่ยนสมบัติวีรชนเป็นสมบัติวีรชนโจมตี Buster [Rayproof Kyrielight]> (3 เทิร์น) ให้ตนเอง"
               },
               {
                 "en": "Change Skill 2 to [Timeworn Bullet Kindling of Amethyst B] {{icon:bufficon_419}} (3 turns) for yourself",
-                "th": "เปลี่ยนสกิล 2 เป็น [ฟืนแห่งกระสุนสีม่วงผู้วัดกาลเวลา B] {{icon:bufficon_419}} (3 เทิร์น) ให้ตนเอง"
+                "th": "เปลี่ยนสกิล 2 เป็น [Timeworn Bullet Kindling of Amethyst B] {{icon:bufficon_419}} (3 เทิร์น) ให้ตนเอง"
               },
               {
                 "en": "Reduce Skill Cooldown by 5 for Skill 2 for yourself",
@@ -544,10 +460,6 @@
             ],
             "options": {
               "0": {
-                "name": {
-                  "en": "Lord Chaldeas",
-                  "th": "Lord Chaldeas — โล่แห่งครรลองมนุษยชาติผู้ก่อร่างความหวัง"
-                },
                 "metaLines": [
                   {
                     "en": "Arts Special",
@@ -581,11 +493,11 @@
                   },
                   {
                     "en": "Apply [Holy Sword Loaded] {{icon:bufficon_393}} & Change Noble Phantasm to [Rayproof Kyrielight] (3 turns) for yourself",
-                    "th": "มอบสถานะ [บรรจุดาบศักดิ์สิทธิ์] {{icon:bufficon_393}} <เปลี่ยนสมบัติวีรชนเป็นสมบัติวีรชนโจมตี Buster [Rayproof Kyrielight — ดาบแห่งครรลองมนุษยชาติผู้พิสูจน์ความหวัง]> (3 เทิร์น) ให้ตนเอง"
+                    "th": "มอบสถานะ [บรรจุดาบศักดิ์สิทธิ์] {{icon:bufficon_393}} <เปลี่ยนสมบัติวีรชนเป็นสมบัติวีรชนโจมตี Buster [Rayproof Kyrielight]> (3 เทิร์น) ให้ตนเอง"
                   },
                   {
                     "en": "Change Skill 2 to [Timeworn Bullet Kindling of Amethyst B] {{icon:bufficon_419}} (3 turns) for yourself",
-                    "th": "เปลี่ยนสกิล 2 เป็น [ฟืนแห่งกระสุนสีม่วงผู้วัดกาลเวลา B] {{icon:bufficon_419}} (3 เทิร์น) ให้ตนเอง"
+                    "th": "เปลี่ยนสกิล 2 เป็น [Timeworn Bullet Kindling of Amethyst B] {{icon:bufficon_419}} (3 เทิร์น) ให้ตนเอง"
                   },
                   {
                     "en": "Reduce Skill Cooldown by 5 for Skill 2 for yourself",
@@ -594,10 +506,6 @@
                 ]
               },
               "1": {
-                "name": {
-                  "en": "Rayproof Kyrielight",
-                  "th": "Rayproof Kyrielight — ดาบแห่งครรลองมนุษยชาติผู้พิสูจน์ความหวัง"
-                },
                 "metaLines": [
                   {
                     "en": "Buster AOE 5 Hits",
@@ -636,10 +544,6 @@
         }
       },
       "1": {
-        "title": {
-          "en": "Noble Phantasm",
-          "th": ""
-        },
         "metaLines": [
           {
             "en": "Arts Special",
@@ -652,10 +556,6 @@
         ],
         "forms": {
           "0": {
-            "name": {
-              "en": "Lord Camelot",
-              "th": "Lord Camelot — ปราสาทแห่งอุดมคติอันไกลโพ้นในยามนี้"
-            },
             "metaLines": [
               {
                 "en": "Arts Special",
@@ -682,10 +582,6 @@
             ]
           },
           "1": {
-            "name": {
-              "en": "Lord Camelot",
-              "th": "Lord Camelot — ปราสาทแห่งความฝันที่ดำรงอยู่ในยามนี้"
-            },
             "metaLines": [
               {
                 "en": "Arts Special",
