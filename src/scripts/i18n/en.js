@@ -10,6 +10,7 @@ export const EN_MESSAGES = {
   // === Navbar ===
   "nav.title": "FGO Calculator",
   "nav.toggleDarkMode": "Toggle dark mode",
+  "nav.switchLang": "Switch language",
   "nav.sections": "Calculator sections",
   "nav.menu": "Menu",
   "nav.tab.servantinfo": "Servant Info",
@@ -236,4 +237,13 @@ export const EN_OPTION_LABELS = {
   Normal: "Normal",
   "When loaded with the Holy Sword": "When loaded with the Holy Sword",
   聖剣装填時: "When loaded with the Holy Sword",
+  "1st Time": "1st Time",
+  "2nd Time": "2nd Time",
+  "3rd Time": "3rd Time",
+  "4th Time": "4th Time",
+  "5th Time": "5th Time",
+  "6th Time": "6th Time",
+  "All Ascensions": "All Ascensions",
+  "Spiritron Dress: Ortinax": "Spiritron Dress: Ortinax",
+  "Spiritron Dress: Paladin": "Spiritron Dress: Paladin",
 };

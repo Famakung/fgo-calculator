@@ -117,6 +117,7 @@ export const ServantData = {
             servant.hasAscensions = hasAscensions;
             if (detail.optionCostumeIds) servant.optionCostumeIds = detail.optionCostumeIds;
             if (detail.optionLabels) {
+              servant.rawOptionLabels = detail.optionLabels;
               servant.optionLabels = _resolveOptionLabels(
                 detail.optionLabels,
                 detail.optionCostumeIds || servant.optionCostumeIds,
@@ -209,6 +210,7 @@ export const ServantData = {
         const servant = {
           id,
           collectionNo,
+          rawName,
           name: name || `Servant ${id}`,
           np,
           npSet: new Set(np),
@@ -217,6 +219,8 @@ export const ServantData = {
           allNames,
           rawTraits,
           hasAscensions,
+          rawOptionNames,
+          rawOptionLabels: typeof data === "object" && data.optionLabels ? data.optionLabels : undefined,
           optionLabels,
           optionNames,
           ...(optionCostumeIds ? { optionCostumeIds } : {}),
@@ -259,6 +263,36 @@ export const ServantData = {
     // Build byId and byCno Maps
     this.byId = new Map(this.servants.map((s) => [s.id, s]));
     this.byCno = new Map(this.servants.filter((s) => s.collectionNo > 0).map((s) => [s.collectionNo, s.id]));
+  },
+
+  refreshLocale() {
+    for (const servant of this.servants) {
+      const rawName = servant.rawName || "";
+      const name = resolveServantName(servant.id, rawName) || `Servant ${servant.id}`;
+      const rawOptionNames = servant.rawOptionNames || {};
+      const optionNames = _resolveOptionNames(rawOptionNames);
+      const optionLabels = servant.rawOptionLabels
+        ? _resolveOptionLabels(servant.rawOptionLabels, servant.optionCostumeIds)
+        : {};
+      const allNames = [name];
+      if (rawName && rawName !== name && !allNames.includes(rawName)) allNames.push(rawName);
+      Object.values(optionNames).forEach((n) => {
+        if (n && !allNames.includes(n)) allNames.push(n);
+      });
+      Object.values(rawOptionNames).forEach((n) => {
+        if (n && !allNames.includes(n)) allNames.push(n);
+      });
+      const cnoStr = servant.collectionNo > 0 ? String(servant.collectionNo) : "";
+      const cnoPad = servant.collectionNo > 0 ? cnoStr.padStart(3, "0") : "";
+      servant.name = name;
+      servant.optionNames = optionNames;
+      servant.optionLabels = optionLabels;
+      servant.allNames = allNames;
+      servant._search = [cnoStr, cnoPad, servant.id, ...allNames].filter(Boolean).join("\n").toLowerCase();
+      if (servant.altId && optionNames["001"]) {
+        servant.altName = optionNames["001"];
+      }
+    }
   },
 
   migrateId(oldId) {

@@ -210,25 +210,22 @@ def fmt_quest_field_target(fn, target):
     quest_fields = fn.get("funcquestTvals", [])
     if not quest_fields:
         return target
+    loc = get_active_locale()
+    or_word = loc.phrase("conj_or")
     labels = [f"[{fmt_trait_name(t)}]" for t in quest_fields]
     if len(labels) > 2:
-        joined = ", ".join(labels[:-1]) + f" or {labels[-1]}"
+        joined = ", ".join(labels[:-1]) + f" {or_word} {labels[-1]}"
     else:
-        joined = " or ".join(labels)
-    return f"only when on a {joined} field {target}"
+        joined = f" {or_word} ".join(labels)
+    return loc.phrase("quest_field_target", joined=joined, target=target)
 
 
 def insert_tval_into_target(target, tval_str):
     """Weave a bracketed trait string into a party/enemy target phrase."""
-    for pattern, replacement in [
-        ("all allies", f"all {tval_str} allies"),
-        ("all enemies", f"all {tval_str} enemies"),
-        ("a single ally", f"a single {tval_str} ally"),
-        ("one enemy", f"one {tval_str} enemy"),
-        ("a single enemy", f"a single {tval_str} enemy"),
-    ]:
+    loc = get_active_locale()
+    for pattern, tmpl in loc.section("target_trait_patterns").items():
         if pattern in target:
-            return target.replace(pattern, replacement, 1)
+            return target.replace(pattern, tmpl.format(tval=tval_str), 1)
     return f"{target} {tval_str}"
 
 
@@ -257,13 +254,16 @@ def _repeat_target_noun(target, labels):
     return None
 
 
-def _join_trait_brackets(labels, conjunction="and", icons=None, skip_token=""):
+def _join_trait_brackets(labels, conjunction=None, icons=None, skip_token=""):
     """Join labels in separate brackets with an Oxford conjunction.
 
     One trait stays "[A]", two become "[A] and [B]", and three or more use the
     Oxford comma "[A], [B], and [C]". When `icons` (label -> token) is given,
     each trait's own icon follows its bracket, NP Special Attack style.
     """
+    if conjunction is None:
+        conjunction = get_active_locale().phrase("conj_and")
+
     def bracket(label):
         tok = icons.get(label) if icons else None
         suffix = f" {tok}" if tok and tok != skip_token else ""
@@ -279,12 +279,14 @@ def _join_trait_brackets(labels, conjunction="and", icons=None, skip_token=""):
     return ", ".join(brackets[:-1]) + f", {conjunction} {brackets[-1]}"
 
 
-def _join_single_bracket(labels, conjunction="and"):
+def _join_single_bracket(labels, conjunction=None):
     """Join labels inside one bracket with an Oxford conjunction.
 
     One trait stays "[A]", two become "[A and B]", and three or more use the
     Oxford comma "[A, B, and C]".
     """
+    if conjunction is None:
+        conjunction = get_active_locale().phrase("conj_and")
     if not labels:
         return ""
     if len(labels) == 1:
@@ -312,11 +314,13 @@ def _collapse_servant_pair(labels, servant_labels=("Servant",)):
     other = others[0]
     if other.endswith(("Servant", "Servants")):
         return [other]
-    return [f"{other} Servant"]
+    return [get_active_locale().phrase("servant_pair", other=other)]
 
 
 def apply_tvals_target(target, tvals):
-    if target in ("for yourself", "yourself"):
+    loc = get_active_locale()
+    self_tgt = loc.section("targets").get("self", "for yourself")
+    if target in ("for yourself", "yourself", self_tgt):
         return target
 
     tval_ids = {t.get("id") for t in tvals}
@@ -335,7 +339,7 @@ def apply_tvals_target(target, tvals):
             if label not in [n[0] for n in negatives]:
                 negatives.append((label, label, label.startswith("excluding ")))
         elif t.get("negative"):
-            label = f"not {name}"
+            label = loc.phrase("not_trait", name=name)
             if name not in [n[1] for n in negatives]:
                 negatives.append((label, name, False))
         else:
@@ -352,10 +356,12 @@ def apply_tvals_target(target, tvals):
     # overWriteTvalsList, e.g. "Servants with Shinsengumi". That is one concept,
     # not a union, so keep the historical "with"-joined label.
     if 1000 in tval_ids:
-        return insert_tval_into_target(target, f"[{' with '.join(legacy_labels)}]")
+        with_word = loc.phrase("conj_with")
+        return insert_tval_into_target(target, f"[{f' {with_word} '.join(legacy_labels)}]")
 
     # Collapse a two-trait "Servant" pair into a single "{Trait} Servant" label.
-    positives = _collapse_servant_pair(positives, servant_labels=("Servant",))
+    servant_lbl = TRAIT_ID_LABELS.get(2011, "Servant")
+    positives = _collapse_servant_pair(positives, servant_labels=("Servant", servant_lbl))
 
     # Positive union: one trait is woven in; two or more repeat the target noun.
     if len(positives) == 1:
@@ -373,7 +379,7 @@ def apply_tvals_target(target, tvals):
 
     plain = [base for _, base, prephrased in negatives if not prephrased]
     if plain:
-        result += f" except {_join_trait_brackets(plain)}"
+        result += loc.phrase("except_clause", traits=_join_trait_brackets(plain))
     for label, _, prephrased in negatives:
         if prephrased:
             result += f" ({label})"
@@ -978,7 +984,8 @@ def append_chained_roll_tag(text: str, count: int) -> str:
     """Append '<applied again if successful, up to a maximum of {count} times>' before the target phrase."""
     if count <= 1 or not text:
         return text
-    tag = f"<applied again if successful, up to a maximum of {count} times>"
+    loc = get_active_locale()
+    tag = loc.phrase("chained_roll_note", count=count)
     demerit = " [Demerit]" if text.endswith(" [Demerit]") else ""
     if demerit:
         text = text[: -len(demerit)].rstrip()

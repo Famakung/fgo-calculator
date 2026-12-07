@@ -84,7 +84,9 @@ export function parseSkillOptions(rawEffects) {
     return { hasOptions: false, options: [] };
   }
 
-  const cycleResult = parseBlockHeaderOptions(rawEffects, /^\[(\d+(?:st|nd|rd|th)\s+Time)\]$/i, (v) => v);
+  const cycleResult = parseBlockHeaderOptions(rawEffects, /^\[(\d+(?:st|nd|rd|th)\s+Time)\]$/i, (v) =>
+    resolveOptionLabel(v),
+  );
   if (cycleResult) {
     const first = cycleResult.options[0];
     const last = cycleResult.options[cycleResult.options.length - 1];

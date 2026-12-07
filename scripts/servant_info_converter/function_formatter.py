@@ -16,6 +16,7 @@ from .effect_map import (
     JP_BUFF_NAME_MAP,
 )
 from .context import FetchContext
+from .locale import get_active_locale
 from .utils import (
     TRIGGER_INFO,
     AILMENT_IGNORE,
@@ -690,9 +691,15 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
             tok = _buff_icon_token(buff)
             icon_part = f" {tok}" if tok else ""
             if inner_parts:
-                return (
-                    f'Inflict {trait_name}{icon_part} <Apply a state that {rate_prefix}"{" & ".join(inner_parts)}" '
-                    f"{timing_str}>{outer_cond_str} {outer_target}"
+                return get_active_locale().phrase(
+                    "trigger_inflict_state",
+                    trait_name=trait_name,
+                    icon_part=icon_part,
+                    rate_prefix=rate_prefix,
+                    inner=" & ".join(inner_parts),
+                    timing_str=timing_str,
+                    cond_str=outer_cond_str,
+                    target=outer_target,
                 )
             return f"Inflict {trait_name}{icon_part}{outer_cond_str} {outer_target}"
 
@@ -726,9 +733,15 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                         return f"{p} each turn {timing_str}"
             tok = _buff_icon_token(buff)
             icon_part = f" {tok}" if tok else ""
-            return (
-                f'Apply a state{icon_part}{tag_str} that {rate_prefix}"{" & ".join(inner_parts)}" '
-                f"{timing_str}{outer_cond_str} {outer_target}"
+            return get_active_locale().phrase(
+                "trigger_apply_state_tag",
+                icon_part=icon_part,
+                tag_str=tag_str,
+                rate_prefix=rate_prefix,
+                inner=" & ".join(inner_parts),
+                timing_str=timing_str,
+                cond_str=outer_cond_str,
+                target=outer_target,
             )
         tok = _buff_icon_token(buff)
         icon_part = f" {tok}" if tok else ""
@@ -769,9 +782,15 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
             label = buff.get("name") or "Trigger"
             return f"Apply a state ({label}){icon_part} {trigger_phrase}{outer_cond_str} {outer_target}"
 
-    return (
-        f'Apply a state{icon_part} that {that_verb}{rate_prefix}"{" & ".join(inner_parts)}" '
-        f"{trigger_phrase}{outer_cond_str} {outer_target}"
+    return get_active_locale().phrase(
+        "trigger_apply_state",
+        icon_part=icon_part,
+        that_verb=that_verb,
+        rate_prefix=rate_prefix,
+        inner=" & ".join(inner_parts),
+        trigger_phrase=trigger_phrase,
+        cond_str=outer_cond_str,
+        target=outer_target,
     )
 
 
@@ -784,7 +803,11 @@ def fmt_delay_fn(fn, ctx=None) -> str | None:
         ctx.fetch_inner_skill(inner_skill_id) if ctx and ctx.fetch_inner_skill else None
     )
     delay_turn = sv0.get("Turn", 1)
-    delay_str = f"After {delay_turn} turn{'s' if delay_turn > 1 else ''}"
+    loc = get_active_locale()
+    delay_str = loc.phrase(
+        "delay_after_plural" if delay_turn > 1 else "delay_after_singular",
+        n=delay_turn,
+    )
     outer_cond = fmt_condition(sv0.get("Turn", -1), sv0.get("Count", -1))
     outer_cond_str = f" {outer_cond}" if outer_cond else ""
     target_type = fn.get("funcTargetType", "")
@@ -1065,7 +1088,8 @@ def _resolve_core_context(fn, sv_start=None, sv_end=None, ctx=None) -> _CoreCtx 
     count = sv0.get("Count", -1)
     cond = fmt_condition(turn, count, sv9.get("Turn", -1))
     cond_str = f" {cond}" if cond else ""
-    on_field_str = " when you are on the field" if sv0.get("OnField") else ""
+    loc = get_active_locale()
+    on_field_str = loc.phrase("on_field") if sv0.get("OnField") else ""
 
     oc_last_sv = oc_last(fn, svals)
     _count_oc5 = oc_last_sv.get("Count")
@@ -1077,7 +1101,7 @@ def _resolve_core_context(fn, sv_start=None, sv_end=None, ctx=None) -> _CoreCtx 
         oc_times_cond = (
             f" ({_times_str}, {_turn_str})" if _turn_str else f" ({_times_str})"
         )
-        oc_times_tag = " <times increase with Overcharge>"
+        oc_times_tag = f" {loc.scaling_note('note_times_oc')}"
 
     return _CoreCtx(
         fn=fn,
@@ -1111,7 +1135,7 @@ def _handle_gain_star(core):
     if core.target_type == "ptOther" and core.tvals:
         trait_labels = ", ".join(fmt_trait_name(t) for t in core.tvals)
         return f"Gain Critical Stars by {val_str} according to the number of allies [{trait_labels}] excluding yourself"
-    return f"Gain Critical Stars by {val_str}"
+    return get_active_locale().phrase("gain_star", val=val_str)
 
 
 def _handle_gain_multiply_np(core):
@@ -2396,15 +2420,16 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
     svals = fn.get("svals") or [{}]
     sv0 = sv_start if sv_start is not None else (svals[0] if svals else {})
     sv9 = sv_end if sv_end is not None else (svals[-1] if svals else {})
+    loc = get_active_locale()
     hp_range = sv0.get("TriggeredTargetHpRateRange")
     if hp_range:
-        result = f"When HP is below {int(hp_range[1:]) // 10}%, {result}"
+        result = loc.phrase("when_hp_below", pct=int(hp_range[1:]) // 10, result=result)
     star_higher = sv0.get("StarHigher")
     if star_higher is not None:
-        result = f"When Critical Stars are {star_higher} or more, {result}"
+        result = loc.phrase("when_stars_gte", n=star_higher, result=result)
     star_lower = sv0.get("StarLower")
     if star_lower is not None:
-        result = f"When Critical Stars are {star_lower} or less, {result}"
+        result = loc.phrase("when_stars_lte", n=star_lower, result=result)
     bp_phase_ranges = sv0.get("CheckBattlePointPhaseRange")
     if bp_phase_ranges:
         bp_id = bp_phase_ranges[0].get("battlePointId") or ((ctx.svt_data or {}).get("id") if ctx else None)
@@ -2415,11 +2440,11 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
         if rng.endswith("<=") and rng[:-2].isdigit():
             lvl_num = int(rng[:-2])
             if bp_id == 3300200 and lvl_num >= 10:
-                result = f"When {level_name} is {lvl_num}, {result}"
+                result = loc.phrase("when_bp_eq", name=level_name, val=lvl_num, result=result)
             else:
-                result = f"When {level_name} is {lvl_num} or higher, {result}"
+                result = loc.phrase("when_bp_gte", name=level_name, val=lvl_num, result=result)
         elif rng.isdigit():
-            result = f"When {level_name} is {rng}, {result}"
+            result = loc.phrase("when_bp_eq", name=level_name, val=rng, result=result)
     buff_type = ((fn.get("buffs") or [{}])[0]).get("type", "")
     rate0, rate9 = sv0.get("Rate", 1000), sv9.get("Rate", 1000)
     if (
@@ -2433,7 +2458,11 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
         ):
             abs_rate0 = abs(rate0)
             abs_rate9 = abs(rate9)
-            result = f"{fmt_val_range(abs_rate0, abs_rate9, 10, False)}% Chance to {result}"
+            result = loc.phrase(
+                "chance_to",
+                rate=fmt_val_range(abs_rate0, abs_rate9, 10, False),
+                result=result,
+            )
     elif (
         ("UseRate" in sv0 or "UseRate" in sv9)
         and buff_type not in TRIGGER_INFO
@@ -2442,7 +2471,11 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
     ):
         ur0, ur9 = sv0.get("UseRate", 1000), sv9.get("UseRate", 1000)
         if ur0 < 1000 or ur9 < 1000:
-            result = f"{fmt_val_range(abs(ur0), abs(ur9), 10, False)}% Chance to {result}"
+            result = loc.phrase(
+                "chance_to",
+                rate=fmt_val_range(abs(ur0), abs(ur9), 10, False),
+                result=result,
+            )
     func_type = fn.get("funcType", "")
     sv_trigger_pos = sv0.get("TriggeredFuncPosition")
     if sv_trigger_pos is not None or "DisplayLastFuncInvalidType" in sv0:
@@ -2473,11 +2506,12 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
                 label = TRAIT_ID_LABELS.get(t["id"], fmt_trait_name(t))
                 traits.append(f"{prefix}[{label}]")
 
+            or_word = loc.phrase("conj_or")
             if len(traits) > 2:
-                joined = ", ".join(traits[:-1]) + f" or {traits[-1]}"
+                joined = ", ".join(traits[:-1]) + f" {or_word} {traits[-1]}"
             else:
-                joined = " or ".join(traits)
-            result = f"If {joined}, {result}"
+                joined = f" {or_word} ".join(traits)
+            result = loc.phrase("if_cond", cond=joined, result=result)
     return result
 
 

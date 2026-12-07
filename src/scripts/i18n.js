@@ -21,7 +21,12 @@ const _locales = {
   },
 };
 
+const LANG_STORAGE_KEY = "fgo_lang";
 let _lang = "en";
+const _localeLoaders = {
+  th: () => import("./i18n/th.js").then((m) => m.TH_LOCALE),
+};
+const _langListeners = new Set();
 
 export function getLanguage() {
   return _lang;
@@ -30,6 +35,47 @@ export function getLanguage() {
 export function setLanguage(lang) {
   _lang = lang && _locales[lang] ? lang : "en";
   return _lang;
+}
+
+export async function loadLocale(lang) {
+  if (!lang || lang === "en" || _locales[lang]) return _locales[lang || "en"];
+  const loader = _localeLoaders[lang];
+  if (!loader) return null;
+  const bundle = await loader();
+  registerLocale(lang, bundle);
+  return _locales[lang];
+}
+
+export function onLanguageChange(fn) {
+  if (typeof fn !== "function") return () => {};
+  _langListeners.add(fn);
+  return () => _langListeners.delete(fn);
+}
+
+export async function switchLanguage(lang) {
+  const next = lang === "th" ? "th" : "en";
+  await loadLocale(next);
+  setLanguage(next);
+  try {
+    localStorage.setItem(LANG_STORAGE_KEY, next);
+  } catch (_e) {
+    /* ignore */
+  }
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.lang = next;
+    if (document.documentElement.dataset) {
+      document.documentElement.dataset.lang = next;
+    }
+  }
+  applyI18n();
+  for (const fn of _langListeners) {
+    try {
+      fn(next);
+    } catch (e) {
+      console.warn("Language change listener failed:", e);
+    }
+  }
+  return next;
 }
 
 export function registerLocale(lang, bundle) {
@@ -61,12 +107,13 @@ export function getEffectDiffPatterns() {
 
 export function t(key, vars) {
   const active = _locales[_lang]?.messages;
-  const raw =
-    active && Object.prototype.hasOwnProperty.call(active, key)
-      ? active[key]
-      : Object.prototype.hasOwnProperty.call(EN_MESSAGES, key)
-        ? EN_MESSAGES[key]
-        : key;
+  const hasActive =
+    active &&
+    Object.prototype.hasOwnProperty.call(active, key) &&
+    active[key] !== "" &&
+    active[key] !== undefined &&
+    active[key] !== null;
+  const raw = hasActive ? active[key] : Object.prototype.hasOwnProperty.call(EN_MESSAGES, key) ? EN_MESSAGES[key] : key;
   if (!vars || typeof raw !== "string") return raw;
   return raw.replace(/\{(\w+)\}/g, (match, name) =>
     Object.prototype.hasOwnProperty.call(vars, name) && vars[name] !== undefined && vars[name] !== null

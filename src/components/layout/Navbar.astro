@@ -12,6 +12,7 @@ import { t } from "../../scripts/i18n.js";
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
           </svg>
         </button>
+        <button class="lang-toggle" id="langToggle" type="button" aria-label={t("nav.switchLang")} data-i18n-aria-label="nav.switchLang">EN</button>
         <div class="navbar-tabs" role="tablist" aria-label={t("nav.sections")} data-i18n-aria-label="nav.sections">
           <button class="tab-btn active" id="tab-servantinfo" data-tab="servantinfo" role="tab" aria-selected="true" aria-controls="panel-servantinfo" data-i18n="nav.tab.servantinfo">{t("nav.tab.servantinfo")}</button>
           <button class="tab-btn" id="tab-cefilter" data-tab="cefilter" role="tab" aria-selected="false" aria-controls="panel-cefilter" data-i18n="nav.tab.cefilter">{t("nav.tab.cefilter")}</button>

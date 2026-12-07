@@ -27,14 +27,46 @@ class ConverterLocale:
             base = dict(self.fallback.section(name)) if self.fallback else {}
             overlay = self.data.get(name)
             if isinstance(overlay, dict):
-                base.update(overlay)
+                if self.fallback is None:
+                    base.update(overlay)
+                else:
+                    for k, v in overlay.items():
+                        if isinstance(v, dict) and isinstance(base.get(k), dict):
+                            sub = dict(base[k])
+                            for sk, sv in v.items():
+                                if sv != "" and sv is not None:
+                                    sub[sk] = sv
+                            base[k] = sub
+                        elif isinstance(v, list) and isinstance(base.get(k), list) and len(v) == len(base[k]):
+                            base[k] = [
+                                (v[i] if v[i] != "" and v[i] is not None else base[k][i])
+                                for i in range(len(v))
+                            ]
+                        elif v != "" and v is not None:
+                            base[k] = v
             self._sections[name] = base
         return self._sections[name]
+
+    def has_override(self, section: str, key: str) -> bool:
+        sec = self.data.get(section)
+        if not isinstance(sec, dict):
+            return False
+        val = sec.get(key)
+        return val != "" and val is not None
 
     def phrase(self, key: str, **kwargs) -> str:
         phrases = self.section("phrases")
         tmpl = phrases.get(key, key)
         return tmpl.format(**kwargs) if kwargs else tmpl
+
+    def scaling_note(self, key: str, **kwargs) -> str:
+        text = self.phrase(key, **kwargs)
+        if self.has_override("phrases", key):
+            open_delim = self.data.get("scaling_note_open", "<")
+            close_delim = self.data.get("scaling_note_close", ">")
+        else:
+            open_delim, close_delim = "<", ">"
+        return f"{open_delim}{text}{close_delim}"
 
 
 def register_locale_data(lang: str, data: Dict[str, Any]) -> ConverterLocale:
@@ -220,3 +252,126 @@ class LocaleTriggerMap(Mapping):
 
     def __len__(self) -> int:
         return len(self._flags)
+
+
+def load_servant_override(
+    lang: str,
+    svt_id: Any,
+    locales_dir: Optional[Path] = None,
+) -> Optional[Dict[str, Any]]:
+    """Load optional per-servant manual override JSON from locales/<lang>/servants/<id>.json."""
+    if not lang or lang == "en" or svt_id is None:
+        return None
+    base_dir = Path(locales_dir) if locales_dir is not None else _LOCALES_DIR
+    path = base_dir / lang / "servants" / f"{svt_id}.json"
+    if not path.exists():
+        return None
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    return data if isinstance(data, dict) else None
+
+
+def _pick_override_text(val: Any, lang: str) -> Optional[str]:
+    if isinstance(val, str):
+        return val if val.strip() else None
+    if isinstance(val, dict):
+        chosen = val.get(lang)
+        if isinstance(chosen, str) and chosen.strip():
+            return chosen
+        fallback_val = val.get("value")
+        if isinstance(fallback_val, str) and fallback_val.strip():
+            return fallback_val
+    return None
+
+
+def _apply_effects_override(effects: list, eff_ov: Any, lang: str) -> None:
+    if not isinstance(effects, list) or not isinstance(eff_ov, list):
+        return
+    for i in range(min(len(effects), len(eff_ov))):
+        txt = _pick_override_text(eff_ov[i], lang)
+        if txt is not None:
+            effects[i] = txt
+
+
+def apply_servant_override(
+    payload: Dict[str, Any],
+    override: Optional[Dict[str, Any]],
+    lang: str = "th",
+) -> Dict[str, Any]:
+    """Apply optional Layer-2 per-servant manual translations onto a built servant payload."""
+    if not override or not isinstance(payload, dict):
+        return payload
+
+    name_ov = _pick_override_text(override.get("name"), lang)
+    if name_ov is not None:
+        payload["name"] = name_ov
+        profile = (payload.get("formatted") or {}).get("profile")
+        if isinstance(profile, dict):
+            profile["name"] = name_ov
+
+    slots_ov = override.get("slots")
+    if isinstance(slots_ov, dict):
+        for slot in (payload.get("formatted") or {}).get("slots") or []:
+            slot_ov = slots_ov.get(slot.get("slotKey"))
+            if not isinstance(slot_ov, dict):
+                continue
+            for tier_key, variant in (slot.get("variantsByTier") or {}).items():
+                tier_ov = slot_ov.get(str(tier_key))
+                if not isinstance(tier_ov, dict):
+                    continue
+                title_ov = _pick_override_text(tier_ov.get("title"), lang)
+                if title_ov is not None:
+                    variant["cleanTitle"] = title_ov
+                    variant["rawTitle"] = title_ov
+                cd_ov = _pick_override_text(tier_ov.get("cooldown"), lang)
+                if cd_ov is not None:
+                    variant["cooldown"] = cd_ov
+                _apply_effects_override(variant.get("effects"), tier_ov.get("effects"), lang)
+
+                forms_ov = tier_ov.get("forms")
+                forms = variant.get("forms")
+                if isinstance(forms_ov, dict) and isinstance(forms, list):
+                    for f_idx_str, f_ov in forms_ov.items():
+                        if not isinstance(f_ov, dict) or not str(f_idx_str).isdigit():
+                            continue
+                        f_idx = int(f_idx_str)
+                        if not (0 <= f_idx < len(forms)):
+                            continue
+                        form_obj = forms[f_idx]
+                        f_title = _pick_override_text(f_ov.get("title"), lang)
+                        if f_title is not None:
+                            form_obj["cleanTitle"] = f_title
+                            form_obj["rawTitle"] = f_title
+                        f_cd = _pick_override_text(f_ov.get("cooldown"), lang)
+                        if f_cd is not None:
+                            form_obj["cooldown"] = f_cd
+                        _apply_effects_override(form_obj.get("effects"), f_ov.get("effects"), lang)
+                        opts_ov = f_ov.get("options")
+                        opts = form_obj.get("options")
+                        if isinstance(opts_ov, dict) and isinstance(opts, list):
+                            for o_idx_str, o_ov in opts_ov.items():
+                                if not isinstance(o_ov, dict) or not str(o_idx_str).isdigit():
+                                    continue
+                                o_idx = int(o_idx_str)
+                                if 0 <= o_idx < len(opts):
+                                    _apply_effects_override(
+                                        opts[o_idx].get("effects"),
+                                        o_ov.get("effects"),
+                                        lang,
+                                    )
+
+    ces_ov = override.get("bondCEs")
+    if isinstance(ces_ov, dict):
+        for ce in payload.get("bondCEs") or []:
+            ce_ov = ces_ov.get(str(ce.get("id")))
+            if not isinstance(ce_ov, dict):
+                continue
+            ce_name = _pick_override_text(ce_ov.get("name"), lang)
+            if ce_name is not None:
+                ce["name"] = ce_name
+            ce_equip = _pick_override_text(ce_ov.get("equipLine"), lang)
+            if ce_equip is not None:
+                ce["equipLine"] = ce_equip
+            _apply_effects_override(ce.get("effects"), ce_ov.get("effects"), lang)
+
+    return payload

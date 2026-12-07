@@ -1,5 +1,5 @@
 import { DEBOUNCE_MS, NP_TYPE_FILTERS, NP_EFFECT_FILTERS } from "./constants.js";
-import { getLanguage, getServantInfoUrl, resolveServantName, t } from "./i18n.js";
+import { getLanguage, getServantInfoUrl, onLanguageChange, resolveServantName, t } from "./i18n.js";
 import { ServantData, fetchJsonWithRetry } from "./data.js";
 import { ServantFilters, ServantSort } from "./servant-filters.js";
 import { FilterSections, FilterModalController } from "./filter-sections.js";
@@ -60,6 +60,18 @@ export const ServantInfoGrid = {
     this._bindControls();
     this._bindFilterModal();
     this._bindDetailModal();
+    onLanguageChange(() => {
+      this._updateSortDirUI?.();
+      this.render();
+      const filterModal = document.getElementById("servantInfoFilterModal");
+      if (filterModal?.classList.contains("open")) {
+        this._renderFilterModalRows?.();
+      }
+      const detailModal = document.getElementById("servantInfoModal");
+      if (detailModal?.classList.contains("open") && this._modalState?.baseServant) {
+        void this._openDetailModal(this._modalState.baseServant);
+      }
+    });
     this.render();
   },
 
@@ -100,6 +112,7 @@ export const ServantInfoGrid = {
       else sortDirBtn.textContent = isDesc ? "\u25BC" : "\u25B2";
     };
 
+    this._updateSortDirUI = updateSortDirUI;
     if (sortDirBtn) {
       updateSortDirUI();
       sortDirBtn.addEventListener("click", () => {

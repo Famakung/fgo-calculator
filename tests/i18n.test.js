@@ -8,6 +8,8 @@ import {
   getLanguage,
   getServantInfoUrl,
   hasOptionLabel,
+  loadLocale,
+  onLanguageChange,
   registerLocale,
   resolveAscensionName,
   resolveCeName,
@@ -16,11 +18,13 @@ import {
   resolveSeriesName,
   resolveServantName,
   setLanguage,
+  switchLanguage,
   t,
   translateAscensionStageLabel,
 } from "../src/scripts/i18n.js";
 import { annotateRankUpEffects, appendHighlightedEffect } from "../src/scripts/servant-info/effect-diff.js";
 import { cleanMarkdownLine } from "../src/scripts/servant-info/markdown-export.js";
+import { ServantData } from "../src/scripts/data.js";
 
 test("t() interpolates variables and falls back to key when missing", () => {
   assert.equal(t("servantInfo.viewServantAria", { name: "Artoria" }), "View Artoria info");
@@ -29,19 +33,58 @@ test("t() interpolates variables and falls back to key when missing", () => {
 
 test("registerLocale() and setLanguage() override strings with EN fallback", () => {
   try {
-    registerLocale("th", {
-      messages: { "nav.title": "คำนวณ FGO" },
+    registerLocale("th_test", {
+      messages: { "nav.title": "คำนวณ FGO", "nav.tab.bond": "" },
       overrides: { servants: { 406000: "ทามาโมะ อาเรีย" } },
     });
-    assert.equal(setLanguage("th"), "th");
-    assert.equal(getLanguage(), "th");
+    assert.equal(setLanguage("th_test"), "th_test");
+    assert.equal(getLanguage(), "th_test");
     assert.equal(t("nav.title"), "คำนวณ FGO");
+    assert.equal(t("nav.tab.bond"), "Bond Calculator");
     assert.equal(t("nav.tab.servantinfo"), "Servant Info");
     assert.equal(resolveServantName("406000", "タマモアリア"), "ทามาโมะ อาเรีย");
     assert.equal(resolveServantName("705400", "ダイダロス"), "Daedalus");
   } finally {
     setLanguage("en");
     assert.equal(getLanguage(), "en");
+  }
+});
+
+test("loadLocale('th') and switchLanguage() notify listeners and restore EN", async () => {
+  const seen = [];
+  const off = onLanguageChange((lang) => seen.push(lang));
+  try {
+    await loadLocale("th");
+    await switchLanguage("th");
+    assert.equal(getLanguage(), "th");
+    assert.equal(t("nav.title"), "FGO Calculator");
+    await switchLanguage("en");
+    assert.equal(getLanguage(), "en");
+    assert.deepEqual(seen, ["th", "en"]);
+  } finally {
+    off();
+    setLanguage("en");
+  }
+});
+
+test("ServantData.refreshLocale() updates servant names and _search on language switch", () => {
+  try {
+    registerLocale("th", {
+      overrides: { servants: { 100100: "อาเธอเรีย" } },
+    });
+    ServantData.load({
+      100100: { name: "Altria Pendragon", collectionNo: 2, np: [], traits: [] },
+    });
+    assert.equal(ServantData.byId.get("100100").name, "Altria Pendragon");
+    setLanguage("th");
+    ServantData.refreshLocale();
+    const svt = ServantData.byId.get("100100");
+    assert.equal(svt.name, "อาเธอเรีย");
+    assert.ok(svt._search.includes("อาเธอเรีย"));
+    assert.ok(svt._search.includes("altria pendragon"));
+  } finally {
+    setLanguage("en");
+    ServantData.refreshLocale();
   }
 });
 

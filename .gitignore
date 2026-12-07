@@ -16,6 +16,7 @@ dist/
 .ci-baselines/
 public/servants/
 public/servant_info/
+public/servant_info_th/
 public/data/
 public/saint_graphs/
 public/craft_essences/

@@ -17,6 +17,7 @@ from .utils import (
     append_chained_roll_tag,
 )
 from .context import FetchContext
+from .locale import get_active_locale
 from .function_formatter import (
     _buff_icon_token,
     _guts_activation_str,
@@ -234,6 +235,7 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
     else:
         ctx.functions = functions
 
+    loc = get_active_locale()
     script = sk.get("script", {})
     np_higher = script.get("NP_HIGHER")
     if np_higher:
@@ -242,13 +244,11 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
             if np_higher[0] == np_higher[-1]
             else f"{np_higher[0]}-{np_higher[-1]}%"
         )
-        lines.append(f"[Usable only when your NP Gauge is {val_str} or higher]")
+        lines.append(loc.phrase("usable_np_higher", val=val_str))
 
     star_higher = script.get("STAR_HIGHER")
     if star_higher:
-        lines.append(
-            f"[Usable only when there are more than {star_higher[0]} Critical Stars]"
-        )
+        lines.append(loc.phrase("usable_star_higher", val=star_higher[0]))
 
     np_lower = script.get("NP_LOWER")
     if np_lower:
@@ -257,7 +257,7 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
             if np_lower[0] == np_lower[-1]
             else f"{np_lower[0]}-{np_lower[-1]}%"
         )
-        lines.append(f"[Usable only when your NP Gauge is {val_str} or lower]")
+        lines.append(loc.phrase("usable_np_lower", val=val_str))
 
     hp_val_higher = script.get("HP_VAL_HIGHER")
     if hp_val_higher:
@@ -266,20 +266,20 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
             if hp_val_higher[0] == hp_val_higher[-1]
             else f"{hp_val_higher[0]}-{hp_val_higher[-1]}"
         )
-        lines.append(f"[Usable only when HP is {val_str} or higher]")
+        lines.append(loc.phrase("usable_hp_higher", val=val_str))
 
     hp_per_lower = script.get("HP_PER_LOWER")
     if hp_per_lower:
         p0, p9 = hp_per_lower[0] // 10, hp_per_lower[-1] // 10
         val_str = f"{p0}%" if p0 == p9 else f"{p0}-{p9}%"
-        lines.append(f"[Usable only when HP is {val_str} or lower]")
+        lines.append(loc.phrase("usable_hp_lower", val=val_str))
 
     init_cd = script.get("battleStartRemainingTurn")
     if init_cd:
         t0, t9 = init_cd[0], init_cd[-1]
         t_str = str(t0) if t0 == t9 else f"{t0}-{t9}"
-        unit = "turn" if t0 == 1 and t9 == 1 else "turns"
-        lines.append(f"[Cannot use at the start of battle. Requires {t_str} {unit} to Charge]")
+        key = "usable_charge_singular" if t0 == 1 and t9 == 1 else "usable_charge_plural"
+        lines.append(loc.phrase(key, val=t_str))
 
     if sk.get("id") in _MEAL_SKILL_CHAIN:
         for _idx, (time_label, skill_id) in enumerate(_MEAL_SKILL_CHAIN[sk.get("id")]):
@@ -304,7 +304,7 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
             cond_vals = branch.get("condValue", [])
             is_self = 1 in cond_vals or True in cond_vals
             branch_label = (
-                "[When targeting self]" if is_self else "[When targeting another Ally]"
+                loc.phrase("when_target_self") if is_self else loc.phrase("when_target_other")
             )
             lines.append(branch_label)
             inner_sk = (
@@ -329,7 +329,7 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
             lbl = SELECT_OPTION_LABELS.get(raw_lbl, raw_lbl)
             m_star = re.match(r"^(\d+)個消費する$", lbl)
             if m_star:
-                lbl = f"Expend {m_star.group(1)} Critical Stars"
+                lbl = loc.phrase("expend_stars", n=m_star.group(1))
             btn_labels.append(lbl)
 
         if btn_labels and len(btn_labels) >= 2:
@@ -434,7 +434,7 @@ def _fmt_mash_skills_structured(skills, svt_id, ctx=None) -> list:
             base_sk = sks[0]
             base_name = base_sk.get("name", "")
             cd = base_sk.get("coolDown") or [0]
-            cd_str = f"Cooldown {f'{cd[0]}-{cd[-1]}' if cd[0] != cd[-1] else str(cd[0])} turns"
+            cd_str = get_active_locale().phrase("cooldown", range=f"{cd[0]}-{cd[-1]}" if cd[0] != cd[-1] else str(cd[0]))
 
             inner_sk_id = None
             if rankup_map and str(base_sk.get("id")) in rankup_map:
@@ -502,7 +502,7 @@ def _fmt_mash_skills_structured(skills, svt_id, ctx=None) -> list:
                     st_sk = sks[1]
                     st_name = st_sk.get("name", "")
                     cd = st_sk.get("coolDown") or [0]
-                    cd_str = f"Cooldown {f'{cd[0]}-{cd[-1]}' if cd[0] != cd[-1] else str(cd[0])} turns"
+                    cd_str = get_active_locale().phrase("cooldown", range=f"{cd[0]}-{cd[-1]}" if cd[0] != cd[-1] else str(cd[0]))
                     fx_lines = []
                     _fmt_skill_functions_to_lines(fx_lines, st_sk, ctx=ctx)
                     form_entry = {
@@ -539,7 +539,7 @@ def _fmt_mash_skills_structured(skills, svt_id, ctx=None) -> list:
                     st_sk = sks[2]
                     st_name = st_sk.get("name", "")
                     cd = st_sk.get("coolDown") or [0]
-                    cd_str = f"Cooldown {f'{cd[0]}-{cd[-1]}' if cd[0] != cd[-1] else str(cd[0])} turns"
+                    cd_str = get_active_locale().phrase("cooldown", range=f"{cd[0]}-{cd[-1]}" if cd[0] != cd[-1] else str(cd[0]))
                     fx_lines = []
                     _fmt_skill_functions_to_lines(fx_lines, st_sk, ctx=ctx)
                     form_entry = {
@@ -660,12 +660,12 @@ def format_skills_structured(
             tier = _get_tier_from_title(header)
 
             cd0 = sk0.get("coolDown") or [0]
-            cd_str0 = f"Cooldown {f'{cd0[0]}-{cd0[-1]}' if cd0[0] != cd0[-1] else str(cd0[0])} turns"
+            cd_str0 = get_active_locale().phrase("cooldown", range=f"{cd0[0]}-{cd0[-1]}" if cd0[0] != cd0[-1] else str(cd0[0]))
             fx0 = []
             _fmt_skill_functions_to_lines(fx0, sk0, ctx=ctx)
 
             trans_cd = trans_sk.get("coolDown") or [0]
-            cd_str1 = f"Cooldown {f'{trans_cd[0]}-{trans_cd[-1]}' if trans_cd[0] != trans_cd[-1] else str(trans_cd[0])} turns"
+            cd_str1 = get_active_locale().phrase("cooldown", range=f"{trans_cd[0]}-{trans_cd[-1]}" if trans_cd[0] != trans_cd[-1] else str(trans_cd[0]))
             fx1 = []
             _fmt_skill_functions_to_lines(fx1, trans_sk, ctx=ctx)
 
@@ -725,7 +725,7 @@ def format_skills_structured(
                     f"[{asc_match.group(1)}]" if asc_match else f"[Form {idx+1}]"
                 )
                 cd = sk.get("coolDown") or [0]
-                cd_str = f"Cooldown {f'{cd[0]}-{cd[-1]}' if cd[0] != cd[-1] else str(cd[0])} turns"
+                cd_str = get_active_locale().phrase("cooldown", range=f"{cd[0]}-{cd[-1]}" if cd[0] != cd[-1] else str(cd[0]))
                 fx = []
                 _fmt_skill_functions_to_lines(fx, sk, ctx=ctx)
                 form_entry = {
@@ -810,7 +810,7 @@ def format_skills_structured(
             sk, label = grp[0]
             tier = _get_tier_from_title(label)
             cd = sk.get("coolDown") or [0]
-            cd_str = f"Cooldown {f'{cd[0]}-{cd[-1]}' if cd[0] != cd[-1] else str(cd[0])} turns"
+            cd_str = get_active_locale().phrase("cooldown", range=f"{cd[0]}-{cd[-1]}" if cd[0] != cd[-1] else str(cd[0]))
             fx = []
             _fmt_skill_functions_to_lines(fx, sk, ctx=ctx)
             sk_name = (sk.get("name") or "").strip()

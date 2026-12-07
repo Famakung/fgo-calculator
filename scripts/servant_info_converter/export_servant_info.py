@@ -12,7 +12,13 @@ from typing import Dict, Iterable, List, Optional, Set, Tuple
 from urllib.parse import urlparse
 
 from .context import FetchContext
-from .locale import LocaleMap, get_active_locale, use_locale
+from .locale import (
+    LocaleMap,
+    apply_servant_override,
+    get_active_locale,
+    load_servant_override,
+    use_locale,
+)
 from .servant_formatter import _make_lookup, build_formatted_servant
 from .skill_formatter import _fmt_passive_skill_list
 from .utils import atomic_write_text, find_transform_svt_id
@@ -638,6 +644,10 @@ def _build_servant_info_payload_impl(
     bond_ces = build_bond_ces(data, equip_by_id, equip_na_names, ctx, name)
     if bond_ces:
         payload["bondCEs"] = bond_ces
+    loc = get_active_locale()
+    override = load_servant_override(loc.lang, svt_id)
+    if override:
+        apply_servant_override(payload, override, lang=loc.lang)
     return _sanitize_no_forbidden(payload)
 
 
@@ -840,6 +850,12 @@ def main(argv=None):
         default="en",
         help="Converter locale code (default: en)",
     )
+    parser.add_argument(
+        "--svt",
+        nargs="+",
+        default=None,
+        help="Optional servant ID(s) to export (default: all playable servants)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Do not write output files")
     args = parser.parse_args(argv)
     output_dir = args.output_dir or (
@@ -879,6 +895,7 @@ def main(argv=None):
         nice_servants,
         output_dir=output_dir,
         nice_skills=nice_skills,
+        target_ids=args.svt,
         equip_by_id=equip_by_id,
         equip_na_names=equip_na_names,
         dry_run=args.dry_run,

@@ -22,6 +22,7 @@ export const CEList = (() => {
       const base = {
         id,
         collectionNo,
+        rawName,
         name,
         bonus: data.bonus || 0,
         supportBonus: data.supportBonus || 0,
@@ -50,6 +51,7 @@ export const CEList = (() => {
             return {
               id: optId,
               collectionNo: optCno,
+              rawName: rawOptName,
               name: optName,
               image: optImg,
               thumbImage: optImg,
@@ -73,6 +75,37 @@ export const CEList = (() => {
     })
     .sort((a, b) => a.collectionNo - b.collectionNo || a.id.localeCompare(b.id));
 })();
+
+export function refreshCELocale() {
+  for (const ce of CEList) {
+    const rawName = ce.rawName || `CE ${ce.id}`;
+    const seriesName = ce.isGroup ? resolveSeriesName(rawName) : rawName;
+    const name = ce.isGroup && seriesName !== rawName ? seriesName : resolveCeName(ce.id, rawName);
+    const cnoStr = ce.collectionNo > 0 ? String(ce.collectionNo) : "";
+    const cnoPad = ce.collectionNo > 0 ? cnoStr.padStart(4, "0") : "";
+    ce.name = name;
+    ce._search = [cnoStr, cnoPad, ce.id, name, rawName !== name ? rawName : ""]
+      .filter(Boolean)
+      .join("\n")
+      .toLowerCase();
+    if (ce.isGroup && Array.isArray(ce.options)) {
+      for (const opt of ce.options) {
+        const rawOptName = opt.rawName || `CE ${opt.id}`;
+        const optName =
+          seriesName !== rawName && rawOptName.startsWith(rawName)
+            ? `${seriesName}${rawOptName.slice(rawName.length)}`
+            : resolveCeName(opt.id, rawOptName);
+        const optCnoStr = opt.collectionNo > 0 ? String(opt.collectionNo) : "";
+        const optCnoPad = opt.collectionNo > 0 ? optCnoStr.padStart(4, "0") : "";
+        opt.name = optName;
+        opt._search = [optCnoStr, optCnoPad, opt.id, optName, rawOptName !== optName ? rawOptName : ""]
+          .filter(Boolean)
+          .join("\n")
+          .toLowerCase();
+      }
+    }
+  }
+}
 
 /* O(1) CE lookup by ID */
 export const CEById = new Map(CEList.map((ce) => [ce.id, ce]));

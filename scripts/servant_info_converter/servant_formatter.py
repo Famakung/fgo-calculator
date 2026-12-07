@@ -5,6 +5,7 @@ servant and skill lookup dictionaries (zero per-servant HTTP requests).
 """
 
 from .context import FetchContext
+from .locale import get_active_locale
 from .utils import (
     CARD_MAP,
     CARD_NAMES,
@@ -103,8 +104,13 @@ def format_profile_structured(
         hit_keys = ("2", "1", "3", "4")
         if not any(k in p_hits for k in hit_keys):
             hit_keys = ("buster", "arts", "quick", "extra")
+        loc = get_active_locale()
         p_hit_lines = [
-            f"{CARD_NAMES[k]} {len(p_hits[k])} {'Hit' if len(p_hits[k]) == 1 else 'Hits'}"
+            loc.phrase(
+                "hit_singular" if len(p_hits[k]) == 1 else "hit_plural",
+                card=CARD_NAMES[k],
+                n=len(p_hits[k]),
+            )
             for k in hit_keys
             if k in p_hits
         ]
