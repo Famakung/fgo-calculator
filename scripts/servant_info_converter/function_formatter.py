@@ -1,5 +1,4 @@
 import os
-import re
 from dataclasses import dataclass
 from urllib.parse import urlparse
 
@@ -9,14 +8,15 @@ from .effect_map import (
     BuffTypeEntry,
     BUFF_TYPE_MAP,
     TARGET_LABELS,
-    ENEMY_CASTER_TARGET_LABELS,
     BATTLE_POINT_NAMES,
     TRAIT_ID_LABELS,
     HP_REDUCE_LABELS,
     JP_BUFF_NAME_MAP,
+    get_buff_target_role,
+    get_func_target_role,
 )
 from .context import FetchContext
-from .locale import get_active_locale
+from .locale import get_active_locale, insert_icon_in_template
 from .utils import (
     TRIGGER_INFO,
     AILMENT_IGNORE,
@@ -58,23 +58,38 @@ class _CoreCtx:
     svals: list
     func_type: str
     target_type: str
+    target_key: str
     target: str
     tvals: list
     cond_str: str
     on_field_str: str
+    invert: bool = False
     val0: int = None
     val9: int = None
     oc_times_cond: str = None
     oc_times_tag: str = ""
     ctx: FetchContext = None
 
+    def target_for(self, role: str) -> str:
+        """Resolve localized target string for a semantic role ('apply', 'inflict', 'of')."""
+        return _build_target_str(
+            self.fn,
+            self.target_key,
+            self.target_type,
+            self.tvals,
+            role=role,
+            invert=self.invert,
+            ctx=self.ctx,
+        )
+
 
 # ---------------------------------------------------------------------------
-# Module-level helpers (lifted from nested closures)
+# Module-level helpers (zero regex)
 # ---------------------------------------------------------------------------
 
 
-_ICON_STEM_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+def _is_valid_icon_stem(stem: str) -> bool:
+    return bool(stem) and all(c.isalnum() or c in "_-" for c in stem)
 
 
 def _buff_icon_token(buff) -> str:
@@ -86,33 +101,14 @@ def _buff_icon_token(buff) -> str:
         return ""
     base = os.path.basename(urlparse(url).path)
     stem = os.path.splitext(base)[0]
-    if stem and _ICON_STEM_RE.match(stem):
+    if _is_valid_icon_stem(stem):
         return f"{{{{icon:{stem}}}}}"
     return ""
 
 
 def _insert_buff_icon_in_template(template: str, buff) -> str:
     """Insert {{icon:<stem>}} after the effect display phrase and before values or <explain>."""
-    tok = _buff_icon_token(buff)
-    if not tok:
-        return template
-    if tok in template:
-        return template  # already placed by a producer (trait/condition formatter)
-    if not template:
-        return tok
-    explain_idx = template.find(" <")
-    head, tail = (
-        (template[:explain_idx], template[explain_idx:])
-        if explain_idx > 0
-        else (template, "")
-    )
-    for sep in (" by {val}", " with {val}", " of {val}", " {val}"):
-        if sep in head:
-            return f"{head.replace(sep, f' {tok}{sep}', 1)}{tail}"
-    m = re.search(r"\s*\([^)]*\{val\}", head)
-    if m:
-        return f"{head[:m.start()]} {tok}{head[m.start():]}{tail}"
-    return f"{head} {tok}{tail}"
+    return insert_icon_in_template(template, _buff_icon_token(buff))
 
 
 def _fmt_mult(m):
@@ -121,16 +117,46 @@ def _fmt_mult(m):
 
 
 def _get_np_type(np_data):
-    """Determine the NP type (AOE, Single-Target, Damage, Support) from NP function data."""
+    """Determine the NP scope key ('aoe', 'st', or 'support') from NP function data."""
     for f in np_data.get("functions", []):
         ft = f.get("funcType", "")
         if ft.startswith("damageNp"):
             tt = f.get("funcTargetType", "")
             if tt == "enemyAll":
-                return "AOE"
-            elif tt in ("enemy", "enemyOther"):
-                return "Single-Target"
-    return "Support"
+                return "aoe"
+            if tt in ("enemy", "enemyOther"):
+                return "st"
+    return "support"
+
+
+def _fmt_np_scope_label(scope_key: str) -> str:
+    loc = get_active_locale()
+    if scope_key == "aoe":
+        return loc.phrase("np_scope_aoe")
+    if scope_key == "st":
+        return loc.phrase("np_scope_st")
+    return loc.phrase("np_scope_support")
+
+
+def _join_or(items: list[str]) -> str:
+    loc = get_active_locale()
+    or_word = loc.phrase("conj_or")
+    if len(items) <= 1:
+        return items[0] if items else ""
+    if len(items) == 2:
+        return f"{items[0]} {or_word} {items[1]}"
+    return ", ".join(items[:-1]) + f" {or_word} {items[-1]}"
+
+
+def _join_and(items: list[str]) -> str:
+    loc = get_active_locale()
+    and_word = loc.phrase("conj_and")
+    if len(items) <= 1:
+        return items[0] if items else ""
+    if len(items) == 2:
+        return f"{items[0]} {and_word} {items[1]}"
+    sep = f", {and_word} " if loc.oxford_comma else f" {and_word} "
+    return ", ".join(items[:-1]) + sep + items[-1]
 
 
 def _get_trigger_prefix(sv0, ctx=None) -> str:
@@ -145,39 +171,36 @@ def _get_trigger_prefix(sv0, ctx=None) -> str:
         if 1 <= pos <= len(ctx.functions):
             ref_fn = ctx.functions[pos - 1]
 
+    loc = get_active_locale()
     if ref_fn is not None:
         ref_type = ref_fn.get("funcType", "")
         if ref_type in ("addState", "addStateShort"):
             tvals = ref_fn.get("functvals", [])
             if tvals:
-                traits = []
-                for t in tvals:
-                    tid = t.get("id")
-                    tname = TRAIT_ID_LABELS.get(tid, fmt_trait_name(t))
-                    traits.append(f"[{tname}]")
-                if len(traits) > 2:
-                    joined = ", ".join(traits[:-1]) + f" or {traits[-1]}"
-                else:
-                    joined = " or ".join(traits)
-                target_suffix = ""
+                traits = [
+                    f"[{TRAIT_ID_LABELS.get(t.get('id'), fmt_trait_name(t))}]"
+                    for t in tvals
+                ]
+                joined = _join_or(traits)
                 ref_target = ref_fn.get("funcTargetType", "")
                 if ref_target in ("ptOtherFull", "ptOther", "other"):
-                    target_suffix = " excluding yourself"
-                elif ref_target in ("enemyAll", "enemyOne", "enemy"):
-                    target_suffix = " on enemy side"
-                return f"When {joined} is on field{target_suffix}, "
+                    return loc.phrase("trig_on_field_excl_self", traits=joined)
+                if ref_target in ("enemyAll", "enemyOne", "enemy"):
+                    return loc.phrase("trig_on_field_enemy", traits=joined)
+                return loc.phrase("trig_on_field", traits=joined)
         elif ref_type == "displayBuffstring":
             ref_sv0 = (ref_fn.get("svals") or [{}])[0]
             star_higher = ref_sv0.get("StarHigher")
             if star_higher is not None and (dis_type == 1 or sv_trigger_pos < 0):
-                return f"If there are less than {star_higher} Critical Stars, "
+                return loc.phrase("trig_stars_lt", n=star_higher)
         elif ref_type == "instantDeath":
             if sv_trigger_pos == -1 or dis_type == -1 or dis_type == 1:
-                return (
-                    "When Death not succeeds, "
+                key = (
+                    "trig_death_fail"
                     if (dis_type == 1 or sv_trigger_pos == -1)
-                    else "When Death succeeds, "
+                    else "trig_death_succeed"
                 )
+                return loc.phrase(key)
 
     return ""
 
@@ -194,6 +217,43 @@ def _camel_to_title(s):
     if word:
         words.append(word)
     return " ".join(w.capitalize() for w in words)
+
+
+def _fmt_state_flags_note(sv0: dict, buff: dict, sibling_fns=None) -> str:
+    """Build localized state-flag annotation (<nullify Resistance, unable to remove, ...>) from API fields."""
+    loc = get_active_locale()
+    notes = []
+    val_ids = {v.get("id") for v in buff.get("vals", [])}
+    if sv0.get("ForceAddState") == 1 or ({3066, 3076}.issubset(val_ids)):
+        notes.append(loc.phrase("flag_nullify_resist"))
+    if sv0.get("UnSubState") == 1 or ({3066, 3076}.issubset(val_ids)):
+        notes.append(loc.phrase("flag_unable_remove"))
+    if 3076 in val_ids:
+        notes.append(loc.phrase("flag_unable_sacrifice"))
+    has_donot_replace = {3066, 3076}.issubset(val_ids) or any(
+        b.get("type") == "donotReplace"
+        for f in (sibling_fns or [])
+        for b in f.get("buffs", [])
+    )
+    if 3076 in val_ids and has_donot_replace:
+        notes.append(loc.phrase("flag_unable_order_change"))
+    if not notes:
+        return ""
+    return f" <{', '.join(notes)}>"
+
+
+def _slice_inner_svals(inner_svals: list, outer_sv0: dict, outer_sv9: dict, lv_key: str = "Value2"):
+    """Select (sv_start, sv_end) from an inner function's svals using outer level indices."""
+    if not inner_svals:
+        return None, None
+    n = len(inner_svals)
+    lv0 = outer_sv0.get(lv_key)
+    lv9 = outer_sv9.get(lv_key, lv0)
+    if isinstance(lv0, int) and lv0 >= 1:
+        i0 = min(max(lv0 - 1, 0), n - 1)
+        i9 = min(max((lv9 if isinstance(lv9, int) and lv9 >= 1 else lv0) - 1, 0), n - 1)
+        return inner_svals[i0], inner_svals[i9]
+    return inner_svals[0], inner_svals[-1]
 
 
 # ---------------------------------------------------------------------------
@@ -233,7 +293,7 @@ def _is_engine_cleanup_hook(fn, inner_skill):
     return True
 
 
-def _parse_stack_consumption_loop(inner_skill, buff):
+def _parse_stack_consumption_loop(inner_skill, buff, outer_target_type="self"):
     """Detect if inner_skill is a stack-consumption loop of repeating (subState, addState/addStateShort) pairs."""
     inner_fns = [
         f
@@ -252,18 +312,15 @@ def _parse_stack_consumption_loop(inner_skill, buff):
 
     trait_obj = sub_fn0["traitVals"][0]
     trait_id = trait_obj.get("id", 0)
-    # Ignore generic buff/debuff removals
     if trait_id in (3004, 3005) or "buff" in trait_obj.get("name", "").lower():
         return None
 
-    # Stack consumption requires consuming a stack from self/party and applying buff to self/party
     if sub_fn0.get("funcTargetType") not in ("self", "ptOne", "ptAll"):
         return None
     if add_fn0.get("funcTargetType") not in ("self", "ptOne", "ptAll"):
         return None
 
     trait_name = TRAIT_ID_LABELS.get(trait_id, fmt_trait_name(trait_obj))
-
     buff_type = add_fn0["buffs"][0].get("type")
     buff_val = (add_fn0.get("svals") or [{}])[0].get("Value", 0)
 
@@ -292,100 +349,321 @@ def _parse_stack_consumption_loop(inner_skill, buff):
     if "{val}" not in entry.template or "{traits}" in entry.template:
         return None
 
+    loc = get_active_locale()
     divisor = entry.divisor or 1
     val_str = f"{buff_val // divisor}%" if entry.is_pct else str(buff_val // divisor)
-    template = _insert_buff_icon_in_template(entry.template, add_fn0["buffs"][0])
-    buff_action = template.replace("{val}", val_str)
-    if buff_action:
-        buff_action = buff_action[0].lower() + buff_action[1:]
+    role = get_buff_target_role(buff_type)
+    target_str = loc.target(outer_target_type, role=role)
+    icon_tok = _buff_icon_token(add_fn0["buffs"][0])
+
+    if loc.target_order == "before_val":
+        buff_action = loc.assemble_effect(entry.template, icon=icon_tok, target=target_str, val=val_str)
+    else:
+        template = insert_icon_in_template(entry.template, icon_tok)
+        buff_action = template.replace("{val}", val_str)
+        if buff_action:
+            buff_action = buff_action[0].lower() + buff_action[1:]
 
     ck_self = buff.get("ckSelfIndv", [])
     is_extra = any(t.get("id") == 4004 and not t.get("negative") for t in ck_self)
     is_normal = any(t.get("id") == 4004 and t.get("negative") for t in ck_self)
     if is_normal:
-        trig = "When normal attacking"
+        trig = loc.phrase("stack_when_normal")
     elif is_extra:
-        trig = "When performing an Extra Attack"
+        trig = loc.phrase("stack_when_extra")
     else:
-        card_t = next(
-            (t.get("id") for t in ck_self if t.get("id") in {4001, 4002, 4003}), None
-        )
+        card_t = next((t.get("id") for t in ck_self if t.get("id") in {4001, 4002, 4003}), None)
         if card_t:
-            cname = TRAIT_ID_LABELS.get(card_t, "Command Card")
-            trig = f"When attacking with {cname} Cards"
+            cname = TRAIT_ID_LABELS.get(card_t, loc.phrase("command_card"))
+            trig = loc.phrase("stack_when_card", card=cname)
         else:
-            trig = "When attacking"
+            trig = loc.phrase("stack_when_attacking")
 
     single_trait_name = (
         trait_name[:-1]
         if trait_name.endswith("s") and not trait_name.endswith("ss")
         else trait_name
     )
-
+    cond_1 = fmt_condition(-1, 1)
     if num_pairs == 1:
-        return f"{trig}, consume 1 [{single_trait_name}] to {buff_action} (1 time) for yourself"
-    else:
-        return f"{trig}, consume all [{trait_name}] to {buff_action} per [{single_trait_name}] consumed (1 time) for yourself"
+        return loc.phrase(
+            "stack_consume_one",
+            trig=trig,
+            trait=single_trait_name,
+            action=buff_action,
+            cond=cond_1,
+            target=target_str,
+        )
+    return loc.phrase(
+        "stack_consume_all",
+        trig=trig,
+        traits=trait_name,
+        single_trait=single_trait_name,
+        action=buff_action,
+        cond=cond_1,
+        target=target_str,
+    )
+
+
+def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
+    """Build localized trigger timing phrase directly from buff type and ckSelfIndv traits."""
+    loc = get_active_locale()
+    if not info:
+        return loc.phrase("trigger_default_attack")
+
+    btype = buff.get("type", "")
+    action, timing, is_normal = info
+    traits = buff.get("ckSelfIndv", [])[:]
+    script_indv = (buff.get("script") or {}).get("INDIVIDUALITIE")
+    if script_indv:
+        traits.append(script_indv)
+
+    if loc.target_order == "before_val":
+        cards = []
+        is_crit = False
+        is_non_crit = False
+        is_np = False
+        other_traits = []
+        for t in traits:
+            tid = t.get("id")
+            if tid == 4008:
+                continue
+            if tid in (4001, 4002, 4003, 4004) and not t.get("negative"):
+                cname = TRAIT_ID_LABELS.get(tid, fmt_trait_name(t))
+                if cname not in cards:
+                    cards.append(str(cname))
+            elif tid in (4100, 10050):
+                if t.get("negative"):
+                    is_non_crit = True
+                else:
+                    is_crit = True
+            elif tid == 4005 and not t.get("negative"):
+                is_np = True
+            else:
+                lbl = TRAIT_ID_LABELS.get(tid, fmt_trait_name(t))
+                if t.get("negative"):
+                    lbl = loc.phrase("not_trait", name=lbl)
+                if lbl not in other_traits:
+                    other_traits.append(str(lbl))
+
+        if btype == "damageFunction":
+            if other_traits:
+                return loc.phrase("trig_th_damaged_while", traits=_join_or(other_traits))
+            return action
+        if btype in ("gutsFunction", "entryFunction", "continueFunction", "treasureDeviceAfterFunction", "treasureDeviceBeforeFunction"):
+            return action
+        if btype == "npattackPrevBuff":
+            return loc.phrase("trig_th_np_before")
+
+        is_before = "Before" in btype
+        head = loc.phrase("trig_th_before_attack" if is_before else "trig_th_after_attack")
+        if is_normal:
+            head += loc.phrase("trig_th_normal_mod")
+        parts = [head]
+        if cards and is_np:
+            parts.append(loc.phrase("trig_th_with_card_or_np", cards=_join_or(cards)))
+        elif cards:
+            parts.append(loc.phrase("trig_th_with_card", cards=_join_or(cards)))
+        elif is_np:
+            parts.append(loc.phrase("trig_th_with_np"))
+        elif is_crit:
+            parts.append(loc.phrase("trig_th_crit_normal" if is_normal else "trig_th_crit"))
+        elif is_non_crit:
+            parts.append(loc.phrase("trig_th_non_crit"))
+        if other_traits:
+            parts.append(loc.phrase("trig_th_with_state", traits=" ".join(f"[{o}]" for o in other_traits)))
+        return "".join(parts)
+
+    trait_labels = []
+    for t in traits:
+        if t["id"] == 4008:
+            continue
+        if t.get("negative") and t["id"] == 10050:
+            label = "Non-Critical"
+        else:
+            label = TRAIT_ID_LABELS.get(t["id"], fmt_trait_name(t))
+            if t.get("negative"):
+                label = f"Non-{label}"
+        if label == "NP" and "NP" in action:
+            continue
+        if label not in trait_labels:
+            trait_labels.append(str(label))
+
+    trait_str = " ".join(trait_labels)
+    if trait_str:
+        trait_str += " "
+    prefix = "Normal " if is_normal else ""
+    timing_str = f" {timing}" if timing else ""
+
+    if btype == "damageFunction":
+        return f"when {trait_str}{action}"
+    if btype == "gutsFunction":
+        return f"when {trait_str}{action}"
+    return f"when {trait_str}{prefix}{action}{timing_str}"
+
+
+def _try_collapse_oc_battle_points(inner_fns: list) -> str | None:
+    """Collapse OC-gated addBattlePoint inner functions (e.g. 970541) into one OC-scaled line."""
+    valid = [f for f in inner_fns if f.get("funcType") != "displayBuffstring"]
+    if len(valid) < 2:
+        return None
+    if not all(f.get("funcType") == "addBattlePoint" for f in valid):
+        return None
+    bp_ids = set()
+    vals = []
+    for f in valid:
+        sv0 = (f.get("svals") or [{}])[0]
+        if not sv0.get("CheckOverChargeStageRange"):
+            return None
+        bp_ids.add(sv0.get("BattlePointId"))
+        vals.append(sv0.get("BattlePointValue") or sv0.get("Value") or 0)
+    if len(bp_ids) != 1 or not vals:
+        return None
+    loc = get_active_locale()
+    bp_id = next(iter(bp_ids))
+    bp_label = _battle_point_label({"BattlePointId": bp_id})
+    target = loc.target(valid[0].get("funcTargetType", "self"), role="of")
+    val_str = f"{min(vals)}-{max(vals)}" if min(vals) != max(vals) else str(vals[0])
+    oc_note = loc.scaling_note("note_oc")
+    return loc.assemble_effect(
+        loc.phrase("add_battle_point_tmpl", bp_label=bp_label),
+        target=target,
+        val=val_str,
+        extra_after_val=f" {oc_note}",
+    )
+
+
+def _extract_add_individuality_label(fn: dict) -> str | None:
+    """Extract trait/state display label for an addIndividuality buff function from API fields."""
+    buffs = fn.get("buffs") or []
+    if not buffs or buffs[0].get("type") != "addIndividuality":
+        return None
+    sv0 = (fn.get("svals") or [{}])[0]
+    trait_id = sv0.get("Value")
+    valid_vals = [v for v in buffs[0].get("vals", []) if v.get("id") not in (3004, 3005, 3009)]
+    raw_name = buffs[0].get("name")
+    return (
+        (TRAIT_ID_LABELS.get(trait_id) if trait_id and trait_id != 9999 else None)
+        or (JP_BUFF_NAME_MAP.get(raw_name, raw_name) if raw_name else None)
+        or (fmt_trait_name(valid_vals[0]) if valid_vals else None)
+        or (fmt_trait_name(trait_id) if trait_id and trait_id != 9999 else None)
+    )
+
+
+def _format_inner_skill_parts(
+    inner_skill: dict | None,
+    outer_fn: dict,
+    outer_sv0: dict,
+    outer_sv9: dict,
+    ctx=None,
+    *,
+    inherit_team: bool = True,
+    invert_perspective: bool = False,
+    triggered_actor_target: bool = False,
+    lv_key: str = "Value2",
+) -> tuple[list[str], list[dict]]:
+    """Format an inner skill's functions through the shared converter core. Returns (parts, kept_fns)."""
+    if not inner_skill:
+        return [], []
+    raw_fns = inner_skill.get("functions", [])
+    collapsed_bp = _try_collapse_oc_battle_points(raw_fns)
+    if collapsed_bp:
+        return [collapsed_bp], raw_fns
+
+    inner_ctx = (
+        ctx.with_perspective(invert_perspective, triggered_actor_target=triggered_actor_target)
+        if ctx is not None
+        else FetchContext(
+            invert_perspective=invert_perspective,
+            triggered_actor_target=triggered_actor_target,
+        )
+    )
+    inner_ctx.functions = raw_fns
+    is_enemy_outer = (
+        outer_fn.get("funcTargetType") in ("enemy", "enemyOne", "enemyAll")
+        or outer_fn.get("funcTargetTeam") == "enemy"
+    )
+
+    parts = []
+    kept_fns = []
+    for raw_ifn in raw_fns:
+        raw_team = raw_ifn.get("funcTargetTeam")
+        ft = raw_ifn.get("funcType", "")
+        tt = raw_ifn.get("funcTargetType", "")
+        if ft in ("displayBuffstring", "hastenNpturn", "hastenNpturnFromOtherUsedNpturn"):
+            continue
+        if ft == "delayNpturn" and not invert_perspective and tt in ("self", "ptOne", "ptAll"):
+            continue
+        if raw_team == "enemy" and ft != "delayNpturn":
+            continue
+        if ft == "moveToLastSubmember":
+            parts.append(get_active_locale().phrase("retreat_submember"))
+            kept_fns.append(raw_ifn)
+            continue
+
+        ifn = dict(raw_ifn)
+        if inherit_team and not invert_perspective and outer_fn.get("funcTargetTeam") != "enemy":
+            ifn["funcTargetTeam"] = outer_fn.get("funcTargetTeam")
+
+        in_svals = ifn.get("svals", [])
+        in_sv0, in_sv9 = _slice_inner_svals(in_svals, outer_sv0, outer_sv9, lv_key=lv_key)
+        res = fmt_function(ifn, sv_start=in_sv0, sv_end=in_sv9, ctx=inner_ctx)
+        if not res:
+            continue
+        if is_enemy_outer and res.endswith(" [Demerit]") and not invert_perspective:
+            res = res[: -len(" [Demerit]")]
+
+        # Wrap state-trait named inner buffs (e.g. special passive states with trait >= 10000)
+        in_buffs = ifn.get("buffs") or []
+        if in_buffs and in_buffs[0].get("type") not in ("addIndividuality", "donotAct", "delayFunction"):
+            b0 = in_buffs[0]
+            state_trait_vals = [
+                v
+                for v in b0.get("vals", [])
+                if (v.get("id", 0) >= 10000 or v.get("id", 0) in (3121, 3122))
+                and v.get("id", 0) not in AILMENT_IGNORE
+            ]
+            if not state_trait_vals and b0.get("vals"):
+                state_trait_vals = [
+                    v
+                    for v in b0.get("vals", [])
+                    if v.get("id", 0) in TRAIT_ID_LABELS
+                    and v.get("id", 0) >= 3000
+                    and v.get("id", 0) not in AILMENT_IGNORE
+                    and v.get("id", 0)
+                    not in (
+                        3004, 3005, 3006, 3007, 3008, 3009, 3010,
+                        3011, 3012, 3013, 3014, 3015, 3018, 3021, 3022, 3023, 3024, 3025, 3026,
+                        3027, 3030, 3031, 3032, 3039, 3040, 3041, 3043, 3049, 3052, 3058,
+                        3067, 3083, 3086, 3089, 3099, 3102, 3103, 3110,
+                    )
+                ]
+            if state_trait_vals:
+                st = state_trait_vals[0]
+                st_label = TRAIT_ID_LABELS.get(st["id"], fmt_trait_name(st))
+                res = f"[{st_label}] <{res}>"
+
+        parts.append(res)
+        kept_fns.append(ifn)
+
+    return parts, kept_fns
 
 
 def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
     buff = fn["buffs"][0]
-    if buff.get("id") == 3712:
-        tok = _buff_icon_token(buff)
-        icon_part = f" {tok}" if tok else ""
-        return (
-            f'Inflict Ending of Dreams{icon_part} <Apply a state that "Removes Buffs & Apply [Eternal Slumber] '
-            '{{icon:bufficon_558}} <nullify Resistance, unable to remove, unable to select Sacrifice, '
-            'unable to Order Change> & Apply Target Focus {{icon:bufficon_323}} (3 turns)" at turn end> '
-            '(1 time) for a single ally <nullify Resistance, unable to remove> [Demerit]'
-        )
     sv0 = outer_svals[0] if outer_svals else {}
+    sv9 = outer_svals[-1] if outer_svals else sv0
     inner_skill_id = sv0.get("SkillID") or sv0.get("Value")
     if not inner_skill_id:
         return "[trigger: no inner_skill_id in svals[0]]"
 
+    loc = get_active_locale()
     info = TRIGGER_INFO.get(buff["type"])
-    if info:
-        action, timing, is_normal = info
-        traits = buff.get("ckSelfIndv", [])[:]
-        script_indv = buff.get("script", {}).get("INDIVIDUALITIE")
-        if script_indv:
-            traits.append(script_indv)
-
-        trait_labels = []
-        for t in traits:
-            if t["id"] == 4008:
-                continue
-            if t.get("negative") and t["id"] == 10050:
-                label = "Non-Critical"
-            else:
-                label = TRAIT_ID_LABELS.get(t["id"], fmt_trait_name(t))
-                if t.get("negative"):
-                    label = f"Non-{label}"
-            if label == "NP" and "NP" in action:
-                continue
-            if label not in trait_labels:
-                trait_labels.append(str(label))
-
-        trait_str = " ".join(trait_labels)
-        if trait_str:
-            trait_str += " "
-
-        prefix = "Normal " if is_normal else ""
-        timing_str = f" {timing}" if timing else ""
-
-        if action == "damaged":
-            trigger_phrase = f"when {trait_str}damaged"
-        elif action == "Guts is activated":
-            trigger_phrase = f"when {trait_str}Guts is activated"
-        else:
-            trigger_phrase = f"when {trait_str}{prefix}{action}{timing_str}"
-    else:
-        trigger_phrase = "when attacking"
+    trigger_phrase = _fmt_trigger_phrase(buff, info)
 
     outer_turn = sv0.get("Turn", -1)
     outer_count = sv0.get("Count", -1)
-    outer_cond = fmt_condition(outer_turn, outer_count)
+    outer_cond = fmt_condition(outer_turn, outer_count, sv9.get("Turn", -1), count_end=sv9.get("Count", -1))
     outer_cond_str = f" {outer_cond}" if outer_cond else ""
 
     inner_skill = (
@@ -395,288 +673,72 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
     if _is_engine_cleanup_hook(fn, inner_skill):
         return None
 
-    stack_loop_res = _parse_stack_consumption_loop(inner_skill, buff)
+    target_type = fn.get("funcTargetType", "")
+    stack_loop_res = _parse_stack_consumption_loop(inner_skill, buff, outer_target_type=target_type)
     if stack_loop_res is not None:
         return stack_loop_res
 
-    inner_parts = []
-
     use_rate0 = sv0.get("UseRate")
-    use_rate9 = (outer_svals[-1] if outer_svals else {}).get("UseRate")
+    use_rate9 = sv9.get("UseRate")
     if use_rate0 or use_rate9:
         rate_str = fmt_val_range(use_rate0, use_rate9, 10, False)
-        rate_prefix = f"has {rate_str}% chance to trigger "
+        rate_prefix = loc.phrase("has_chance_to_trigger", rate=rate_str)
     else:
         rate_prefix = ""
 
-    is_enemy_target = (
-        fn.get("funcTargetType") in ("enemy", "enemyOne", "enemyAll")
-        or fn.get("funcTargetTeam") == "enemy"
+    is_enemy_target = target_type in ("enemy", "enemyOne", "enemyAll", "enemyFull", "enemyOther", "enemyOtherFull")
+    parent_invert = bool(ctx and ctx.invert_perspective)
+    child_invert = (not parent_invert) if (is_enemy_target and buff.get("type") == "lastSelfturnprogressFunction") else parent_invert
+
+    inner_parts, kept_fns = _format_inner_skill_parts(
+        inner_skill,
+        fn,
+        sv0,
+        sv9,
+        ctx=ctx,
+        inherit_team=not child_invert,
+        invert_perspective=child_invert,
     )
 
-    for raw_inner_fn in (inner_skill or {}).get("functions", []):
-        raw_inner_team = raw_inner_fn.get("funcTargetTeam")
-        inner_func_type = raw_inner_fn.get("funcType", "")
-        inner_target_type = raw_inner_fn.get("funcTargetType", "")
-        if inner_func_type in ("displayBuffstring", "hastenNpturn"):
-            continue
-        if inner_func_type == "delayNpturn" and inner_target_type in ("self", "ptOne", "ptAll"):
-            continue
-        if raw_inner_team == "enemy" and inner_func_type != "delayNpturn":
-            continue
-        inner_fn = dict(raw_inner_fn)
-        # Pass target team context to inner functions without mutating cached skill
-        inner_fn["funcTargetTeam"] = fn.get("funcTargetTeam")
-
-        inner_svals = inner_fn.get("svals", [])
-        inner_sv0 = inner_svals[0] if inner_svals else {}
-        inner_sv9 = inner_svals[-1] if inner_svals else {}
-        inner_turn = inner_sv0.get("Turn", -1)
-        inner_count = inner_sv0.get("Count", -1)
-        inner_cond = fmt_condition(inner_turn, inner_count)
-        inner_cond_str = f" {inner_cond}" if inner_cond else ""
-        inner_target = TARGET_LABELS.get(
-            inner_fn.get("funcTargetType", ""), inner_fn.get("funcTargetType", "")
-        )
-
-        if inner_func_type == "subState" and inner_fn.get("traitVals"):
-            remove_count = inner_sv0.get("Value2", 1)
-            trait = inner_fn["traitVals"][0]
-            label = fmt_sub_state_label(
-                TRAIT_ID_LABELS.get(trait["id"], fmt_trait_name(trait)),
-                remove_count == 1,
-            )
-            trait_label = (
-                label
-                if label in ("Debuff", "Debuffs") or trait["id"] >= 3000
-                else f"[{label}]"
-            )
-            inner_parts.append(f"Remove {remove_count} {trait_label} {inner_target}")
-            continue
-
-        inner_buffs = inner_fn.get("buffs", [])
-        if not inner_buffs:
-            target_str = f" {inner_target}"
-            if inner_func_type == "gainStar":
-                val = fmt_val_range(
-                    inner_sv0.get("Value", 0), inner_sv9.get("Value", 0), 1, False
-                )
-                inner_parts.append(f"Gain Critical Stars by {val}")
-            elif inner_func_type == "subBattlePoint":
-                val = inner_sv0.get("Target") or inner_sv0.get("BattlePointValue") or inner_sv0.get("Value", 0)
-                bp_label = _battle_point_label(inner_sv0, is_sub=True)
-                inner_parts.append(f"Reduces {bp_label} by {val}{inner_cond_str}")
-            elif inner_func_type == "addBattlePoint":
-                val = inner_sv0.get("BattlePointValue") or inner_sv0.get("Value", 0)
-                bp_label = _battle_point_label(inner_sv0)
-                inner_parts.append(f"Increases {bp_label} by {val}{inner_cond_str}{target_str}")
-            elif inner_func_type in ("gainNpFromTargets", "gainHpFromTargets"):
-                delegated = _fmt_function_core(inner_fn, ctx=ctx)
-                if delegated:
-                    inner_parts.append(delegated)
-            elif inner_func_type in FUNC_TYPE_NO_BUFF:
-                entry = FUNC_TYPE_NO_BUFF[inner_func_type]
-                template, divisor, is_pct = entry.template, entry.divisor, entry.is_pct
-                use_rate = entry.use_rate
-                val_key = "Rate" if use_rate else "Value"
-                demerit_suffix = (
-                    " [Demerit]" if is_demerit(inner_fn) and not is_enemy_target else ""
-                )
-                if divisor == 0:
-                    inner_parts.append(f"{template}{inner_cond_str}{target_str}{demerit_suffix}")
-                else:
-                    val_str = fmt_val_range(
-                        inner_sv0.get(val_key), inner_sv9.get(val_key), divisor, is_pct
-                    )
-                    inner_parts.append(
-                        f"{template.format(val=val_str)}{inner_cond_str}{target_str}{demerit_suffix}"
-                    )
-            else:
-                inner_parts.append(
-                    f"[trigger: unknown inner funcType: {inner_func_type}]"
-                )
-            continue
-
-        inner_buff_id = inner_buffs[0]["id"]
-        inner_buff_type = inner_buffs[0]["type"]
-        inner_val0 = inner_sv0.get("Value")
-        inner_val9 = inner_sv9.get("Value")
-
-        if inner_buff_type == "reduceHp":
-            ailment_ids = [
-                v
-                for v in inner_buffs[0].get("vals", [])
-                if v["id"] not in AILMENT_IGNORE
-            ]
-            ailment = (
-                fmt_trait_name(ailment_ids[0])
-                if ailment_ids
-                else inner_buffs[0]["name"]
-            )
-            val_str = fmt_val_range(inner_val0, inner_val9, 1, False)
-            tok = _buff_icon_token(inner_buffs[0])
-            icon_part = f" {tok}" if tok else ""
-            inner_parts.append(
-                f"Inflict {ailment}{icon_part} by {val_str}{inner_cond_str} {inner_target}"
-            )
-            continue
-
-        if inner_buff_type == "addIndividuality":
-            trait_id = inner_sv0.get("Value")
-            valid_vals = [
-                v for v in inner_buffs[0].get("vals", [])
-                if v.get("id") not in (3004, 3005, 3009)
-            ]
-            raw_inner_name = inner_buffs[0].get("name")
-            label = (
-                (TRAIT_ID_LABELS.get(trait_id) if trait_id and trait_id != 9999 else None)
-                or (JP_BUFF_NAME_MAP.get(raw_inner_name, raw_inner_name) if raw_inner_name else None)
-                or (fmt_trait_name(valid_vals[0]) if valid_vals else None)
-                or (fmt_trait_name(trait_id) if trait_id and trait_id != 9999 else None)
-            )
-            if not label:
-                continue
-            tok = _buff_icon_token(inner_buffs[0])
-            icon_part = f" {tok}" if tok else ""
-            inner_parts.append(f"Apply [{label}]{icon_part}{inner_cond_str} {inner_target}")
-            continue
-
-        inner_rate0 = inner_sv0.get("Rate", 1000)
-        inner_rate9 = inner_sv9.get("Rate", 1000)
-        inner_rate_prefix = (
-            f"{fmt_val_range(inner_rate0, inner_rate9, 10, False)}% chance to "
-            if inner_rate0 != 1000 or inner_rate9 != 1000
-            else ""
-        )
-
-        if inner_buff_type == "donotAct":
-            ailment_ids = [
-                v
-                for v in inner_buffs[0].get("vals", [])
-                if v["id"] not in AILMENT_IGNORE
-            ]
-            ailment = (
-                fmt_trait_name(ailment_ids[0])
-                if ailment_ids
-                else inner_buffs[0]["name"]
-            )
-            tok = _buff_icon_token(inner_buffs[0])
-            icon_part = f" {tok}" if tok else ""
-            inner_parts.append(f"{inner_rate_prefix}Inflict {ailment}{icon_part}{inner_cond_str} {inner_target}")
-            continue
-
-        if inner_buff_type == "delayFunction":
-            delayed = fmt_delay_fn(inner_fn, ctx=ctx)
-            if not delayed:
-                tok = _buff_icon_token(inner_buffs[0])
-                icon_part = f" {tok}" if tok else ""
-                if "即死" in inner_buffs[0].get("detail", "") or inner_buff_id == 5441:
-                    delayed = f'After {inner_turn if inner_turn > 0 else 1} turn{icon_part} "Apply Death {inner_target} [Demerit]"{inner_cond_str} {inner_target}'
-                else:
-                    bname = JP_BUFF_NAME_MAP.get(inner_buffs[0].get("name", ""), inner_buffs[0].get("name", "Delayed Effect"))
-                    delayed = f"Apply [{bname}]{icon_part}{inner_cond_str} {inner_target}"
-            inner_parts.append(delayed)
-            continue
-
-        if inner_buff_type in BUFF_TYPE_MAP:
-            entry = BUFF_TYPE_MAP[inner_buff_type]
-        else:
-            inner_parts.append(f"[unknown buff id: {inner_buff_id}] {inner_target}")
-            continue
-
-        template, divisor, is_pct = entry.template, entry.divisor, entry.is_pct
-        if template is None:
-            delegated = fmt_function(inner_fn, ctx=ctx)
-            if delegated:
-                inner_parts.append(f"{inner_rate_prefix}{delegated}")
-            else:
-                inner_parts.append(f"{inner_rate_prefix}{inner_buffs[0].get('name', inner_buff_type)} {inner_target}")
-            continue
-        if "{traits}" in template:
-            ck_hp = [
-                HP_REDUCE_LABELS[t["id"]]
-                for t in inner_buffs[0].get("ckSelfIndv", [])
-                if t.get("id") in HP_REDUCE_LABELS
-            ]
-            if ck_hp:
-                template = template.replace("{traits}", " / ".join(ck_hp))
-        card_prefix = get_card_prefix(inner_buffs[0])
-        template = apply_card_prefix(
-            inner_buff_type, template, card_prefix, _buff_icon_token(inner_buffs[0])
-        )
-        template = _insert_buff_icon_in_template(template, inner_buffs[0])
-
-        demerit_suffix = (
-            " [Demerit]" if is_demerit(inner_fn) and not is_enemy_target else ""
-        )
-        if divisor == 0:
-            part = f"{template}{inner_cond_str} {inner_target}{demerit_suffix}"
-        else:
-            val_str = fmt_val_range(inner_val0, inner_val9, divisor, is_pct)
-            if "{traits}" in template:
-                tvals = (
-                    inner_buffs[0].get("tvals", [])
-                    or inner_buffs[0].get("ckOpIndv", [])
-                    or inner_buffs[0].get("ckSelfIndv", [])
-                )
-                traits_str = " / ".join(fmt_trait_name(t) for t in tvals) if tvals else "Target"
-                rendered = template.replace("{val}", str(val_str)).replace("{traits}", traits_str)
-            else:
-                rendered = template.replace("{val}", str(val_str))
-            part = f"{rendered}{inner_cond_str} {inner_target}{demerit_suffix}"
-
-        state_trait_vals = [
-            v
-            for v in inner_buffs[0].get("vals", [])
-            if (v.get("id", 0) >= 10000 or v.get("id", 0) in (3121, 3122))
-            and v.get("id", 0) not in AILMENT_IGNORE
-        ]
-        if not state_trait_vals and inner_buffs[0].get("vals"):
-            state_trait_vals = [
-                v
-                for v in inner_buffs[0].get("vals", [])
-                if v.get("id", 0) in TRAIT_ID_LABELS
-                and v.get("id", 0) >= 3000
-                and v.get("id", 0) not in AILMENT_IGNORE
-                and v.get("id", 0) not in (
-                    3004, 3005, 3006, 3007, 3008, 3009, 3010,
-                    3011, 3012, 3013, 3014, 3015, 3018, 3021, 3022, 3024, 3025, 3026,
-                    3027, 3030, 3031, 3032, 3039, 3040, 3041, 3043, 3049, 3052, 3058,
-                    3067, 3083, 3086, 3089, 3099, 3102, 3103, 3110,
-                )
-            ]
-        if state_trait_vals:
-            st = state_trait_vals[0]
-            st_label = TRAIT_ID_LABELS.get(st["id"], fmt_trait_name(st))
-            part = f"[{st_label}] <{part}>"
-
-        trig_pos = inner_sv0.get("TriggeredFuncPosition")
-        if trig_pos is not None or "DisplayLastFuncInvalidType" in inner_sv0:
-            trig_prefix = _get_trigger_prefix(inner_sv0, ctx=ctx)
-            if trig_prefix:
-                part = f"{trig_prefix}{part}"
-
-        inner_parts.append(part)
+    tok = _buff_icon_token(buff)
+    icon_part = f" {tok}" if tok else ""
+    outer_flags_note = _fmt_state_flags_note(sv0, buff)
+    demerit_suffix = " [Demerit]" if is_demerit(fn, invert_perspective=parent_invert) else ""
 
     if buff.get("type") == "lastSelfturnprogressFunction":
         trait_vals = [v for v in buff.get("vals", []) if v["id"] >= 3000 and v["id"] not in AILMENT_IGNORE]
-        trait_name = buff.get("name", "Countdown")
-        if trait_vals:
-            trait_name = TRAIT_ID_LABELS.get(trait_vals[0]["id"], fmt_trait_name(trait_vals[0]))
-
-        target_type = fn.get("funcTargetType", "")
-        outer_target = TARGET_LABELS.get(target_type, f"for {target_type}")
-
-        tok = _buff_icon_token(buff)
-        icon_part = f" {tok}" if tok else ""
+        raw_bname = buff.get("name", "Countdown")
+        trait_name = (
+            TRAIT_ID_LABELS.get(trait_vals[0]["id"], fmt_trait_name(trait_vals[0]))
+            if trait_vals
+            else JP_BUFF_NAME_MAP.get(raw_bname, raw_bname)
+        )
+        outer_target = loc.target(target_type, role="inflict" if is_enemy_target else "apply", invert=parent_invert)
         if inner_parts:
-            return (
-                f'Apply [{trait_name}]{icon_part} <Apply a state when countdown reaches 0 to trigger {rate_prefix}"{" & ".join(inner_parts)}">{outer_cond_str} {outer_target}'
+            return loc.phrase(
+                "countdown_trigger_state",
+                trait_name=trait_name,
+                icon_part=icon_part,
+                rate_prefix=rate_prefix,
+                inner=" & ".join(inner_parts),
+                cond_str=outer_cond_str,
+                target=outer_target,
+                flags=outer_flags_note,
+                demerit=demerit_suffix,
             )
-        return f"Apply [{trait_name}]{icon_part}{outer_cond_str} {outer_target}"
+        return loc.assemble_effect(
+            loc.phrase("apply_bracket_trait", trait=trait_name),
+            icon=tok,
+            target=outer_target,
+            cond=outer_cond_str,
+            extra_after_cond=outer_flags_note,
+            demerit=demerit_suffix,
+        )
 
     if buff.get("type") in ("selfturnendFunction", "selfturnstartFunction"):
-        timing_str = "at turn start" if buff.get("type") == "selfturnstartFunction" else "at turn end"
+        timing_str = loc.phrase(
+            "at_turn_start" if buff.get("type") == "selfturnstartFunction" else "at_turn_end"
+        )
         trait_vals = [v for v in buff.get("vals", []) if v["id"] >= 3000 and v["id"] not in AILMENT_IGNORE]
         trait_name = ""
         if trait_vals:
@@ -685,14 +747,15 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
             raw_bname = buff.get("name")
             trait_name = JP_BUFF_NAME_MAP.get(raw_bname, raw_bname)
 
-        target_type = fn.get("funcTargetType", "")
-        outer_target = TARGET_LABELS.get(target_type, f"for {target_type}")
+        outer_target = loc.target(
+            target_type,
+            role="inflict" if (is_enemy_target or is_demerit(fn, invert_perspective=parent_invert)) else "apply",
+            invert=parent_invert,
+        )
 
         if trait_name:
-            tok = _buff_icon_token(buff)
-            icon_part = f" {tok}" if tok else ""
             if inner_parts:
-                return get_active_locale().phrase(
+                res = loc.phrase(
                     "trigger_inflict_state",
                     trait_name=trait_name,
                     icon_part=icon_part,
@@ -702,7 +765,15 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                     cond_str=outer_cond_str,
                     target=outer_target,
                 )
-            return f"Inflict {trait_name}{icon_part}{outer_cond_str} {outer_target}"
+                return f"{res}{outer_flags_note}{demerit_suffix}"
+            return loc.assemble_effect(
+                loc.phrase("inflict_trait_plain", trait=trait_name),
+                icon=tok,
+                target=outer_target,
+                cond=outer_cond_str,
+                extra_after_cond=outer_flags_note,
+                demerit=demerit_suffix,
+            )
 
         if inner_parts:
             tag_traits = [
@@ -712,29 +783,25 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                 and v.get("id") not in AILMENT_IGNORE
                 and v.get("id") != 3004
             ]
-            tag_str = f" with [{tag_traits[0]}]" if tag_traits else ""
+            tag_str = loc.phrase("with_bracket_tag", tag=tag_traits[0]) if tag_traits else ""
             if outer_turn == -1 and outer_count == -1:
-                if len(inner_parts) > 1 and len(set(inner_parts)) == 1:
-                    first_p = inner_parts[0]
-                    m = re.search(r"Apply \[([^\]]+)\]", first_p)
-                    if m:
-                        counter_name = m.group(1)
-                        tok = _buff_icon_token(buff)
-                        icon_part = f" {tok}" if tok else ""
-                        return f"Gain {len(inner_parts)} [{counter_name}]{icon_part} each turn {timing_str} {outer_target}"
+                # Direct API check (zero regex) for repeated addIndividuality stack gain each turn
+                if len(kept_fns) > 1 and len(set(inner_parts)) == 1:
+                    counter_name = _extract_add_individuality_label(kept_fns[0])
+                    if counter_name:
+                        return loc.phrase(
+                            "gain_stacks_each_turn",
+                            count=len(kept_fns),
+                            label=counter_name,
+                            icon_part=icon_part,
+                            timing=timing_str,
+                            target=loc.target(target_type, role="of", invert=parent_invert),
+                        )
                 elif len(inner_parts) == 1:
                     p = inner_parts[0]
-                    if " by " in p:
-                        pre, post = p.split(" by ", 1)
-                        return f"{pre} each turn {timing_str} by {post}"
-                    elif p.endswith(outer_target):
-                        base_p = p[: -len(outer_target)].strip()
-                        return f"{base_p} each turn {timing_str} {outer_target}"
-                    else:
-                        return f"{p} each turn {timing_str}"
-            tok = _buff_icon_token(buff)
-            icon_part = f" {tok}" if tok else ""
-            return get_active_locale().phrase(
+                    return loc.phrase("each_turn_effect", effect=p, timing=timing_str)
+
+            res = loc.phrase(
                 "trigger_apply_state_tag",
                 icon_part=icon_part,
                 tag_str=tag_str,
@@ -744,46 +811,48 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                 cond_str=outer_cond_str,
                 target=outer_target,
             )
-        tok = _buff_icon_token(buff)
-        icon_part = f" {tok}" if tok else ""
-        return f"Inflict {buff.get('name', '')}{icon_part}{outer_cond_str} {outer_target}"
+            return f"{res}{outer_flags_note}{demerit_suffix}"
+        raw_bname = buff.get("name", "")
+        bname = JP_BUFF_NAME_MAP.get(raw_bname, raw_bname)
+        return loc.assemble_effect(
+            loc.phrase("inflict_trait_plain", trait=bname),
+            icon=tok,
+            target=outer_target,
+            cond=outer_cond_str,
+            extra_after_cond=outer_flags_note,
+            demerit=demerit_suffix,
+        )
 
     that_verb = ""
-    if inner_parts and inner_parts[0].startswith("["):
-        is_inner_enemy = (
-            any(
-                ifn.get("funcTargetType") in ("enemy", "enemyOne", "enemyAll")
-                or ifn.get("funcTargetTeam") == "enemy"
-                for ifn in (inner_skill or {}).get("functions", [])
-            )
-            or any(
-                "for one enemy" in p
-                or "for all enemies" in p
-                or "to a single enemy" in p
-                or "to all enemies" in p
-                for p in inner_parts
-            )
+    if inner_parts and inner_parts[0].startswith("[") and loc.target_order == "after_cond":
+        is_inner_enemy = any(
+            ifn.get("funcTargetType") in ("enemy", "enemyOne", "enemyAll")
+            or ifn.get("funcTargetTeam") == "enemy"
+            for ifn in (inner_skill or {}).get("functions", [])
         )
         that_verb = "inflicts " if is_inner_enemy else "applies "
 
-    target_type = fn.get("funcTargetType", "")
     outer_target = apply_tvals_target(
-        TARGET_LABELS.get(target_type, "for yourself"), fn.get("functvals", [])
+        loc.target(target_type, role="apply", invert=parent_invert),
+        fn.get("functvals", []),
+        target_type=target_type,
     )
 
-    tok = _buff_icon_token(buff)
-    icon_part = f" {tok}" if tok else ""
+    if not inner_parts:
+        if inner_skill is not None:
+            return None
+        raw_label = buff.get("name") or loc.phrase("trigger_fallback_label")
+        label = JP_BUFF_NAME_MAP.get(raw_label, raw_label)
+        return loc.phrase(
+            "trigger_apply_state_fallback",
+            label=label,
+            icon_part=icon_part,
+            trigger_phrase=trigger_phrase,
+            cond_str=outer_cond_str,
+            target=outer_target,
+        )
 
-    if not inner_parts and inner_skill is None:
-        if inner_skill_id == 970917:
-            inner_parts = ["Reduces the fullness gauge by 1"]
-        elif inner_skill_id == 961313:
-            inner_parts = ["Decrease DEF for one enemy"]
-        else:
-            label = buff.get("name") or "Trigger"
-            return f"Apply a state ({label}){icon_part} {trigger_phrase}{outer_cond_str} {outer_target}"
-
-    return get_active_locale().phrase(
+    res = loc.phrase(
         "trigger_apply_state",
         icon_part=icon_part,
         that_verb=that_verb,
@@ -793,10 +862,13 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
         cond_str=outer_cond_str,
         target=outer_target,
     )
+    return f"{res}{outer_flags_note}{demerit_suffix}"
 
 
 def fmt_delay_fn(fn, ctx=None) -> str | None:
-    sv0 = (fn.get("svals") or [{}])[0]
+    svals = fn.get("svals") or [{}]
+    sv0 = svals[0]
+    sv9 = svals[-1]
     inner_skill_id = sv0.get("Value")
     if not inner_skill_id:
         return None
@@ -813,55 +885,54 @@ def fmt_delay_fn(fn, ctx=None) -> str | None:
     outer_cond_str = f" {outer_cond}" if outer_cond else ""
     target_type = fn.get("funcTargetType", "")
     parent_invert = bool(ctx and ctx.invert_perspective)
-    outer_target = (
-        ENEMY_CASTER_TARGET_LABELS.get(target_type, TARGET_LABELS.get(target_type, f"for {target_type}"))
-        if parent_invert
-        else TARGET_LABELS.get(target_type, f"for {target_type}")
+    is_enemy_target = target_type in ("enemy", "enemyOne", "enemyAll", "enemyFull", "enemyOther", "enemyOtherFull")
+    outer_target = loc.target(
+        target_type,
+        role="inflict" if is_enemy_target and not parent_invert else "apply",
+        invert=parent_invert,
     )
-    child_invert = (
-        (not parent_invert)
-        if target_type in ("enemy", "enemyOne", "enemyAll", "enemyFull", "enemyOther", "enemyOtherFull")
-        else parent_invert
+    if outer_target == target_type and loc.target_order == "after_cond":
+        outer_target = f"for {target_type}"
+    child_invert = (not parent_invert) if is_enemy_target else parent_invert
+
+    inner_parts, _ = _format_inner_skill_parts(
+        inner_skill,
+        fn,
+        sv0,
+        sv9,
+        ctx=ctx,
+        inherit_team=False,
+        invert_perspective=child_invert,
     )
-    inner_ctx = (
-        ctx.with_perspective(child_invert)
-        if ctx is not None
-        else FetchContext(invert_perspective=child_invert)
-    )
-    inner_parts = []
-    for ifn in (inner_skill or {}).get("functions", []):
-        if ifn.get("funcType") == "moveToLastSubmember":
-            inner_parts.append(
-                "Retreat to the sub-member slot <cannot retreat if there is only 1 allied Servant on the field>"
-            )
-            continue
-        r = _fmt_function_core(ifn, ctx=inner_ctx)
-        if r:
-            inner_parts.append(r)
     for add_id in ((inner_skill or {}).get("script") or {}).get("additionalSkillId", []):
         add_sk = (
             ctx.fetch_inner_skill(add_id) if ctx and ctx.fetch_inner_skill else None
         )
         if add_sk:
-            for ifn in add_sk.get("functions", []):
-                if ifn.get("funcType") == "moveToLastSubmember":
-                    inner_parts.append(
-                        "Retreat to the sub-member slot <cannot retreat if there is only 1 allied Servant on the field>"
-                    )
-                    continue
-                r = _fmt_function_core(ifn, ctx=inner_ctx)
-                if r:
-                    inner_parts.append(r)
-        elif add_id == 970412 or ((fn.get("buffs") or [{}])[0].get("id") == 5447):
-            inner_parts.append(
-                "Retreat to the sub-member slot <cannot retreat if there is only 1 allied Servant on the field>"
+            add_parts, _ = _format_inner_skill_parts(
+                add_sk,
+                fn,
+                sv0,
+                sv9,
+                ctx=ctx,
+                inherit_team=False,
+                invert_perspective=child_invert,
             )
+            inner_parts.extend(add_parts)
+
     if not inner_parts:
         return None
     buffs = fn.get("buffs") or []
     tok = _buff_icon_token(buffs[0]) if buffs else ""
     icon_part = f" {tok}" if tok else ""
-    return f'{delay_str}{icon_part} "{" & ".join(inner_parts)}"{outer_cond_str} {outer_target}'
+    return loc.phrase(
+        "delay_state",
+        delay_str=delay_str,
+        icon_part=icon_part,
+        inner=" & ".join(inner_parts),
+        cond_str=outer_cond_str,
+        target=outer_target,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -903,34 +974,43 @@ def _is_internal_hide_miss(func_type, buff_type, sv0) -> bool:
     return False
 
 
-def _fmt_buff_script_indv(buff, target, ctx) -> str:
+def _fmt_buff_script_indv(buff, target, target_type, ctx) -> str:
     """Format buff.script INDIVIDUALITIE / INDIVIDUALITIE_OR conditions into target."""
     script = buff.get("script", {})
     buff_type_str = buff.get("type", "")
-    is_td_change = buff_type_str in (
+    if buff_type_str in (
         "tdTypeChange",
         "tdTypeChangeArts",
         "tdTypeChangeBuster",
         "tdTypeChangeQuick",
-    )
-    if is_td_change:
+    ):
         return target
+
+    loc = get_active_locale()
+    is_self = target_type in ("self", "selfOnly") or target in (
+        "for yourself",
+        "yourself",
+        loc.target("self", "apply"),
+        loc.target("self", "of"),
+    )
 
     indv = script.get("INDIVIDUALITIE")
     if indv and indv.get("id") not in INDIVIDUALITIE_IGNORE:
-        prefix = "not " if indv.get("negative") else ""
         label = TRAIT_ID_LABELS.get(indv["id"], fmt_trait_name(indv))
+        is_neg = bool(indv.get("negative"))
         if indv.get("id") in FIELD_TRAITS:
-            return f"only when {prefix}on a [{label}] field {target}"
-        if target in ("for yourself", "yourself"):
-            return f"if {prefix}[{label}] {target}"
-        return insert_tval_into_target(target, f"{prefix}[{label}]")
+            key = "only_when_not_field" if is_neg else "only_when_field"
+            return loc.phrase(key, traits=f"[{label}]", target=target)
+        if is_self:
+            key = "if_self_not_trait" if is_neg else "if_self_trait"
+            return loc.phrase(key, traits=f"[{label}]", target=target)
+        tval_str = f"[{loc.phrase('not_trait', name=label)}]" if is_neg else f"[{label}]"
+        return insert_tval_into_target(target, tval_str)
 
     indv_or = [t for t in script.get("INDIVIDUALITIE_OR", []) if t.get("id") not in INDIVIDUALITIE_IGNORE]
     if not indv_or:
         return target
 
-    # Resolve internal (>=10000) marker traits back to their addIndividuality definitions in ctx.functions
     resolved_ids = []
     has_internal_field_check = False
     ctx_fns = getattr(ctx, "functions", None) or []
@@ -955,20 +1035,47 @@ def _fmt_buff_script_indv(buff, target, ctx) -> str:
             resolved_ids.append(tid)
 
     if _ANIMAL_TRAIT_IDS.issubset(set(resolved_ids)):
-        return f"only when [Animal] is on field {target}"
-
-    if all(tid in FIELD_TRAITS for tid in resolved_ids):
-        labels = [f"[{TRAIT_ID_LABELS.get(tid, fmt_trait_name(tid))}]" for tid in resolved_ids]
-        joined = ", ".join(labels[:-1]) + f" or {labels[-1]}" if len(labels) > 2 else " or ".join(labels)
-        return f"only when on a {joined} field {target}"
+        animal_lbl = loc.phrase("trait_animal")
+        return loc.phrase("only_when_on_field", traits=f"[{animal_lbl}]", target=target)
 
     labels = [f"[{TRAIT_ID_LABELS.get(tid, fmt_trait_name(tid))}]" for tid in resolved_ids]
-    joined = ", ".join(labels[:-1]) + f" or {labels[-1]}" if len(labels) > 2 else " or ".join(labels)
+    joined = _join_or(labels)
+    if all(tid in FIELD_TRAITS for tid in resolved_ids):
+        return loc.phrase("only_when_field", traits=joined, target=target)
     if has_internal_field_check:
-        return f"only when {joined} is on field {target}"
-    if target in ("for yourself", "yourself"):
-        return f"if {joined} {target}"
+        return loc.phrase("only_when_on_field", traits=joined, target=target)
+    if is_self:
+        return loc.phrase("if_self_trait", traits=joined, target=target)
     return insert_tval_into_target(target, joined)
+
+
+def _resolve_target_key(fn, sv0, buffs, target_type, ctx) -> str:
+    """Resolve canonical target lookup key directly from API fields (no funcId/detail hardcodes)."""
+    if ctx and getattr(ctx, "triggered_actor_target", False) and target_type in ("enemy", "enemyOne"):
+        return "triggeredAlly"
+    if target_type == "noTarget":
+        field_target = sv0.get("FieldBuffApplyTarget")
+        if field_target == 1:
+            return "fieldAllies"
+        if field_target == 2:
+            return "fieldEnemies"
+    if any((b.get("originalScript") or {}).get("condGrantorRelativePosition") == -1 for b in buffs):
+        return "ptBehind"
+    return target_type
+
+
+def _build_target_str(fn, target_key, target_type, tvals, *, role="apply", invert=False, ctx=None) -> str:
+    loc = get_active_locale()
+    target = loc.target(target_key, role=role, invert=invert)
+    if tvals:
+        new_target = apply_tvals_target(target, tvals, target_type=target_type)
+        if new_target:
+            target = new_target
+    target = fmt_quest_field_target(fn, target)
+    buffs = fn.get("buffs", [])
+    if buffs:
+        target = _fmt_buff_script_indv(buffs[0], target, target_type, ctx)
+    return target
 
 
 def _resolve_core_context(fn, sv_start=None, sv_end=None, ctx=None) -> _CoreCtx | None:
@@ -1017,6 +1124,7 @@ def _resolve_core_context(fn, sv_start=None, sv_end=None, ctx=None) -> _CoreCtx 
         return None
     if func_type in (
         "hastenNpturn",
+        "hastenNpturnFromOtherUsedNpturn",
         "moveToLastSubmember",
         "none",
         "fixCommandcard",
@@ -1024,40 +1132,17 @@ def _resolve_core_context(fn, sv_start=None, sv_end=None, ctx=None) -> _CoreCtx 
         return None
     if func_type == "subState" and sv0.get("HideNoEffect") == 1:
         return None
-    # Enemies have no NP gauge, only Charge (delayNpturn), so lossNp never hits them.
     if not invert and func_type == "lossNp" and target_type in ("enemy", "enemyOne", "enemyAll"):
         return None
 
     if _is_internal_hide_miss(func_type, buff_type_str, sv0):
         return None
 
-    target = (
-        ENEMY_CASTER_TARGET_LABELS.get(target_type, TARGET_LABELS.get(target_type, target_type))
-        if invert
-        else TARGET_LABELS.get(target_type, target_type)
-    )
-    if target_type == "noTarget":
-        field_target = sv0.get("FieldBuffApplyTarget")
-        if field_target == 1:
-            target = "for all allies on the field"
-        elif field_target == 2:
-            target = "for all enemies on the field"
-    if fn.get("funcId") in (23523, 23465) or any(
-        "背後の味方" in b.get("detail", "") for b in buffs
-    ):
-        target = "for all allies behind yourself"
-    elif target_type == "ptOtherFull" and buffs:
-        buff_type = buffs[0].get("type", "")
-        if buff_type.startswith("up") or buff_type in (
-            "addMaxhp",
-            "guts",
-            "invincible",
-            "addState",
-            "subState",
-        ):
-            target = "for all allies (including sub-members) except yourself"
+    target_key = _resolve_target_key(fn, sv0, buffs, target_type, ctx)
 
     tvals = fn.get("functvals", [])[:]
+    if func_type == "subState":
+        tvals = [t for t in tvals if t.get("id") not in (3004, 3005)]
     overwrite_tvals = fn.get("overWriteTvalsList", []) or fn.get("script", {}).get(
         "overwriteTvals", []
     )
@@ -1072,14 +1157,7 @@ def _resolve_core_context(fn, sv_start=None, sv_end=None, ctx=None) -> _CoreCtx 
                 if t not in tvals:
                     tvals.append(t)
 
-    if tvals:
-        new_target = apply_tvals_target(target, tvals)
-        if new_target:
-            target = new_target
-
-    target = fmt_quest_field_target(fn, target)
-    if buffs:
-        target = _fmt_buff_script_indv(buffs[0], target, ctx)
+    target = _build_target_str(fn, target_key, target_type, tvals, role="apply", invert=invert, ctx=ctx)
 
     sv9 = sv_end if sv_end is not None else (svals[-1] if svals else {})
 
@@ -1087,9 +1165,17 @@ def _resolve_core_context(fn, sv_start=None, sv_end=None, ctx=None) -> _CoreCtx 
     val9 = sv9.get("Value")
     turn = sv0.get("Turn", -1)
     count = sv0.get("Count", -1)
-    cond = fmt_condition(turn, count, sv9.get("Turn", -1))
-    cond_str = f" {cond}" if cond else ""
     loc = get_active_locale()
+    stack_limit = sv0.get("SameBuffLimitNum")
+    extra_cond = loc.phrase("max_stacks", n=stack_limit) if stack_limit else None
+    cond = fmt_condition(
+        turn,
+        count,
+        sv9.get("Turn", -1),
+        extra=extra_cond,
+        count_end=sv9.get("Count", -1),
+    )
+    cond_str = f" {cond}" if cond else ""
     on_field_str = loc.phrase("on_field") if sv0.get("OnField") else ""
 
     oc_last_sv = oc_last(fn, svals)
@@ -1097,8 +1183,12 @@ def _resolve_core_context(fn, sv_start=None, sv_end=None, ctx=None) -> _CoreCtx 
     oc_times_cond = None
     oc_times_tag = ""
     if count != -1 and _count_oc5 is not None and count != _count_oc5:
-        _times_str = f"{count}-{_count_oc5} times"
-        _turn_str = f"{turn} turn{'s' if turn != 1 else ''}" if turn > 0 else None
+        _times_str = loc.phrase("time_plural", n=f"{count}-{_count_oc5}")
+        _turn_str = (
+            loc.phrase("turn_plural" if turn != 1 else "turn_singular", n=turn)
+            if turn > 0
+            else None
+        )
         oc_times_cond = (
             f" ({_times_str}, {_turn_str})" if _turn_str else f" ({_times_str})"
         )
@@ -1111,10 +1201,12 @@ def _resolve_core_context(fn, sv_start=None, sv_end=None, ctx=None) -> _CoreCtx 
         svals=svals,
         func_type=func_type,
         target_type=target_type,
+        target_key=target_key,
         target=target,
         tvals=tvals,
         cond_str=cond_str,
         on_field_str=on_field_str,
+        invert=invert,
         val0=val0,
         val9=val9,
         oc_times_cond=oc_times_cond,
@@ -1130,17 +1222,19 @@ def _resolve_core_context(fn, sv_start=None, sv_end=None, ctx=None) -> _CoreCtx 
 
 def _handle_gain_star(core):
     """Handle the gainStar func type."""
+    loc = get_active_locale()
     v0 = core.sv0.get("Value", 0)
     v9 = core.sv9.get("Value", 0)
     val_str = f"{v0}-{v9}" if v0 != v9 else str(v0)
     if core.target_type == "ptOther" and core.tvals:
         trait_labels = ", ".join(fmt_trait_name(t) for t in core.tvals)
-        return f"Gain Critical Stars by {val_str} according to the number of allies [{trait_labels}] excluding yourself"
-    return get_active_locale().phrase("gain_star", val=val_str)
+        return loc.phrase("gain_star_by_allies", val=val_str, traits=trait_labels)
+    return loc.phrase("gain_star", val=val_str)
 
 
 def _handle_gain_multiply_np(core):
     """Handle the gainMultiplyNp func type."""
+    loc = get_active_locale()
     mult0 = core.sv0.get("Value", 0) / 1000 + 1
     mult9 = core.sv9.get("Value", 0) / 1000 + 1
     val_str = (
@@ -1148,7 +1242,11 @@ def _handle_gain_multiply_np(core):
         if mult0 != mult9
         else f"{_fmt_mult(mult0)}x"
     )
-    return f"Multiply NP Gauge by {val_str} {core.target}"
+    return loc.assemble_effect(
+        loc.phrase("multiply_np_tmpl"),
+        target=core.target_for("of"),
+        val=val_str,
+    )
 
 
 def _battle_point_label(sv, *, is_sub=False) -> str:
@@ -1157,25 +1255,41 @@ def _battle_point_label(sv, *, is_sub=False) -> str:
     entry = BATTLE_POINT_NAMES.get(bp_id)
     if entry:
         return entry[1] if is_sub else entry[0]
-    return "Battle Point Gauge"
+    return get_active_locale().phrase("battle_point_gauge_fallback")
 
 
 def _handle_sub_battle_point(core):
     """Handle the subBattlePoint func type."""
+    loc = get_active_locale()
     v0 = core.sv0.get("Target") or core.sv0.get("BattlePointValue") or core.sv0.get("Value", 0)
     v9 = core.sv9.get("Target") or core.sv9.get("BattlePointValue") or core.sv9.get("Value", 0)
     val_str = f"{v0}-{v9}" if v0 != v9 else str(v0)
     bp_label = _battle_point_label(core.sv0, is_sub=True)
-    return f"Reduces {bp_label} by {val_str}{core.cond_str}"
+    return loc.assemble_effect(
+        loc.phrase("sub_battle_point_tmpl", bp_label=bp_label),
+        val=val_str,
+        cond=core.cond_str,
+    )
 
 
 def _handle_add_battle_point(core):
     """Handle the addBattlePoint func type."""
+    loc = get_active_locale()
     v0 = core.sv0.get("BattlePointValue") or core.sv0.get("Value", 0)
     v9 = core.sv9.get("BattlePointValue") or core.sv9.get("Value", 0)
     val_str = f"{v0}-{v9}" if v0 != v9 else str(v0)
     bp_label = _battle_point_label(core.sv0)
-    return f"Increases {bp_label} by {val_str}{core.cond_str} {core.target}"
+    base = loc.assemble_effect(
+        loc.phrase("add_battle_point_tmpl", bp_label=bp_label),
+        target=core.target_for("of"),
+        val=val_str,
+        cond=core.cond_str,
+    )
+    if core.sv0.get("FriendShipAbove") is not None:
+        return loc.phrase("when_bond_gte", n=core.sv0["FriendShipAbove"], result=base)
+    if core.sv0.get("StartingPosition"):
+        return loc.phrase("when_starting_party", result=base)
+    return base
 
 
 # ---------------------------------------------------------------------------
@@ -1184,7 +1298,8 @@ def _handle_add_battle_point(core):
 
 
 def _handle_selfturnend(core):
-    """Handle the selfturnendFunction buff type."""
+    """Handle the selfturnendFunction buff type (when not routed to fmt_trigger_function)."""
+    loc = get_active_locale()
     buff = core.fn.get("buffs", [])[0]
     sv0 = core.sv0
     sv9 = core.sv9
@@ -1194,20 +1309,26 @@ def _handle_selfturnend(core):
     cond_str_outer = f" {cond}" if cond else ""
     ailment_ids = [v for v in buff.get("vals", []) if v["id"] not in AILMENT_IGNORE]
     ailment = fmt_trait_name(ailment_ids[0]) if ailment_ids else buff["name"]
-    use_rate_str = fmt_val_range(use_rate0, use_rate9, 10, False)
+    target = core.target_for("inflict")
     if use_rate0 or use_rate9:
-        rate_str = f"Inflict {ailment} by {use_rate_str}%"
-    else:
-        rate_str = f"Inflict {ailment}"
-    return f"{rate_str}{cond_str_outer} {core.target}"
+        use_rate_str = fmt_val_range(use_rate0, use_rate9, 10, True)
+        return loc.assemble_effect(
+            loc.phrase("inflict_ailment_val_tmpl", ailment=ailment),
+            target=target,
+            val=use_rate_str,
+            cond=cond_str_outer,
+        )
+    return loc.assemble_effect(
+        loc.phrase("inflict_trait_plain", trait=ailment),
+        target=target,
+        cond=cond_str_outer,
+    )
 
 
 def _handle_skill_rank_up(core, buff):
     """Dynamically handle skillRankUp buff by looking up svt_data.script.SkillRankUp."""
-    cond_str = core.cond_str
-    target = core.target
+    loc = get_active_locale()
     tok = _buff_icon_token(buff)
-    icon_part = f" {tok}" if tok else ""
     if core.ctx and getattr(core.ctx, "svt_data", None):
         rankup_map = core.ctx.svt_data.get("script", {}).get("SkillRankUp", {})
         non_empty = [(k, v) for k, v in rankup_map.items() if v]
@@ -1222,111 +1343,216 @@ def _handle_skill_rank_up(core, buff):
                     if str(sk.get("id")) == str(base_sk_id):
                         slot = sk.get("num")
                         break
-                slot_str = f"Skill {slot}" if slot else "Skill"
-                return f"Change {slot_str} to [{sk_name}]{icon_part}{cond_str} {target}"
-    return f"Apply [Skill Rank Up]{icon_part}{cond_str} {target}"
+                slot_str = loc.phrase("skill_slot_n", n=slot) if slot else loc.phrase("skill_word")
+                return loc.assemble_effect(
+                    loc.phrase("change_skill_to", slot=slot_str, name=sk_name),
+                    icon=tok,
+                    target=core.target_for("of"),
+                    cond=core.cond_str,
+                )
+    return loc.assemble_effect(
+        loc.phrase("apply_skill_rank_up"),
+        icon=tok,
+        target=core.target_for("apply"),
+        cond=core.cond_str,
+    )
+
+
+def _extract_td_type_change_info(fn, ctx=None) -> dict | None:
+    """Extract structured NP type-change data directly from API fields (zero regex)."""
+    core = _resolve_core_context(fn, ctx=ctx)
+    if core is None:
+        return None
+    buffs = core.fn.get("buffs", [])
+    if not buffs:
+        return None
+    buff = buffs[0]
+    btype = buff.get("type", "")
+    sv0 = core.sv0
+    tok = _buff_icon_token(buff)
+    loc = get_active_locale()
+
+    script = buff.get("script") or {}
+    indv_val = script.get("INDIVIDUALITIE")
+    svt_id = indv_val.get("id") if isinstance(indv_val, dict) else indv_val
+    if not svt_id:
+        indv_or = script.get("INDIVIDUALITIE_OR") or []
+        if indv_or and isinstance(indv_or[0], dict):
+            svt_id = indv_or[0].get("id")
+
+    svt_data = None
+    if svt_id and core.ctx and core.ctx.fetch:
+        try:
+            svt_data = core.ctx.fetch(svt_id)
+        except Exception:
+            svt_data = None
+    if not svt_data and core.ctx and getattr(core.ctx, "svt_data", None):
+        if not svt_id or core.ctx.svt_data.get("id") == svt_id:
+            svt_data = core.ctx.svt_data
+
+    btype_card_map = {
+        "tdTypeChangeArts": ("1", "arts"),
+        "tdTypeChangeBuster": ("2", "buster"),
+        "tdTypeChangeQuick": ("3", "quick"),
+    }
+    forced_cards = btype_card_map.get(btype)
+
+    td_ids = None
+    if svt_data:
+        for np in svt_data.get("noblePhantasms", []):
+            np_script = np.get("script", {})
+            if "tdTypeChangeIDs" in np_script:
+                td_ids = np_script["tdTypeChangeIDs"]
+                break
+
+    # Resolve target NP from tdTypeChangeIDs
+    target_np = None
+    all_nps = []
+    if svt_data and td_ids:
+        all_nps = [n for n in svt_data.get("noblePhantasms", []) if n.get("id") in td_ids]
+        if forced_cards:
+            target_np = next(
+                (n for n in all_nps if str(n.get("card", "")).lower() in forced_cards),
+                None,
+            )
+        if target_np is None:
+            act_set = sv0.get("ActSet")
+            act_sel = sv0.get("ActSelectIndex")
+            if act_set is not None:
+                idx = act_set - 1
+            elif act_sel is not None:
+                idx = (act_sel + 1) % len(td_ids)
+            else:
+                idx = 0
+            if idx < 0 or idx >= len(td_ids):
+                idx = 0
+            target_np_id = td_ids[idx]
+            target_np = next((n for n in all_nps if n.get("id") == target_np_id), None)
+
+    # Named NP replacement (e.g. Mash Paladin Holy Sword Loaded -> Rayproof Kyrielight)
+    raw_bname = (buff.get("name") or "").strip()
+    if (
+        target_np
+        and raw_bname
+        and not raw_bname.lower().startswith("np type change")
+        and all_nps
+    ):
+        distinct_names = {n.get("name") for n in all_nps if n.get("name")}
+        if len(distinct_names) > 1:
+            state_label = JP_BUFF_NAME_MAP.get(raw_bname, raw_bname)
+            return {
+                "kind": "named_np",
+                "state_label": state_label,
+                "np_name": target_np.get("name") or target_np.get("originalName") or "",
+                "icon": tok,
+                "cond_str": core.cond_str,
+                "target": core.target_for("apply"),
+            }
+
+    state_trait = None
+    for v in buff.get("vals", []):
+        if v["id"] >= 3000 and v["id"] not in AILMENT_IGNORE:
+            state_trait = TRAIT_ID_LABELS.get(v["id"], fmt_trait_name(v))
+            break
+
+    is_card_label = True
+    if target_np and all_nps:
+        all_types = [_get_np_type(n) for n in all_nps]
+        all_colors = [str(n.get("card")) for n in all_nps]
+        same_type = len(set(all_types)) == 1
+        same_color = len(set(all_colors)) == 1
+        my_type = _get_np_type(target_np)
+        my_color = CARD_NAMES.get(str(target_np.get("card")), "Unknown")
+        if same_color and same_type:
+            label = my_color
+        elif same_color and not same_type:
+            label = _fmt_np_scope_label(my_type)
+            is_card_label = False
+        elif not same_color and same_type:
+            label = my_color
+        else:
+            label = f"{my_color} ({_fmt_np_scope_label(my_type)})"
+            is_card_label = False
+    else:
+        val_card = CARD_NAMES.get(str(sv0.get("Value")), "")
+        if not val_card and forced_cards:
+            val_card = CARD_NAMES.get(forced_cards[0], "")
+        label = val_card or loc.phrase("unknown_variant")
+        is_card_label = bool(val_card)
+
+    return {
+        "kind": "type_change",
+        "label": label,
+        "is_card": is_card_label,
+        "state_trait": state_trait,
+        "icon": tok,
+        "cond_str": core.cond_str,
+        "target_of": core.target_for("of"),
+        "target_apply": core.target_for("apply"),
+    }
+
+
+def format_td_type_change_infos(infos: list[dict]) -> str | None:
+    """Format one or more extracted tdTypeChange info dicts natively (no regex)."""
+    if not infos:
+        return None
+    loc = get_active_locale()
+    first = infos[0]
+    if first["kind"] == "named_np":
+        return loc.phrase(
+            "td_change_named_np",
+            state=first["state_label"],
+            icon_part=f" {first['icon']}" if first["icon"] else "",
+            np_name=first["np_name"],
+            cond_str=first["cond_str"],
+            target=first["target"],
+        )
+
+    labels = []
+    all_cards = True
+    for inf in infos:
+        if inf["label"] not in labels:
+            labels.append(inf["label"])
+        if not inf["is_card"]:
+            all_cards = False
+
+    joined = _join_or(labels)
+    type_display = (
+        loc.phrase("td_type_cards", label=joined)
+        if all_cards
+        else loc.phrase("td_type_other", label=joined)
+    )
+    if first["state_trait"]:
+        inner = loc.phrase(
+            "td_change_inner",
+            type_display=type_display,
+            cond_str=first["cond_str"],
+        )
+        return loc.phrase(
+            "td_change_state_wrap",
+            state=first["state_trait"],
+            icon_part=f" {first['icon']}" if first["icon"] else "",
+            inner=inner,
+            target=first["target_apply"],
+        )
+    return loc.assemble_effect(
+        loc.phrase("td_change_tmpl", type_display=type_display),
+        icon=first["icon"],
+        target=first["target_of"],
+        cond=first["cond_str"],
+    )
 
 
 def _handle_td_type_change(core, buff):
     """Handle the tdTypeChange special buff handler."""
-    sv0 = core.sv0
-    cond_str = core.cond_str
-    target = core.target
-    tok = _buff_icon_token(buff)
-    icon_part = f" {tok}" if tok else ""
-
-    if buff.get("name") == "聖剣装填" or "聖剣装填" in buff.get("originalName", ""):
-        target_np_name = "Rayproof Kyrielight"
-        if core.ctx and getattr(core.ctx, "svt_data", None):
-            for np_item in core.ctx.svt_data.get("noblePhantasms", []):
-                if np_item.get("card") in ("buster", "2") and "Rayproof" in np_item.get("name", ""):
-                    target_np_name = np_item.get("name")
-                    break
-        return f"Apply [Holy Sword Loaded]{icon_part} & Change Noble Phantasm to [{target_np_name}]{cond_str} {target}"
-
-    indv_val = buff.get("script", {}).get("INDIVIDUALITIE")
-    svt_id = indv_val.get("id") if isinstance(indv_val, dict) else indv_val
-    if not svt_id:
-        return f"Change NP Card type to [Unknown Servant]{icon_part}{cond_str} {target}"
-
-    svt_data = None
-    if core.ctx and core.ctx.fetch:
-        try:
-            svt_data = core.ctx.fetch(svt_id)
-        except Exception:
-            return f"Change NP Card type to [Error Fetching Servant]{icon_part}{cond_str} {target}"
-    if not svt_data:
-        color = CARD_NAMES.get(str(sv0.get("Value")), "Unknown")
-        if color != "Unknown":
-            return f"Change NP Card type to [{color}]{icon_part}{cond_str} {target}"
-        return f"Change NP Card type to [Unknown Servant]{icon_part}{cond_str} {target}"
-
-    td_ids = None
-    for np in svt_data.get("noblePhantasms", []):
-        script = np.get("script", {})
-        if "tdTypeChangeIDs" in script:
-            td_ids = script["tdTypeChangeIDs"]
-            break
-    if not td_ids:
-        color = CARD_NAMES.get(str(sv0.get("Value")), "Unknown")
-        return f"Change NP Card type to [{color}]{icon_part}{cond_str} {target}"
-
-    act_set = sv0.get("ActSet")
-    act_sel = sv0.get("ActSelectIndex")
-    if act_set is not None:
-        idx = act_set - 1
-    elif act_sel is not None:
-        idx = (act_sel + 1) % len(td_ids)
-    else:
-        idx = 0
-    if idx < 0 or idx >= len(td_ids):
-        idx = 0
-
-    target_np_id = td_ids[idx]
-    all_nps = [n for n in svt_data.get("noblePhantasms", []) if n["id"] in td_ids]
-    target_np = next((n for n in all_nps if n["id"] == target_np_id), None)
-    if not target_np:
-        return f"Change NP Card type to [Unknown Variant]{icon_part}{cond_str} {target}"
-
-    all_types = [_get_np_type(n) for n in all_nps]
-    all_colors = [n.get("card") for n in all_nps]
-    same_type = len(set(all_types)) == 1
-    same_color = len(set(all_colors)) == 1
-
-    my_type = _get_np_type(target_np)
-    my_color_val = target_np.get("card")
-    my_color = CARD_NAMES.get(str(my_color_val), "Unknown")
-
-    if same_color and same_type:
-        label = my_color
-    elif same_color and not same_type:
-        label = my_type
-    elif not same_color and same_type:
-        label = my_color
-    else:
-        label = f"{my_color} ({my_type})"
-
-    res_core_no_target = f"Change NP Card type to [{label}]{cond_str}"
-    state_trait = None
-    for v in buff.get("vals", []):
-        if v["id"] >= 3000 and v["id"] not in AILMENT_IGNORE:
-            state_trait = v
-            break
-
-    if state_trait:
-        st_label = TRAIT_ID_LABELS.get(state_trait["id"], fmt_trait_name(state_trait))
-        return f"Apply [{st_label}]{icon_part} <{res_core_no_target}> {target}"
-
-    return f"Change NP Card type to [{label}]{icon_part}{cond_str} {target}"
+    info = _extract_td_type_change_info(core.fn, ctx=core.ctx)
+    return format_td_type_change_infos([info]) if info else None
 
 
 def _handle_overwrite_class_relation(core, buff):
     """Handle the overwriteClassRelation special buff handler."""
-    cond_str = core.cond_str
-    target = core.target
+    loc = get_active_locale()
     tok = _buff_icon_token(buff)
-    icon_part = f" {tok}" if tok else ""
-
     relation_id = buff.get("script", {}).get("relationId", {})
     atk_side = relation_id.get("atkSide", {})
     def_side = relation_id.get("defSide", {})
@@ -1341,37 +1567,49 @@ def _handle_overwrite_class_relation(core, buff):
 
     if atk_classes:
         class_names = ", ".join(_camel_to_title(c) for c in sorted(atk_classes))
-        return f"Gain advantage against ({class_names}) class{icon_part}{cond_str} {target}"
+        return loc.assemble_effect(
+            loc.phrase("class_advantage_against", classes=class_names),
+            icon=tok,
+            target=core.target_for("of"),
+            cond=core.cond_str,
+        )
 
     if def_classes:
         standard_classes = {
-            "saber",
-            "archer",
-            "lancer",
-            "rider",
-            "caster",
-            "assassin",
-            "berserker",
+            "saber", "archer", "lancer", "rider", "caster", "assassin", "berserker",
         }
         if standard_classes.issubset(def_classes) or len(def_classes) >= 7:
-            return f"Negate the DEF disadvantage due to Class attributes{icon_part}{cond_str} {target}"
+            return loc.assemble_effect(
+                loc.phrase("negate_def_disadvantage"),
+                icon=tok,
+                target=core.target_for("of"),
+                cond=core.cond_str,
+            )
         class_names = ", ".join(_camel_to_title(c) for c in sorted(def_classes))
-        return f"Negate the DEF disadvantage due to Class attributes against ({class_names}) class{icon_part}{cond_str} {target}"
+        return loc.assemble_effect(
+            loc.phrase("negate_def_disadvantage_against", classes=class_names),
+            icon=tok,
+            target=core.target_for("of"),
+            cond=core.cond_str,
+        )
 
-    return f"Negate the DEF disadvantage due to Class attributes{icon_part}{cond_str} {target}"
+    return loc.assemble_effect(
+        loc.phrase("negate_def_disadvantage"),
+        icon=tok,
+        target=core.target_for("of"),
+        cond=core.cond_str,
+    )
 
 
 def _handle_multiattack(core, buff):
     """Handle multiattack buff (Musashi Fifth Force / Fifth Zenith)."""
+    loc = get_active_locale()
     tok = _buff_icon_token(buff)
-    icon_part = f" {tok}" if tok else ""
-    card_type = ""
+    card_label = ""
     for t in buff.get("ckSelfIndv", []):
         tid = t.get("id")
         if tid in {4001, 4002, 4003, 4004}:
-            label = TRAIT_ID_LABELS.get(tid, "")
-            if label:
-                card_type = f"{label} "
+            card_label = TRAIT_ID_LABELS.get(tid, "")
             break
 
     dmg_str = "0-30%"
@@ -1385,11 +1623,24 @@ def _handle_multiattack(core, buff):
                     v9 = svals[-1].get("Value", 0) // 10
                     dmg_str = f"{v0}-{v9}%" if v0 != v9 else f"{v0}%"
                     break
-    return f"Double the number of hits of normal {card_type}attacks{icon_part} (strength greatly decreases for each hit, but overall damage increases by {dmg_str}){core.cond_str} {core.target}"
+
+    tmpl = (
+        loc.phrase("multiattack_card_tmpl", card=card_label)
+        if card_label
+        else loc.phrase("multiattack_normal_tmpl")
+    )
+    return loc.assemble_effect(
+        tmpl,
+        icon=tok,
+        target=core.target_for("of"),
+        val=dmg_str,
+        cond=core.cond_str,
+    )
 
 
 def _handle_overwrite_svt_card_type(core, buff):
     """Handle overwriteSvtCardType buff (change card attacks to attack all enemies)."""
+    loc = get_active_locale()
     card_name = None
     traits = (buff.get("ckSelfIndv") or []) + (buff.get("ckOpIndv") or [])
     for t in traits:
@@ -1401,14 +1652,8 @@ def _handle_overwrite_svt_card_type(core, buff):
     if not card_name:
         val = (core.sv0 or {}).get("Value", 0)
         card_map = {
-            1: "Arts",
-            2: "Buster",
-            3: "Quick",
-            4: "Extra",
-            101: "Arts",
-            102: "Buster",
-            103: "Quick",
-            104: "Extra",
+            1: "Arts", 2: "Buster", 3: "Quick", 4: "Extra",
+            101: "Arts", 102: "Buster", 103: "Quick", 104: "Extra",
         }
         card_name = card_map.get(val, "")
 
@@ -1420,13 +1665,13 @@ def _handle_overwrite_svt_card_type(core, buff):
                 break
 
     if card_name == "Extra":
-        target_cards = "Extra Attacks"
+        target_cards = loc.phrase("extra_attacks")
     elif card_name:
-        target_cards = f"{card_name} Cards"
+        target_cards = loc.phrase("card_plural", card=card_name)
     else:
-        target_cards = "Command Cards"
+        target_cards = loc.phrase("command_cards_plural")
 
-    template = f"Change {target_cards} to attack all enemies"
+    template = loc.phrase("change_cards_aoe", cards=target_cards)
     entry = BUFF_TYPE_MAP.get("overwriteSvtCardType") or BuffTypeEntry(template, 0, False)
     hp_cond = fmt_hp_cond(buff)
     return _render_buff_template(
@@ -1436,18 +1681,17 @@ def _handle_overwrite_svt_card_type(core, buff):
 
 def _handle_buff_convert(core, buff):
     """Handle the buffConvert special buff handler."""
+    loc = get_active_locale()
     script_convert = buff.get("script", {}).get("convert", {})
     targets = script_convert.get("targets", [])
     convert_buffs = script_convert.get("convertBuffs", [])
 
-    from_name = targets[0].get("name", "Invincible") if targets else "Invincible"
-    to_name = (
-        convert_buffs[0].get("name", "Anti-Enforcement DEF")
-        if convert_buffs
-        else "Anti-Enforcement DEF"
-    )
+    raw_from = targets[0].get("name", "Invincible") if targets else "Invincible"
+    raw_to = convert_buffs[0].get("name", "Anti-Enforcement DEF") if convert_buffs else "Anti-Enforcement DEF"
+    from_name = JP_BUFF_NAME_MAP.get(raw_from, raw_from)
+    to_name = JP_BUFF_NAME_MAP.get(raw_to, raw_to)
 
-    template = f"Convert {from_name} effects granted to yourself into {to_name}"
+    template = loc.phrase("convert_buff_tmpl", from_name=from_name, to_name=to_name)
     entry = BUFF_TYPE_MAP.get("buffConvert") or BuffTypeEntry(template, 0, False)
     hp_cond = fmt_hp_cond(buff)
     return _render_buff_template(
@@ -1456,134 +1700,395 @@ def _handle_buff_convert(core, buff):
 
 
 def _handle_dead_function(core, buff):
-    """Handle deadFunction buff triggers."""
-    bid = buff.get("id")
-    # Enemy-only charge/crit-rate fallback counterparts
-    if bid in (1726, 5756, 6023):
-        return None
-    cond_str = core.cond_str
-    target = core.target
+    """Handle deadFunction buff triggers directly from API inner skill."""
+    loc = get_active_locale()
     tok = _buff_icon_token(buff)
     icon_part = f" {tok}" if tok else ""
-    dead_map = {
-        3016: f'Apply a state{icon_part} that "Restore HP by 1000-3000 for all allies" when defeated',
-        5746: f'Apply a state{icon_part} that "Gain Critical Stars by 30" when defeated',
-        4295: f'Apply a state{icon_part} that "Increase NP Gauge by 20-30% & Increase Critical Strength by 30-50% (3 turns) & Gain Critical Stars each turn by 5-15 (3 turns) of the back-most single ally, excluding yourself" when defeated',
-        951: f'Apply a state{icon_part} that "Apply Invincible (2-3 times, 3 turns) for all allies & Restore HP by 1000-2000 for all allies" when defeated',
-        1686: f'Apply a state{icon_part} that "Gain Critical Stars by 10-20" when defeated',
-        4213: f'Inflict Taisui\'s Calamity{icon_part} <Apply a state that "Decrease DEF by 20% (3 turns) & Inflict Curse by 1000 (3 turns) & Inflict Disastrous Curse by 100% (3 turns) for all enemies" when defeated>',
-        6022: f'Apply a state{icon_part} that "Increase NP Gauge by 10% for all allies" when defeated',
-    }
-    if bid in dead_map:
-        return f"{dead_map[bid]}{cond_str} {target}"
     inner_id = core.sv0.get("Value")
     inner_sk = (
         core.ctx.fetch_inner_skill(inner_id)
         if inner_id and core.ctx and core.ctx.fetch_inner_skill
         else None
     )
-    if inner_sk:
-        parts = []
-        for ifn in inner_sk.get("functions", []):
-            r = _fmt_function_core(ifn, ctx=core.ctx)
-            if r:
-                parts.append(r)
-        if parts:
-            return f'Apply a state{icon_part} that "{" & ".join(parts)}" when defeated{cond_str} {target}'
-    if bid == 5513 or inner_id == 970452:
-        return f'Apply a state{icon_part} that "Increase NP Gauge for yourself" when an ally is defeated{cond_str} {target}'
-    return f"Apply [Activate on Defeat]{icon_part}{cond_str} {target}"
+    is_enemy_target = core.target_type in ("enemy", "enemyOne", "enemyAll", "enemyFull", "enemyOther", "enemyOtherFull")
+    child_invert = (not core.invert) if is_enemy_target else core.invert
+    parts, _ = _format_inner_skill_parts(
+        inner_sk,
+        core.fn,
+        core.sv0,
+        core.sv9,
+        ctx=core.ctx,
+        inherit_team=False,
+        invert_perspective=child_invert,
+    )
+    if inner_sk is not None and not parts:
+        return None
+
+    when_defeated = loc.phrase(
+        "when_ally_defeated" if core.target_type in ("ptFull", "ptAll", "ptOther") else "when_defeated"
+    )
+    if parts:
+        raw_name = (buff.get("name") or "").strip()
+        is_named_debuff = (
+            raw_name
+            and not raw_name.startswith("Activate on Defeat")
+            and any(v.get("id") == 3005 for v in buff.get("vals", []))
+        )
+        if is_named_debuff:
+            bname = JP_BUFF_NAME_MAP.get(raw_name, raw_name)
+            return loc.phrase(
+                "dead_inflict_named",
+                name=bname,
+                icon_part=icon_part,
+                inner=" & ".join(parts),
+                when_defeated=when_defeated,
+                cond_str=core.cond_str,
+                target=core.target_for("inflict"),
+            )
+        return loc.phrase(
+            "dead_apply_state",
+            icon_part=icon_part,
+            inner=" & ".join(parts),
+            when_defeated=when_defeated,
+            cond_str=core.cond_str,
+            target=core.target_for("apply"),
+        )
+    return loc.assemble_effect(
+        loc.phrase("activate_on_defeat_fallback"),
+        icon=tok,
+        target=core.target_for("apply"),
+        cond=core.cond_str,
+    )
 
 
 def _handle_shorten_skill_after_use(core, buff):
     """Handle shortenSkillAfterUseSkill buff (Append 5 Skill Reload)."""
+    loc = get_active_locale()
     val_str = fmt_val_range(core.val0, core.val9, 1, False)
     c0 = core.sv0.get("Count", -1)
     c9 = core.sv9.get("Count", -1)
     parts = []
     if c0 > 0:
         c_str = f"{c0}-{c9}" if c9 > 0 and c0 != c9 else str(c0)
-        parts.append(f"{c_str} time{'s' if (c9 if c9 > 0 else c0) > 1 else ''}")
+        parts.append(loc.phrase("time_plural" if (c9 if c9 > 0 else c0) > 1 else "time_singular", n=c_str))
     max_each = core.sv0.get("ShortenMaxCountEachSkill")
     if max_each and max_each[0] > 0:
-        parts.append(f"max {max_each[0]} time per skill")
+        parts.append(loc.phrase("max_per_skill", n=max_each[0]))
     cond_part = f" ({', '.join(parts)})" if parts else core.cond_str
-    return f"Reduce used skill's cooldown by {val_str} after Skill Use{cond_part} {core.target}"
+    return loc.assemble_effect(
+        loc.phrase("skill_reload_tmpl"),
+        target=core.target_for("of"),
+        val=val_str,
+        cond=cond_part,
+    )
 
 
 def _handle_functioned_function(core, buff):
-    """Handle functionedFunction buff triggers (Indra, Summer Huyan Zhuo)."""
-    bid = buff.get("id")
-    if bid == 5879:
-        return None
-    cond_str = core.cond_str
-    target = core.target
+    """Handle functionedFunction buff triggers directly from API inner skill and target traits."""
+    loc = get_active_locale()
     tok = _buff_icon_token(buff)
     icon_part = f" {tok}" if tok else ""
-    if bid == 5874:
-        inner_id = core.sv0.get("Value")
-        np_pct = "5%" if inner_id == 970722 else "10%"
-        return f'Apply a state{icon_part} that "Increase NP Gauge by {np_pct} for yourself" when receiving HP recovery or Max HP Up{cond_str} {target}'
-    if bid == 5908:
-        return f'Apply a state{icon_part} that "Increase Quick Card effectiveness by 10% (3 turns, Max 10 stacks) for yourself" when receiving HP recovery or Max HP Up{cond_str} {target}'
-    return f"Apply a state{icon_part} triggered when receiving an effect{cond_str} {target}"
+    inner_id = core.sv0.get("Value")
+    inner_sk = (
+        core.ctx.fetch_inner_skill(inner_id)
+        if inner_id and core.ctx and core.ctx.fetch_inner_skill
+        else None
+    )
+    parts, _ = _format_inner_skill_parts(
+        inner_sk,
+        core.fn,
+        core.sv0,
+        core.sv9,
+        ctx=core.ctx,
+        inherit_team=False,
+        invert_perspective=core.invert,
+    )
+    if inner_sk is not None and not parts:
+        return None
+
+    # Resolve trigger condition from TargetFunctionIndividuality / TargetBuffIndividuality
+    cond_ids = list(core.sv0.get("TargetFunctionIndividuality") or []) + list(
+        core.sv0.get("TargetBuffIndividuality") or []
+    )
+    cond_labels = []
+    for tid in cond_ids:
+        lbl = TRAIT_ID_LABELS.get(tid)
+        if lbl and lbl not in cond_labels:
+            cond_labels.append(lbl)
+    if cond_labels:
+        trig_phrase = loc.phrase("when_receiving_effects", effects=_join_or(cond_labels))
+    else:
+        trig_phrase = loc.phrase("when_receiving_effect_generic")
+
+    if parts:
+        return loc.phrase(
+            "trigger_apply_state",
+            icon_part=icon_part,
+            that_verb="",
+            rate_prefix="",
+            inner=" & ".join(parts),
+            trigger_phrase=trig_phrase,
+            cond_str=core.cond_str,
+            target=core.target_for("apply"),
+        )
+    return loc.phrase(
+        "functioned_fallback",
+        icon_part=icon_part,
+        trigger_phrase=trig_phrase,
+        cond_str=core.cond_str,
+        target=core.target_for("apply"),
+    )
 
 
 def _handle_multi_guts_before(core, buff):
-    """Handle multiGutsBeforeFunction buff (Lord Logres Knighthood Conferment A)."""
+    """Handle multiGutsBeforeFunction buff directly from API inner skill."""
+    loc = get_active_locale()
     tok = _buff_icon_token(buff)
     icon_part = f" {tok}" if tok else ""
-    return f'Apply a state{icon_part} that "Increase Guts HP recovery amount by 20% (1 time) & Increase ATK by 20% (3 turns) for the triggered ally" before Guts is activated on any ally excluding yourself{core.cond_str} {core.target}'
+    inner_id = core.sv0.get("Value")
+    inner_sk = (
+        core.ctx.fetch_inner_skill(inner_id)
+        if inner_id and core.ctx and core.ctx.fetch_inner_skill
+        else None
+    )
+    parts, _ = _format_inner_skill_parts(
+        inner_sk,
+        core.fn,
+        core.sv0,
+        core.sv9,
+        ctx=core.ctx,
+        inherit_team=False,
+        invert_perspective=core.invert,
+        triggered_actor_target=True,
+    )
+    if inner_sk is not None and not parts:
+        return None
+    if not parts:
+        return None
+    flag = core.sv0.get("FunctionTriggerActorTargetFlag")
+    trig_phrase = loc.phrase(
+        "before_guts_ally_excl_self" if flag == 2 else "before_guts_ally"
+    )
+    return loc.phrase(
+        "trigger_apply_state",
+        icon_part=icon_part,
+        that_verb="",
+        rate_prefix="",
+        inner=" & ".join(parts),
+        trigger_phrase=trig_phrase,
+        cond_str=core.cond_str,
+        target=core.target_for("apply"),
+    )
 
 
 def _handle_td_post_after(core, buff):
-    """Handle treasureDevicePostAfterFunction buff (Solomon Seal of Solomon E)."""
-    if buff.get("id") == 5982:
-        return None
+    """Handle treasureDevicePostAfterFunction buff directly from API inner skill & ckOpIndv."""
+    loc = get_active_locale()
     tok = _buff_icon_token(buff)
     icon_part = f" {tok}" if tok else ""
-    return f'Apply a state{icon_part} that "Increase NP Gauge by 20-30% based on NP consumed for yourself" when a [Caster] ally excluding yourself uses NP{core.cond_str} {core.target}'
+    inner_id = core.sv0.get("Value")
+    inner_sk = (
+        core.ctx.fetch_inner_skill(inner_id)
+        if inner_id and core.ctx and core.ctx.fetch_inner_skill
+        else None
+    )
+    parts, _ = _format_inner_skill_parts(
+        inner_sk,
+        core.fn,
+        core.sv0,
+        core.sv9,
+        ctx=core.ctx,
+        inherit_team=False,
+        invert_perspective=core.invert,
+    )
+    if inner_sk is not None and not parts:
+        return None
+    if not parts:
+        return None
+
+    op_traits = [
+        f"[{TRAIT_ID_LABELS.get(t['id'], fmt_trait_name(t))}]"
+        for t in buff.get("ckOpIndv", [])
+        if not t.get("negative")
+    ]
+    if op_traits:
+        trig_phrase = loc.phrase("when_trait_ally_uses_np", traits=_join_or(op_traits))
+    else:
+        trig_phrase = loc.phrase("when_ally_uses_np")
+    return loc.phrase(
+        "trigger_apply_state",
+        icon_part=icon_part,
+        that_verb="",
+        rate_prefix="",
+        inner=" & ".join(parts),
+        trigger_phrase=trig_phrase,
+        cond_str=core.cond_str,
+        target=core.target_for("apply"),
+    )
 
 
 def _handle_battle_point_trigger(core, buff):
-    """Handle Space Ereshkigal Master Affection (Infinity Indicator EX) passive triggers."""
+    """Handle passive BattlePoint trigger buffs directly from API inner skills & buff scripts."""
+    loc = get_active_locale()
     btype = buff.get("type")
-    bid = buff.get("id")
-    cond_str = core.cond_str
-    target = core.target
+    tok = _buff_icon_token(buff)
+    icon_part = f" {tok}" if tok else ""
+    inner_id = core.sv0.get("Value")
+    inner_sk = (
+        core.ctx.fetch_inner_skill(inner_id)
+        if inner_id and core.ctx and core.ctx.fetch_inner_skill
+        else None
+    )
+    parts, _ = _format_inner_skill_parts(
+        inner_sk,
+        core.fn,
+        core.sv0,
+        core.sv9,
+        ctx=core.ctx,
+        inherit_team=False,
+        invert_perspective=core.invert,
+    )
+    if not parts:
+        return None
+
+    script = buff.get("script") or {}
     if btype == "fieldIndividualityChangedFunction":
-        return f'Apply a state that "Increases Master Affection Gauge by 10 for yourself" when entering a [Near Water] field{cond_str} {target}'
-    if btype == "confirmCommandFunction":
-        if bid == 5653:
-            return f'Apply a state that "Increases Master Affection Gauge by 6 for yourself" when forming a Brave Chain{cond_str} {target}'
-        return f'Apply a state that "Increases Master Affection Gauge by 3 for yourself" when selecting a Command Card{cond_str} {target}'
-    if btype == "skillBeforeFunction":
-        if buff.get("script", {}).get("useFirstTimeInTurn"):
-            return f'Apply a state that "Increases Master Affection Gauge by 2 for yourself" when using a skill first in the turn{cond_str} {target}'
-        return f'Apply a state that "Increases Master Affection Gauge by 3 for yourself" when using a skill{cond_str} {target}'
-    if btype == "skillTargetedBeforeFunction":
-        if buff.get("script", {}).get("fromCommandSpell"):
-            return f'Apply a state that "Increases Master Affection Gauge by 10 for yourself" when targeted by a Command Spell{cond_str} {target}'
-        return f'Apply a state that "Increases Master Affection Gauge by 5 for yourself" when targeted by a Master Skill{cond_str} {target}'
-    return None
+        indv = script.get("INDIVIDUALITIE")
+        field_name = TRAIT_ID_LABELS.get(indv["id"], fmt_trait_name(indv)) if isinstance(indv, dict) else ""
+        trig_phrase = loc.phrase("when_entering_field", field=field_name)
+    elif btype == "confirmCommandFunction":
+        ck_ids = {t.get("id") for t in buff.get("ckSelfIndv", [])}
+        trig_phrase = loc.phrase(
+            "when_brave_chain" if 4004 in ck_ids else "when_selecting_card"
+        )
+    elif btype == "skillBeforeFunction":
+        trig_phrase = loc.phrase(
+            "when_using_skill_first" if script.get("useFirstTimeInTurn") else "when_using_skill"
+        )
+    elif btype == "skillTargetedBeforeFunction":
+        trig_phrase = loc.phrase(
+            "when_targeted_command_spell" if script.get("fromCommandSpell") else "when_targeted_master_skill"
+        )
+    else:
+        return None
+
+    return loc.phrase(
+        "trigger_apply_state",
+        icon_part=icon_part,
+        that_verb="",
+        rate_prefix="",
+        inner=" & ".join(parts),
+        trigger_phrase=trig_phrase,
+        cond_str=core.cond_str,
+        target=core.target_for("apply"),
+    )
 
 
 def _handle_counter_function(core, buff):
-    """Handle counterFunction buff (Manannán mac Lir (Bazett) Fragarach)."""
+    """Handle counterFunction buff directly from API CounterId NP/skill."""
+    from .np_formatter import fmt_np_function
+
+    loc = get_active_locale()
     tok = _buff_icon_token(buff)
     icon_part = f" {tok}" if tok else ""
-    return f'Apply [Fragarach Counter]{icon_part} <Counterattack with "Deal significant Quick damage by 600-1000% <effect increases with Level> & Decrease Quick Card resistance by 10% (3 turns) to a single enemy & Gain Critical Stars by 10" when targeted by an enemy\'s normal action>{core.cond_str} {core.target}'
+    counter_id = core.sv0.get("CounterId")
+    use_td = bool(core.sv0.get("UseTreasureDevice"))
+    lookup_key = f"np:{counter_id}" if (counter_id and use_td) else counter_id
+    counter_obj = (
+        core.ctx.fetch_inner_skill(lookup_key)
+        if lookup_key and core.ctx and core.ctx.fetch_inner_skill
+        else None
+    )
+
+    parts = []
+    if counter_obj:
+        card_key = str(counter_obj.get("card", ""))
+        card_name = CARD_NAMES.get(card_key, "")
+        counter_ctx = (
+            core.ctx.with_perspective(core.invert)
+            if core.ctx is not None
+            else FetchContext(invert_perspective=core.invert)
+        )
+        counter_ctx.functions = counter_obj.get("functions", [])
+        for cfn in counter_obj.get("functions", []):
+            if cfn.get("funcTargetTeam") == "enemy" and cfn.get("funcType") != "delayNpturn":
+                continue
+            if use_td:
+                c_svals = cfn.get("svals") or []
+                sv0, sv9 = _slice_inner_svals(c_svals, core.sv0, core.sv9, lv_key="CounterLv")
+                sliced_fn = dict(cfn)
+                if sv0 is not None and sv9 is not None:
+                    sliced_fn["svals"] = [sv0, sv9] if sv0 != sv9 else [sv0]
+                res = fmt_np_function(sliced_fn, ctx=counter_ctx)
+                if res and cfn.get("funcType", "").startswith("damageNp") and card_name:
+                    res = loc.phrase("counter_card_damage_prefix", card=card_name, line=res)
+            else:
+                sv0, sv9 = _slice_inner_svals(cfn.get("svals") or [], core.sv0, core.sv9, lv_key="CounterLv")
+                res = fmt_function(cfn, sv_start=sv0, sv_end=sv9, ctx=counter_ctx)
+            if res:
+                parts.append(res)
+
+    raw_bname = buff.get("name") or "Counter"
+    bname = JP_BUFF_NAME_MAP.get(raw_bname, raw_bname)
+    if parts:
+        return loc.phrase(
+            "counter_apply_state",
+            name=bname,
+            icon_part=icon_part,
+            inner=" & ".join(parts),
+            cond_str=core.cond_str,
+            target=core.target_for("apply"),
+        )
+    return loc.assemble_effect(
+        loc.phrase("apply_bracket_trait", trait=bname),
+        icon=tok,
+        target=core.target_for("apply"),
+        cond=core.cond_str,
+    )
 
 
 def _handle_reflection_function(core, buff):
-    """Handle reflectionFunction buff (Aŋra Mainiiu Verg Avesta)."""
+    """Handle reflectionFunction buff directly from API inner skill (damageNpCounter)."""
+    loc = get_active_locale()
     tok = _buff_icon_token(buff)
     icon_part = f" {tok}" if tok else ""
-    return f"Apply [Reflect Damage]{icon_part} <Deal damage to all enemies at enemy turn end equal to 2-3x the damage taken during the turn>{core.cond_str} {core.target}"
+    inner_id = core.sv0.get("Value")
+    inner_sk = (
+        core.ctx.fetch_inner_skill(inner_id)
+        if inner_id and core.ctx and core.ctx.fetch_inner_skill
+        else None
+    )
+    parts, _ = _format_inner_skill_parts(
+        inner_sk,
+        core.fn,
+        core.sv0,
+        core.sv9,
+        ctx=core.ctx,
+        inherit_team=False,
+        invert_perspective=core.invert,
+    )
+    raw_bname = buff.get("name") or "Reflect Damage"
+    bname = JP_BUFF_NAME_MAP.get(raw_bname, raw_bname)
+    if parts:
+        return loc.phrase(
+            "reflection_apply_state",
+            name=bname,
+            icon_part=icon_part,
+            inner=" & ".join(parts),
+            cond_str=core.cond_str,
+            target=core.target_for("apply"),
+        )
+    return loc.assemble_effect(
+        loc.phrase("apply_bracket_trait", trait=bname),
+        icon=tok,
+        target=core.target_for("apply"),
+        cond=core.cond_str,
+    )
 
 
 def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
     """Resolve trait-based template modifications from config."""
+    buff_type_str = buff.get("type", "")
     traits_raw = []
     source = config.get("trait_source")
     if source == "ckOpIndv":
@@ -1636,26 +2141,38 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
             fallback = config.get("fallback_source")
             if fallback == "ckSelfIndv":
                 traits_raw = buff.get("ckSelfIndv", [])
+
+    special_case_id = 0
+    used_trait_tmpl = False
+    loc = get_active_locale()
+
     if traits_raw:
         traits_raw = [
             t for t in traits_raw if t.get("id", 0) not in INDIVIDUALITIE_IGNORE
         ]
         t0_id = traits_raw[0].get("id", 0) if traits_raw else 0
-        special_cases = config.get("special_cases", {})
-        if len(traits_raw) == 1 and t0_id in special_cases:
-            template = special_cases[t0_id]
+        special_case_ids = config.get("special_case_ids", ())
+        special_tmpl = (
+            loc.buff_special_case(buff_type_str, t0_id)
+            if len(traits_raw) == 1 and t0_id in special_case_ids
+            else None
+        )
+        if special_tmpl:
+            template = special_tmpl
+            special_case_id = t0_id
         else:
-            template = config.get("trait_template", template)
+            if config.get("trait_template"):
+                template = config["trait_template"]
+                used_trait_tmpl = True
             script_indv = buff.get("script", {}).get("INDIVIDUALITIE")
             if script_indv and script_indv.get("id") in INDIVIDUALITIE_IGNORE:
                 status_id = script_indv["id"]
-                status_label = TRAIT_ID_LABELS.get(
-                    status_id, fmt_trait_name(script_indv)
-                )
+                status_label = TRAIT_ID_LABELS.get(status_id, fmt_trait_name(script_indv))
+                while_clause = loc.phrase("while_status_applied", status=status_label)
                 template = (
-                    template.replace(">", f" while {status_label} is applied>")
+                    template.replace(">", f" {while_clause}>")
                     if " <" in template and ">" in template
-                    else template + f" while {status_label} is applied"
+                    else f"{template} {while_clause}"
                 )
             raw_names = []
             trait_icons = {}
@@ -1676,10 +2193,7 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
                     )
                 )
                 if tid in (1000, 2011):
-                    if get_active_locale().lang == "th":
-                        name = "ไม่ใช่เซอร์แวนต์" if t.get("negative") else "เซอร์แวนต์"
-                    else:
-                        name = "Non-Servant" if t.get("negative") else "Servant"
+                    name = loc.phrase("trait_non_servant" if t.get("negative") else "trait_servant")
                 if name not in raw_names:
                     raw_names.append(name)
                 icon = trait_icon_token(tid)
@@ -1687,16 +2201,13 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
                     trait_icons[name] = icon
 
             effect_tok = _buff_icon_token(buff)
-            is_condition = (
-                bool(config.get("trait_condition"))
-                or "against {traits}" in template
-                or "that excludes {traits}" in template
+            cond_markers = loc.section("trait_condition_markers")
+            is_condition = bool(config.get("trait_condition")) or any(
+                m in template for m in cond_markers.values()
             )
             bracketed = config.get("brackets", True) and not (
                 config.get("oc_no_brackets") and core.oc_times_cond
             )
-            # Individually bracketed condition traits get their own icon, NP-style;
-            # a true AND or a long OR union stays one bracket and gets none.
             per_trait_icons = (
                 trait_icons
                 if config.get("trait_condition")
@@ -1705,52 +2216,48 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
                 and len(raw_names) <= 4
                 else None
             )
-            _loc = get_active_locale()
             if config.get("oc_no_brackets") and core.oc_times_cond:
                 join_sep = config.get("join_sep") or (
-                    f" {_loc.phrase('conj_with')} "
+                    f" {loc.phrase('conj_with')} "
                     if buff.get("script", {}).get("checkIndvType") == 1
-                    else f" {_loc.phrase('conj_and')} "
+                    else f" {loc.phrase('conj_and')} "
                 )
                 traits_str = join_sep.join(raw_names)
             elif not config.get("brackets", True):
                 join_sep = config.get("join_sep") or (
-                    f" {_loc.phrase('conj_with')} "
+                    f" {loc.phrase('conj_with')} "
                     if buff.get("script", {}).get("checkIndvType") == 1
-                    else f" {_loc.phrase('conj_and')} "
+                    else f" {loc.phrase('conj_and')} "
                 )
                 traits_str = join_sep.join(raw_names)
             else:
-                # OR groups split into separate brackets; a true AND
-                # (checkIndvType == 1) stays in one bracket, collapsing a
-                # two-trait Servant pair into "[{Trait} Servant]". Long OR
-                # class unions (arity >= 5) stay compact in one bracket.
                 if buff.get("script", {}).get("checkIndvType") == 1:
                     if len(raw_names) == 2:
-                        raw_names = _collapse_servant_pair(
-                            raw_names, servant_labels=("Servant", "Servants")
-                        )
+                        raw_names = _collapse_servant_pair(raw_names)
                     traits_str = _join_single_bracket(raw_names)
                 elif len(raw_names) <= 4:
+                    or_conj = (
+                        loc.phrase("conj_or")
+                        if loc.target_order == "before_val"
+                        and not config.get("trait_source", "").endswith("_negative")
+                        and buff_type_str != "subFuncHpReduce"
+                        else loc.phrase("conj_and")
+                    )
                     traits_str = _join_trait_brackets(
-                        raw_names, icons=per_trait_icons, skip_token=effect_tok
+                        raw_names, conjunction=or_conj, icons=per_trait_icons, skip_token=effect_tok
                     )
                 else:
                     traits_str = _join_single_bracket(raw_names)
 
-            # The effect icon belongs ahead of the trait condition, not after it.
+            # Place the effect icon ahead of the trait condition marker
             if effect_tok and effect_tok not in template:
-                if "against {traits}" in template:
-                    template = template.replace(
-                        "against {traits}", f"{effect_tok} against {{traits}}", 1
-                    )
-                elif "that excludes {traits}" in template:
-                    template = template.replace(
-                        "that excludes {traits}",
-                        f"{effect_tok} that excludes {{traits}}",
-                        1,
-                    )
-                elif is_condition and bracketed:
+                placed = False
+                for marker in cond_markers.values():
+                    if marker and marker in template:
+                        template = template.replace(marker, f"{effect_tok} {marker}", 1)
+                        placed = True
+                        break
+                if not placed and is_condition and bracketed:
                     template = template.replace("{traits}", f"{effect_tok} {{traits}}", 1)
             template = template.replace("{traits}", traits_str)
         divisor = config.get("divisor", divisor)
@@ -1768,23 +2275,39 @@ def _guts_stackable_label(fn, buff) -> str | None:
     """Official stackable-Guts qualifier, or None when the Guts does not stack."""
     if buff.get("buffGroup") != 0 and "重複可能" not in (buff.get("detail") or ""):
         return None
+    loc = get_active_locale()
     if _guts_mutual_exclusion(fn):
-        return "stackable with Guts states other than those with an activation chance"
-    return "stackable with other Guts"
+        return loc.phrase("guts_stackable_excl_chance")
+    return loc.phrase("guts_stackable")
 
 
 def _guts_activation_str(sv0, sv9) -> str:
-    """Inline ' with N% activation chance' for UseRate<1000 Guts, else ''."""
+    """Inline activation chance qualifier for UseRate<1000 Guts, else ''."""
     ur0, ur9 = sv0.get("UseRate", 1000), sv9.get("UseRate", 1000)
     if ur0 < 1000 or ur9 < 1000:
-        return f" with {fmt_val_range(abs(ur0), abs(ur9), 10, False)}% activation chance"
+        return get_active_locale().phrase(
+            "guts_activation_chance",
+            rate=fmt_val_range(abs(ur0), abs(ur9), 10, False),
+        )
     return ""
 
 
 def _render_buff_template(
-    core, buff, buff_type_str, entry, template, divisor, is_pct, config, hp_cond
+    core,
+    buff,
+    buff_type_str,
+    entry,
+    template,
+    divisor,
+    is_pct,
+    config,
+    hp_cond,
+    *,
+    special_case_id=0,
+    used_trait_tmpl=False,
 ):
-    """Render the final formatted string from a buff template."""
+    """Render the final formatted string from a buff template natively for the active locale."""
+    loc = get_active_locale()
     if template is None:
         template = ""
     trait_src = config.get("trait_source") if config else None
@@ -1808,10 +2331,11 @@ def _render_buff_template(
     ]
     if tag_traits:
         tag_name = tag_traits[0]
+        tag_phrase = loc.phrase("with_bracket_tag", tag=tag_name).strip()
         if " by {val}" in template:
-            template = template.replace(" by {val}", f" with [{tag_name}] by {{val}}")
+            template = template.replace(" by {val}", f" {tag_phrase} by {{val}}")
         elif "{val}" in template:
-            template = template.replace("{val}", f"with [{tag_name}] {{val}}")
+            template = template.replace("{val}", f"{tag_phrase} {{val}}")
     script_indv = (buff.get("script") or {}).get("INDIVIDUALITIE")
     if (
         buff_type_str == "upCommandall"
@@ -1821,12 +2345,20 @@ def _render_buff_template(
         and " <" not in template
     ):
         status_label = TRAIT_ID_LABELS[script_indv["id"]]
-        is_word = "is not" if script_indv.get("negative") else "is"
+        while_clause = loc.phrase(
+            "while_status_not_applied" if script_indv.get("negative") else "while_status_applied",
+            status=status_label,
+        )
         raw_bname = buff.get("name", "")
         state_name = JP_BUFF_NAME_MAP.get(raw_bname, raw_bname).strip()
         if state_name:
-            template = f"Apply [{state_name}] <{template} while {status_label} {is_word} applied>"
-    template = _insert_buff_icon_in_template(template, buff)
+            template = loc.phrase(
+                "named_status_gated_tmpl",
+                state=state_name,
+                inner=template,
+                while_clause=while_clause,
+            )
+
     use_rate = not config and isinstance(entry, FuncTypeEntry) and entry.use_rate
     val0 = core.val0
     val9 = core.val9
@@ -1834,29 +2366,32 @@ def _render_buff_template(
         val0 = core.sv0.get("Rate")
         val9 = core.sv9.get("Rate")
     op_cond_str = (
-        " when receiving a Buff"
+        loc.phrase("when_receiving_buff")
         if buff_type_str != "avoidState"
         and len(buff.get("ckOpIndv", [])) == 1
         and buff.get("ckOpIndv", [])[0]["id"] == 3004
-        and "when receiving a Buff" not in template
+        and loc.phrase("when_receiving_buff").strip() not in template
         else ""
     )
-    invert = bool(core.ctx and core.ctx.invert_perspective)
-    demerit_suffix = " [Demerit]" if is_demerit(core.fn, invert_perspective=invert) else ""
-    _target = (
-        {
-            "enemy": "to a single enemy",
-            "enemyOne": "to a single enemy",
-            "enemyAll": "to all enemies",
-        }.get(core.target_type, core.target)
-        if config and config.get("target_override") == "inflict_target" and not invert
-        else core.target
+    demerit_suffix = " [Demerit]" if is_demerit(core.fn, invert_perspective=core.invert) else ""
+    role = get_buff_target_role(
+        buff_type_str,
+        has_trait_template=used_trait_tmpl,
+        special_case_id=special_case_id,
     )
+    if config and config.get("target_override") == "inflict_target" and not core.invert:
+        role = "inflict_to"
+    _target = core.target_for(role)
     rate_prefix = (
-        f"{fmt_val_range(core.sv0.get('Rate', 1000), core.sv9.get('Rate', 1000), 10, False)}% Chance to "
+        loc.phrase(
+            "chance_to",
+            rate=fmt_val_range(core.sv0.get("Rate", 1000), core.sv9.get("Rate", 1000), 10, False),
+            result="",
+        )
         if config and config.get("use_rate_prefix")
         else ""
     )
+
     guts_activation = ""
     guts_cond_str = core.cond_str
     if buff_type_str in ("guts", "gutsRatio"):
@@ -1865,17 +2400,28 @@ def _render_buff_template(
             core.sv0.get("Count", -1),
             core.sv9.get("Turn", -1),
             extra=_guts_stackable_label(core.fn, buff),
+            count_end=core.sv9.get("Count", -1),
         )
         guts_cond_str = f" {_guts_cond}" if _guts_cond else ""
         guts_activation = _guts_activation_str(core.sv0, core.sv9)
+
+    icon_tok = _buff_icon_token(buff)
+
     if divisor == 0:
         _cond = core.oc_times_cond if core.oc_times_cond else core.cond_str
-        res = f"{rate_prefix}{template}{_cond}{core.oc_times_tag}{op_cond_str}{hp_cond} {_target}{core.on_field_str}{demerit_suffix}".strip().replace(
-            "  ", " "
+        res = loc.assemble_effect(
+            template,
+            icon=icon_tok,
+            target=_target,
+            val=str(val0) if "{val}" in template else None,
+            cond=_cond,
+            extra_after_cond=f"{core.oc_times_tag}{op_cond_str}{hp_cond}",
+            on_field=core.on_field_str,
+            demerit=demerit_suffix,
+            rate_prefix=rate_prefix,
         )
-        if "{val}" in res:
-            res = res.replace("{val}", str(val0))
         return res
+
     val_str = fmt_val_range(val0, val9, divisor, is_pct)
     param_add_val = core.sv0.get("ParamAddValue")
     ratio_hp_low = core.sv0.get("RatioHPLow")
@@ -1887,14 +2433,15 @@ def _render_buff_template(
         min_v9 = val9 or 0
         max_v0 = min_v0 + low0
         max_v9 = min_v9 + low9
+        note = loc.scaling_note("note_hp_low")
         if min_v0 == min_v9 and max_v0 == max_v9:
             min_str = fmt_val_range(min_v0, min_v0, divisor, is_pct).rstrip("%")
             max_str = fmt_val_range(max_v0, max_v0, divisor, is_pct)
-            val_str = f"{min_str}-{max_str} <effect increases when HP is low>"
+            val_str = f"{min_str}-{max_str} {note}"
         else:
             min_str = fmt_val_range(min_v0, min_v9, divisor, is_pct).rstrip("%")
             max_str = fmt_val_range(max_v0, max_v9, divisor, is_pct)
-            val_str = f"{min_str} to {max_str} <effect increases when HP is low>"
+            val_str = f"{loc.phrase('val_to_val', min_val=min_str, max_val=max_str)} {note}"
     elif ratio_hp_high is not None:
         high0 = core.sv0.get("RatioHPHigh", 0)
         high9 = core.sv9.get("RatioHPHigh", 0)
@@ -1902,25 +2449,25 @@ def _render_buff_template(
         min_v9 = val9 or 0
         max_v0 = min_v0 + high0
         max_v9 = min_v9 + high9
+        note = loc.scaling_note("note_hp_high")
         if min_v0 == min_v9 and max_v0 == max_v9:
             min_str = fmt_val_range(min_v0, min_v0, divisor, is_pct).rstrip("%")
             max_str = fmt_val_range(max_v0, max_v0, divisor, is_pct)
-            val_str = f"{min_str}-{max_str} <effect increases when HP is high>"
+            val_str = f"{min_str}-{max_str} {note}"
         else:
             min_str = fmt_val_range(min_v0, min_v9, divisor, is_pct).rstrip("%")
             max_str = fmt_val_range(max_v0, max_v9, divisor, is_pct)
-            val_str = f"{min_str} to {max_str} <effect increases when HP is high>"
+            val_str = f"{loc.phrase('val_to_val', min_val=min_str, max_val=max_str)} {note}"
     elif param_add_val is not None:
         param_val0 = core.sv0.get("ParamAddValue", 0)
         param_val9 = core.sv9.get("ParamAddValue", 0)
         param_val_str = fmt_val_range(param_val0, param_val9, divisor, is_pct)
         max_count = core.sv0.get("ParamAddMaxCount")
-        max_count_str = f" (Max {max_count})" if max_count else ""
+        max_count_str = loc.phrase("max_paren", n=max_count) if max_count else ""
 
         param_traits = []
         for key in ("ParamAddSelfIndividuality", "ParamAddOpIndividuality"):
-            raw_traits = core.sv0.get(key, [])
-            for tid in raw_traits:
+            for tid in core.sv0.get(key, []):
                 if tid not in INDIVIDUALITIE_IGNORE:
                     tname = TRAIT_ID_LABELS.get(tid, str(tid))
                     if tname not in param_traits:
@@ -1932,20 +2479,21 @@ def _render_buff_template(
             if tid > 0 and tid != 5000 and tid not in INDIVIDUALITIE_IGNORE
         ]
         if _ANIMAL_TRAIT_IDS.issubset(set(and_check_ids)):
-            if "Animal" not in param_traits:
-                param_traits.append("Animal")
+            animal_lbl = loc.phrase("trait_animal")
+            if animal_lbl not in param_traits:
+                param_traits.append(animal_lbl)
             and_check_ids = [tid for tid in and_check_ids if tid not in _ANIMAL_TRAIT_IDS]
         for tid in and_check_ids:
             tname = TRAIT_ID_LABELS.get(tid, str(tid))
             if tname not in param_traits:
                 param_traits.append(tname)
-        trait_str = " and ".join(f"[{t}]" for t in param_traits) if param_traits else ""
+        trait_str = f" {loc.phrase('conj_and')} ".join(f"[{t}]" for t in param_traits) if param_traits else ""
 
         target_type_id = core.sv0.get("ParamAddIndividualityTargetType")
         if target_type_id == 6:
-            scaling_desc = f"{param_val_str} based on the number of enemies{max_count_str}"
+            scaling_desc = loc.phrase("param_based_on_enemies", val=param_val_str, max_str=max_count_str)
         elif trait_str:
-            scaling_desc = f"{param_val_str} based on the number of {trait_str} states{max_count_str}"
+            scaling_desc = loc.phrase("param_based_on_states", val=param_val_str, traits=trait_str, max_str=max_count_str)
         elif max_count:
             scaling_desc = f"{param_val_str}{max_count_str}"
         else:
@@ -1954,61 +2502,93 @@ def _render_buff_template(
         if val0 == 0 or val0 is None:
             val_str = scaling_desc
         else:
-            val_str = f"{val_str} <increases by {scaling_desc}>"
+            val_str = f"{val_str} {loc.phrase('increases_by_note', desc=scaling_desc)}"
 
     if "{traits}" in template:
         if buff.get("name"):
-            template = template.replace("{traits}", buff["name"])
+            raw_bname = buff["name"]
+            template = template.replace("{traits}", JP_BUFF_NAME_MAP.get(raw_bname, raw_bname))
         else:
             return None
 
-    if (
+    hide_zero = bool(
         config
         and config.get("hide_zero_val")
         and (val0 == 0 or val0 is None)
         and param_add_val is None
         and ratio_hp_low is None
         and ratio_hp_high is None
-    ):
-        res = f"{rate_prefix}{template.replace(' by {val}', '')}{guts_activation}{guts_cond_str}{op_cond_str}{hp_cond} {_target}{core.on_field_str}{demerit_suffix}".strip().replace(
-            "  ", " "
-        )
-        return None if "{traits}" in res else res
-    res = f"{rate_prefix}{template.replace('{val}', str(val_str))}{guts_activation}{guts_cond_str}{op_cond_str}{hp_cond} {_target}{core.on_field_str}{demerit_suffix}".strip().replace(
-        "  ", " "
+    )
+    res = loc.assemble_effect(
+        template,
+        icon=icon_tok,
+        target=_target,
+        val=val_str,
+        cond=guts_cond_str,
+        extra_after_val=guts_activation,
+        extra_after_cond=f"{op_cond_str}{hp_cond}",
+        on_field=core.on_field_str,
+        demerit=demerit_suffix,
+        rate_prefix=rate_prefix,
+        hide_zero_val=hide_zero,
     )
     return None if "{traits}" in res else res
 
 
 def _handle_buff_type(core):
     """Handle buff-type dispatch via BUFF_TYPE_MAP."""
+    loc = get_active_locale()
     buff = core.fn.get("buffs", [])[0]
     buff_type_str = buff["type"]
+
     if buff_type_str == "addIndividuality":
-        if buff.get("id") == 6096:
-            bname = JP_BUFF_NAME_MAP.get(
-                buff.get("name", ""), buff.get("name", "Protection of the Giant")
-            )
-            tok = _buff_icon_token(buff)
-            icon_part = f" {tok}" if tok else ""
-            return (
-                f"Apply [{bname}]{icon_part} <activates a special Invincible [Guardian Parry] "
-                f"that also activates for allies other than yourself>{core.cond_str} {core.target}"
-            )
+        ex_id = core.sv0.get("AddIndividualityEx")
+        if ex_id and core.ctx and getattr(core.ctx, "functions", None):
+            linked_parts = []
+            for sib in core.ctx.functions:
+                sib_sv0 = (sib.get("svals") or [{}])[0]
+                if sib_sv0.get("SameIndivBuffActorOnField") == ex_id:
+                    sib_copy = dict(sib)
+                    sib_copy["svals"] = [
+                        {k: v for k, v in s.items() if k != "ShowState"}
+                        for s in (sib.get("svals") or [{}])
+                    ]
+                    sib_res = _fmt_function_core(sib_copy, ctx=core.ctx)
+                    if sib_res:
+                        linked_parts.append(sib_res)
+            if linked_parts:
+                raw_name = buff.get("name", "")
+                bname = JP_BUFF_NAME_MAP.get(raw_name, raw_name)
+                tok = _buff_icon_token(buff)
+                icon_part = f" {tok}" if tok else ""
+                return loc.phrase(
+                    "apply_linked_state",
+                    name=bname,
+                    icon_part=icon_part,
+                    linked=" & ".join(linked_parts),
+                    cond_str=core.cond_str,
+                    target=core.target_for("apply"),
+                )
         if not buff.get("name") and not core.sv0.get("Value") and not [v for v in buff.get("vals", []) if v.get("id") not in (3004, 3005)]:
             return None
+
     if buff_type_str == "donotAct" and {3066, 3076}.issubset(
         {v.get("id") for v in buff.get("vals", [])}
     ):
-        bname = JP_BUFF_NAME_MAP.get(buff.get("name", ""), buff.get("name", ""))
-        rate_prefix = f"{fmt_val_range(core.sv0.get('Rate', 1000), core.sv9.get('Rate', 1000), 10, False)}% Chance to "
+        raw_name = buff.get("name", "")
+        bname = JP_BUFF_NAME_MAP.get(raw_name, raw_name)
+        rate_str = fmt_val_range(core.sv0.get("Rate", 1000), core.sv9.get("Rate", 1000), 10, False)
+        rate_prefix = loc.phrase("chance_to", rate=rate_str, result="") if core.sv0.get("Rate", 1000) != 5000 or core.sv0.get("Turn", -1) > 0 else ""
         tok = _buff_icon_token(buff)
-        icon_part = f" {tok}" if tok else ""
-        return (
-            f"{rate_prefix}Apply [{bname}]{icon_part} "
-            f"<nullify Resistance, unable to remove, unable to select Sacrifice, unable to Order Change>"
-            f"{core.cond_str} {core.target}"
+        flags_note = _fmt_state_flags_note(core.sv0, buff, getattr(core.ctx, "functions", None))
+        return loc.assemble_effect(
+            f"{loc.phrase('apply_bracket_trait', trait=bname)}{flags_note}",
+            icon=tok,
+            target=core.target_for("apply"),
+            cond=core.cond_str,
+            rate_prefix=rate_prefix,
         )
+
     if buff_type_str in BUFF_TYPE_MAP:
         entry = BUFF_TYPE_MAP[buff_type_str]
     elif core.func_type in BUFF_TYPE_MAP:
@@ -2022,45 +2602,66 @@ def _handle_buff_type(core):
     divisor = entry.divisor
     is_pct = entry.is_pct
     config = entry.config
+    special_case_id = 0
+    used_trait_tmpl = False
 
     if config:
         if config.get("check_show_state") and core.sv0.get("ShowState", 0) != 1:
             return None
-        if config.get("special_handler") == "tdTypeChange":
+        handler = config.get("special_handler")
+        if handler == "tdTypeChange":
             return _handle_td_type_change(core, buff)
-        if config.get("special_handler") == "skillRankUp":
+        if handler == "skillRankUp":
             return _handle_skill_rank_up(core, buff)
-        if config.get("special_handler") == "overwriteClassRelation":
+        if handler == "overwriteClassRelation":
             return _handle_overwrite_class_relation(core, buff)
-        if config.get("special_handler") == "multiattack":
+        if handler == "multiattack":
             return _handle_multiattack(core, buff)
-        if config.get("special_handler") == "overwriteSvtCardType":
+        if handler == "overwriteSvtCardType":
             return _handle_overwrite_svt_card_type(core, buff)
-        if config.get("special_handler") == "buffConvert":
+        if handler == "buffConvert":
             return _handle_buff_convert(core, buff)
-        if config.get("special_handler") == "deadFunction":
+        if handler == "deadFunction":
             return _handle_dead_function(core, buff)
-        if config.get("special_handler") == "functionedFunction":
+        if handler == "functionedFunction":
             return _handle_functioned_function(core, buff)
-        if config.get("special_handler") == "multiGutsBeforeFunction":
+        if handler == "multiGutsBeforeFunction":
             return _handle_multi_guts_before(core, buff)
-        if config.get("special_handler") == "treasureDevicePostAfterFunction":
+        if handler == "treasureDevicePostAfterFunction":
             return _handle_td_post_after(core, buff)
-        if config.get("special_handler") == "battlePointTrigger":
+        if handler == "battlePointTrigger":
             return _handle_battle_point_trigger(core, buff)
-        if config.get("special_handler") == "counterFunction":
+        if handler == "counterFunction":
             return _handle_counter_function(core, buff)
-        if config.get("special_handler") == "reflectionFunction":
+        if handler == "reflectionFunction":
             return _handle_reflection_function(core, buff)
-        if config.get("special_handler") == "shortenSkillAfterUseSkill":
+        if handler == "shortenSkillAfterUseSkill":
             return _handle_shorten_skill_after_use(core, buff)
+        prev_tmpl = template
         template, divisor, is_pct = _resolve_traits_from_config(
             core, buff, config, template, divisor, is_pct
         )
+        special_case_ids = config.get("special_case_ids", ())
+        for sc_id in special_case_ids:
+            if loc.buff_special_case(buff_type_str, sc_id) == template:
+                special_case_id = sc_id
+                break
+        if special_case_id == 0 and config.get("trait_template") and template != prev_tmpl:
+            used_trait_tmpl = True
 
     hp_cond = fmt_hp_cond(buff)
     return _render_buff_template(
-        core, buff, buff_type_str, entry, template, divisor, is_pct, config, hp_cond
+        core,
+        buff,
+        buff_type_str,
+        entry,
+        template,
+        divisor,
+        is_pct,
+        config,
+        hp_cond,
+        special_case_id=special_case_id,
+        used_trait_tmpl=used_trait_tmpl,
     )
 
 
@@ -2071,10 +2672,16 @@ def _handle_buff_type(core):
 
 def _handle_shorten_buffcount(core):
     """Handle the shortenBuffcount func type."""
+    loc = get_active_locale()
     counter = (core.ctx.counter_name if core.ctx else None) or "Counter"
     val = core.sv0.get("Value", 1)
-    invert = bool(core.ctx and core.ctx.invert_perspective)
-    return f"Decrease {counter} by {val} {core.target}{' [Demerit]' if is_demerit(core.fn, invert_perspective=invert) else ''}"
+    demerit = " [Demerit]" if is_demerit(core.fn, invert_perspective=core.invert) else ""
+    return loc.assemble_effect(
+        loc.phrase("decrease_counter_tmpl", counter=counter),
+        target=core.target_for("of"),
+        val=str(val),
+        demerit=demerit,
+    )
 
 
 def _handle_sub_state(core):
@@ -2082,37 +2689,55 @@ def _handle_sub_state(core):
     if core.sv0.get("HideNoEffect") == 1:
         return None
     traits = core.fn.get("traitVals", [])
-    if traits:
-        v2_0 = core.sv0.get("Value2")
-        v2_9 = core.sv9.get("Value2")
-        count_prefix = (
-            f"{fmt_val_range(v2_0, v2_9, 1, False)} " if v2_0 and v2_0 > 0 else ""
+    if not traits:
+        return None
+    loc = get_active_locale()
+    v2_0 = core.sv0.get("Value2")
+    v2_9 = core.sv9.get("Value2")
+    has_count = bool(v2_0 and v2_0 > 0)
+    count_str = fmt_val_range(v2_0, v2_9, 1, False) if has_count else ""
+    is_singular = bool(v2_0 == 1 and (not v2_9 or v2_9 == 1))
+    labels = []
+    for t in traits:
+        if t.get("id", 0) >= 10000:
+            continue
+        label = fmt_sub_state_label(
+            TRAIT_ID_LABELS.get(t["id"], fmt_trait_name(t)),
+            is_singular,
         )
-        is_singular = bool(v2_0 == 1 and (not v2_9 or v2_9 == 1))
-        labels = []
-        for t in traits:
-            if t.get("id", 0) >= 10000:
-                continue
-            label = fmt_sub_state_label(
-                TRAIT_ID_LABELS.get(t["id"], fmt_trait_name(t)),
-                is_singular,
-            )
-            if label in ("Debuff", "Debuffs") or t.get("id", 0) >= 3000:
-                labels.append(label)
-            else:
-                labels.append(f"[{label}]")
-        if not labels:
-            return None
-        return f"Remove {count_prefix}{' '.join(labels)}{core.cond_str} {core.target}"
-    return None
+        if label in ("Debuff", "Debuffs") or t.get("id", 0) >= 3000:
+            labels.append(label)
+        else:
+            labels.append(f"[{label}]")
+    if not labels:
+        return None
+    joined_labels = " ".join(labels)
+    target = core.target_for("of")
+    if has_count:
+        return loc.phrase(
+            "remove_state_counted",
+            count=count_str,
+            labels=joined_labels,
+            cond_str=core.cond_str,
+            target=target,
+        )
+    return loc.phrase(
+        "remove_state_all",
+        labels=joined_labels,
+        cond_str=core.cond_str,
+        target=target,
+    )
 
 
 def _handle_transform_servant(core):
     """Handle the transformServant func type."""
+    loc = get_active_locale()
     asc = core.sv0.get("SetLimitCount")
     if asc:
-        return (
-            f"Transform to {ASC_ORD.get(str(asc), f'{asc}th')} Ascension {core.target}"
+        asc_label = loc.section("asc_labels").get(str(asc), f"{ASC_ORD.get(str(asc), f'{asc}th')} Ascension")
+        return loc.assemble_effect(
+            loc.phrase("transform_asc_tmpl", asc=asc_label),
+            target=core.target_for("of"),
         )
     svt_id = core.sv0.get("Value")
     if svt_id:
@@ -2125,122 +2750,151 @@ def _handle_transform_servant(core):
             except Exception:
                 pass
         if target_name:
-            return f"Transform into [{target_name}] {core.target}"
+            return loc.assemble_effect(
+                loc.phrase("transform_into_tmpl", name=target_name),
+                target=core.target_for("of"),
+            )
     return None
 
 
 def _handle_gain_np_individual_sum(core):
     """Handle the gainNpIndividualSum and gainNpTargetSum func types."""
+    loc = get_active_locale()
     v0, v9 = core.sv0.get("Value", 0) / 100, core.sv9.get("Value", 0) / 100
     val_str = f"{v0:g}-{v9:g}%" if v0 != v9 else f"{v0:g}%"
     val2 = core.sv0.get("Value2", 0)
     if val2 == 2:
-        trait_check_target = "enemies"
+        scope_key = "enemies"
     elif val2 == 1:
-        trait_check_target = "allies"
+        scope_key = "allies"
     elif val2 == 3:
-        trait_check_target = "allies and enemies"
+        scope_key = "allies_and_enemies"
     elif val2 == 4:
-        trait_check_target = "allies and enemies excluding yourself"
+        scope_key = "allies_and_enemies_excl_self"
     else:
         check_target_id = core.sv0.get("GainNpTargetPassiveIndividuality", 0)
-        trait_check_target = "allies and enemies" if check_target_id == 1 else "enemies"
+        scope_key = "allies_and_enemies" if check_target_id == 1 else "enemies"
+    scope_label = loc.phrase(f"count_scope_{scope_key}")
 
     trait_ids = [t.get("id") for t in core.fn.get("traitVals", [])]
+    target = core.target_for("of")
     if 5000 in trait_ids:
-        return f"Increase NP Gauge by {val_str} {core.target} depending on number of {trait_check_target}"
+        return loc.phrase("gain_np_by_count", val=val_str, target=target, scope=scope_label)
 
     trait_labels = [
         f"{TRAIT_ID_LABELS.get(t['id'], fmt_trait_name(t))}"
         for t in core.fn.get("traitVals", [])
     ]
-    and_word = get_active_locale().phrase("conj_and")
-    return f"Increase NP Gauge by {val_str} {core.target} according to the number of {trait_check_target} in [{f' {and_word} '.join(trait_labels)}] state"
+    joined = f" {loc.phrase('conj_and')} ".join(trait_labels)
+    return loc.phrase("gain_np_by_state_count", val=val_str, target=target, scope=scope_label, traits=joined)
 
 
 def _handle_gain_np_buff_individual_sum(core):
     """Handle the gainNpBuffIndividualSum func type."""
+    loc = get_active_locale()
     v0, v9 = core.sv0.get("Value", 0) / 100, core.sv9.get("Value", 0) / 100
     val_str = f"{v0:g}-{v9:g}%" if v0 != v9 else f"{v0:g}%"
     traits = core.fn.get("traitVals", [])
     trait_ids = [t.get("id") for t in traits]
+    target = core.target_for("of")
     if 2836 in trait_ids:
-        return f"Increase NP Gauge by {val_str} {core.target} depending on number of enemies"
+        return loc.phrase("gain_np_by_count", val=val_str, target=target, scope=loc.phrase("count_scope_enemies"))
     trait_labels = [
         f"{TRAIT_ID_LABELS.get(t['id'], fmt_trait_name(t))}"
         for t in traits
     ]
-    return f"Increase NP Gauge by {val_str} per [{' and '.join(trait_labels)}] state {core.target}"
+    joined = f" {loc.phrase('conj_and')} ".join(trait_labels)
+    return loc.phrase("gain_np_per_state", val=val_str, traits=joined, target=target)
 
 
 def _handle_gain_hp_from_targets(core):
     """Handle the gainHpFromTargets func type."""
+    loc = get_active_locale()
     sv0, sv9 = core.sv0, core.sv9
     df = sv0.get("DependFunc") or sv9.get("DependFunc") or {}
     df_vals0 = sv0.get("DependFuncVals") or {}
     df_vals9 = sv9.get("DependFuncVals") or {}
 
     df_target_type = df.get("funcTargetType", "")
-    df_target = TARGET_LABELS.get(df_target_type, df_target_type)
+    df_target = loc.target(df_target_type, role="of") if df_target_type else ""
     val0 = df_vals0.get("Value", 0)
     val9 = df_vals9.get("Value", 0)
     val_str = fmt_val_range(val0, val9, 1, False)
-    drain_part = f"Decrease HP by {val_str} {df_target}" if df_target else ""
+    drain_part = (
+        loc.assemble_effect(FUNC_TYPE_NO_BUFF["lossHpSafe"].template, target=df_target, val=val_str)
+        if df_target
+        else ""
+    )
 
     hp_v0 = df_vals0.get("Value2") if "Value2" in df_vals0 else (core.val0 if core.val0 is not None else val0)
     hp_v9 = df_vals9.get("Value2") if "Value2" in df_vals9 else (core.val9 if core.val9 is not None else val9)
     hp_val_str = fmt_val_range(hp_v0, hp_v9, 1, False)
-    gain_part = f"Restore HP by {hp_val_str}{core.cond_str} corresponding to the amount decreased {core.target}"
+    gain_part = loc.phrase(
+        "restore_hp_corresponding",
+        val=hp_val_str,
+        cond_str=core.cond_str,
+        target=core.target_for("of"),
+    )
     if drain_part:
-        return f"{drain_part} and {gain_part}"
+        return loc.phrase("join_clauses_and", first=drain_part, second=gain_part)
     return gain_part
 
 
 def _handle_extend_buffturn(core):
     """Handle the extendBuffturn func type."""
+    loc = get_active_locale()
     val_str = fmt_val_range(core.val0, core.val9, 1, False)
     target_list = core.sv0.get("TargetList") or []
     traits = [TRAIT_ID_LABELS.get(t, fmt_trait_name(t)) for t in target_list]
-    removable_str = "removable " if core.sv0.get("IgnoreIndivUnreleaseable") else ""
-    trait_part = f"[{', '.join(traits)}] " if traits else ""
-    return f"Extend duration of {removable_str}{trait_part}effects by {val_str} turns {core.target}"
+    removable = bool(core.sv0.get("IgnoreIndivUnreleaseable"))
+    trait_part = f"[{', '.join(traits)}]" if traits else ""
+    key = "extend_removable_buffturn" if removable else "extend_buffturn"
+    return loc.phrase(
+        key,
+        traits=trait_part,
+        val=val_str,
+        target=core.target_for("of"),
+    )
 
 
 def _handle_move_state(core):
     """Handle the moveState func type."""
+    loc = get_active_locale()
     df = core.sv0.get("DependFunc") or core.sv9.get("DependFunc") or {}
     df_target_type = df.get("funcTargetType", "")
-    from_target_map = {
-        "ptOther": "from all allies excluding yourself",
-        "fieldOther": "from all allies and enemies excluding yourself",
-        "enemyAll": "from all enemies",
-        "enemy": "from one enemy",
-        "enemyOne": "from one enemy",
-        "ptAll": "from all allies",
-        "ptOne": "from a single ally",
-    }
-    from_str = from_target_map.get(
-        df_target_type, f"from {TARGET_LABELS.get(df_target_type, df_target_type)}"
-    )
+    from_str = loc.from_target(df_target_type)
     raw_traits = df.get("traitVals") or []
     traits = [TRAIT_ID_LABELS.get(t["id"], fmt_trait_name(t)) for t in raw_traits]
-    trait_str = " and ".join(f"[{t}]" for t in traits) if traits else "states"
+    trait_str = f" {loc.phrase('conj_and')} ".join(f"[{t}]" for t in traits) if traits else loc.phrase("states_word")
     is_ailment = any(t.get("id") in (3011, 3015, 3026, 3005) for t in raw_traits)
-    invert = bool(core.ctx and core.ctx.invert_perspective)
-    demerit_str = " [Demerit]" if is_ailment or is_demerit(core.fn, invert_perspective=invert) else ""
-    return f"Absorb {trait_str} {from_str} {core.target}{demerit_str}"
+    demerit_str = " [Demerit]" if is_ailment or is_demerit(core.fn, invert_perspective=core.invert) else ""
+    return loc.phrase(
+        "absorb_state",
+        traits=trait_str,
+        from_str=from_str,
+        target=core.target_for("of"),
+        demerit=demerit_str,
+    )
 
 
 def _handle_extend_user_equip_skill(core):
     """Handle the extendUserEquipSkill func type (Kingprotea Alter NP)."""
+    loc = get_active_locale()
     val_str = fmt_val_range(core.val0, core.val9, 1, False)
     max_num = core.sv0.get("UserEquipSkillMaxTargetNum")
-    max_str = f" (Max {max_num} available skills)" if max_num else ""
-    return f"Increase Master Skill cooldown by {val_str} turns{max_str} {core.target} [Demerit]"
+    max_str = loc.phrase("max_available_skills", n=max_num) if max_num else ""
+    return loc.assemble_effect(
+        loc.phrase("extend_master_skill_cd_tmpl"),
+        target=core.target_for("of"),
+        val=val_str,
+        extra_after_val=max_str,
+        demerit=" [Demerit]",
+    )
 
 
 def _handle_gain_np_from_targets(core):
     """Handle the gainNpFromTargets func type."""
+    loc = get_active_locale()
     sv0, sv9 = core.sv0, core.sv9
     df = sv0.get("DependFunc") or sv9.get("DependFunc") or {}
     df_vals0 = sv0.get("DependFuncVals") or {}
@@ -2248,51 +2902,76 @@ def _handle_gain_np_from_targets(core):
 
     df_type = df.get("funcType", "")
     df_target_type = df.get("funcTargetType", "")
-    df_target = TARGET_LABELS.get(df_target_type, df_target_type)
+    df_target = loc.target(df_target_type, role="of") if df_target_type else ""
 
     if df_type == "delayNpturn":
         val0 = df_vals0.get("Value", 0)
         val9 = df_vals9.get("Value", 0)
         if val0 > 1 or val9 > 1:
             val_str = fmt_val_range(val0, val9, 1, False)
-            drain_part = f"Decrease Charge by {val_str} {df_target}"
+            drain_part = loc.assemble_effect(
+                loc.phrase("decrease_charge_val_tmpl"), target=df_target, val=val_str
+            )
         else:
-            drain_part = f"Decrease Charge {df_target}"
+            drain_part = loc.assemble_effect(FUNC_TYPE_NO_BUFF["delayNpturn"].template, target=df_target)
     elif df_type == "lossNp":
         val0 = df_vals0.get("Value", 0)
         val9 = df_vals9.get("Value", 0)
         val_str = fmt_val_range(val0, val9, 100, True)
-        drain_part = f"Decrease NP Gauge by {val_str} {df_target}"
+        drain_part = loc.assemble_effect(FUNC_TYPE_NO_BUFF["lossNp"].template, target=df_target, val=val_str)
     elif df_type in FUNC_TYPE_NO_BUFF:
         entry = FUNC_TYPE_NO_BUFF[df_type]
         if entry.divisor == 0:
-            drain_part = f"{entry.template} {df_target}"
+            drain_part = loc.assemble_effect(entry.template, target=df_target)
         else:
-            val0 = df_vals0.get("Value", 0)
-            val9 = df_vals9.get("Value", 0)
-            val_str = fmt_val_range(val0, val9, entry.divisor, entry.is_pct)
-            drain_part = f"{entry.template.format(val=val_str)} {df_target}"
+            val_str = fmt_val_range(df_vals0.get("Value", 0), df_vals9.get("Value", 0), entry.divisor, entry.is_pct)
+            drain_part = loc.assemble_effect(entry.template, target=df_target, val=val_str)
     elif df_type:
-        drain_part = f"Decrease Charge {df_target}"
+        drain_part = loc.assemble_effect(FUNC_TYPE_NO_BUFF["delayNpturn"].template, target=df_target)
     else:
         drain_part = ""
 
     np_v0 = df_vals0.get("Value2") if "Value2" in df_vals0 else (core.val0 if core.val0 is not None else df_vals0.get("Value"))
     np_v9 = df_vals9.get("Value2") if "Value2" in df_vals9 else (core.val9 if core.val9 is not None else df_vals9.get("Value"))
     np_val_str = fmt_val_range(np_v0, np_v9, 100, True)
-    gain_part = f"Increase NP Gauge by {np_val_str}{core.cond_str} corresponding to the amount decreased {core.target}"
+    gain_part = loc.phrase(
+        "increase_np_corresponding",
+        val=np_val_str,
+        cond_str=core.cond_str,
+        target=core.target_for("of"),
+    )
 
     if drain_part:
-        return f"{drain_part} and {gain_part}"
+        return loc.phrase("join_clauses_and", first=drain_part, second=gain_part)
     return gain_part
 
 
 def _handle_gain_np_criticalstar_sum(core):
     """Handle the gainNpCriticalstarSum func type."""
+    loc = get_active_locale()
     v0, v9 = core.sv0.get("Value", 0) / 100, core.sv9.get("Value", 0) / 100
     val_str = f"{v0:g}-{v9:g}%" if v0 != v9 else f"{v0:g}%"
     max_stars = core.sv0.get("Value2", 50)
-    return f"Consume up to {max_stars} Critical Stars to Increase NP Gauge by {val_str} per Critical Star consumed{core.cond_str} {core.target}"
+    return loc.phrase(
+        "consume_stars_gain_np",
+        max_stars=max_stars,
+        val=val_str,
+        cond_str=core.cond_str,
+        target=core.target_for("of"),
+    )
+
+
+def _handle_damage_np_counter(core):
+    """Handle damageNpCounter (Angra Mainiiu Verg Avesta reflection inner skill 930004)."""
+    loc = get_active_locale()
+    m0 = (core.val0 or 0) / 1000
+    m9 = (core.val9 or 0) / 1000
+    mult_str = f"{_fmt_mult(m0)}-{_fmt_mult(m9)}" if m0 != m9 else _fmt_mult(m0)
+    return loc.phrase(
+        "reflect_damage_inner",
+        mult=mult_str,
+        dmg_target=loc.target(core.target_type, role="inflict_to", invert=core.invert),
+    )
 
 
 def _handle_func_type_no_buff(core):
@@ -2304,26 +2983,41 @@ def _handle_func_type_no_buff(core):
         and core.sv0.get("ParamAddValue") is None
     ):
         return None
+    if core.func_type == "damageNpCounter":
+        return _handle_damage_np_counter(core)
+
+    loc = get_active_locale()
     entry = FUNC_TYPE_NO_BUFF[core.func_type]
     template, divisor, is_pct = entry.template, entry.divisor, entry.is_pct
     if core.func_type == "forceInstantDeath" and any(
         t.get("id") == 3139
         for t in (core.fn.get("script") or {}).get("funcIndividuality", [])
     ):
-        template = "Apply Death <Ignore Guts>"
+        template = f"{template} {loc.scaling_note('note_ignore_guts')}"
     use_rate = entry.use_rate
-    invert = bool(core.ctx and core.ctx.invert_perspective)
-    demerit_suffix = " [Demerit]" if is_demerit(core.fn, invert_perspective=invert) else ""
+    demerit_suffix = " [Demerit]" if is_demerit(core.fn, invert_perspective=core.invert) else ""
+    role = get_func_target_role(core.func_type)
+    target = "" if core.func_type in {"cardReset", "lossStar"} else core.target_for(role)
+
     if core.func_type == "shortenSkill":
         val_str = fmt_val_range(core.val0, core.val9, 1, False)
         v2 = core.sv0.get("Value2")
-        slot_str = f" for Skill {v2}" if v2 else ""
-        return f"Reduce Skill Cooldown by {val_str}{slot_str}{core.cond_str} {core.target}{core.on_field_str}{demerit_suffix}"
+        slot_str = loc.phrase("for_skill_slot", n=v2) if v2 else ""
+        return loc.assemble_effect(
+            loc.phrase("shorten_skill_tmpl", slot_str=slot_str),
+            target=target,
+            val=val_str,
+            cond=core.cond_str,
+            on_field=core.on_field_str,
+            demerit=demerit_suffix,
+        )
     if divisor == 0:
-        return (
-            f"{template}{core.cond_str}"
-            if core.func_type in {"cardReset", "lossStar"}
-            else f"{template}{core.cond_str} {core.target}{core.on_field_str}{demerit_suffix}"
+        return loc.assemble_effect(
+            template,
+            target=target,
+            cond=core.cond_str,
+            on_field=core.on_field_str,
+            demerit=demerit_suffix,
         )
     val_str = fmt_val_range(
         core.sv0.get("Rate") if use_rate else core.val0,
@@ -2331,7 +3025,14 @@ def _handle_func_type_no_buff(core):
         divisor,
         is_pct,
     )
-    return f"{template.format(val=val_str)}{core.cond_str} {core.target}{core.on_field_str}{demerit_suffix}"
+    return loc.assemble_effect(
+        template,
+        target=target,
+        val=val_str,
+        cond=core.cond_str,
+        on_field=core.on_field_str,
+        demerit=demerit_suffix,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -2344,20 +3045,34 @@ def _fmt_function_core(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
     if core is None:
         return None
 
+    loc = get_active_locale()
     if core.func_type == "displayBuffstring" and "CheckOverChargeStageRange" in core.sv0:
-        svt_id = (core.ctx.svt_data or {}).get("id") if core.ctx else None
-        bp_id = core.sv0.get("BattlePointId") or (3300200 if core.fn.get("funcId") == 21839 else svt_id)
-        if bp_id not in BATTLE_POINT_NAMES:
-            return None
-        gauge_name = BATTLE_POINT_NAMES[bp_id][0]
-        target_str = f" {core.target}" if core.target else ""
-        oc_note = get_active_locale().scaling_note("note_oc")
-        return f"Increase {gauge_name} by 0-20 {oc_note}{target_str}"
+        # Derive OC BattlePoint gain directly from servant's treasureDeviceBeforeFunction inner skill
+        svt_data = core.ctx.svt_data if core.ctx else None
+        if svt_data and core.ctx and core.ctx.fetch_inner_skill:
+            for psk in svt_data.get("classPassive", []):
+                for pfn in psk.get("functions", []):
+                    pb = pfn.get("buffs") or []
+                    if pb and pb[0].get("type") == "treasureDeviceBeforeFunction":
+                        in_id = (pfn.get("svals") or [{}])[0].get("Value")
+                        in_sk = core.ctx.fetch_inner_skill(in_id) if in_id else None
+                        if in_sk:
+                            collapsed = _try_collapse_oc_battle_points(in_sk.get("functions", []))
+                            if collapsed:
+                                return collapsed
+        return None
+
     if core.func_type == "addStateShortUserEquipSkillAvailable":
         val_str = fmt_val_range(core.val0, core.val9, 10, True)
         max_count = core.sv0.get("ParamAddMaxCount")
-        max_str = f" (Max {max_count})" if max_count else ""
-        return f"Increase NP Strength by {val_str} per Master Skill drained{max_str}{core.cond_str} {core.target}"
+        max_str = loc.phrase("max_paren", n=max_count) if max_count else ""
+        return loc.assemble_effect(
+            loc.phrase("np_str_per_master_skill_tmpl"),
+            target=core.target_for("of"),
+            val=val_str,
+            extra_after_val=max_str,
+            cond=core.cond_str,
+        )
     if core.func_type == "gainStar":
         return _handle_gain_star(core)
     if core.func_type == "gainMultiplyNp":
@@ -2371,7 +3086,7 @@ def _fmt_function_core(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
     if buffs:
         buff = buffs[0]
         if buff["type"] in TRIGGER_INFO:
-            return fmt_trigger_function(core.fn, core.svals, ctx=core.ctx)
+            return fmt_trigger_function(core.fn, [core.sv0, core.sv9], ctx=core.ctx)
         if buff["type"] == "delayFunction":
             if core.sv0.get("ActSelectIndex") is not None:
                 return None
@@ -2441,7 +3156,12 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
     if bp_phase_ranges:
         bp_id = bp_phase_ranges[0].get("battlePointId") or ((ctx.svt_data or {}).get("id") if ctx else None)
         level_name = BATTLE_POINT_NAMES.get(
-            bp_id, ("Battle Point Gauge", "Battle Point Gauge", "Battle Point Level")
+            bp_id,
+            (
+                loc.phrase("battle_point_gauge_fallback"),
+                loc.phrase("battle_point_gauge_fallback"),
+                loc.phrase("battle_point_level_fallback"),
+            ),
         )[2]
         rng = (bp_phase_ranges[0].get("range") or [""])[0]
         if rng.endswith("<=") and rng[:-2].isdigit():
@@ -2463,11 +3183,9 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
             fn.get("funcType", "") == "instantDeath"
             or buff_type in _RATE_PREFIX_EXEMPT_BUFFS
         ):
-            abs_rate0 = abs(rate0)
-            abs_rate9 = abs(rate9)
             result = loc.phrase(
                 "chance_to",
-                rate=fmt_val_range(abs_rate0, abs_rate9, 10, False),
+                rate=fmt_val_range(abs(rate0), abs(rate9), 10, False),
                 result=result,
             )
     elif (
@@ -2492,7 +3210,8 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
                 lowered = (
                     result[0].lower() + result[1:]
                     if (
-                        result
+                        loc.target_order == "after_cond"
+                        and result
                         and result[0].isalpha()
                         and not (len(result) > 1 and result[1].isupper())
                     )
@@ -2503,21 +3222,15 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
     if tvals and not (
         buff_type in ("guts", "gutsRatio") and _guts_mutual_exclusion(fn)
     ):
-        if fn.get("funcTargetType", "") in (
-            "self",
-            "selfOnly",
-        ):
+        if fn.get("funcTargetType", "") in ("self", "selfOnly"):
             traits = []
             for t in tvals:
-                prefix = "not " if t.get("negative") else ""
                 label = TRAIT_ID_LABELS.get(t["id"], fmt_trait_name(t))
-                traits.append(f"{prefix}[{label}]")
-
-            or_word = loc.phrase("conj_or")
-            if len(traits) > 2:
-                joined = ", ".join(traits[:-1]) + f" {or_word} {traits[-1]}"
-            else:
-                joined = f" {or_word} ".join(traits)
+                if t.get("negative"):
+                    traits.append(f"[{loc.phrase('not_trait', name=label)}]")
+                else:
+                    traits.append(f"[{label}]")
+            joined = _join_or(traits)
             result = loc.phrase("if_cond", cond=joined, result=result)
     return result
 
@@ -2526,9 +3239,7 @@ def fmt_function_stacked(fn, count, ctx=None) -> str | None:
     svals = fn.get("svals") or [{}]
     sv0, sv9 = svals[0], svals[-1]
     buff = (fn.get("buffs") or [{}])[0]
-    target = TARGET_LABELS.get(
-        fn.get("funcTargetType", ""), fn.get("funcTargetType", "")
-    )
+    loc = get_active_locale()
     cond_str = fmt_condition(sv0.get("Turn", -1), sv0.get("Count", -1))
     cond_str = f" {cond_str}" if cond_str else ""
     if (
@@ -2539,19 +3250,37 @@ def fmt_function_stacked(fn, count, ctx=None) -> str | None:
         state_name = TRAIT_ID_LABELS.get(
             buff["vals"][0]["id"], fmt_trait_name(buff["vals"][0])
         )
-        traits = (
-            " with " if buff.get("script", {}).get("checkIndvType") == 1 else " and "
-        ).join(fmt_trait_name(t) for t in buff["ckOpIndv"])
+        sep = f" {loc.phrase('conj_with')} " if buff.get("script", {}).get("checkIndvType") == 1 else f" {loc.phrase('conj_and')} "
+        traits = sep.join(fmt_trait_name(t) for t in buff["ckOpIndv"])
         tok = _buff_icon_token(buff)
         icon_part = f" {tok}" if tok else ""
-        return f"Apply {count} [{state_name}]{icon_part}<Decrease {traits} Resist by {fmt_val_range(sv0.get('Value', 0), sv9.get('Value', 0), 10, True)}>{cond_str} {target}"
+        val_str = fmt_val_range(sv0.get("Value", 0), sv9.get("Value", 0), 10, True)
+        target = loc.target(fn.get("funcTargetType", ""), role="apply")
+        return loc.phrase(
+            "apply_stacked_down_tolerance",
+            count=count,
+            state=state_name,
+            icon_part=icon_part,
+            traits=traits,
+            val=val_str,
+            cond_str=cond_str,
+            target=target,
+        )
+    if count > 1 and buff.get("type") == "addIndividuality":
+        label = _extract_add_individuality_label(fn)
+        if label:
+            tok = _buff_icon_token(buff)
+            target = loc.target(fn.get("funcTargetType", ""), role="apply")
+            base_stacked = loc.assemble_effect(
+                loc.phrase("apply_counted_trait", count=count, label=label),
+                icon=tok,
+                target=target,
+                cond=cond_str,
+            )
+            return base_stacked
     base_res = fmt_function(fn, ctx=ctx)
     if not base_res:
         return None
     if count > 1:
-        if base_res.startswith("Apply "):
-            return f"Apply {count} " + base_res[len("Apply ") :]
-        if ", Apply " in base_res:
-            return base_res.replace(", Apply ", f", Apply {count} ", 1)
-        return f"{base_res} (x{count})"
+        return loc.phrase("stacked_times", effect=base_res, count=count)
     return base_res

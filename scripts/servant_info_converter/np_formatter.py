@@ -1,10 +1,7 @@
-import re
-
 from .effect_map import (
     BATTLE_POINT_NAMES,
     CLASS_TRAIT_IDS,
     NP_TYPE_MAP,
-    TARGET_LABELS,
     TRAIT_ID_LABELS,
 )
 from .utils import (
@@ -17,7 +14,7 @@ from .utils import (
     fmt_quest_field_target,
     is_demerit,
     apply_tvals_target,
-    group_and_label_items,
+    group_items_with_meta,
     is_mash,
     fold_chained_functions,
     append_chained_roll_tag,
@@ -59,25 +56,32 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
     func_type = fn.get("funcType", "")
     target_type = fn.get("funcTargetType", "")
     svals = fn.get("svals", [])
-    if func_type == "moveToLastSubmember":
-        return "Retreat to the sub-member slot <cannot retreat if there is only 1 allied Servant on the field>"
-    target = TARGET_LABELS.get(target_type, target_type)
-    tvals = fn.get("functvals", [])
-    if tvals:
-        target = apply_tvals_target(target, tvals)
-    np_buffs = fn.get("buffs", [])
-    target = fmt_quest_field_target(fn, target)
-    quest_fields = fn.get("funcquestTvals", [])
-    if not quest_fields and np_buffs:
-        indv = np_buffs[0].get("script", {}).get("INDIVIDUALITIE")
-        if indv and indv.get("id") not in INDIVIDUALITIE_IGNORE:
-            target = f"only when on a [{fmt_trait_name(indv)}] field {target}"
     loc = get_active_locale()
+    if func_type == "moveToLastSubmember":
+        return loc.phrase("retreat_submember")
+
+    def _np_target(role: str) -> str:
+        t = loc.target(target_type, role=role)
+        tvals = fn.get("functvals", [])
+        if tvals:
+            t = apply_tvals_target(t, tvals, target_type=target_type)
+        np_buffs = fn.get("buffs", [])
+        t = fmt_quest_field_target(fn, t)
+        quest_fields = fn.get("funcquestTvals", [])
+        if not quest_fields and np_buffs:
+            indv = np_buffs[0].get("script", {}).get("INDIVIDUALITIE")
+            if indv and indv.get("id") not in INDIVIDUALITIE_IGNORE:
+                t = loc.phrase("only_when_field", traits=f"[{fmt_trait_name(indv)}]", target=t)
+        return t
+
+    target_of = _np_target("of")
+    target_apply = _np_target("apply")
+    target_inflict = _np_target("inflict")
     dmg_target = {
         "enemyAll": loc.phrase("np_dmg_target_all"),
         "enemyOne": loc.phrase("np_dmg_target_one"),
         "enemy": loc.phrase("np_dmg_target_one"),
-    }.get(target_type, target)
+    }.get(target_type, target_inflict)
     damage_word = loc.phrase("np_damage_heavy" if target_type == "enemyAll" else "np_damage_significant")
     sv0 = svals[0] if svals else {}
     sv_np5 = svals[-1] if svals else {}
@@ -90,7 +94,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 "np_gain_np_oc",
                 val=f"{val_oc1}-{val_oc5}",
                 note=loc.scaling_note("note_oc"),
-                target=target,
+                target=target_of,
                 demerit=" [Demerit]" if is_demerit(fn) else "",
             )
 
@@ -102,7 +106,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 "np_restore_hp_oc",
                 val=f"{val_oc1}-{val_oc5}",
                 note=loc.scaling_note("note_oc"),
-                target=target,
+                target=target_of,
             )
 
     if func_type == "instantDeath":
@@ -113,7 +117,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 "np_instant_death_oc",
                 val=f"{rate_oc1}-{rate_oc5}",
                 note=loc.scaling_note("note_oc"),
-                target=target,
+                target=target_inflict,
             )
     if func_type == "gainStar":
         sv_oc5 = oc_last(fn, svals)
@@ -134,15 +138,14 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 val=f"{val_oc1}-{val_oc5}",
                 slot_str=slot_str,
                 note=loc.scaling_note("note_cd_oc"),
-                target=target,
+                target=target_of,
                 demerit=demerit,
             )
     if func_type == "subState" and fn.get("traitVals"):
         v2_0 = sv0.get("Value2")
         v2_5 = sv_np5.get("Value2")
-        count_prefix = (
-            f"{fmt_val_range(v2_0, v2_5, 1, False)} " if v2_0 and v2_0 > 0 else ""
-        )
+        has_count = bool(v2_0 and v2_0 > 0)
+        count_str = fmt_val_range(v2_0, v2_5, 1, False) if has_count else ""
         is_singular = bool(v2_0 == 1 and (not v2_5 or v2_5 == 1))
         trait_labels = []
         for t in fn["traitVals"]:
@@ -152,11 +155,20 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 is_singular,
             )
             trait_labels.append(label)
+        joined = ", ".join(trait_labels)
+        if has_count:
+            return loc.phrase(
+                "remove_state_counted",
+                count=count_str,
+                labels=joined,
+                cond_str="",
+                target=target_of,
+            )
         return loc.phrase(
             "np_remove_state",
-            count_prefix=count_prefix,
-            labels=", ".join(trait_labels),
-            target=target,
+            count_prefix="",
+            labels=joined,
+            target=target_of,
         )
     if func_type in DAMAGE_FUNC_TYPES:
         val_np1, val_np5 = sv0.get("Value", 0) // 10, sv_np5.get("Value", 0) // 10
@@ -253,17 +265,11 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                             other_str = f" {with_word} ".join(
                                 TRAIT_ID_LABELS.get(t, f"{t}:Unknown") for t in other
                             )
-                            trait = (
-                                f"เซอร์แวนต์คลาส {cls_name} {with_word} {other_str}"
-                                if loc.lang == "th"
-                                else f"{cls_name}-class Servant with {other_str}"
+                            trait = loc.phrase(
+                                "np_class_servant_with", cls=cls_name, other=other_str
                             )
                         else:
-                            trait = (
-                                f"เซอร์แวนต์คลาส {cls_name}"
-                                if loc.lang == "th"
-                                else f"{cls_name}-class Servant"
-                            )
+                            trait = loc.phrase("np_class_servant", cls=cls_name)
                     else:
                         with_word = loc.phrase("conj_with")
                         trait = f" {with_word} ".join(
@@ -304,7 +310,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                     )
                     trait_icon = _trait_icon_part(trait_id)
             elif func_type == "damageNpRare":
-                trait = "ความหายากต่ำ" if loc.lang == "th" else "Low Rarity"
+                trait = loc.phrase("np_low_rarity")
             elif func_type in ("damageNpHpratioLow", "damageNpHpratioHigh", "damageNpBattlePointPhase"):
                 trait = ""
             else:
@@ -338,14 +344,11 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
             )
             else ""
         )
-        if target.startswith("for "):
-            bare_target = target[4:]
-        elif target.startswith("of "):
-            bare_target = target[3:]
-        elif target.startswith(("ให้", "ของ", "ใส่")):
-            bare_target = target[3:]
-        else:
-            bare_target = target
+        bare_target = target_inflict
+        for prefix in loc.section("target_bare_prefixes").values():
+            if prefix and bare_target.startswith(prefix):
+                bare_target = bare_target[len(prefix) :]
+                break
         return loc.phrase(
             "np_force_death",
             ignore_guts=ignore_guts,
@@ -368,7 +371,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
             trait=trait_name,
             icon_part=icon_part,
             cond_part=" " + cond if cond else "",
-            target=target,
+            target=target_apply,
         )
     if svals:
         sv_oc5 = oc_last(fn, svals)
@@ -421,9 +424,7 @@ def _extract_single_np_data(np_data, ctx=None) -> dict:
     fx_lines = []
     star_higher = np_data.get("script", {}).get("STAR_HIGHER")
     if star_higher:
-        fx_lines.append(
-            f"<Usable only when there are more than {star_higher[0]} Critical Stars>"
-        )
+        fx_lines.append(loc.phrase("np_usable_star_higher", val=star_higher[0]))
     np_individuality_trait = None
     for fn in functions:
         if fn.get("buffs", []) and fn["buffs"][0].get("type") == "addIndividuality":
@@ -449,7 +450,11 @@ def _extract_single_np_data(np_data, ctx=None) -> dict:
             while j < len(rendered) and rendered[j] == rendered[i]:
                 j += 1
             dup_count = j - i
-            fx_lines.append(f"{rendered[i]} (x{dup_count})" if dup_count > 1 else rendered[i])
+            fx_lines.append(
+                loc.phrase("stacked_times", effect=rendered[i], count=dup_count)
+                if dup_count > 1
+                else rendered[i]
+            )
             i = j
 
     if any((fn.get("svals") or [{}])[0].get("ActSet") is not None for fn in functions):
@@ -490,11 +495,23 @@ def _fmt_single_np(np_data, label="Noble Phantasm", ctx=None) -> list:
 
 
 def _get_np_tier_from_title(title: str) -> int:
-    m = re.search(r"\[(\d+)(?:st|nd|rd|th)\s+Strengthen\]", title, re.IGNORECASE)
-    if m:
-        return int(m.group(1))
-    if "[Strengthen]" in title or "Strengthen]" in title:
-        return 1
+    """Parse strengthen tier from a title string without regex."""
+    pos = title.find("[")
+    while pos != -1:
+        end = title.find("]", pos + 1)
+        if end == -1:
+            break
+        inner = title[pos + 1 : end].strip()
+        lower = inner.lower()
+        if lower == "strengthen":
+            return 1
+        if lower.endswith(" strengthen"):
+            prefix = lower[: -len(" strengthen")].strip()
+            digits = "".join(ch for ch in prefix if ch.isdigit())
+            if digits:
+                return int(digits)
+            return 1
+        pos = title.find("[", end + 1)
     return 0
 
 
@@ -710,7 +727,7 @@ def format_np_structured(
         return _fmt_mash_noble_phantasms_structured(nps, svt_id, ctx=ctx)
 
     nps = _normalize_noble_phantasms(nps)
-    items = group_and_label_items(nps, svt_id, "Noble Phantasm", include_num=False)
+    items = group_items_with_meta(nps, svt_id, "Noble Phantasm", include_num=False)
 
     has_diff_trans = False
     if transform_nps:
@@ -727,13 +744,14 @@ def format_np_structured(
         sub_groups = []
         curr_group = []
         curr_key = None
-        for np_data, label in items:
+        for entry in items:
+            np_data = entry[0]
             key = np_data.get("strengthStatus", 0)
             if curr_key is not None and key != curr_key:
                 sub_groups.append((curr_key, curr_group))
                 curr_group = []
             curr_key = key
-            curr_group.append((np_data, label))
+            curr_group.append(entry)
         if curr_group:
             sub_groups.append((curr_key, curr_group))
 
@@ -747,17 +765,16 @@ def format_np_structured(
         }
 
         for ss, grp in sub_groups:
-            label0 = grp[0][1]
-            tier = _get_np_tier_from_title(label0)
+            tier = grp[0][2]
+            stag = grp[0][3]
 
-            non_empty = [pair for pair in grp if pair[0].get("functions")]
+            non_empty = [entry for entry in grp if entry[0].get("functions")]
             if non_empty:
                 grp = non_empty
 
             extracted = []
-            for np_data, label in grp:
-                asc_match = re.search(r"\[(.* Ascension)\]", label)
-                asc_str = asc_match.group(1) if asc_match else None
+            for np_data, label, _t, _st, asc_label in grp:
+                asc_str = asc_label or None
                 info = _extract_single_np_data(np_data, ctx=ctx)
                 extracted.append((np_data, label, asc_str, info))
 
@@ -777,14 +794,7 @@ def format_np_structured(
                     deduped = [_pick_preferred_np(deduped)]
 
             if len(deduped) > 1:
-                tag = ""
-                if " [Strengthen]" in label0:
-                    tag = " [Strengthen]"
-                elif " Strengthen]" in label0:
-                    m = re.search(r"(\[\d+.*?Strengthen\])", label0)
-                    if m:
-                        tag = f" {m.group(1)}"
-                header = f"Noble Phantasm{tag}"
+                header = f"Noble Phantasm{stag}"
 
                 grp_nps = [d for d, _, _, _ in deduped]
                 variant_labels = _resolve_np_variant_labels(grp_nps)
@@ -811,7 +821,12 @@ def format_np_structured(
                 }
             else:
                 np_data, label, asc_str, info = deduped[0]
-                raw_title = re.sub(r"\s+\[[^\]]*Ascension\]$", "", label) if asc_str else label
+                asc_suffix = f" [{asc_str}]" if asc_str else ""
+                raw_title = (
+                    label[: -len(asc_suffix)]
+                    if asc_suffix and label.endswith(asc_suffix)
+                    else label
+                )
                 clean_title = (
                     f"Noble Phantasm ({info['name']})" if info["name"] else "Noble Phantasm"
                 )
@@ -840,7 +855,7 @@ def format_np_structured(
     trans_name = TRAIT_ID_LABELS.get(transform_svt_id, "Form 2")
 
     trans_items = (
-        group_and_label_items(
+        group_items_with_meta(
             transform_nps, transform_svt_id, "Noble Phantasm", include_num=False
         )
         if transform_nps
@@ -848,9 +863,9 @@ def format_np_structured(
     )
     base_np_ids = {np_data.get("id") for np_data in nps}
     trans_nps_diff = [
-        (np_data, label)
-        for np_data, label in trans_items
-        if np_data.get("id") not in base_np_ids and np_data.get("functions")
+        (entry[0], entry[1])
+        for entry in trans_items
+        if entry[0].get("id") not in base_np_ids and entry[0].get("functions")
     ]
 
     slot_obj = {
@@ -862,10 +877,8 @@ def format_np_structured(
         "activeTier": 0,
     }
 
-    for idx, (np_data, label) in enumerate(items):
-        tag = label[label.find("[") :] if "[" in label else ""
-        header = f"Noble Phantasm{' ' if tag else ''}{tag}"
-        tier = _get_np_tier_from_title(header)
+    for idx, (np_data, label, tier, stag, _asc) in enumerate(items):
+        header = f"Noble Phantasm{stag}"
 
         info0 = _extract_single_np_data(np_data, ctx=ctx)
         forms = [

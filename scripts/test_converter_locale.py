@@ -208,28 +208,9 @@ class ConverterLocaleTests(unittest.TestCase):
         self.assertEqual(v0["forms"][0]["options"][0]["name"], "เรย์พรูฟ คิริเอไลท์")
         self.assertEqual(v0["forms"][0]["options"][0]["effects"][0], "ลบบัฟ")
 
-        from scripts.servant_info_converter.locale import postprocess_th_effect
         from scripts.servant_info_converter.skill_formatter import _skill_name
         from scripts.servant_info_converter.np_formatter import _extract_single_np_data
 
-        self.assertEqual(
-            postprocess_th_effect("เพิ่มพลังป้องกัน {{icon:bufficon_301}} 15-20% (3 เทิร์น) ให้พันธมิตรทั้งหมด"),
-            "เพิ่มพลังป้องกัน {{icon:bufficon_301}} ของพันธมิตรทั้งหมด 15-20% (3 เทิร์น)",
-        )
-        self.assertEqual(
-            postprocess_th_effect("มอบสถานะอมตะ {{icon:bufficon_311}} (1 เทิร์น) ให้พันธมิตรหนึ่งคน"),
-            "มอบสถานะอมตะ {{icon:bufficon_311}} ให้พันธมิตรหนึ่งคน (1 เทิร์น)",
-        )
-        self.assertEqual(
-            postprocess_th_effect(
-                "มอบสถานะ {{icon:bufficon_331}} \"ได้รับดาวคริติคอล 5-10 ดวง\" (3 เทิร์น) ให้ตนเอง"
-            ),
-            "มอบสถานะ {{icon:bufficon_331}} \"ได้รับดาวคริติคอล 5-10 ดวง\" ให้ตนเอง (3 เทิร์น)",
-        )
-        self.assertEqual(
-            postprocess_th_effect("โจมตีอย่างรุนแรง 400-600% <<ผลเพิ่มขึ้นตามเลเวล>> ใส่ศัตรูทั้งหมด"),
-            "โจมตีอย่างรุนแรง 400-600% <<ผลเพิ่มขึ้นตามเลเวล>> ใส่ศัตรูทั้งหมด",
-        )
         self.assertEqual(_skill_name({"name": "", "originalName": "カリスマ B"}), "カリスマ B")
         self.assertEqual(_skill_name({"name": "Charisma B", "originalName": "カリスマ B"}), "Charisma B")
         np_info = _extract_single_np_data(
@@ -285,66 +266,77 @@ class ConverterLocaleTests(unittest.TestCase):
         self.assertEqual(synced, {"a": "หนึ่ง", "b": ""})
         self.assertEqual(i18n_tool._merge_pair("Hello", {"en": "Old", "th": "สวัสดี"}, "th"), {"en": "Hello", "th": "สวัสดี"})
 
-    def test_postprocess_th_effect_edge_cases(self):
-        from scripts.servant_info_converter.locale import postprocess_th_effect
+    def test_native_th_grammar_and_zero_regex(self):
+        from pathlib import Path
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import fmt_function
         from scripts.servant_info_converter.utils import apply_card_prefix
 
-        # Preserve Select N Options wire header and protect leading [Option] prefixes
-        self.assertEqual(
-            postprocess_th_effect("Select 2 Options ([สวรรค์ (เสริมพลัง Arts)] / [นรก (เสริมพลัง Buster)])"),
-            "Select 2 Options ([สวรรค์ (เสริมพลัง Arts)] / [นรก (เสริมพลัง Buster)])",
-        )
-        self.assertEqual(
-            postprocess_th_effect("[สวรรค์ (เสริมพลัง Arts)] เปลี่ยนสนามเป็น [สวรรค์] {{icon:bufficon_416}} (5 เทิร์น) ให้ตนเอง"),
-            "[สวรรค์ (เสริมพลัง Arts)] เปลี่ยนสนามเป็น [สวรรค์] {{icon:bufficon_416}} ของตนเอง (5 เทิร์น)",
-        )
-        self.assertEqual(
-            postprocess_th_effect("[กัทส์ (ฟื้นฟู HP 50%)] มอบสถานะกัทส์ {{icon:bufficon_304}} 50% (1 ครั้ง, 6 เทิร์น) ให้ตนเอง"),
-            "[กัทส์ (ฟื้นฟู HP 50%)] มอบสถานะกัทส์ {{icon:bufficon_304}} ให้ตนเอง 50% (1 ครั้ง, 6 เทิร์น)",
-        )
-        # Condition/delay prefixes, non-duration parens, and ranges never swallow target
-        self.assertEqual(
-            postprocess_th_effect("เมื่อมีดาวคริติคอล 10 ดวงขึ้นไป เพิ่มพลังโจมตี {{icon:bufficon_300}} 20% (3 เทิร์น) ให้ตนเอง"),
-            "เมื่อมีดาวคริติคอล 10 ดวงขึ้นไป เพิ่มพลังโจมตี {{icon:bufficon_300}} ของตนเอง 20% (3 เทิร์น)",
-        )
-        self.assertEqual(
-            postprocess_th_effect('หลังผ่านไป 1 เทิร์น {{icon:bufficon_331}} "เพิ่มความแรงโฮกุ {{icon:bufficon_310}} 20% (1 เทิร์น) ให้ตนเอง" (1 เทิร์น) ให้ตนเอง'),
-            'หลังผ่านไป 1 เทิร์น {{icon:bufficon_331}} "เพิ่มความแรงโฮกุ {{icon:bufficon_310}} ของตนเอง 20% (1 เทิร์น)" ให้ตนเอง (1 เทิร์น)',
-        )
-        self.assertEqual(
-            postprocess_th_effect("เพิ่มพลังโจมตี {{icon:bufficon_300}} 0 to 30-50% <effect increases when HP is low> (3 เทิร์น) ให้ตนเอง"),
-            "เพิ่มพลังโจมตี {{icon:bufficon_300}} ของตนเอง 0 ถึง 30-50% <ผลเพิ่มขึ้นเมื่อ HP ต่ำ> (3 เทิร์น)",
-        )
-        self.assertEqual(
-            postprocess_th_effect("Gain advantage against (Caster) class {{icon:bufficon_520}} (3 เทิร์น) ให้ตนเอง"),
-            "ได้รับความได้เปรียบคลาสต่อ (Caster) {{icon:bufficon_520}} ของตนเอง (3 เทิร์น)",
-        )
-        # Dual-clause NP & HP drain preserve each clause's own target
-        self.assertEqual(
-            postprocess_th_effect(
-                "Decrease NP Gauge by 20-30% ให้พันธมิตรทั้งหมดยกเว้นตนเอง and Increase NP Gauge by 20-30% corresponding to the amount decreased ให้ตนเอง"
-            ),
-            "ลด NP ของพันธมิตรทั้งหมดยกเว้นตนเอง 20-30% และเพิ่ม NP ของตนเอง 20-30% ตามจำนวนที่ลดลง",
-        )
-        self.assertEqual(
-            postprocess_th_effect(
-                "Decrease HP by 2000-3000 ใส่ศัตรูหนึ่งตัว and Restore HP by 2000-3000 corresponding to the amount decreased ให้ตนเอง"
-            ),
-            "ลด HP ของศัตรูหนึ่งตัว 2000-3000 หน่วย และฟื้นฟู HP ของตนเอง 2000-3000 หน่วย ตามจำนวนที่ลดลง",
-        )
-        # [Demerit] stays at line end; inner DoTs keep หน่วย without backtracking corruption
-        self.assertEqual(
-            postprocess_th_effect("ลดความแรงโฮกุ {{icon:bufficon_508}} 50% (1 เทิร์น) ให้พันธมิตรทั้งหมดยกเว้นตนเอง [Demerit]"),
-            "ลดความแรงโฮกุ {{icon:bufficon_508}} ของพันธมิตรทั้งหมดยกเว้นตนเอง 50% (1 เทิร์น) [Demerit]",
-        )
-        self.assertEqual(
-            postprocess_th_effect(
-                'มอบสถานะ {{icon:bufficon_528}} "Inflict พิษ {{icon:bufficon_500}} by 300-500 (3 turns) ใส่ศัตรูหนึ่งตัว" หลังโจมตี (3 เทิร์น) ให้ตนเอง'
-            ),
-            'มอบสถานะ {{icon:bufficon_528}} "ใส่สถานะพิษ {{icon:bufficon_500}} ใส่ศัตรูหนึ่งตัว 300-500 หน่วย (3 เทิร์น)" หลังโจมตี ให้ตนเอง (3 เทิร์น)',
-        )
-        # Thai card/trait prefixes in apply_card_prefix
+        # Guarantee zero regex usage across the entire converter package
+        conv_dir = Path(__file__).resolve().parent / "servant_info_converter"
+        for py_file in sorted(conv_dir.glob("*.py")):
+            src = py_file.read_text(encoding="utf-8")
+            self.assertNotIn("import re", src, f"Regex import found in {py_file.name}")
+
         with use_locale("th"):
+            # Stat buff -> ของ + target before value
+            self.assertEqual(
+                fmt_function({
+                    "funcId": 1, "funcType": "addState", "funcTargetType": "ptAll",
+                    "buffs": [{"id": 146, "type": "upDefence", "icon": "https://x/bufficon_301.png"}],
+                    "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 150}, {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 200}],
+                }),
+                "เพิ่มพลังป้องกัน {{icon:bufficon_301}} ของพันธมิตรทั้งหมด 15-20% (3 เทิร์น)",
+            )
+            # Apply state -> ให้ + target before duration
+            self.assertEqual(
+                fmt_function({
+                    "funcId": 2, "funcType": "addState", "funcTargetType": "ptOne",
+                    "buffs": [{"id": 155, "type": "invincible", "icon": "https://x/bufficon_311.png"}],
+                    "svals": [{"Rate": 1000, "Turn": 1, "Count": -1}],
+                }),
+                "มอบสถานะอมตะ {{icon:bufficon_311}} ให้พันธมิตรหนึ่งคน (1 เทิร์น)",
+            )
+            # Inflict debuff -> ใส่ + unit หน่วย
+            self.assertEqual(
+                fmt_function({
+                    "funcId": 3, "funcType": "addState", "funcTargetType": "enemy",
+                    "buffs": [{"id": 124, "type": "reduceHp", "name": "Poison", "icon": "https://x/bufficon_500.png", "vals": [{"id": 3011}]}],
+                    "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 300}, {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 500}],
+                }),
+                "ใส่สถานะพิษ {{icon:bufficon_500}} ใส่ศัตรูหนึ่งตัว 300-500 หน่วย (3 เทิร์น)",
+            )
+            # Dual-clause NP drain preserves both targets natively
+            self.assertEqual(
+                fmt_function({
+                    "funcId": 4, "funcType": "gainNpFromTargets", "funcTargetType": "self",
+                    "svals": [
+                        {"Rate": 1000, "Value": 2000, "DependFunc": {"funcType": "lossNp", "funcTargetType": "ptOther"}, "DependFuncVals": {"Value": 2000, "Value2": 2000}},
+                        {"Rate": 1000, "Value": 3000, "DependFunc": {"funcType": "lossNp", "funcTargetType": "ptOther"}, "DependFuncVals": {"Value": 3000, "Value2": 3000}},
+                    ],
+                }),
+                "ลด NP ของพันธมิตรทั้งหมดยกเว้นตนเอง 20-30% และเพิ่ม NP ของตนเอง 20-30% ตามจำนวนที่ลดลง",
+            )
+            # Triggered inner effect + native Thai timing phrase
+            inner_ctx = FetchContext(
+                fetch_inner_skill=lambda sid: {
+                    "id": 999999,
+                    "functions": [{
+                        "funcId": 10, "funcType": "addState", "funcTargetType": "enemy",
+                        "buffs": [{"id": 124, "type": "reduceHp", "name": "Poison", "icon": "https://x/bufficon_500.png", "vals": [{"id": 3011}]}],
+                        "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 300}, {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 500}],
+                    }],
+                } if sid == 999999 else None
+            )
+            self.assertEqual(
+                fmt_function({
+                    "funcId": 5, "funcType": "addState", "funcTargetType": "self",
+                    "buffs": [{"id": 500, "type": "attackAfterFunction", "icon": "https://x/bufficon_528.png"}],
+                    "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 999999, "Value2": 1}, {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 999999, "Value2": 2}],
+                }, ctx=inner_ctx),
+                'มอบสถานะ {{icon:bufficon_528}} "ใส่สถานะพิษ {{icon:bufficon_500}} ใส่ศัตรูหนึ่งตัว 300-500 หน่วย (3 เทิร์น)" หลังโจมตี ให้ตนเอง (3 เทิร์น)',
+            )
+            # Thai card/trait prefixes in apply_card_prefix
             self.assertEqual(
                 apply_card_prefix("upStarweight", "เพิ่มอัตราการดึงดูดดาวคริติคอล {val}", "Buster "),
                 "เพิ่มอัตราการดึงดูดดาวคริติคอลการ์ด Buster {val}",

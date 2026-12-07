@@ -9,6 +9,7 @@ class FetchContext:
         functions=None,
         svt_data=None,
         invert_perspective=False,
+        triggered_actor_target=False,
         locale=None,
     ):
         self.fetch = fetch
@@ -17,9 +18,10 @@ class FetchContext:
         self.functions = functions
         self.svt_data = svt_data
         self.invert_perspective = invert_perspective
+        self.triggered_actor_target = triggered_actor_target
         self.locale = locale
 
-    def with_perspective(self, invert_perspective):
+    def with_perspective(self, invert_perspective, triggered_actor_target=None):
         return FetchContext(
             fetch=self.fetch,
             fetch_inner_skill=self.fetch_inner_skill,
@@ -27,5 +29,10 @@ class FetchContext:
             functions=self.functions,
             svt_data=self.svt_data,
             invert_perspective=invert_perspective,
+            triggered_actor_target=(
+                self.triggered_actor_target
+                if triggered_actor_target is None
+                else triggered_actor_target
+            ),
             locale=self.locale,
         )

@@ -17,7 +17,6 @@ from .locale import (
     apply_servant_override,
     get_active_locale,
     load_servant_override,
-    postprocess_th_payload,
     use_locale,
 )
 from .servant_formatter import _make_lookup, build_formatted_servant
@@ -66,6 +65,9 @@ def build_skill_by_id(
             if not isinstance(sk, dict):
                 continue
             sk_id = sk.get("id")
+            if isinstance(raw_id, str) and ":" in raw_id:
+                skill_by_id[raw_id] = sk
+                continue
             if sk_id is None:
                 try:
                     sk_id = int(raw_id)
@@ -655,8 +657,6 @@ def _build_servant_info_payload_impl(
     if bond_ces:
         payload["bondCEs"] = bond_ces
     loc = get_active_locale()
-    if loc.lang == "th":
-        postprocess_th_payload(payload)
     override = load_servant_override(loc.lang, svt_id)
     if override:
         apply_servant_override(payload, override, lang=loc.lang)

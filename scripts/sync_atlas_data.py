@@ -1545,7 +1545,10 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         print(f"Fetching {total_skills} missing inner trigger skill(s) from Atlas Academy...", flush=True, file=sys.stderr)
 
         def _fetch_one_skill(sid: str):
-            url = f"{API_BASE}/nice/JP/skill/{sid}?lang=en"
+            if sid.startswith("np:"):
+                url = f"{API_BASE}/nice/JP/NP/{sid[3:]}?lang=en"
+            else:
+                url = f"{API_BASE}/nice/JP/skill/{sid}?lang=en"
             try:
                 raw_bytes, _ = fetch_url(url)
                 return sid, json.loads(raw_bytes.decode("utf-8"))

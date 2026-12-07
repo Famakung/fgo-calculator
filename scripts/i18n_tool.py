@@ -99,7 +99,12 @@ def _extract_placeholders(tmpl: str) -> Tuple[Optional[Set[str]], Optional[str]]
         return None, str(exc)
 
 
+_OPTIONAL_LAYOUT_PLACEHOLDERS = {"icon", "target"}
+
+
 def _count_leaf_strings(en_val: Any, cur_val: Any, path_prefix: str, errors: List[str]) -> Tuple[int, int]:
+    if isinstance(en_val, bool):
+        return 0, 0
     if isinstance(en_val, dict):
         done, total = 0, 0
         cur_dict = cur_val if isinstance(cur_val, dict) else {}
@@ -125,7 +130,7 @@ def _count_leaf_strings(en_val: Any, cur_val: Any, path_prefix: str, errors: Lis
             cur_ph, cur_err = _extract_placeholders(cur_val)
             if cur_err:
                 errors.append(f"{path_prefix}: invalid format string ({cur_err})")
-            elif en_err is None and en_ph != cur_ph:
+            elif en_err is None and (en_ph - _OPTIONAL_LAYOUT_PLACEHOLDERS) != (cur_ph - _OPTIONAL_LAYOUT_PLACEHOLDERS):
                 errors.append(
                     f"{path_prefix}: placeholder mismatch (expected {sorted(en_ph)}, got {sorted(cur_ph)})"
                 )

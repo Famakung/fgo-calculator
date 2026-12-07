@@ -19,7 +19,9 @@ FUNC_TYPE_NO_BUFF_SPEC = {'cardReset': (0, False, False),
  'gainHpPer': (10, True, False),
  'gainNp': (100, True, False),
  'gainNpFromTargets': (0, False, False),
+ 'gainNpFromOtherUsedNpValue': (10, True, False),
  'gainNpIndividualSum': (0, False, False),
+ 'damageNpCounter': (0, False, False),
  'instantDeath': (10, False, True),
  'forceInstantDeath': (0, False, False),
  'lossHp': (1, False, False),
@@ -81,6 +83,7 @@ BUFF_TYPE_SPEC = {'multiattack': (1, False, {'special_handler': 'multiattack'}),
  'donotSelectCommandcard': (0, False, {}),
  'donotActCommandtype': (0, False, {}),
  'upCommandall': (10, True, {}),
+ 'downCommandall': (10, True, {}),
  'upDefencecommandall': (10, True, {}),
  'upSpecialdefence': (10, True, {}),
  'upCommandatk': (10, True, {}),
@@ -95,8 +98,7 @@ BUFF_TYPE_SPEC = {'multiattack': (1, False, {'special_handler': 'multiattack'}),
                    {'trait_source': 'ckOpIndv',
                     'brackets': False,
                     'trait_condition': True,
-                    'special_cases': {3004: 'Increase Buff Success Rate when receiving a Buff by '
-                                            '{val}'}}),
+                    'special_case_ids': (3004,)}),
  'donotNoble': (0, False, {}),
  'donotNobleCondMismatch': (0, False, {}),
  'donotReplace': (0, False, {}),
@@ -129,6 +131,7 @@ BUFF_TYPE_SPEC = {'multiattack': (1, False, {'special_handler': 'multiattack'}),
  'addMaxhp': (1, False, {}),
  'donotRecovery': (0, False, {}),
  'upGainHp': (10, True, {}),
+ 'upGutsHp': (1, False, {}),
  'upGivegainHp': (10, True, {}),
  'downGainHp': (10, True, {}),
  'reactiveDamageGainHp': (10, True, {}),
@@ -156,7 +159,7 @@ BUFF_TYPE_SPEC = {'multiattack': (1, False, {'special_handler': 'multiattack'}),
                 False,
                 {'trait_source': 'ckOpIndv',
                  'brackets': False,
-                 'special_cases': {3004: 'Inflict Nullify Buff'}}),
+                 'special_case_ids': (3004,)}),
  'breakAvoidance': (0, False, {}),
  'fixCommandcard': (0, False, {}),
  'invincible': (0, False, {}),
@@ -277,3 +280,74 @@ CLASS_TRAIT_IDS = {
     136,
     137,
 }
+
+# Semantic target roles derived directly from API funcType / buffType (no output-text matching).
+APPLY_BUFF_TYPES = {
+    "addDamage",
+    "addIndividuality",
+    "avoidFunctionExecuteSelf",
+    "avoidInstantdeath",
+    "avoidState",
+    "avoidance",
+    "avoidanceAttackDeathDamage",
+    "breakAvoidance",
+    "buffRate",
+    "donotSelectCommandcard",
+    "downNpturnval",
+    "guts",
+    "gutsRatio",
+    "hpReduceToRegain",
+    "invincible",
+    "pierceDefence",
+    "pierceInvincible",
+    "pierceSpecialInvincible",
+    "pierceSubdamage",
+    "reactiveDamageGainHp",
+    "regainHp",
+    "specialInvincible",
+    "subFuncHpReduce",
+    "subSelfdamage",
+    "upHate",
+}
+
+APPLY_TRAIT_BUFF_TYPES = {
+    "upDamage",
+    "upDamageIndividuality",
+    "upDamageIndividualityActiveonly",
+}
+
+INFLICT_BUFF_TYPES = {
+    "donotAct",
+    "donotActCommandtype",
+    "donotNoble",
+    "donotSkill",
+    "donotSkillSelect",
+    "lastSelfturnprogressFunction",
+    "reduceHp",
+    "upFuncHpReduce",
+}
+
+INFLICT_FUNC_TYPES = {
+    "instantDeath",
+    "forceInstantDeath",
+}
+
+
+def get_buff_target_role(buff_type: str, *, has_trait_template: bool = False, special_case_id: int = 0) -> str:
+    """Return semantic target role ('apply', 'inflict', or 'of') for an API buff type."""
+    if buff_type == "avoidState" and special_case_id == 3004:
+        return "inflict"
+    if buff_type in INFLICT_BUFF_TYPES:
+        return "inflict"
+    if buff_type in APPLY_BUFF_TYPES:
+        return "apply"
+    if has_trait_template and buff_type in APPLY_TRAIT_BUFF_TYPES:
+        return "apply"
+    return "of"
+
+
+def get_func_target_role(func_type: str) -> str:
+    """Return semantic target role ('apply', 'inflict', or 'of') for an API no-buff funcType."""
+    if func_type in INFLICT_FUNC_TYPES:
+        return "inflict"
+    return "of"

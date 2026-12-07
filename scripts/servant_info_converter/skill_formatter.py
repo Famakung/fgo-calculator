@@ -1,5 +1,4 @@
 import os
-import re
 from urllib.parse import urlparse
 
 
@@ -7,7 +6,6 @@ def _skill_name(sk: dict) -> str:
     return sk.get("name") or sk.get("originalName") or ""
 
 from .effect_map import (
-    TARGET_LABELS,
     TRAIT_ID_LABELS,
     BTN_SELECT_IMAGE_MAP,
     SELECT_OPTION_LABELS,
@@ -15,7 +13,7 @@ from .effect_map import (
 from .utils import (
     fmt_condition,
     get_card_prefix,
-    group_and_label_items,
+    group_items_with_meta,
     is_mash,
     detect_costume_form,
     append_chained_roll_tag,
@@ -24,28 +22,53 @@ from .context import FetchContext
 from .locale import get_active_locale
 from .function_formatter import (
     _buff_icon_token,
+    _extract_td_type_change_info,
     _guts_activation_str,
     _guts_stackable_label,
     fmt_function,
     fmt_function_stacked,
     fmt_delay_fn,
+    format_td_type_change_infos,
 )
 
 
-_MEAL_SKILL_CHAIN = {
-    2656550: [
-        ("1st Time", 2656550),
-        ("2nd Time", 2656600),
-        ("3rd Time", 2656625),
-        ("4th Time", 2656650),
-        ("5th Time", 2656675),
-        ("6th Time", 2656700),
-    ]
-}
+def _ordinal_time_label(n: int) -> str:
+    """Canonical '[Nth Time]' wire label consumed by frontend parseSkillOptions()."""
+    if 10 <= n % 100 <= 20:
+        suf = "th"
+    else:
+        suf = {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suf} Time"
+
+
+def _resolve_cycling_skill_chain(sk: dict, ctx=None) -> list[tuple[str, int]] | None:
+    """Detect cycling SkillRankUp skill chains directly from svt_data.script.SkillRankUp."""
+    if not (ctx and getattr(ctx, "svt_data", None)):
+        return None
+    sk_id = sk.get("id")
+    if not sk_id:
+        return None
+    rankup_map = (ctx.svt_data.get("script") or {}).get("SkillRankUp") or {}
+    targets = rankup_map.get(str(sk_id))
+    if not targets or len(targets) <= 1:
+        return None
+    has_rankup_buff = any(
+        b.get("type") == "skillRankUp"
+        for fn in sk.get("functions", [])
+        for b in fn.get("buffs", [])
+    )
+    if not has_rankup_buff:
+        return None
+    return [(_ordinal_time_label(i + 1), tid) for i, tid in enumerate(targets)]
 
 
 def _fmt_single_skill_functions(lines, sk, ctx=None):
-    functions = sk.get("functions", [])
+    raw_functions = sk.get("functions", [])
+    if ctx is None:
+        ctx = FetchContext(functions=raw_functions)
+    elif not ctx.functions:
+        ctx.functions = raw_functions
+    functions = raw_functions
     add_indiv_ex_ids = {
         sv0["AddIndividualityEx"]
         for fn in functions
@@ -117,9 +140,7 @@ def _fmt_single_skill_functions(lines, sk, ctx=None):
                 "tdTypeChangeQuick",
             ):
                 j = i
-                td_labels = []
-                prefix = ""
-                suffix = ""
+                td_infos = []
                 while j < len(functions):
                     fn_j = functions[j]
                     bt_j = (
@@ -134,29 +155,22 @@ def _fmt_single_skill_functions(lines, sk, ctx=None):
                         "tdTypeChangeQuick",
                     ):
                         break
-
-                    res = fmt_function(fn_j, ctx=ctx)
-                    if res:
-                        m = re.match(r"(.*Change NP Card type to )\[(.*?)\](.*)", res)
-                        if m:
-                            pre, label, suf = m.groups()
-                            if not prefix:
-                                prefix = pre
-                            if not suffix:
-                                suffix = suf
-                            if label not in td_labels:
-                                td_labels.append(label)
-                        else:
-                            break
+                    info = _extract_td_type_change_info(fn_j, ctx=ctx)
+                    if not info:
+                        j += 1
+                        continue
+                    if td_infos and (
+                        info["kind"] != "type_change"
+                        or td_infos[0]["kind"] != "type_change"
+                        or info["state_trait"] != td_infos[0]["state_trait"]
+                    ):
+                        break
+                    td_infos.append(info)
                     j += 1
-                if td_labels:
-                    if len(td_labels) > 2:
-                        td_types_str = (
-                            ", ".join(td_labels[:-1]) + f" or {td_labels[-1]}"
-                        )
-                    else:
-                        td_types_str = " or ".join(td_labels)
-                    lines.append(f"{prefix}[{td_types_str}]{suffix}")
+                if td_infos:
+                    formatted_td = format_td_type_change_infos(td_infos)
+                    if formatted_td:
+                        lines.append(formatted_td)
                 i = j
                 continue
 
@@ -285,8 +299,9 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
         key = "usable_charge_singular" if t0 == 1 and t9 == 1 else "usable_charge_plural"
         lines.append(loc.phrase(key, val=t_str))
 
-    if sk.get("id") in _MEAL_SKILL_CHAIN:
-        for _idx, (time_label, skill_id) in enumerate(_MEAL_SKILL_CHAIN[sk.get("id")]):
+    cycling_chain = _resolve_cycling_skill_chain(sk, ctx=ctx)
+    if cycling_chain:
+        for time_label, skill_id in cycling_chain:
             lines.append(f"[{time_label}]")
             cur_sk = (
                 sk
@@ -331,9 +346,8 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
         for idx, b in enumerate(btn_list):
             raw_lbl = b.get("name") or BTN_SELECT_IMAGE_MAP.get(b.get("image", "")) or f"Option {idx + 1}"
             lbl = SELECT_OPTION_LABELS.get(raw_lbl, raw_lbl)
-            m_star = re.match(r"^(\d+)個消費する$", lbl)
-            if m_star:
-                lbl = loc.phrase("expend_stars", n=m_star.group(1))
+            if lbl.endswith("個消費する") and lbl[:-4].isdigit():
+                lbl = loc.phrase("expend_stars", n=lbl[:-4])
             btn_labels.append(lbl)
 
         if btn_labels and len(btn_labels) >= 2:
@@ -363,11 +377,23 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
 
 
 def _get_tier_from_title(title: str) -> int:
-    m = re.search(r"\[(\d+)(?:st|nd|rd|th)\s+Strengthen\]", title, re.IGNORECASE)
-    if m:
-        return int(m.group(1))
-    if "[Strengthen]" in title or "Strengthen]" in title:
-        return 1
+    """Parse strengthen tier from a title string without regex."""
+    pos = title.find("[")
+    while pos != -1:
+        end = title.find("]", pos + 1)
+        if end == -1:
+            break
+        inner = title[pos + 1 : end].strip()
+        lower = inner.lower()
+        if lower == "strengthen":
+            return 1
+        if lower.endswith(" strengthen"):
+            prefix = lower[: -len(" strengthen")].strip()
+            digits = "".join(ch for ch in prefix if ch.isdigit())
+            if digits:
+                return int(digits)
+            return 1
+        pos = title.find("[", end + 1)
     return 0
 
 
@@ -588,18 +614,19 @@ def format_skills_structured(
     if is_mash(svt_id):
         return _fmt_mash_skills_structured(skills, svt_id, ctx=ctx)
 
-    items = group_and_label_items(skills, svt_id, "Skill", svt_key="skillSvts")
+    items = group_items_with_meta(skills, svt_id, "Skill", svt_key="skillSvts")
 
     sub_groups = []
     curr_group = []
     curr_key = None
-    for sk, label in items:
+    for entry in items:
+        sk = entry[0]
         key = (sk.get("num", 1), sk.get("strengthStatus", 0))
         if curr_key is not None and key != curr_key:
             sub_groups.append((curr_key, curr_group))
             curr_group = []
         curr_key = key
-        curr_group.append((sk, label))
+        curr_group.append(entry)
     if curr_group:
         sub_groups.append((curr_key, curr_group))
 
@@ -643,7 +670,7 @@ def format_skills_structured(
             }
         slot_obj = slots_by_num[slot_key]
 
-        sk0, label0 = grp[0]
+        sk0, label0, tier0, stag0, _asc0 = grp[0]
         cond_quest0 = sk0.get("condQuestId", 0)
         prio0 = sk0.get("priority")
         trans_sk = (
@@ -659,9 +686,8 @@ def format_skills_structured(
             main_name = TRAIT_ID_LABELS.get(svt_id, "Form 1")
             trans_name = TRAIT_ID_LABELS.get(transform_svt_id, "Form 2")
 
-            tag = label0[label0.find("[") :] if "[" in label0 else ""
-            header = f"Skill {num}{' ' if tag else ''}{tag}"
-            tier = _get_tier_from_title(header)
+            header = f"Skill {num}{stag0}"
+            tier = tier0
 
             cd0 = sk0.get("coolDown") or [0]
             cd_str0 = get_active_locale().phrase("cooldown", range=f"{cd0[0]}-{cd0[-1]}" if cd0[0] != cd0[-1] else str(cd0[0]))
@@ -712,29 +738,20 @@ def format_skills_structured(
 
         # Case B: Multiple ascension variant items for the same skill slot
         elif len(grp) > 1:
-            tag = ""
-            if " [Strengthen]" in label0:
-                tag = " [Strengthen]"
-            elif " Strengthen]" in label0:
-                m = re.search(r"(\[\d+.*?Strengthen\])", label0)
-                if m:
-                    tag = f" {m.group(1)}"
+            tag = stag0
             header = f"Skill {num}{tag}"
-            tier = _get_tier_from_title(header)
+            tier = tier0
 
             forms = []
-            for idx, (sk, label) in enumerate(grp):
-                asc_match = re.search(r"\[(.* Ascension)\]", label)
-                asc_str = (
-                    f"[{asc_match.group(1)}]" if asc_match else f"[Form {idx+1}]"
-                )
+            for idx, (sk, _label, _t, _st, asc_label) in enumerate(grp):
+                form_lbl = asc_label if asc_label else f"Form {idx+1}"
                 cd = sk.get("coolDown") or [0]
                 cd_str = get_active_locale().phrase("cooldown", range=f"{cd[0]}-{cd[-1]}" if cd[0] != cd[-1] else str(cd[0]))
                 fx = []
                 _fmt_skill_functions_to_lines(fx, sk, ctx=ctx)
                 form_entry = {
                     "formIndex": idx,
-                    "label": asc_str.replace("[", "").replace("]", "").strip(),
+                    "label": form_lbl,
                     "name": _skill_name(sk),
                     "cooldown": cd_str,
                     "effects": fx,
@@ -811,8 +828,7 @@ def format_skills_structured(
 
         # Case C: Standard single skill
         else:
-            sk, label = grp[0]
-            tier = _get_tier_from_title(label)
+            sk, label, tier, _st, _asc = grp[0]
             cd = sk.get("coolDown") or [0]
             cd_str = get_active_locale().phrase("cooldown", range=f"{cd[0]}-{cd[-1]}" if cd[0] != cd[-1] else str(cd[0]))
             fx = []
@@ -898,14 +914,13 @@ def fmt_skills(
 
 
 def _fmt_passive_skill_list(passives, ctx=None) -> list:
+    loc = get_active_locale()
     lines = []
     for sk in passives:
         sk_fns = sk.get("functions", [])
         if ctx is not None:
             ctx.functions = sk_fns
         seen_lines = set()
-        if sk.get("id") == 2372650:
-            lines.append("Master Affection starts at Lv. 1 (0 points); +1 Level per 10 points (Max Lv. 10 at 90 points)")
         k = 0
         while k < len(sk_fns):
             fn = sk_fns[k]
@@ -914,21 +929,27 @@ def _fmt_passive_skill_list(passives, ctx=None) -> list:
                 sv0 = (fn.get("svals") or [{}])[0]
                 card_prefix = get_card_prefix(bufs[0]).strip()
                 tok = _buff_icon_token(bufs[0])
-                icon_part = f" {tok}" if tok else ""
                 prefix_tag = f" [{card_prefix}]" if card_prefix else ""
-                val_str = f" by {sv0.get('Value', '')}" if sv0.get("Value") else ""
+                raw_val = sv0.get("Value")
                 cond = fmt_condition(
                     sv0.get("Turn", -1),
                     sv0.get("Count", -1),
                     extra=_guts_stackable_label(fn, bufs[0]),
                 )
+                cond_str = f" {cond}" if cond else ""
                 activation = _guts_activation_str(sv0, sv0)
-                line = f"Apply Guts{icon_part}{prefix_tag}{val_str}{activation}{' ' + cond if cond else ''}"
+                target = loc.target(fn.get("funcTargetType", ""), role="apply")
+                tmpl = (
+                    loc.phrase("passive_guts_trait_val_tmpl", prefix_tag=prefix_tag)
+                    if prefix_tag
+                    else loc.phrase("passive_guts_val_tmpl")
+                )
+                extra_guts_state = ""
                 if k + 1 < len(sk_fns):
                     nb = sk_fns[k + 1].get("buffs", [])
                     if nb and nb[0]["type"] == "guts" and not nb[0].get("ckOpIndv"):
                         inner_id = (sk_fns[k + 1].get("svals") or [{}])[0].get("Value")
-                        hp_val_str = ""
+                        hp_val = None
                         if inner_id:
                             _inner_sk = (
                                 ctx.fetch_inner_skill(inner_id)
@@ -937,11 +958,24 @@ def _fmt_passive_skill_list(passives, ctx=None) -> list:
                             )
                             for ifn in (_inner_sk or {}).get("functions", []):
                                 if ifn.get("funcType") in ("gainHp", "addHp"):
-                                    hp_val_str = f" by {(ifn.get('svals') or [{}])[0].get('Value', '')}"
+                                    hp_val = (ifn.get("svals") or [{}])[0].get("Value")
                                     break
-                        line += f' & a state that "restores HP{hp_val_str} when Guts is activated"'
+                        extra_guts_state = (
+                            loc.phrase("passive_guts_restore_hp_val", val=hp_val)
+                            if hp_val
+                            else loc.phrase("passive_guts_restore_hp")
+                        )
                         k += 1
-                full_line = f"{line} {TARGET_LABELS.get(fn.get('funcTargetType', ''), fn.get('funcTargetType', ''))}".strip()
+                full_line = loc.assemble_effect(
+                    tmpl,
+                    icon=tok,
+                    target=target,
+                    val=str(raw_val) if raw_val else None,
+                    cond=cond_str,
+                    extra_after_val=activation,
+                    extra_after_cond=extra_guts_state,
+                    hide_zero_val=not bool(raw_val),
+                )
                 if full_line not in seen_lines:
                     seen_lines.add(full_line)
                     lines.append(full_line)
@@ -971,6 +1005,7 @@ def format_passives_structured(
     if transform_passives:
         trans_lines = _fmt_passive_skill_list(transform_passives, ctx=ctx)
 
+    passive_title = get_active_locale().phrase("slot_passives")
     if trans_lines and trans_lines != base_lines:
         svt_id = data.get("id") if isinstance(data, dict) else None
         main_name = TRAIT_ID_LABELS.get(svt_id, "Form 1")
@@ -990,8 +1025,8 @@ def format_passives_structured(
         variant = {
             "tier": 0,
             "type": "passive",
-            "rawTitle": "Passives",
-            "cleanTitle": "Passives",
+            "rawTitle": passive_title,
+            "cleanTitle": passive_title,
             "effects": [],
             "forms": forms,
         }
@@ -999,8 +1034,8 @@ def format_passives_structured(
         variant = {
             "tier": 0,
             "type": "passive",
-            "rawTitle": "Passives",
-            "cleanTitle": "Passives",
+            "rawTitle": passive_title,
+            "cleanTitle": passive_title,
             "effects": base_lines,
             "forms": [],
         }
@@ -1072,11 +1107,12 @@ def format_append_skills_structured(data, ctx=None) -> list:
         if fx_parts:
             append_lines.append(" & ".join(fx_parts))
 
+    append_title = get_active_locale().phrase("slot_append_skills")
     variant = {
         "tier": 0,
         "type": "append",
-        "rawTitle": "Append Skills",
-        "cleanTitle": "Append Skills",
+        "rawTitle": append_title,
+        "cleanTitle": append_title,
         "effects": append_lines,
         "forms": [],
     }
