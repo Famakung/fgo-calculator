@@ -6,6 +6,7 @@ import { resultsRenderMethods } from "./bond/results-render.js";
 import { persistenceMethods } from "./bond/persistence.js";
 import { createStore } from "./state.js";
 import { loadTabStylesheet } from "./tab-styles.js";
+import { onLanguageChange } from "./i18n.js";
 
 export const BondApp = {
   state: null,
@@ -174,6 +175,11 @@ export const BondApp = {
       servantGrid.addEventListener("dragstart", warmSelectors, { once: true });
       servantGrid.setAttribute("data-hydrated", "1");
     }
+
+    onLanguageChange(() => {
+      this.flushInputsToState();
+      this.buildServantSlots();
+    });
   },
 
   ...questSelectorMethods,

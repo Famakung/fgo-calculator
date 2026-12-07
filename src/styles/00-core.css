@@ -160,12 +160,45 @@ html[data-theme="dark"] .theme-toggle-icon--sun {
 html[data-theme="dark"] .theme-toggle-icon--moon {
   display: none;
 }
+.lang-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  flex-shrink: 0;
+  background: transparent;
+  border: 2px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+.lang-toggle:focus {
+  outline: none;
+}
+.lang-toggle:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-light);
+}
 .navbar-tabs {
   display: none;
   gap: 4px;
   margin-left: auto;
 }
 .tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  line-height: 1;
   padding: 8px 14px;
   border: none;
   background: transparent;
@@ -390,6 +423,7 @@ html[data-subtab="servant"] .cefilter-subpanel[data-subpanel="servant"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 84px;
   height: 36px;
   padding: 0 16px;
   background: var(--accent);
@@ -423,7 +457,8 @@ html[data-subtab="servant"] .cefilter-subpanel[data-subpanel="servant"] {
   color: var(--text);
   cursor: pointer;
   flex: initial;
-  min-width: 90px;
+  width: 116px;
+  min-width: 116px;
   box-sizing: border-box;
   overflow: hidden;
   scrollbar-width: none;
@@ -494,6 +529,8 @@ html[data-subtab="servant"] .cefilter-subpanel[data-subpanel="servant"] {
 .cefilter-servant-name {
   font-size: 0.7rem;
   font-weight: 600;
+  line-height: 1.5;
+  height: 1.5em;
   color: var(--text);
   width: 100%;
   overflow: hidden;

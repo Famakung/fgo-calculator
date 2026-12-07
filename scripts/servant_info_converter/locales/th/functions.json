@@ -1,0 +1,131 @@
+{
+  "func_no_buff": {
+    "cardReset": "สุ่มแจกคอมมานด์การ์ดใหม่",
+    "delayNpturn": "ลดชาร์จ",
+    "hastenNpturn": "เพิ่มชาร์จ",
+    "gainHp": "ฟื้นฟู HP {val} หน่วย",
+    "gainHpPer": "ฟื้นฟู HP {val}",
+    "gainNp": "เพิ่ม NP {val}",
+    "gainNpFromTargets": "เพิ่ม NP",
+    "gainNpIndividualSum": "เพิ่ม NP ตามคุณสมบัติ",
+    "instantDeath": "โอกาส {val}% ทำให้ตายทันที {target}",
+    "forceInstantDeath": "ทำให้ตายทันที",
+    "lossHp": "ลด HP {target}ลง {val} หน่วย",
+    "lossHpSafe": "ลด HP {target}ลง {val} หน่วย",
+    "lossHpPerSafe": "ลด HP {target}ลง {val}",
+    "lossNp": "ลด NP {val}",
+    "lossStar": "ใช้ดาวคริติคอล {val} ดวง",
+    "shortenSkill": "ลดคูลดาวน์สกิลลง {val}",
+    "subState": "ลบล้างดีบัฟ",
+    "transformServant": "แปลงร่างเป็นร่างอื่น",
+    "gainNpFromOtherUsedNpValue": "เพิ่ม NP {target} {val} ตามจำนวน NP ที่ใช้",
+    "damageNpCounter": ""
+  },
+  "np_types": {
+    "damageNp": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> {dmg_target}",
+    "damageNpPierce": "โจมตี{damage_word}แบบไม่สนพลังป้องกัน {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> {dmg_target}",
+    "damageNpIndividual": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> พร้อมโจมตีพิเศษต่อ [{trait}]{trait_icon} {corr_str}%{oc_tag} {dmg_target}",
+    "damageNpRare": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> พร้อมโจมตีพิเศษต่อ [{trait}]{trait_icon} {corr_str}%{oc_tag} {dmg_target}",
+    "damageNpBattlePointPhase": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> <ความแรงเพิ่ม {corr_str}% ต่อ {bp_level_name} (สูงสุด 10, {bp_min_str}-{bp_max_str}%)> {dmg_target}",
+    "damageNpStateIndividualFix": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> พร้อมโจมตีพิเศษต่อ [{trait}]{trait_icon} {corr_str}%{oc_tag} {dmg_target}",
+    "damageNpAndOrCheckIndividuality": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> พร้อมโจมตีพิเศษต่อ [{trait}]{trait_icon} {corr_str}%{oc_tag} {dmg_target}",
+    "damageNpIndividualSum": {
+      "0": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> <ความแรงเพิ่ม {corr_str}% ตามจำนวนสถานะ [{trait}]{trait_icon} (สูงสุด {max_count}) บนตนเอง> {dmg_target}",
+      "1": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> พร้อมโจมตีพิเศษต่อ [{trait}]{trait_icon} <ความแรงเพิ่ม {corr_str}% ตามจำนวนสถานะ [{trait}] (สูงสุด {max_count}) บนเป้าหมาย> {dmg_target}",
+      "flat": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> พร้อมโจมตีพิเศษต่อ {trait} {corr_str}%{oc_tag} {dmg_target}"
+    },
+    "damageNpHpratioLow": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> ที่แรงขึ้นเมื่อ HP ต่ำ (สูงสุด +{corr_str}%){oc_tag} {dmg_target}",
+    "damageNpHpratioHigh": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> ที่แรงขึ้นเมื่อ HP สูง (สูงสุด +{corr_str}%){oc_tag} {dmg_target}"
+  },
+  "hp_reduce": {
+    "3011": "พิษกัดกร่อน",
+    "3015": "ไฟลุกลาม",
+    "3026": "คำสาปร้ายแรง"
+  },
+  "battle_points": {
+    "3300200": [
+      "เกจความชอบมาสเตอร์",
+      "เกจความชอบมาสเตอร์",
+      "ระดับความชอบมาสเตอร์"
+    ],
+    "705300": [
+      "เกจความอิ่ม",
+      "เกจความอิ่ม",
+      "ระดับความอิ่ม"
+    ]
+  },
+  "trigger_info": {
+    "attackBeforeFunction": [
+      "เมื่อโจมตี",
+      "ก่อนสร้างความเสียหาย"
+    ],
+    "attackBeforeFunctionMainOnly": [
+      "เมื่อโจมตี",
+      "ก่อนสร้างความเสียหาย"
+    ],
+    "attackAfterFunction": [
+      "เมื่อโจมตี",
+      "หลังสร้างความเสียหาย"
+    ],
+    "attackAfterFunctionMainOnly": [
+      "เมื่อโจมตี",
+      "หลังสร้างความเสียหาย"
+    ],
+    "damageFunction": [
+      "เมื่อได้รับความเสียหาย",
+      ""
+    ],
+    "gutsFunction": [
+      "เมื่อกัทส์ทำงาน",
+      ""
+    ],
+    "commandattackBeforeFunction": [
+      "เมื่อโจมตี",
+      "ก่อนสร้างความเสียหาย"
+    ],
+    "commandattackBeforeFunctionMainOnly": [
+      "เมื่อโจมตี",
+      "ก่อนสร้างความเสียหาย"
+    ],
+    "commandattackAfterFunction": [
+      "เมื่อโจมตี",
+      "หลังสร้างความเสียหาย"
+    ],
+    "commandattackAfterFunctionMainOnly": [
+      "เมื่อโจมตี",
+      "หลังสร้างความเสียหาย"
+    ],
+    "lastSelfturnprogressFunction": [
+      "เมื่อจบเทิร์นสุดท้าย",
+      ""
+    ],
+    "selfturnendFunction": [
+      "เมื่อจบเทิร์นทุกเทิร์น",
+      ""
+    ],
+    "selfturnstartFunction": [
+      "เมื่อเริ่มเทิร์นทุกเทิร์น",
+      ""
+    ],
+    "entryFunction": [
+      "เมื่อลงสนาม",
+      ""
+    ],
+    "continueFunction": [
+      "เมื่อสู้ต่อ",
+      ""
+    ],
+    "treasureDeviceAfterFunction": [
+      "หลังใช้โฮกุ",
+      ""
+    ],
+    "treasureDeviceBeforeFunction": [
+      "ก่อนใช้โฮกุ",
+      ""
+    ],
+    "npattackPrevBuff": [
+      "เมื่อโจมตีด้วยโฮกุ",
+      "ก่อนสร้างความเสียหาย"
+    ]
+  }
+}

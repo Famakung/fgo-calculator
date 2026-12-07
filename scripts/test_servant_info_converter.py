@@ -1044,6 +1044,7 @@ class ServantInfoConverterTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmpdir:
             out_dir = Path(tmpdir) / "public" / "servant_info"
+            out_dir_th = Path(tmpdir) / "public" / "servant_info_th"
             cache_dir = Path(tmpdir) / ".cache" / "atlas"
             args = SimpleNamespace(
                 cache_dir=str(cache_dir),
@@ -1065,6 +1066,7 @@ class ServantInfoConverterTests(unittest.TestCase):
 
             with (
                 patch.object(sync_atlas_data, "PUBLIC_SERVANT_INFO_DIR", str(out_dir)),
+                patch.object(sync_atlas_data, "PUBLIC_SERVANT_INFO_TH_DIR", str(out_dir_th)),
                 patch.object(sync_atlas_data, "PUBLIC_SAINT_GRAPHS_DIR", str(Path(tmpdir) / "public" / "saint_graphs")),
                 patch.object(sync_atlas_data, "get_cached_json", side_effect=fake_get_cached_json),
                 patch.object(sync_atlas_data, "fetch_url", side_effect=fake_fetch_url),
@@ -1075,10 +1077,14 @@ class ServantInfoConverterTests(unittest.TestCase):
                 sync_atlas_data.sync_servant_info(args)
 
             expected = out_dir / "100100.json"
+            expected_th = out_dir_th / "100100.json"
             self.assertTrue(expected.exists())
+            self.assertTrue(expected_th.exists())
             self.assertTrue((cache_dir / "inner_skills.json").exists())
             data = json.loads(expected.read_text(encoding="utf-8"))
             self._assert_clean_schema(data)
+            data_th = json.loads(expected_th.read_text(encoding="utf-8"))
+            self._assert_clean_schema(data_th)
 
     def test_extract_saint_graphs(self):
         u = "https://static.atlasacademy.io/JP/CharaGraph/100100/100100%s@%s.png"
@@ -2250,9 +2256,25 @@ class ServantInfoConverterTests(unittest.TestCase):
             "buffs": [{"id": 5513, "type": "deadFunction", "name": ""}],
             "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 970452, "HideMiss": 1, "HideNoEffect": 1, "ShowState": -1}],
         }
+        dead_ctx = FetchContext(
+            fetch_inner_skill=lambda sid: {
+                "id": 970452,
+                "functions": [
+                    {
+                        "funcId": 465,
+                        "funcType": "gainNp",
+                        "funcTargetType": "self",
+                        "funcTargetTeam": "player",
+                        "svals": [{"Rate": 1000, "Value": 2000}],
+                    }
+                ],
+            }
+            if sid == 970452
+            else None
+        )
         self.assertEqual(
-            fmt_function(dead_fn),
-            'Apply a state that "Increase NP Gauge for yourself" when an ally is defeated for all allies',
+            fmt_function(dead_fn, ctx=dead_ctx),
+            'Apply a state that "Increase NP Gauge by 20% for yourself" when an ally is defeated for all allies',
         )
 
     def test_delay_fn_follows_additional_skill_id(self):
@@ -2862,7 +2884,31 @@ class ServantInfoConverterTests(unittest.TestCase):
                 },
             ],
         }
-        ctx = FetchContext(fetch_inner_skill=lambda sid: inner_miyu.get(sid))
+        eresh_svt = {
+            "id": 3300200,
+            "classPassive": [
+                {
+                    "id": 2372650,
+                    "functions": [
+                        {
+                            "funcId": 21816,
+                            "funcType": "addStateShort",
+                            "funcTargetType": "self",
+                            "buffs": [{"id": 5659, "type": "treasureDeviceBeforeFunction", "name": ""}],
+                            "svals": [{"Rate": 1000, "Value": 970541}],
+                        }
+                    ],
+                }
+            ],
+        }
+        inner_miyu[970541] = {
+            "id": 970541,
+            "functions": [
+                {"funcId": 21806, "funcType": "addBattlePoint", "funcTargetType": "self", "svals": [{"Rate": 1000, "BattlePointId": 3300200, "BattlePointValue": 5, "CheckOverChargeStageRange": ["1<=", "<=1"]}]},
+                {"funcId": 21806, "funcType": "addBattlePoint", "funcTargetType": "self", "svals": [{"Rate": 1000, "BattlePointId": 3300200, "BattlePointValue": 20, "CheckOverChargeStageRange": ["4<=", "<=4"]}]},
+            ],
+        }
+        ctx = FetchContext(fetch_inner_skill=lambda sid: inner_miyu.get(sid), svt_data=eresh_svt)
         fx = _extract_single_np_data(np_data, ctx=ctx)["effects"]
         self.assertIn("10-50% Chance to Inflict Charm (1 turn) to all enemies <effect increases with Overcharge>", fx)
         self.assertIn("Gain Critical Stars by 5-25 <effect increases with Overcharge>", fx)
@@ -2870,7 +2916,7 @@ class ServantInfoConverterTests(unittest.TestCase):
         self.assertIn("Deal additional heavy damage by 100-400% (at OC2-5) <effect increases with Overcharge> to all enemies", fx)
         self.assertIn("Deal significant Special Attack [Male] by 150-250% damage <Special Attack damage increases with Level> by 900% <effect increases with Level> to a single enemy", fx)
         self.assertIn("Decrease Critical Rate by 10-50% (3 turns) for all enemies <effect increases with Overcharge>", fx)
-        self.assertIn("Increase Master Affection Gauge by 0-20 <effect increases with Overcharge> for yourself", fx)
+        self.assertIn("Increases Master Affection Gauge by 5-20 <effect increases with Overcharge> for yourself", fx)
         self.assertIn("When Master Affection Level is 7 or higher, Apply Ignore DEF (1 turn) for yourself", fx)
         self.assertEqual(
             _extract_single_np_data(
@@ -3082,7 +3128,23 @@ class ServantInfoConverterTests(unittest.TestCase):
             ),
             'Apply a state that "Increases Master Affection Gauge by 5 for yourself & Increases Master Affection Gauge by 10 for yourself" when using NP for yourself',
         )
-        # Passive trigger capitalization
+        # Passive trigger parsed from inner skill 970532
+        bp_ctx = FetchContext(
+            fetch_inner_skill=lambda sid: {
+                "id": 970532,
+                "functions": [
+                    {
+                        "funcId": 21806,
+                        "funcType": "addBattlePoint",
+                        "funcTargetType": "self",
+                        "funcTargetTeam": "playerAndEnemy",
+                        "svals": [{"Rate": 1000, "BattlePointId": 3300200, "BattlePointValue": 3}],
+                    }
+                ],
+            }
+            if sid == 970532
+            else None
+        )
         self.assertEqual(
             fmt_function(
                 {
@@ -3092,7 +3154,8 @@ class ServantInfoConverterTests(unittest.TestCase):
                     "funcTargetTeam": "playerAndEnemy",
                     "buffs": [{"id": 5654, "type": "skillBeforeFunction", "name": ""}],
                     "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 970532, "Value2": 1}],
-                }
+                },
+                ctx=bp_ctx,
             ),
             'Apply a state that "Increases Master Affection Gauge by 3 for yourself" when using a skill for yourself',
         )
@@ -3203,7 +3266,7 @@ class ServantInfoConverterTests(unittest.TestCase):
             )["effects"],
             ["Deal heavy damage <STR increases by 10% per Battle Point Level (Max 10, 110-200%)> by 450-750% <effect increases with Level> to all enemies"],
         )
-        # Infinity Indicator EX passive (2372650) prepends Level/points rule
+        # Infinity Indicator EX passive parses FriendShipAbove & StartingPosition directly from API
         from servant_info_converter.skill_formatter import _fmt_passive_skill_list
         passive_lines = _fmt_passive_skill_list([
             {
@@ -3214,16 +3277,23 @@ class ServantInfoConverterTests(unittest.TestCase):
                         "funcType": "addBattlePoint",
                         "funcTargetType": "self",
                         "funcTargetTeam": "playerAndEnemy",
-                        "svals": [{"Rate": 1000, "BattlePointId": 3300200, "BattlePointValue": 5}],
-                    }
+                        "svals": [{"Rate": 1000, "BattlePointId": 3300200, "BattlePointValue": 5, "FriendShipAbove": 5}],
+                    },
+                    {
+                        "funcId": 21806,
+                        "funcType": "addBattlePoint",
+                        "funcTargetType": "self",
+                        "funcTargetTeam": "playerAndEnemy",
+                        "svals": [{"Rate": 1000, "BattlePointId": 3300200, "BattlePointValue": 5, "StartingPosition": [1, 2, 3]}],
+                    },
                 ],
             }
         ])
         self.assertEqual(
             passive_lines,
             [
-                "Master Affection starts at Lv. 1 (0 points); +1 Level per 10 points (Max Lv. 10 at 90 points)",
-                "Increases Master Affection Gauge by 5 for yourself",
+                "When Bond Lv. is 5 or higher, Increases Master Affection Gauge by 5 for yourself",
+                "When in Starting Party, Increases Master Affection Gauge by 5 for yourself",
             ],
         )
 
@@ -3363,6 +3433,22 @@ class ServantInfoConverterTests(unittest.TestCase):
             '(6-2 turns) for yourself" (3 turns) for yourself',
         )
 
+        inner_skills[966458] = {
+            "id": 966458,
+            "functions": [
+                {"funcId": 803, "funcType": "subState", "funcTargetType": "self", "funcTargetTeam": "playerAndEnemy", "traitVals": [{"id": 3004}], "svals": [{"Rate": 10000}]},
+                {
+                    "funcId": 7481, "funcType": "addState", "funcTargetType": "self", "funcTargetTeam": "player",
+                    "buffs": [{"id": 3757, "type": "donotAct", "name": "Eternal Slumber", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_558.png", "vals": [{"id": 3005}, {"id": 3066}, {"id": 3076}]}],
+                    "svals": [{"Rate": 5000, "Turn": -1, "Count": -1, "ForceAddState": 1, "UnSubState": 1}],
+                },
+                {
+                    "funcId": 9862, "funcType": "addState", "funcTargetType": "self", "funcTargetTeam": "player",
+                    "buffs": [{"id": 181, "type": "upHate", "name": "Target Focused", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_323.png", "vals": [{"id": 3004}, {"id": 3023}]}],
+                    "svals": [{"Rate": 5000, "Turn": 3, "Count": -1, "Value": 3000}],
+                },
+            ],
+        }
         oberon_s3_fn = {
             "funcId": 7367,
             "funcType": "addState",
@@ -3370,14 +3456,14 @@ class ServantInfoConverterTests(unittest.TestCase):
             "funcTargetTeam": "playerAndEnemy",
             "functvals": [],
             "funcquestTvals": [],
-            "buffs": [{"id": 3712, "type": "selfturnendFunction", "name": "Ending of Dreams"}],
-            "svals": [{"Rate": 5000, "Turn": -1, "Count": 1, "Value": 966458, "Value2": 1}],
+            "buffs": [{"id": 3712, "type": "selfturnendFunction", "name": "Ending of Dreams", "vals": [{"id": 3005}]}],
+            "svals": [{"Rate": 5000, "Turn": -1, "Count": 1, "Value": 966458, "Value2": 1, "ForceAddState": 1, "UnSubState": 1}],
         }
         self.assertEqual(
-            fmt_function(oberon_s3_fn),
-            'Inflict Ending of Dreams <Apply a state that "Removes Buffs & Apply [Eternal Slumber] '
-            "{{icon:bufficon_558}} <nullify Resistance, unable to remove, unable to select Sacrifice, unable to Order Change> "
-            '& Apply Target Focus {{icon:bufficon_323}} (3 turns)" at turn end> (1 time) for a single ally '
+            fmt_function(oberon_s3_fn, ctx=ctx),
+            'Inflict Ending of Dreams <Apply a state that "Remove Buffs for yourself & Apply [Eternal Slumber] '
+            "{{icon:bufficon_558}} <nullify Resistance, unable to remove, unable to select Sacrifice, unable to Order Change> for yourself "
+            '& Apply Target Focus {{icon:bufficon_323}} (3 turns) for yourself" at turn end> (1 time) for a single ally '
             "<nullify Resistance, unable to remove> [Demerit]",
         )
 
@@ -3623,10 +3709,13 @@ class ServantInfoConverterTests(unittest.TestCase):
             "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "ShowState": -2, "SameIndivBuffActorOnField": 10048}],
         }
         expected = (
-            "Apply [Protection of the Giant] <activates a special Invincible [Guardian Parry] "
-            "that also activates for allies other than yourself> (3 times, 3 turns) for yourself"
+            "Apply [Protection of the Giant] <Apply Invincible for all allies> "
+            "(3 times, 3 turns) for yourself"
         )
-        self.assertEqual(fmt_function(fn_state), expected)
+        self.assertEqual(
+            fmt_function(fn_state, ctx=FetchContext(functions=[fn_state, fn_invincible])),
+            expected,
+        )
 
         lines = []
         _fmt_single_skill_functions(lines, {"functions": [fn_state, fn_invincible]})
@@ -3944,11 +4033,31 @@ class ServantInfoConverterTests(unittest.TestCase):
                     "vals": [{"id": 3005}],
                 }
             ],
-            "svals": [{"Rate": 5000, "Turn": -1, "Count": 1, "Value": 966458}],
+            "svals": [{"Rate": 5000, "Turn": -1, "Count": 1, "Value": 966458, "ForceAddState": 1, "UnSubState": 1}],
         }
+        oberon_ctx = FetchContext(
+            fetch_inner_skill=lambda sid: {
+                "id": 966458,
+                "functions": [
+                    {"funcId": 803, "funcType": "subState", "funcTargetType": "self", "traitVals": [{"id": 3004}], "svals": [{"Rate": 10000}]},
+                    {
+                        "funcId": 7481, "funcType": "addState", "funcTargetType": "self", "funcTargetTeam": "player",
+                        "buffs": [{"id": 3757, "type": "donotAct", "name": "Eternal Slumber", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_558.png", "vals": [{"id": 3005}, {"id": 3066}, {"id": 3076}]}],
+                        "svals": [{"Rate": 5000, "Turn": -1, "Count": -1, "ForceAddState": 1, "UnSubState": 1}],
+                    },
+                    {
+                        "funcId": 9862, "funcType": "addState", "funcTargetType": "self", "funcTargetTeam": "player",
+                        "buffs": [{"id": 181, "type": "upHate", "name": "Target Focused", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_323.png", "vals": [{"id": 3004}, {"id": 3023}]}],
+                        "svals": [{"Rate": 5000, "Turn": 3, "Count": -1, "Value": 3000}],
+                    },
+                ],
+            }
+            if sid == 966458
+            else None
+        )
         self.assertEqual(
-            fmt_function(oberon_fn, ctx=ctx),
-            'Inflict Ending of Dreams {{icon:bufficon_525}} <Apply a state that "Removes Buffs & Apply [Eternal Slumber] {{icon:bufficon_558}} <nullify Resistance, unable to remove, unable to select Sacrifice, unable to Order Change> & Apply Target Focus {{icon:bufficon_323}} (3 turns)" at turn end> (1 time) for a single ally <nullify Resistance, unable to remove> [Demerit]',
+            fmt_function(oberon_fn, ctx=oberon_ctx),
+            'Inflict Ending of Dreams {{icon:bufficon_525}} <Apply a state that "Remove Buffs for yourself & Apply [Eternal Slumber] {{icon:bufficon_558}} <nullify Resistance, unable to remove, unable to select Sacrifice, unable to Order Change> for yourself & Apply Target Focus {{icon:bufficon_323}} (3 turns) for yourself" at turn end> (1 time) for a single ally <nullify Resistance, unable to remove> [Demerit]',
         )
 
         # NP addIndividuality emits buff icon token (e.g., Apply [Evil] / [Chaotic]) and skips empty icon
@@ -4026,11 +4135,22 @@ class ServantInfoConverterTests(unittest.TestCase):
                     "vals": [],
                 }
             ],
-            "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 970825}],
+            "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 970825, "FunctionTriggerActorTargetFlag": 2}],
         }
+        logres_ctx = FetchContext(
+            fetch_inner_skill=lambda sid: {
+                "id": 970825,
+                "functions": [
+                    {"funcId": 23135, "funcType": "addState", "funcTargetType": "enemy", "buffs": [{"id": 5558, "type": "upGutsHp", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_438.png"}], "svals": [{"Rate": 1000, "Turn": -1, "Count": 1, "Value": 1000}]},
+                    {"funcId": 158, "funcType": "addState", "funcTargetType": "enemy", "buffs": [{"id": 126, "type": "upAtk", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_300.png"}], "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 200}]},
+                ],
+            }
+            if sid == 970825
+            else None
+        )
         self.assertEqual(
-            fmt_function(guts_fn, ctx=FetchContext()),
-            'Apply a state {{icon:bufficon_438}} that "Increase Guts HP recovery amount by 20% (1 time) & Increase ATK by 20% (3 turns) for the triggered ally" before Guts is activated on any ally excluding yourself for yourself',
+            fmt_function(guts_fn, ctx=logres_ctx),
+            'Apply a state {{icon:bufficon_438}} that "Increase Guts HP recovery amount {{icon:bufficon_438}} by 1000 (1 time) for the triggered ally & Increase ATK {{icon:bufficon_300}} by 20% (3 turns) for the triggered ally" before Guts is activated on any ally excluding yourself for yourself',
         )
 
         # 3. build_skill_by_id accepts dict-shaped nice_skills (e.g. inner_skills.json)
@@ -4079,7 +4199,14 @@ class ServantInfoConverterTests(unittest.TestCase):
             ["", "Passives", "Apply Guts {{icon:bufficon_304}} [Threat to Humanity] by 5000 (1 time) for yourself"],
         )
 
-        # tdTypeChange (single Mash, state-trait Jade Rabbit, grouped Emiya)
+        # tdTypeChange (single Mash via API tdTypeChangeIDs, grouped Emiya)
+        mash_svt = {
+            "id": 800100,
+            "noblePhantasms": [
+                {"id": 800107, "name": "Lord Chaldeas", "card": "1", "script": {"tdTypeChangeIDs": [800107, 800108]}},
+                {"id": 800108, "name": "Rayproof Kyrielight", "card": "2", "script": {"tdTypeChangeIDs": [800107, 800108]}},
+            ],
+        }
         mash_td = {
             "funcId": 22584,
             "funcType": "addStateShort",
@@ -4090,12 +4217,13 @@ class ServantInfoConverterTests(unittest.TestCase):
                     "type": "tdTypeChangeBuster",
                     "name": "聖剣装填",
                     "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_393.png",
+                    "script": {"INDIVIDUALITIE_OR": [{"id": 800100}]},
                 }
             ],
             "svals": [{"Turn": 3, "Count": -1}],
         }
         self.assertEqual(
-            fmt_function(mash_td, ctx=FetchContext()),
+            fmt_function(mash_td, ctx=FetchContext(svt_data=mash_svt)),
             "Apply [Holy Sword Loaded] {{icon:bufficon_393}} & Change Noble Phantasm to [Rayproof Kyrielight] (3 turns) for yourself",
         )
 
@@ -4128,7 +4256,40 @@ class ServantInfoConverterTests(unittest.TestCase):
             ["Change NP Card type to [Arts or Buster] {{icon:bufficon_361}} (3 turns) for yourself"],
         )
 
-        # Special handlers: skillRankUp, deadFunction, functionedFunction, tdPostAfter, counter, reflection, multiattack, overwriteClassRelation
+        # Special handlers parsed directly from API inner skills & counter NPs
+        special_inner = {
+            967508: {
+                "id": 967508,
+                "functions": [
+                    {"funcId": 9926, "funcType": "addState", "funcTargetType": "ptAll", "buffs": [{"id": 148, "type": "downDefence"}], "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 200}]},
+                    {"funcId": 9927, "funcType": "addState", "funcTargetType": "ptAll", "buffs": [{"id": 125, "type": "reduceHp", "name": "Curse", "vals": [{"id": 3026}]}], "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 1000}]},
+                    {"funcId": 9928, "funcType": "addState", "funcTargetType": "ptAll", "buffs": [{"id": 1115, "type": "upFuncHpReduce", "ckSelfIndv": [{"id": 3026}]}], "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 1000}]},
+                ],
+            },
+            970722: {
+                "id": 970722,
+                "functions": [{"funcId": 459, "funcType": "gainNp", "funcTargetType": "self", "funcTargetTeam": "player", "svals": [{"Rate": 1000, "Value": 1000}]}],
+            },
+            970810: {
+                "id": 970810,
+                "functions": [{"funcId": 23091, "funcType": "gainNpFromOtherUsedNpValue", "funcTargetType": "self", "funcTargetTeam": "player", "svals": [{"Rate": 1000, "Value": 300}, {"Rate": 1000, "Value": 500}]}],
+            },
+            "np:1001150": {
+                "id": 1001150,
+                "card": "3",
+                "effectFlags": ["attackEnemyOne"],
+                "functions": [
+                    {"funcId": 12, "funcType": "damageNp", "funcTargetType": "enemy", "svals": [{"Rate": 1000, "Value": 6000}, {"Rate": 1000, "Value": 10000}]},
+                    {"funcId": 8249, "funcType": "addState", "funcTargetType": "enemy", "buffs": [{"id": 504, "type": "downDefencecommandall", "ckOpIndv": [{"id": 4003}]}], "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 100}]},
+                    {"funcId": 475, "funcType": "gainStar", "funcTargetType": "self", "svals": [{"Rate": 1000, "Value": 10}]},
+                ],
+            },
+            930004: {
+                "id": 930004,
+                "functions": [{"funcId": 802, "funcType": "damageNpCounter", "funcTargetType": "enemyAll", "svals": [{"Rate": 1000, "Value": 2000}, {"Rate": 1000, "Value": 3000}]}],
+            },
+        }
+        special_ctx = FetchContext(fetch_inner_skill=lambda sid: special_inner.get(sid))
         cases = [
             (
                 {
@@ -4144,11 +4305,11 @@ class ServantInfoConverterTests(unittest.TestCase):
                 {
                     "funcId": 1,
                     "funcType": "addState",
-                    "funcTargetType": "self",
-                    "buffs": [{"id": 4213, "type": "deadFunction", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_543.png"}],
-                    "svals": [{"Turn": 3, "Count": 1}],
+                    "funcTargetType": "enemyAll",
+                    "buffs": [{"id": 4213, "type": "deadFunction", "name": "Taisui's Calamity", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_543.png", "vals": [{"id": 3005}]}],
+                    "svals": [{"Turn": 3, "Count": 1, "Value": 967508, "Value2": 1}],
                 },
-                'Inflict Taisui\'s Calamity {{icon:bufficon_543}} <Apply a state that "Decrease DEF by 20% (3 turns) & Inflict Curse by 1000 (3 turns) & Inflict Disastrous Curse by 100% (3 turns) for all enemies" when defeated> (1 time, 3 turns) for yourself',
+                'Inflict Taisui\'s Calamity {{icon:bufficon_543}} <Apply a state that "Decrease DEF by 20% (3 turns) for all enemies & Inflict Curse by 1000 (3 turns) for all enemies & Inflict Disastrous Curse by 100% (3 turns) for all enemies" when defeated> (1 time, 3 turns) for all enemies',
             ),
             (
                 {
@@ -4156,37 +4317,37 @@ class ServantInfoConverterTests(unittest.TestCase):
                     "funcType": "addState",
                     "funcTargetType": "self",
                     "buffs": [{"id": 5874, "type": "functionedFunction", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_331.png"}],
-                    "svals": [{"Turn": -1, "Count": -1, "Value": 970722}],
+                    "svals": [{"Turn": -1, "Count": -1, "Value": 970722, "TargetFunctionIndividuality": [2984, 2985], "TargetBuffIndividuality": [2986]}],
                 },
-                'Apply a state {{icon:bufficon_331}} that "Increase NP Gauge by 5% for yourself" when receiving HP recovery or Max HP Up for yourself',
+                'Apply a state {{icon:bufficon_331}} that "Increase NP Gauge by 10% for yourself" when receiving HP recovery or Max HP Up for yourself',
             ),
             (
                 {
                     "funcId": 1,
                     "funcType": "addStateShort",
                     "funcTargetType": "self",
-                    "buffs": [{"id": 5981, "type": "treasureDevicePostAfterFunction", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_436.png"}],
-                    "svals": [{"Turn": 3, "Count": -1}],
+                    "buffs": [{"id": 5981, "type": "treasureDevicePostAfterFunction", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_436.png", "ckOpIndv": [{"id": 104}]}],
+                    "svals": [{"Turn": 3, "Count": -1, "Value": 970810, "Value2": 1}, {"Turn": 3, "Count": -1, "Value": 970810, "Value2": 2}],
                 },
-                'Apply a state {{icon:bufficon_436}} that "Increase NP Gauge by 20-30% based on NP consumed for yourself" when a [Caster] ally excluding yourself uses NP (3 turns) for yourself',
+                'Apply a state {{icon:bufficon_436}} that "Increase NP Gauge by 30-50% based on NP consumed for yourself" when a [Caster] ally excluding yourself uses NP (3 turns) for yourself',
             ),
             (
                 {
                     "funcId": 1,
                     "funcType": "addState",
                     "funcTargetType": "self",
-                    "buffs": [{"id": 4081, "type": "counterFunction", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_371.png"}],
-                    "svals": [{"Turn": 1, "Count": -1}],
+                    "buffs": [{"id": 4081, "type": "counterFunction", "name": "Fragarach Counter", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_371.png"}],
+                    "svals": [{"Turn": 1, "Count": -1, "CounterId": 1001150, "CounterLv": 1, "UseTreasureDevice": 1}, {"Turn": 1, "Count": -1, "CounterId": 1001150, "CounterLv": 2, "UseTreasureDevice": 1}],
                 },
-                'Apply [Fragarach Counter] {{icon:bufficon_371}} <Counterattack with "Deal significant Quick damage by 600-1000% <effect increases with Level> & Decrease Quick Card resistance by 10% (3 turns) to a single enemy & Gain Critical Stars by 10" when targeted by an enemy\'s normal action> (1 turn) for yourself',
+                'Apply [Fragarach Counter] {{icon:bufficon_371}} <Counterattack with "Quick: Deal significant damage by 600-1000% <effect increases with Level> to a single enemy & Decrease Quick Card resistance by 10% (3 turns) for one enemy & Gain Critical Stars by 10" when targeted by an enemy\'s normal action> (1 turn) for yourself',
             ),
             (
                 {
                     "funcId": 1,
                     "funcType": "addStateShort",
                     "funcTargetType": "self",
-                    "buffs": [{"id": 233, "type": "reflectionFunction", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_520.png"}],
-                    "svals": [{"Turn": 1, "Count": 1}],
+                    "buffs": [{"id": 233, "type": "reflectionFunction", "name": "Reflect Damage", "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_520.png"}],
+                    "svals": [{"Turn": 1, "Count": 1, "Value": 930004, "Value2": 1}, {"Turn": 1, "Count": 1, "Value": 930004, "Value2": 2}],
                 },
                 "Apply [Reflect Damage] {{icon:bufficon_520}} <Deal damage to all enemies at enemy turn end equal to 2-3x the damage taken during the turn> (1 time, 1 turn) for yourself",
             ),
@@ -4235,7 +4396,7 @@ class ServantInfoConverterTests(unittest.TestCase):
             ),
         ]
         for fn, expected in cases:
-            self.assertEqual(fmt_function(fn, ctx=FetchContext()), expected)
+            self.assertEqual(fmt_function(fn, ctx=special_ctx), expected)
 
     def test_np_damage_special_and_buff_scaling_icons(self):
         # damageNpStateIndividualFix with status debuff trait -> icon

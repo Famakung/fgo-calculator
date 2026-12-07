@@ -1,4 +1,5 @@
 import { DOMFactory } from "../presentation.js";
+import { resolveServantName, t } from "../i18n.js";
 import { annotateRankUpEffects, getVariantByTier } from "./effect-diff.js";
 import { buildCaptureFilename, buildMarkdownFilename, getFormDisplayLabel, parseSkillOptions } from "./formatters.js";
 import { buildServantMarkdown } from "./markdown-export.js";
@@ -11,12 +12,12 @@ const CAPTURE_FRAME_WIDTH = 616;
 // whitespace exceeds the frozen height; clamped below the shared 4096px canvas cap.
 const CAPTURE_HEIGHT_HEADROOM = 64;
 
-const CAPTURE_MENU_LABELS = {
-  np: "Save NP as Image",
-  skill: "Save Skill as Image",
-  passive: "Save Passive as Image",
-  append: "Save Append as Image",
-  bondCE: "Save Bond CE as Image",
+const CAPTURE_MENU_KEYS = {
+  np: "servantInfo.capture.saveNp",
+  skill: "servantInfo.capture.saveSkill",
+  passive: "servantInfo.capture.savePassive",
+  append: "servantInfo.capture.saveAppend",
+  bondCE: "servantInfo.capture.saveBondCe",
 };
 
 let _menuCleanup = null;
@@ -31,18 +32,36 @@ export const detailModalCaptureMethods = {
     card.addEventListener("contextmenu", (e) => {
       const type = card._slot && card._slot.type;
       if (type === "skill" || type === "np") {
-        const noun = type === "np" ? "NP" : "Skill";
         const items = [
-          { label: `Save ${noun} as Image`, onSelect: () => this._saveCardAsPng(card) },
-          { label: `Save ${noun} with Servant as Image`, onSelect: () => this._saveCardWithServantAsPng(card) },
+          {
+            label: t(type === "np" ? "servantInfo.capture.saveNp" : "servantInfo.capture.saveSkill"),
+            onSelect: () => this._saveCardAsPng(card),
+          },
+          {
+            label: t(
+              type === "np" ? "servantInfo.capture.saveNpWithServant" : "servantInfo.capture.saveSkillWithServant",
+            ),
+            onSelect: () => this._saveCardWithServantAsPng(card),
+          },
         ];
         // Built per open: Rank Up toggles change the active tier's form count live (e.g. Jekyll 0 -> 2 forms).
         const info = this._getActiveSlotFormsInfo(card, this._modalState);
         if (info && info.count > 1) {
           items.push(
-            { label: `Save All ${info.noun} as Image`, onSelect: () => this._saveAllFormsCardAsPng(card, false) },
             {
-              label: `Save All ${info.noun} with Servant as Image`,
+              label: t(
+                info.noun === "Ascensions"
+                  ? "servantInfo.capture.saveAllAscensions"
+                  : "servantInfo.capture.saveAllForms",
+              ),
+              onSelect: () => this._saveAllFormsCardAsPng(card, false),
+            },
+            {
+              label: t(
+                info.noun === "Ascensions"
+                  ? "servantInfo.capture.saveAllAscensionsWithServant"
+                  : "servantInfo.capture.saveAllFormsWithServant",
+              ),
               onSelect: () => this._saveAllFormsCardAsPng(card, true),
             },
           );
@@ -50,9 +69,12 @@ export const detailModalCaptureMethods = {
         // A slot can show both an above-title form bar and below-title choice pills (e.g. Flora skill_3); both menus fit.
         if (this._getActiveSlotChoicesInfo(card, this._modalState)) {
           items.push(
-            { label: "Save All Choices as Image", onSelect: () => this._saveAllChoicesCardAsPng(card, false) },
             {
-              label: "Save All Choices with Servant as Image",
+              label: t("servantInfo.capture.saveAllChoices"),
+              onSelect: () => this._saveAllChoicesCardAsPng(card, false),
+            },
+            {
+              label: t("servantInfo.capture.saveAllChoicesWithServant"),
               onSelect: () => this._saveAllChoicesCardAsPng(card, true),
             },
           );
@@ -90,7 +112,7 @@ export const detailModalCaptureMethods = {
     const isAscension =
       !isServantForm &&
       ((formBar && formBar.getAttribute("data-ascension-form") === "true") ||
-        tierForms.some((f) => /ascension/i.test(f.label || "")));
+        tierForms.some((f) => f.isAscension || /ascension/i.test(f.label || "")));
     return { activeTier, variant, forms, count: forms.length, noun: isAscension ? "Ascensions" : "Forms" };
   },
 
@@ -216,8 +238,8 @@ export const detailModalCaptureMethods = {
     card.tabIndex = -1;
     card.addEventListener("contextmenu", (e) => {
       this._openCaptureMenu(e, card, [
-        { label: "Save as Markdown", onSelect: () => this._saveProfileAsMarkdown(svt, displayName) },
-        { label: "Copy as Markdown", onSelect: () => this._copyProfileAsMarkdown(svt, displayName) },
+        { label: t("servantInfo.capture.saveMarkdown"), onSelect: () => this._saveProfileAsMarkdown(svt, displayName) },
+        { label: t("servantInfo.capture.copyMarkdown"), onSelect: () => this._copyProfileAsMarkdown(svt, displayName) },
       ]);
     });
   },
@@ -247,14 +269,16 @@ export const detailModalCaptureMethods = {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
       try {
         await navigator.clipboard.writeText(markdown);
-        this._setCaptureStatus("Markdown copied.");
+        this._setCaptureStatus(t("servantInfo.capture.markdownCopied"));
         return;
       } catch (err) {
         console.error("Clipboard write failed", err);
       }
     }
     this._setCaptureStatus(
-      this._copyTextFallback(markdown) ? "Markdown copied." : "Could not copy markdown. Try again.",
+      this._copyTextFallback(markdown)
+        ? t("servantInfo.capture.markdownCopied")
+        : t("servantInfo.capture.copyMarkdownError"),
     );
   },
 
@@ -316,7 +340,7 @@ export const detailModalCaptureMethods = {
         ? items
         : [
             {
-              label: CAPTURE_MENU_LABELS[owner && owner._slot && owner._slot.type] || "Save as Image",
+              label: t(CAPTURE_MENU_KEYS[owner && owner._slot && owner._slot.type] || "servantInfo.capture.saveImage"),
               onSelect: () => this._saveCardAsPng(owner),
             },
           ];
@@ -506,16 +530,17 @@ export const detailModalCaptureMethods = {
         console.error("Capture trim failed", err);
       }
       const svt = (this._modalState && this._modalState.svt) || {};
+      const svtName = (this._modalState && this._modalState.displayName) || resolveServantName(svt.id, svt.name);
       const a = document.createElement("a");
       a.href = url;
-      a.download = buildCaptureFilename(svt.collectionNo, svt.name, title);
+      a.download = buildCaptureFilename(svt.collectionNo, svtName, title);
       document.body.appendChild(a);
       a.click();
       a.remove();
       if (url.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       console.error("Capture failed", err);
-      this._setCaptureStatus("Could not save image. Try again.");
+      this._setCaptureStatus(t("servantInfo.capture.saveImageError"));
     } finally {
       card.classList.remove("f-capture-busy");
       card.removeAttribute("aria-busy");
@@ -537,7 +562,11 @@ export const detailModalCaptureMethods = {
       await this._saveCardAsPng(card);
       return;
     }
-    await this._captureCardNodes(card, [hero, card], `${this._captureTitle(card)} with Servant`);
+    await this._captureCardNodes(
+      card,
+      [hero, card],
+      t("servantInfo.capture.titleWithServant", { title: this._captureTitle(card) }),
+    );
   },
 
   // Stack one detached card per form/ascension, built through a throwaway state copy so the live modal never mutates.
@@ -571,7 +600,10 @@ export const detailModalCaptureMethods = {
       return this._buildSlotCard(slotCopy, stateCopy);
     });
 
-    const discriminator = `All ${noun} ${this._captureTitle(card)}`;
+    const discriminator = t(
+      noun === "Ascensions" ? "servantInfo.capture.titleAllAscensions" : "servantInfo.capture.titleAllForms",
+      { title: this._captureTitle(card) },
+    );
     let nodes = variantCards;
     let title = discriminator;
     if (includeServant) {
@@ -579,7 +611,7 @@ export const detailModalCaptureMethods = {
       const hero = modalBody && modalBody.querySelector(".servant-info-hero");
       if (hero) {
         nodes = [hero, ...variantCards];
-        title = `${discriminator} with Servant`;
+        title = t("servantInfo.capture.titleWithServant", { title: discriminator });
       }
     }
     await this._captureCardNodes(card, nodes, title);
@@ -594,7 +626,7 @@ export const detailModalCaptureMethods = {
       return;
     }
     const choiceCard = this._buildAllChoicesCard(card, info);
-    const discriminator = `All Choices ${this._captureTitle(card)}`;
+    const discriminator = t("servantInfo.capture.titleAllChoices", { title: this._captureTitle(card) });
     let nodes = [choiceCard];
     let title = discriminator;
     if (includeServant) {
@@ -602,7 +634,7 @@ export const detailModalCaptureMethods = {
       const hero = modalBody && modalBody.querySelector(".servant-info-hero");
       if (hero) {
         nodes = [hero, choiceCard];
-        title = `${discriminator} with Servant`;
+        title = t("servantInfo.capture.titleWithServant", { title: discriminator });
       }
     }
     await this._captureCardNodes(card, nodes, title);

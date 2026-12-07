@@ -1,6 +1,7 @@
 import os
 
 from .effect_map import TRAIT_ID_LABELS, NEGATIVE_TRAIT_LABELS, TRAIT_ICON_MAP
+from .locale import LocaleMap, LocaleTriggerMap, get_active_locale
 
 
 def trait_icon_token(trait_id) -> str:
@@ -27,26 +28,27 @@ def atomic_write_text(path, content, encoding="utf-8"):
             pass
         raise
 
-TRIGGER_INFO = {
-    "attackBeforeFunction": ("attacking", "before damage", False),
-    "attackBeforeFunctionMainOnly": ("attacking", "before damage", False),
-    "attackAfterFunction": ("attacking", "after damage", False),
-    "attackAfterFunctionMainOnly": ("attacking", "after damage", False),
-    "damageFunction": ("damaged", "", False),
-    "gutsFunction": ("Guts is activated", "", False),
-    "commandattackBeforeFunction": ("attacking", "before damage", True),
-    "commandattackBeforeFunctionMainOnly": ("attacking", "before damage", True),
-    "commandattackAfterFunction": ("attacking", "after damage", True),
-    "commandattackAfterFunctionMainOnly": ("attacking", "after damage", True),
-    "lastSelfturnprogressFunction": ("at the end of last turn", "", False),
-    "selfturnendFunction": ("each turn at turn end", "", False),
-    "selfturnstartFunction": ("each turn at turn start", "", False),
-    "entryFunction": ("entering the field", "", False),
-    "continueFunction": ("battle continues", "", False),
-    "treasureDeviceAfterFunction": ("using NP", "", False),
-    "treasureDeviceBeforeFunction": ("using NP", "", False),
-    "npattackPrevBuff": ("attacking with NP", "before damage", False),
+_TRIGGER_COMMAND_FLAGS = {
+    "attackBeforeFunction": False,
+    "attackBeforeFunctionMainOnly": False,
+    "attackAfterFunction": False,
+    "attackAfterFunctionMainOnly": False,
+    "damageFunction": False,
+    "gutsFunction": False,
+    "commandattackBeforeFunction": True,
+    "commandattackBeforeFunctionMainOnly": True,
+    "commandattackAfterFunction": True,
+    "commandattackAfterFunctionMainOnly": True,
+    "lastSelfturnprogressFunction": False,
+    "selfturnendFunction": False,
+    "selfturnstartFunction": False,
+    "entryFunction": False,
+    "continueFunction": False,
+    "treasureDeviceAfterFunction": False,
+    "treasureDeviceBeforeFunction": False,
+    "npattackPrevBuff": False,
 }
+TRIGGER_INFO = LocaleTriggerMap(_TRIGGER_COMMAND_FLAGS)
 
 AILMENT_IGNORE = {
     2729,
@@ -100,16 +102,7 @@ CARD_MAP = {
     "buster": "B",
     "quick": "Q",
 }
-CARD_NAMES = {
-    "1": "Arts",
-    "2": "Buster",
-    "3": "Quick",
-    "4": "Extra",
-    "arts": "Arts",
-    "buster": "Buster",
-    "quick": "Quick",
-    "extra": "Extra",
-}
+CARD_NAMES = LocaleMap("card_names")
 ASC_ORD = {"1": "1st", "2": "2nd", "3": "3rd", "4": "4th"}
 STRENGTH_ORDINALS = ["1st", "2nd", "3rd", "4th", "5th"]
 NP_GAIN_CARD_KEY = {
@@ -121,15 +114,7 @@ NP_GAIN_CARD_KEY = {
     "quick": "quick",
 }
 
-ATTR_LABELS = {
-    "human": "Human",
-    "sky": "Heaven",
-    "earth": "Earth",
-    "star": "Star",
-    "beast": "Beast",
-    "void": "Void",
-    "unknown": "Unknown",
-}
+ATTR_LABELS = LocaleMap("attr_labels")
 
 
 def get_card_prefix(buff):
@@ -149,7 +134,8 @@ def get_card_prefix(buff):
                 labels.append(s_label)
     if not labels:
         return ""
-    return " or ".join(labels) + " "
+    or_word = get_active_locale().phrase("conj_or")
+    return f" {or_word} ".join(labels) + " "
 
 
 def apply_card_prefix(buff_type, template, card_prefix, icon_token=""):
@@ -162,32 +148,50 @@ def apply_card_prefix(buff_type, template, card_prefix, icon_token=""):
         "upToleranceSubstate",
     ):
         return template
+    loc = get_active_locale()
     clean_prefix = card_prefix.strip()
     is_card = clean_prefix in ("Arts", "Buster", "Quick", "Extra")
-    if buff_type == "upCriticaldamage":
-        if is_card:
-            return template.replace("Critical", f"{clean_prefix} Card Critical")
-        lead = f"{icon_token} " if icon_token else ""
-        return f"Increase Critical Strength {lead}against [{clean_prefix}] enemies by {{val}}"
-    if "Card " in template:
-        return template.replace("Card ", f"{clean_prefix} Card ")
+    overrides = loc.section("card_prefix_overrides")
+    for key in (
+        f"{buff_type}:{clean_prefix}",
+        f"{buff_type}:*card*" if is_card else f"{buff_type}:*trait*",
+    ):
+        if key in overrides:
+            res = overrides[key].replace("{prefix}", clean_prefix)
+            if "{icon}" in res:
+                res = res.replace("{icon}", icon_token)
+                while "  " in res:
+                    res = res.replace("  ", " ")
+                res = res.strip()
+            return res
+
+    aliases = loc.section("card_prefix_aliases")
+    for alt in aliases.get(clean_prefix, ()):
+        if alt in template:
+            return template
+
+    card_word = loc.phrase("card_word")
+    if card_word and card_word in template:
+        card_fmt = loc.phrase("card_word_with_prefix", prefix=clean_prefix)
+        return template.replace(card_word, card_fmt, 1)
+
     if is_card and "Critical" in template:
         return template.replace("Critical", f"{clean_prefix} Card Critical")
-    if not is_card and " by {val}" in template:
-        effect = template.split(" by {val}")[0]
-        if clean_prefix.lower() in effect.lower():
-            return template
-        aliases = {
-            "Burn": ["Spreading Fire"],
-            "Poison": ["Corroding Poison"],
-            "Curse": ["Disastrous Curse"],
-        }
-        if clean_prefix in aliases:
-            for alt in aliases[clean_prefix]:
-                if alt in effect:
+
+    if not is_card:
+        for val_sep in (" by {val}", " {val}"):
+            if val_sep in template:
+                effect = template.split(val_sep, 1)[0]
+                if clean_prefix.lower() in effect.lower():
                     return template
-        lead = f"{icon_token} " if icon_token else ""
-        return f"{effect} {lead}[{clean_prefix}] by {{val}}"
+                for alt in aliases.get(clean_prefix, ()):
+                    if alt in effect:
+                        return template
+                lead = f"{icon_token} " if icon_token else ""
+                if loc.target_order == "before_val":
+                    return f"{effect} {lead}[{clean_prefix}]" + template[len(effect):]
+                return f"{effect} {lead}[{clean_prefix}]{val_sep}"
+
     if clean_prefix.lower() in template.lower():
         return template
     return f"{clean_prefix} {template}"
@@ -225,60 +229,51 @@ def fmt_quest_field_target(fn, target):
     quest_fields = fn.get("funcquestTvals", [])
     if not quest_fields:
         return target
+    loc = get_active_locale()
+    or_word = loc.phrase("conj_or")
     labels = [f"[{fmt_trait_name(t)}]" for t in quest_fields]
     if len(labels) > 2:
-        joined = ", ".join(labels[:-1]) + f" or {labels[-1]}"
+        joined = ", ".join(labels[:-1]) + f" {or_word} {labels[-1]}"
     else:
-        joined = " or ".join(labels)
-    return f"only when on a {joined} field {target}"
+        joined = f" {or_word} ".join(labels)
+    return loc.phrase("quest_field_target", joined=joined, target=target)
 
 
 def insert_tval_into_target(target, tval_str):
     """Weave a bracketed trait string into a party/enemy target phrase."""
-    for pattern, replacement in [
-        ("all allies", f"all {tval_str} allies"),
-        ("all enemies", f"all {tval_str} enemies"),
-        ("a single ally", f"a single {tval_str} ally"),
-        ("one enemy", f"one {tval_str} enemy"),
-        ("a single enemy", f"a single {tval_str} enemy"),
-    ]:
+    loc = get_active_locale()
+    for pattern, tmpl in loc.section("target_trait_patterns").items():
         if pattern in target:
-            return target.replace(pattern, replacement, 1)
+            return target.replace(pattern, tmpl.format(tval=tval_str), 1)
     return f"{target} {tval_str}"
 
 
-# Plural target phrases whose noun can be repeated for each trait (FGO NA style).
-# Singular targets ("one enemy") repeat badly, so they keep the joined "[A] and [B]".
-_TARGET_NOUNS = [
-    ("all allies", "all", "allies"),
-    ("all enemies", "all", "enemies"),
-]
-
-
 def _repeat_target_noun(target, labels):
-    """Repeat a target's noun for each trait, or return None if there is none to repeat.
-
-    FGO NA lists two traits as "for all [A] allies and [B] allies" and three or
-    more as "for all [A], [B], and [C] allies".
-    """
-    for pattern, head, noun in _TARGET_NOUNS:
-        if pattern in target:
+    """Repeat a target's noun for each trait when the active locale enables it (e.g. EN)."""
+    loc = get_active_locale()
+    patterns = loc.section("target_repeat_patterns")
+    if not patterns:
+        return None
+    conj = loc.phrase("target_union_conj")
+    comma = ", " if loc.oxford_comma else " "
+    for pattern, parts in patterns.items():
+        if pattern in target and isinstance(parts, list) and len(parts) == 2:
+            head, noun = parts
             brackets = [f"[{label}]" for label in labels]
             if len(brackets) == 2:
-                woven = f"{head} {brackets[0]} {noun} and {brackets[1]} {noun}"
+                woven = f"{head} {brackets[0]} {noun} {conj} {brackets[1]} {noun}"
             else:
-                woven = f"{head} {', '.join(brackets[:-1])}, and {brackets[-1]} {noun}"
+                woven = f"{head} {', '.join(brackets[:-1])}{comma}{conj} {brackets[-1]} {noun}"
             return target.replace(pattern, woven, 1)
     return None
 
 
-def _join_trait_brackets(labels, conjunction="and", icons=None, skip_token=""):
-    """Join labels in separate brackets with an Oxford conjunction.
+def _join_trait_brackets(labels, conjunction=None, icons=None, skip_token=""):
+    """Join labels in separate brackets with the active locale's conjunction style."""
+    loc = get_active_locale()
+    if conjunction is None:
+        conjunction = loc.phrase("conj_and")
 
-    One trait stays "[A]", two become "[A] and [B]", and three or more use the
-    Oxford comma "[A], [B], and [C]". When `icons` (label -> token) is given,
-    each trait's own icon follows its bracket, NP Special Attack style.
-    """
     def bracket(label):
         tok = icons.get(label) if icons else None
         suffix = f" {tok}" if tok and tok != skip_token else ""
@@ -291,15 +286,15 @@ def _join_trait_brackets(labels, conjunction="and", icons=None, skip_token=""):
         return brackets[0]
     if len(brackets) == 2:
         return f"{brackets[0]} {conjunction} {brackets[1]}"
-    return ", ".join(brackets[:-1]) + f", {conjunction} {brackets[-1]}"
+    sep = f", {conjunction} " if loc.oxford_comma else f" {conjunction} "
+    return ", ".join(brackets[:-1]) + sep + brackets[-1]
 
 
-def _join_single_bracket(labels, conjunction="and"):
-    """Join labels inside one bracket with an Oxford conjunction.
-
-    One trait stays "[A]", two become "[A and B]", and three or more use the
-    Oxford comma "[A, B, and C]".
-    """
+def _join_single_bracket(labels, conjunction=None):
+    """Join labels inside one bracket with the active locale's conjunction style."""
+    loc = get_active_locale()
+    if conjunction is None:
+        conjunction = loc.phrase("conj_and")
     if not labels:
         return ""
     if len(labels) == 1:
@@ -307,31 +302,43 @@ def _join_single_bracket(labels, conjunction="and"):
     elif len(labels) == 2:
         inner = f"{labels[0]} {conjunction} {labels[1]}"
     else:
-        inner = ", ".join(labels[:-1]) + f", {conjunction} {labels[-1]}"
+        sep = f", {conjunction} " if loc.oxford_comma else f" {conjunction} "
+        inner = ", ".join(labels[:-1]) + sep + labels[-1]
     return f"[{inner}]"
 
 
-def _collapse_servant_pair(labels, servant_labels=("Servant",)):
-    """Collapse a two-trait Servant pair into one compound label.
-
-    "[Neutral, Servants]" -> ["Neutral Servant"]. An "other" that already ends
-    with "Servant(s)" (e.g. "Shadow Servants") is kept alone, never doubled.
-    Returns ``labels`` unchanged when there is no single Servant pair to collapse.
-    """
+def _collapse_servant_pair(labels, servant_labels=None):
+    """Collapse a two-trait Servant pair into one compound label."""
     if len(labels) != 2:
         return labels
-    servants = [label for label in labels if label in servant_labels]
-    others = [label for label in labels if label not in servant_labels]
+    loc = get_active_locale()
+    loc_svt = TRAIT_ID_LABELS.get(2011, "Servant")
+    loc_svts = TRAIT_ID_LABELS.get(1000, "Servants")
+    if servant_labels is None:
+        s_set = {"Servant", "Servants", loc_svt, loc_svts}
+    else:
+        s_set = set(servant_labels) | {loc_svt, loc_svts}
+    servants = [label for label in labels if label in s_set]
+    others = [label for label in labels if label not in s_set]
     if len(servants) != 1 or len(others) != 1:
         return labels
     other = others[0]
-    if other.endswith(("Servant", "Servants")):
+    if any(other.endswith(s) or other.startswith(s) for s in s_set if s):
         return [other]
-    return [f"{other} Servant"]
+    return [loc.phrase("servant_pair", other=other)]
 
 
-def apply_tvals_target(target, tvals):
-    if target in ("for yourself", "yourself"):
+def apply_tvals_target(target, tvals, *, target_type=""):
+    loc = get_active_locale()
+    if target_type in ("self", "selfOnly"):
+        return target
+    self_targets = {
+        "for yourself",
+        "yourself",
+        loc.target("self", "apply"),
+        loc.target("self", "of"),
+    }
+    if target in self_targets:
         return target
 
     tval_ids = {t.get("id") for t in tvals}
@@ -344,13 +351,13 @@ def apply_tvals_target(target, tvals):
             continue
         if tid in (2018, 2040) and (tval_ids & {1002, 1119, 2000}):
             continue
-        name = "Genderless" if tid == 3 else fmt_trait_name(t)
+        name = loc.phrase("trait_genderless") if tid == 3 else fmt_trait_name(t)
         if t.get("negative") and tid in NEGATIVE_TRAIT_LABELS:
             label = NEGATIVE_TRAIT_LABELS[tid]
             if label not in [n[0] for n in negatives]:
-                negatives.append((label, label, label.startswith("excluding ")))
+                negatives.append((label, label, tid == 10000))
         elif t.get("negative"):
-            label = f"not {name}"
+            label = loc.phrase("not_trait", name=name)
             if name not in [n[1] for n in negatives]:
                 negatives.append((label, name, False))
         else:
@@ -365,19 +372,30 @@ def apply_tvals_target(target, tvals):
 
     # Atlas pairs the base "Servants" trait (1000) with one restriction in
     # overWriteTvalsList, e.g. "Servants with Shinsengumi". That is one concept,
-    # not a union, so keep the historical "with"-joined label.
+    # not a union, so format via locale phrase.
     if 1000 in tval_ids:
-        return insert_tval_into_target(target, f"[{' with '.join(legacy_labels)}]")
+        svts_lbl = TRAIT_ID_LABELS.get(1000, "Servants")
+        others = [lbl for lbl in legacy_labels if lbl != svts_lbl]
+        if others:
+            with_word = loc.phrase("conj_with")
+            joined_others = f" {with_word} ".join(others)
+            if len(others) == 1 and any(t.get("id") in (200, 201, 202, 203, 204) for t in tvals):
+                phrase = loc.phrase("servants_with_attr", trait=joined_others)
+            else:
+                phrase = loc.phrase("servants_with_trait", trait=joined_others)
+            return insert_tval_into_target(target, f"[{phrase}]")
+        return insert_tval_into_target(target, f"[{svts_lbl}]")
 
     # Collapse a two-trait "Servant" pair into a single "{Trait} Servant" label.
-    positives = _collapse_servant_pair(positives, servant_labels=("Servant",))
+    positives = _collapse_servant_pair(positives)
 
-    # Positive union: one trait is woven in; two or more repeat the target noun.
+    # Positive union: one trait is woven in; two or more repeat the target noun (EN) or join (TH).
+    union_conj = loc.phrase("target_union_conj")
     if len(positives) == 1:
         result = insert_tval_into_target(target, f"[{positives[0]}]")
     elif len(positives) > 1:
         result = _repeat_target_noun(target, positives) or insert_tval_into_target(
-            target, _join_trait_brackets(positives)
+            target, _join_trait_brackets(positives, conjunction=union_conj)
         )
     else:
         result = target
@@ -388,7 +406,7 @@ def apply_tvals_target(target, tvals):
 
     plain = [base for _, base, prephrased in negatives if not prephrased]
     if plain:
-        result += f" except {_join_trait_brackets(plain)}"
+        result += loc.phrase("except_clause", traits=_join_trait_brackets(plain))
     for label, _, prephrased in negatives:
         if prephrased:
             result += f" ({label})"
@@ -685,30 +703,35 @@ def fmt_sub_state_label(label: str, is_singular: bool) -> str:
     return label
 
 
-def fmt_condition(turn, count, turn_end=None, extra=None):
+def fmt_condition(turn, count, turn_end=None, extra=None, count_end=None):
+    loc = get_active_locale()
     parts = []
     if count > 0:
-        parts.append(f"{count} time{'s' if count > 1 else ''}")
+        if count_end is not None and count_end > 0 and count_end != count:
+            parts.append(loc.phrase("time_plural", n=f"{count}-{count_end}"))
+        else:
+            parts.append(loc.phrase("time_plural" if count > 1 else "time_singular", n=count))
     if turn > 0:
         if turn_end is not None and turn_end > 0 and turn_end != turn:
-            parts.append(f"{turn}-{turn_end} turns")
+            parts.append(loc.phrase("turn_range", start=turn, end=turn_end))
         else:
-            parts.append(f"{turn} turn{'s' if turn > 1 else ''}")
+            parts.append(loc.phrase("turn_plural" if turn > 1 else "turn_singular", n=turn))
     if extra:
         parts.append(extra)
     return f"({', '.join(parts)})" if parts else ""
 
 
 def fmt_hp_cond(buff):
+    loc = get_active_locale()
     script = buff.get("script", {})
     hp_lower = script.get("HP_LOWER")
     hp_higher = script.get("HP_HIGHER")
     if hp_lower is not None:
         pct = hp_lower // 10
-        return f" while HP is {pct}%" if pct == 1 else f" while HP is {pct}% or less"
+        return loc.phrase("hp_eq" if pct == 1 else "hp_lte", pct=pct)
     if hp_higher is not None:
         pct = hp_higher // 10
-        return f" while HP is {pct}%" if pct == 100 else f" while HP is {pct}% or more"
+        return loc.phrase("hp_eq" if pct == 100 else "hp_gte", pct=pct)
     return ""
 
 
@@ -752,8 +775,8 @@ def get_ascension_conditions(item, svt_id, svt_key=None):
     return ascs
 
 
-def group_and_label_items(items, svt_id, item_prefix, svt_key=None, include_num=True):
-    """Group items by num, then by strengthStatus, and assign strengthen/ascension tags."""
+def group_items_with_meta(items, svt_id, item_prefix, svt_key=None, include_num=True):
+    """Group items by num, then by strengthStatus, returning (item, label, tier, strengthen_tag, asc_label)."""
     groups = {}
     for item in items:
         groups.setdefault(item.get("num", 1), []).append(item)
@@ -811,12 +834,22 @@ def group_and_label_items(items, svt_id, item_prefix, svt_key=None, include_num=
                     asc_label = fmt_asc_label(item_to_ascs[item["id"]])
                     asc_tag = f" [{asc_label}]" if asc_label else ""
                     label = f"{prefix} ({item['name']}){strengthen_tag}{asc_tag}"
-                    result.append((item, label))
+                    result.append((item, label, i, strengthen_tag, asc_label))
             else:
                 item = sub_group[0]
                 label = f"{prefix} ({item['name']}){strengthen_tag}"
-                result.append((item, label))
+                result.append((item, label, i, strengthen_tag, ""))
     return result
+
+
+def group_and_label_items(items, svt_id, item_prefix, svt_key=None, include_num=True):
+    """Group items by num, then by strengthStatus, and assign strengthen/ascension tags."""
+    return [
+        (item, label)
+        for item, label, _tier, _stag, _asc in group_items_with_meta(
+            items, svt_id, item_prefix, svt_key=svt_key, include_num=include_num
+        )
+    ]
 
 
 def find_transform_svt_id(data):
@@ -988,25 +1021,24 @@ def fold_chained_functions(functions: list) -> list[tuple[dict, int]]:
 
 
 def append_chained_roll_tag(text: str, count: int) -> str:
-    """Append '<applied again if successful, up to a maximum of {count} times>' before the target phrase."""
+    """Append the chained-roll note before trailing target (EN) or before [Demerit] (TH)."""
     if count <= 1 or not text:
         return text
-    tag = f"<applied again if successful, up to a maximum of {count} times>"
+    loc = get_active_locale()
+    tag = loc.phrase("chained_roll_note", count=count)
     demerit = " [Demerit]" if text.endswith(" [Demerit]") else ""
     if demerit:
         text = text[: -len(demerit)].rstrip()
-    targets = [
-        " for yourself",
-        " for all allies",
-        " for one ally",
-        " for all enemies",
-        " to all enemies",
-        " to a single enemy",
-        " for an ally",
-        " for self",
-    ]
-    for tgt in targets:
-        if text.endswith(tgt):
-            base = text[: -len(tgt)].rstrip()
-            return f"{base} {tag}{tgt}{demerit}"
+    if loc.target_order == "before_val":
+        return f"{text} {tag}{demerit}"
+    for tgt_val in loc.section("targets").values():
+        suffix = f" {tgt_val}"
+        if text.endswith(suffix):
+            base = text[: -len(suffix)].rstrip()
+            return f"{base} {tag}{suffix}{demerit}"
+    for tgt_val in loc.section("targets_inflict").values():
+        suffix = f" {tgt_val}"
+        if text.endswith(suffix):
+            base = text[: -len(suffix)].rstrip()
+            return f"{base} {tag}{suffix}{demerit}"
     return f"{text} {tag}{demerit}"

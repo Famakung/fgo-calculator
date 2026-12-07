@@ -34,6 +34,7 @@ export function inspectData(rootDir = baseDir) {
   return {
     missing: REQUIRED_FILES.map((name) => path.join(dataDir, name)).filter((file) => !fs.existsSync(file)),
     hasServantInfo: hasFileWithExt(path.join(rootDir, "public", "servant_info"), ".json"),
+    hasServantInfoTh: hasFileWithExt(path.join(rootDir, "public", "servant_info_th"), ".json"),
     hasSkillIcons: hasFileWithExt(path.join(rootDir, "public", "skill_icons"), ".webp"),
     hasBuffIcons: hasFileWithExt(path.join(rootDir, "public", "buff_icons"), ".webp"),
   };
@@ -45,7 +46,7 @@ export async function ensureData({ rootDir = baseDir } = {}) {
   if (state.missing.length > 0) {
     process.stderr.write("Local game dataset missing. Auto-generating from Atlas Academy API...\n");
     execSync("python3 scripts/sync_atlas_data.py", { cwd: rootDir, stdio: "inherit" });
-  } else if (!state.hasServantInfo || !state.hasSkillIcons || !state.hasBuffIcons) {
+  } else if (!state.hasServantInfo || !state.hasServantInfoTh || !state.hasSkillIcons || !state.hasBuffIcons) {
     process.stderr.write(
       "Local servant info JSON or icons missing. Auto-generating via sync_atlas_data.py --servant-info-only...\n",
     );

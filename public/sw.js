@@ -62,7 +62,10 @@ function isMediaAsset(relPath) {
 }
 
 function isDataJson(relPath) {
-  return (relPath.startsWith("data/") || relPath.startsWith("servant_info/")) && relPath.endsWith(".json");
+  return (
+    (relPath.startsWith("data/") || relPath.startsWith("servant_info/") || relPath.startsWith("servant_info_th/")) &&
+    relPath.endsWith(".json")
+  );
 }
 
 async function cacheFirst(request, cacheName, relPath = "", maxEntries = 0) {

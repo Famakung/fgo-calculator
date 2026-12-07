@@ -46,8 +46,11 @@ def write_servants_file(tmpdir, entries):
 
 def normal_entry(cno, svt):
     key = str(svt.get("id")) if svt.get("id") else (f"{cno:03d}" if cno < 100 else str(cno))
-    base, diffs, ol, on, _cb = m.extract_servant_traits(svt)
-    return key, m.format_servant_js_entry(key, svt.get("name") or "", base, diffs, ol, on, collection_no=cno)
+    base, diffs, ol, on, cb = m.extract_servant_traits(svt)
+    opt_cids = {k: v for k, v in cb.items() if k in ol}
+    return key, m.format_servant_js_entry(
+        key, svt.get("name") or "", base, diffs, ol, on, collection_no=cno, option_costume_ids=opt_cids
+    )
 
 
 def trait_add_entry(cno, traits, adds):
@@ -127,22 +130,25 @@ def main():
     assert 334 in changed, f"missing traitAdd trait not flagged: {changed}"
     n += 1
 
-    # I. a servant with an unofficial translation (483 Tamamo Aria) uses the translated name in revalidation
-    stored_key, stored_entry = normal_entry(483, make_nice(483, 5, ["0103"], name="Tamamo Aria"))
+    # I. raw Atlas names (EN overrides now live in src/scripts/i18n/en-overrides.js) stay stable on revalidation
+    stored_key, stored_entry = normal_entry(483, make_nice(483, 5, ["0103"], name="タマモアリア"))
     m.SERVANTS_JS = write_servants_file(tmp, {stored_key: stored_entry})
     changed = m.revalidate_servant_traits({483: {}}, [make_nice(483, 5, ["0103"], name="タマモアリア")])
-    assert 483 not in changed, f"translated servant wrongly flagged as drifted: {changed}"
+    assert 483 not in changed, f"unchanged JP-named servant wrongly flagged as drifted: {changed}"
+    changed_renamed = m.revalidate_servant_traits({483: {}}, [make_nice(483, 5, ["0103"], name="Tamamo Aria")])
+    assert 483 in changed_renamed, f"Atlas name change not flagged as drifted: {changed_renamed}"
     n += 1
 
-    # J. a costume with a known translation (Red Hood & Big Bad Wolf) uses the translated label
+    # J. costumes store raw Atlas labels plus optionCostumeIds (frontend resolves localized names by costume ID)
     svt_81 = make_nice(81, 3, ["0105", "2780"], name="Henry Jekyll & Hyde")
     svt_81["ascensionAdd"] = {"individuality": {"costume": {600730: [{"id": 2821}]}}}
     svt_81["profile"] = {"costume": {"600730": {"name": "レッドフード＆ビッグバッドウルフ", "battleCharaId": 600730}}}
     stored_key, stored_entry = normal_entry(81, svt_81)
-    assert "Red Hood & Big Bad Wolf" in stored_entry, f"costume label not translated: {stored_entry}"
+    assert "レッドフード＆ビッグバッドウルフ" in stored_entry, f"raw costume label missing: {stored_entry}"
+    assert 'optionCostumeIds: { 300: "600730" }' in stored_entry, f"optionCostumeIds missing: {stored_entry}"
     m.SERVANTS_JS = write_servants_file(tmp, {stored_key: stored_entry})
     changed = m.revalidate_servant_traits({81: {}}, [svt_81])
-    assert 81 not in changed, f"costume translated servant wrongly flagged as drifted: {changed}"
+    assert 81 not in changed, f"costume servant wrongly flagged as drifted: {changed}"
     n += 1
 
     # K. NP tag extraction: card type (int or string) + AOE/ST/Support scope

@@ -322,6 +322,13 @@ def main():
         with open(os.path.join(svt_dir, "100100.json"), "w", encoding="utf-8") as f:
             f.write('{"id":100100,"v":2}\n')
         assert m.compute_data_hash(data_dir, svt_dir)[0] != h_base
+        with open(os.path.join(svt_dir, "100100.json"), "w", encoding="utf-8") as f:
+            f.write('{"id":100100}\n')
+        svt_th_dir = os.path.join(tmpdir, "servant_info_th")
+        os.makedirs(svt_th_dir, exist_ok=True)
+        with open(os.path.join(svt_th_dir, "100100.json"), "w", encoding="utf-8") as f:
+            f.write('{"id":100100,"lang":"th"}\n')
+        assert m.compute_data_hash(data_dir, svt_dir)[0] != h_base
         n += 1
 
         # --- export Last-Modified readiness guard ---

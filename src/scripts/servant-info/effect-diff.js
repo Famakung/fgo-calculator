@@ -1,4 +1,5 @@
 import { DOMFactory } from "../presentation.js";
+import { getEffectDiffPatterns, t } from "../i18n.js";
 import { SCALING_NOTE_REGEX } from "./formatters.js";
 
 export function findBalancedAngleEnd(str, openIdx) {
@@ -28,7 +29,7 @@ export function appendHighlightedEffect(container, text) {
     if (str.startsWith("[Demerit]", i)) {
       flushText(i);
       const tag = DOMFactory.el("span", "f-demerit-tag");
-      tag.textContent = "Demerit";
+      tag.textContent = t("servantInfo.modal.demerit");
       container.appendChild(tag);
       i += "[Demerit]".length;
       textStart = i;
@@ -66,6 +67,21 @@ export function appendHighlightedEffect(container, text) {
           textStart = i;
           continue;
         }
+      }
+    }
+    if (str.startsWith("<<", i)) {
+      const closeIdx = str.indexOf(">>", i + 2);
+      if (closeIdx > i + 2) {
+        flushText(i);
+        const note = DOMFactory.el("em", "f-overcharge-note");
+        const inner = str.slice(i + 2, closeIdx);
+        note.appendChild(document.createTextNode("<"));
+        appendHighlightedEffect(note, inner);
+        note.appendChild(document.createTextNode(">"));
+        container.appendChild(note);
+        i = closeIdx + 2;
+        textStart = i;
+        continue;
       }
     }
     if (str[i] === "<") {
@@ -206,26 +222,34 @@ function maskQuotedInner(line) {
  * Normalize an effect line into a comparison signature across Rank Up tiers.
  */
 export function normalizeEffectSignature(line) {
+  const custom = getEffectDiffPatterns();
+  const durationRe = (custom && custom.duration) || /\([^)]*(?:turn|time)[^)]*\)/gi;
+  const targetRe = (custom && custom.target) || TARGET_PHRASE_REGEX;
   return maskQuotedInner(line)
     .replace(/\{\{icon:[A-Za-z0-9_-]+\}\}/g, "")
     .replace(/\[Demerit\]/gi, "")
-    .replace(/\([^)]*(?:turn|time)[^)]*\)/gi, "(#D)")
+    .replace(durationRe, "(#D)")
     .replace(/\b\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?%?/g, "#N")
-    .replace(TARGET_PHRASE_REGEX, "#T")
+    .replace(targetRe, "#T")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
 }
 
 function diffInlineTokens(prevText, currText, entry, tierIdx) {
-  const prevValues = collectTopLevelMatches(prevText, VALUE_TOKEN_REGEX);
-  const currValues = collectTopLevelMatches(currText, VALUE_TOKEN_REGEX);
-  const prevTurns = collectTopLevelMatches(prevText, TURN_TOKEN_REGEX);
-  const currTurns = collectTopLevelMatches(currText, TURN_TOKEN_REGEX);
-  const prevTimes = collectTopLevelMatches(prevText, TIME_TOKEN_REGEX);
-  const currTimes = collectTopLevelMatches(currText, TIME_TOKEN_REGEX);
-  const prevTargets = collectTopLevelMatches(prevText, TARGET_PHRASE_REGEX);
-  const currTargets = collectTopLevelMatches(currText, TARGET_PHRASE_REGEX);
+  const custom = getEffectDiffPatterns();
+  const valueRe = (custom && custom.value) || VALUE_TOKEN_REGEX;
+  const turnRe = (custom && custom.turn) || TURN_TOKEN_REGEX;
+  const timeRe = (custom && custom.time) || TIME_TOKEN_REGEX;
+  const targetRe = (custom && custom.target) || TARGET_PHRASE_REGEX;
+  const prevValues = collectTopLevelMatches(prevText, valueRe);
+  const currValues = collectTopLevelMatches(currText, valueRe);
+  const prevTurns = collectTopLevelMatches(prevText, turnRe);
+  const currTurns = collectTopLevelMatches(currText, turnRe);
+  const prevTimes = collectTopLevelMatches(prevText, timeRe);
+  const currTimes = collectTopLevelMatches(currText, timeRe);
+  const prevTargets = collectTopLevelMatches(prevText, targetRe);
+  const currTargets = collectTopLevelMatches(currText, targetRe);
 
   let changedAnyInline = false;
 
@@ -341,6 +365,14 @@ function advancePastEffectNote(text, pos) {
     let idx = outPos;
     while (idx < text.length && text[idx] === " ") idx += 1;
     if (text[idx] === "<") {
+      if (text.startsWith("<<", idx)) {
+        const closeDouble = text.indexOf(">>", idx + 2);
+        if (closeDouble > idx + 2) {
+          outPos = closeDouble + 2;
+          progressed = true;
+          continue;
+        }
+      }
       const closeIdx = findBalancedAngleEnd(text, idx);
       if (closeIdx > idx && SCALING_NOTE_REGEX.test(text.slice(idx, closeIdx + 1))) {
         outPos = closeIdx + 1;
@@ -393,10 +425,11 @@ function formatAnnotatedEffectLine(entry) {
     }
   };
 
-  pushMarks(collectTopLevelMatches(text, VALUE_TOKEN_REGEX), entry.valueTiers);
-  pushMarks(collectTopLevelMatches(text, TURN_TOKEN_REGEX), entry.turnTiers);
-  pushMarks(collectTopLevelMatches(text, TIME_TOKEN_REGEX), entry.timeTiers);
-  pushMarks(collectTopLevelMatches(text, TARGET_PHRASE_REGEX), entry.targetTiers);
+  const custom = getEffectDiffPatterns();
+  pushMarks(collectTopLevelMatches(text, (custom && custom.value) || VALUE_TOKEN_REGEX), entry.valueTiers);
+  pushMarks(collectTopLevelMatches(text, (custom && custom.turn) || TURN_TOKEN_REGEX), entry.turnTiers);
+  pushMarks(collectTopLevelMatches(text, (custom && custom.time) || TIME_TOKEN_REGEX), entry.timeTiers);
+  pushMarks(collectTopLevelMatches(text, (custom && custom.target) || TARGET_PHRASE_REGEX), entry.targetTiers);
 
   if (insertions.length === 0) {
     if (entry.innerChanged) return text;
@@ -427,6 +460,10 @@ function cloneTierMap(map) {
 export function annotateRankUpEffects(tierEffectLists) {
   if (!Array.isArray(tierEffectLists) || tierEffectLists.length === 0) return [];
   if (tierEffectLists.length === 1) return [...(tierEffectLists[0] || [])];
+  const lastTier = tierEffectLists[tierEffectLists.length - 1] || [];
+  if (lastTier.some((line) => /\[▲[12]\]/.test(String(line || "")))) {
+    return [...lastTier];
+  }
 
   let prevEntries = (tierEffectLists[0] || []).map((text) => {
     const span = extractQuotedInnerSpan(text);

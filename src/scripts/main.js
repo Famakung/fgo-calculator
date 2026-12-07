@@ -1,4 +1,5 @@
-import { ACTIVE_TAB_KEY, VALID_TABS } from "./constants.js";
+import { ACTIVE_TAB_KEY, LANG_STORAGE_KEY, VALID_TABS } from "./constants.js";
+import { applyI18n, onLanguageChange, switchLanguage } from "./i18n.js";
 import { ServantData } from "./data.js";
 import { TabNavigator } from "./tab-navigator.js";
 import { assetUrl } from "./asset-url.js";
@@ -86,6 +87,7 @@ function recoverFromStaleChunk() {
 }
 
 if (typeof window !== "undefined") {
+  window.__fgoApplyI18n = applyI18n;
   window.addEventListener("vite:preloadError", (event) => {
     event.preventDefault();
     recoverFromStaleChunk();
@@ -116,6 +118,14 @@ if (initialActiveTab === "servantinfo") {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  onLanguageChange(() => ServantData.refreshLocale());
+  try {
+    if (localStorage.getItem(LANG_STORAGE_KEY) === "th") {
+      void switchLanguage("th");
+    }
+  } catch (_e) {
+    /* ignore */
+  }
   // Determine active tab before initializing apps
   const activeTab = getSavedActiveTab();
 

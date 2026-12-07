@@ -1,0 +1,73 @@
+{
+  "target_order": "after_cond",
+  "targets": {
+    "self": "for yourself",
+    "noTarget": "for yourself",
+    "ptAll": "for all allies",
+    "ptOne": "for a single ally",
+    "ptRandom": "for one random ally",
+    "ptOneHpLowestRate": "for the ally with the lowest HP percentage",
+    "ptOther": "for all allies excluding yourself",
+    "ptFull": "for all allies",
+    "ptOtherFull": "for all allies (including sub-members) except yourself",
+    "ptOneOther": "on all allies other than the one selected ally",
+    "ptSelfAnotherFirst": "of the front-most single ally, excluding yourself",
+    "fieldOther": "for all allies and enemies excluding yourself",
+    "enemyAll": "for all enemies",
+    "enemyOne": "for one enemy",
+    "enemy": "for one enemy",
+    "commandTypeSelfTreasureDevice": "for yourself",
+    "ptSelfAnotherLast": "of the back-most single ally, excluding yourself",
+    "fieldAllies": "for all allies on the field",
+    "fieldEnemies": "for all enemies on the field",
+    "ptBehind": "for all allies behind yourself",
+    "triggeredAlly": "for the triggered ally"
+  },
+  "targets_of": {},
+  "targets_inflict": {},
+  "targets_inflict_to": {
+    "enemy": "to a single enemy",
+    "enemyOne": "to a single enemy",
+    "enemyAll": "to all enemies"
+  },
+  "enemy_caster_targets": {
+    "self": "for that enemy",
+    "noTarget": "for that enemy",
+    "ptOne": "for one enemy",
+    "ptAll": "for all enemies",
+    "ptFull": "for all enemies",
+    "ptOther": "for all other enemies",
+    "ptOtherFull": "for all other enemies",
+    "enemy": "for a single ally",
+    "enemyOne": "for a single ally",
+    "enemyAll": "for all allies",
+    "enemyFull": "for all allies",
+    "enemyOther": "for all other allies",
+    "enemyOtherFull": "for all other allies"
+  },
+  "enemy_caster_targets_of": {},
+  "from_targets": {
+    "ptOther": "from all allies excluding yourself",
+    "fieldOther": "from all allies and enemies excluding yourself",
+    "enemyAll": "from all enemies",
+    "enemy": "from one enemy",
+    "enemyOne": "from one enemy",
+    "ptAll": "from all allies",
+    "ptOne": "from a single ally"
+  },
+  "target_bare_prefixes": {
+    "for": "for ",
+    "of": "of ",
+    "to": "to "
+  },
+  "target_repeat_patterns": {
+    "all allies": [
+      "all",
+      "allies"
+    ],
+    "all enemies": [
+      "all",
+      "enemies"
+    ]
+  }
+}

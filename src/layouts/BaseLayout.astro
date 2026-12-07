@@ -5,6 +5,7 @@ import { SERVANT_DATA } from "../scripts/data/servants.js";
 import { EVENT_SHOP_DATA } from "../scripts/data/event_shop.js";
 import { EventShop } from "../scripts/domain.js";
 import { snapshotEvents } from "../scripts/event-planner-state.js";
+import { t } from "../scripts/i18n.js";
 import cssCore from "../styles/00-core.css?raw";
 import cssBondUrl from "../styles/01-bond.css?url";
 import cssCeFilterUrl from "../styles/02-ce-filter.css?url";
@@ -66,7 +67,12 @@ try {
   /* manifest not generated yet — no cache-buster */
 }
 const baseUrl = import.meta.env.BASE_URL.endsWith("/") ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
-const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop optimizer, Bond Point calculator, and Bond Gain CE for Fate/Grand Order farming.' } = Astro.props;
+const { title = t("app.title"), description = t("app.description") } = Astro.props;
+const versionBannerI18n = {
+  available: t("version.available"),
+  reload: t("version.reload"),
+  dismiss: t("version.dismiss"),
+};
 ---
 <!doctype html>
 <html lang="en" data-build-id={buildId} data-data-version={dataVersion}>
@@ -81,7 +87,7 @@ const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop o
     <style is:inline set:html={inlineCss} />
     <link rel="manifest" href={`${baseUrl}manifest.json`} />
     <script is:inline>if(window.trustedTypes&&window.trustedTypes.createPolicy){window.trustedTypes.createPolicy('default',{createHTML:function(s){return s},createScriptURL:function(s){return s},createScript:function(s){return s}})}</script>
-    <script is:inline>
+    <script is:inline define:vars={{ versionBannerI18n }}>
     (function () {
       try { sessionStorage.removeItem("fgo_build_etag"); } catch (e) {}
       if (/^(localhost|127\.)/.test(location.hostname)) return;
@@ -102,9 +108,11 @@ const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop o
         bar.setAttribute("aria-live", "polite");
         bar.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:2000;display:flex;align-items:center;justify-content:center;gap:14px;padding:12px 16px;background:#4338ca;color:#fff;font:600 0.85rem/1.3 system-ui,sans-serif;box-shadow:0 -2px 12px rgb(0 0 0 / 20%);";
         var msg = document.createElement("span");
-        msg.textContent = "A new version is available.";
+        msg.setAttribute("data-i18n", "version.available");
+        msg.textContent = versionBannerI18n.available;
         var btn = document.createElement("button");
-        btn.textContent = "Reload";
+        btn.setAttribute("data-i18n", "version.reload");
+        btn.textContent = versionBannerI18n.reload;
         btn.style.cssText = "border:none;background:#fff;color:#4338ca;font:700 0.85rem system-ui,sans-serif;padding:8px 16px;border-radius:8px;cursor:pointer;";
         btn.onclick = function () {
           if ("serviceWorker" in navigator) {
@@ -135,13 +143,15 @@ const { title = 'FGO Calculator', description = 'FGO Calculator — Event Shop o
         };
         var x = document.createElement("button");
         x.textContent = "×";
-        x.setAttribute("aria-label", "Dismiss");
+        x.setAttribute("data-i18n-aria-label", "version.dismiss");
+        x.setAttribute("aria-label", versionBannerI18n.dismiss);
         x.style.cssText = "border:none;background:transparent;color:#fff;font-size:1.3rem;line-height:1;cursor:pointer;padding:0 4px;";
         x.onclick = function () { dismissedBuild = targetBuild; bar.remove(); };
         bar.appendChild(msg);
         bar.appendChild(btn);
         bar.appendChild(x);
         document.body.appendChild(bar);
+        if (window.__fgoApplyI18n) window.__fgoApplyI18n(bar);
       }
       function check() {
         if (inFlight || document.visibilityState === "hidden") return;

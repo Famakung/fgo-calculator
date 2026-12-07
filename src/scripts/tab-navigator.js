@@ -1,4 +1,5 @@
 import { ACTIVE_TAB_KEY, THEME_STORAGE_KEY, VALID_TABS } from "./constants.js";
+import { getLanguage, onLanguageChange, switchLanguage } from "./i18n.js";
 import { isTabStylesheetLoaded, loadTabStylesheet } from "./tab-styles.js";
 
 /* ============================================
@@ -31,6 +32,19 @@ export const TabNavigator = {
         } catch (_e) {
           /* ignore */
         }
+      });
+    }
+
+    const langToggle = navbar.querySelector(".lang-toggle");
+    if (langToggle) {
+      const syncLangBtn = (lang) => {
+        langToggle.textContent = (lang || getLanguage()).toUpperCase();
+      };
+      syncLangBtn(getLanguage());
+      onLanguageChange(syncLangBtn);
+      langToggle.addEventListener("click", () => {
+        const nextLang = getLanguage() === "th" ? "en" : "th";
+        void switchLanguage(nextLang);
       });
     }
 

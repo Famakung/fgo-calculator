@@ -1,0 +1,95 @@
+{
+  "select_options": {
+    "消費しない": "Do not expend",
+    "10個消費する": "Expend 10 Critical Stars",
+    "20個消費する": "Expend 20 Critical Stars",
+    "30個消費する": "Expend 30 Critical Stars",
+    "月下(全体タイプ)": "Under the Moonlight (AOE)",
+    "日輪(単体タイプ)": "Under the Sunlight (Single-Target)",
+    "威力アップ〔天の力〕": "STR Up (Heaven)",
+    "威力アップ〔地の力〕": "STR Up (Earth)",
+    "威力アップ〔人の力〕": "STR Up (Human)",
+    "入れ替えない": "Do not switch",
+    "入れ替える": "Switch",
+    "ガッツなし": "No Guts",
+    "ガッツ50%回復": "Guts (50% HP)",
+    "ガッツ1回復": "Guts (1 HP)",
+    "無敵": "Invincible",
+    "ガッツ": "Guts",
+    "Artsアップ": "Arts Up",
+    "Busterアップ": "Buster Up",
+    "Quickアップ": "Quick Up",
+    "クリティカル威力アップ": "Critical STR Up",
+    "宝具威力アップ": "NP STR Up",
+    "単体化しない": "Do not change to Single-Target",
+    "単体化する": "Change to Single-Target",
+    "天国化(Arts強化)": "Heaven (Arts Up)",
+    "地獄化(Buster強化)": "Hell (Buster Up)",
+    "通常状態": "Normal State",
+    "〔冥界の花園〕状態": "Underworld Flower Garden State",
+    "付与しない": "Do not apply",
+    "付与する": "Apply"
+  },
+  "btn_select_images": {
+    "btn_select_003": "Under the Moonlight (AOE)",
+    "btn_select_004": "Under the Sunlight (Single-Target)"
+  },
+  "attr_labels": {
+    "human": "Human",
+    "sky": "Heaven",
+    "earth": "Earth",
+    "star": "Star",
+    "beast": "Beast",
+    "void": "Void",
+    "unknown": "Unknown"
+  },
+  "card_names": {
+    "1": "Arts",
+    "2": "Buster",
+    "3": "Quick",
+    "4": "Extra",
+    "arts": "Arts",
+    "buster": "Buster",
+    "quick": "Quick",
+    "extra": "Extra"
+  },
+  "card_prefix_overrides": {
+    "upCriticaldamage:*trait*": "Increase Critical Strength {icon} against [{prefix}] enemies by {val}"
+  },
+  "card_prefix_aliases": {
+    "Burn": [
+      "Spreading Fire"
+    ],
+    "Poison": [
+      "Corroding Poison"
+    ],
+    "Curse": [
+      "Disastrous Curse"
+    ]
+  },
+  "asc_labels": {
+    "1": "1st Ascension",
+    "2": "2nd Ascension",
+    "3": "3rd Ascension",
+    "4": "Final Ascension"
+  },
+  "class_display_names": {
+    "saber": "Saber",
+    "archer": "Archer",
+    "lancer": "Lancer",
+    "rider": "Rider",
+    "caster": "Caster",
+    "assassin": "Assassin",
+    "berserker": "Berserker",
+    "shielder": "Shielder",
+    "ruler": "Ruler",
+    "avenger": "Avenger",
+    "alterEgo": "Alter Ego",
+    "moonCancer": "Moon Cancer",
+    "foreigner": "Foreigner",
+    "pretender": "Pretender",
+    "beast": "Beast",
+    "beastEresh": "Beast",
+    "unBeastOlgaMarie": "Un-Beast"
+  }
+}

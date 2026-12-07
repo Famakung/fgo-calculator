@@ -96,10 +96,11 @@ jobs:
         with:
           path: |
             public/servant_info/
+            public/servant_info_th/
             src/scripts/data/
-          key: fgo-atlas-cache-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/fetch_bordered_ces.py', 'scripts/servant_info_converter/*.py') }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          key: fgo-atlas-cache-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/fetch_bordered_ces.py', 'scripts/servant_info_converter/*.py', 'scripts/servant_info_converter/locales/**/*.json') }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
           restore-keys: |
-            fgo-atlas-cache-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/fetch_bordered_ces.py', 'scripts/servant_info_converter/*.py') }}-
+            fgo-atlas-cache-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/fetch_bordered_ces.py', 'scripts/servant_info_converter/*.py', 'scripts/servant_info_converter/locales/**/*.json') }}-
 
       # Dedicated raw Atlas API cache: keyed only on game data version so Python edits reuse ETag-validated JSONs
       # while game updates (rank ups, new costumes, new traits) still revalidate via If-None-Match (304/200).
@@ -199,7 +200,7 @@ jobs:
         run: |
           mkdir -p .ci-baselines
           HASH_FILE=".ci-baselines/data_hash.txt"
-          # Covers servants.js, craft_essences.js, traits.js, bond_growth.js, event_shop.js (normalized) + public/servant_info/*.json
+          # Covers servants.js, craft_essences.js, traits.js, bond_growth.js, event_shop.js (normalized) + public/servant_info{,_th}/*.json
           NEW_HASH=$(python3 scripts/check_data_version.py --data-hash)
           OLD_HASH=""
           if [ -f "$HASH_FILE" ]; then
@@ -342,6 +343,7 @@ jobs:
           python3 scripts/test_cli_utils.py
           python3 scripts/test_sync_atlas_data_cli.py
           python3 scripts/test_servant_info_converter.py
+          python3 scripts/test_converter_locale.py
           node --test scripts/test_node_cli.js
       - name: Run JS lint and format check
         run: |

@@ -1,60 +1,4 @@
-export const OPTION_TRANSLATIONS = {
-  消費しない: "Do not expend",
-  "10個消費する": "Expend 10 Critical Stars",
-  "20個消費する": "Expend 20 Critical Stars",
-  "30個消費する": "Expend 30 Critical Stars",
-  "月下(全体タイプ)": "Under the Moonlight (AOE)",
-  "日輪(単体タイプ)": "Under the Sunlight (Single-Target)",
-  "威力アップ〔天の力〕": "STR Up [Heaven]",
-  "威力アップ〔地の力〕": "STR Up [Earth]",
-  "威力アップ〔人の力〕": "STR Up [Human]",
-  入れ替えない: "Do not switch",
-  入れ替える: "Switch",
-  ガッツなし: "No Guts",
-  "ガッツ50%回復": "Guts (50% HP)",
-  ガッツ1回復: "Guts (1 HP)",
-  無敵: "Invincible",
-  ガッツ: "Guts",
-  Artsアップ: "Arts Up",
-  Busterアップ: "Buster Up",
-  Quickアップ: "Quick Up",
-  クリティカル威力アップ: "Critical STR Up",
-  宝具威力アップ: "NP STR Up",
-  単体化しない: "Do not change to Single-Target",
-  単体化する: "Change to Single-Target",
-  "天国化(Arts強化)": "Heaven (Arts Up)",
-  "地獄化(Buster強化)": "Hell (Buster Up)",
-  通常状態: "Normal State",
-  "〔冥界の花園〕状態": "[Underworld Flower Garden] State",
-  付与しない: "Do not apply",
-  付与する: "Apply",
-  Normal: "Normal",
-  "When loaded with the Holy Sword": "When loaded with the Holy Sword",
-  聖剣装填時: "When loaded with the Holy Sword",
-  ストレンジドレス: "Strange Dress",
-  "簡易霊衣：ストレンジドレス": "Spiritron Dress: Strange Dress",
-  "常夏の水着Ver.03": "Swimsuit of Everlasting Summer Ver. 03",
-  "簡易霊衣：常夏の水着Ver.03": "Simple Spiritron Dress: Swimsuit of Everlasting Summer Ver. 03",
-  "レッドフード＆ビッグバッドウルフ": "Red Hood & Big Bad Wolf",
-  "アトランティス・スタイル": "Atlantis Style",
-  地球大統領: "Earth President",
-  "ブラッディ・バニー": "Bloody Bunny",
-  夏の銀騎士: "Silver Knight of Summer",
-  ヴァンプ武者: "Vampire Warrior",
-  白の虎徹: "White Kotetsu",
-  夏の奇兵隊: "Summer Kiheitai",
-  "西の王、突如の目覚め！": "The Western King's Sudden Awakening!",
-  "ディノス・ウィッチ": "Deinos Witch",
-  "笠・オフ・Re/Q": "Hat Off Re/Q",
-  "リラクシング・ダンテ": "Relaxing Dante",
-  シーサー着ぐるみパーカー: "Shisa Onesie Hoodie",
-  切り裂きゾンビナース: "Zombie Nurse the Ripper",
-  "ビビッド・サマー": "Vivid Summer",
-  笠無し彦斎: "Hatless Gensai",
-  "ボンバー☆ギャル": "Bomber☆Gal",
-  "メイク無し（第一再臨）": "No Makeup (First Ascension)",
-  キューティ駒: "Cutie Koma",
-};
+import { hasOptionLabel, resolveOptionLabel, t, translateAscensionStageLabel } from "../i18n.js";
 
 export function formatNumber(val) {
   if (val === null || val === undefined || val === "") return "-";
@@ -69,49 +13,44 @@ export function getRarityStars(rarity) {
 export { formatServantNo } from "../presentation.js";
 
 export function translateOptionLabel(rawLabel) {
-  if (!rawLabel) return rawLabel;
-  const clean = rawLabel.trim();
-  const stripped = clean.replace(/^\[+|\]+$/g, "").trim();
-  if (OPTION_TRANSLATIONS[clean]) return OPTION_TRANSLATIONS[clean];
-  if (OPTION_TRANSLATIONS[stripped]) return OPTION_TRANSLATIONS[stripped];
-  const starMatch = clean.match(/^(\d+)個消費する$/) || stripped.match(/^(\d+)個消費する$/);
-  if (starMatch) return `Expend ${starMatch[1]} Critical Stars`;
-  return clean;
+  return resolveOptionLabel(rawLabel);
 }
 
 export function getFormDisplayLabel(form) {
   if (!form) return "";
   let lbl = (form.label || form.name || "").trim();
-  if (OPTION_TRANSLATIONS[lbl]) return OPTION_TRANSLATIONS[lbl];
+  if (hasOptionLabel(lbl)) return resolveOptionLabel(lbl);
   let stripped = lbl.replace(/^\[+|\]+$/g, "").trim();
-  if (OPTION_TRANSLATIONS[stripped]) return OPTION_TRANSLATIONS[stripped];
+  if (hasOptionLabel(stripped)) return resolveOptionLabel(stripped);
   if (/^If\s+/i.test(stripped)) stripped = stripped.replace(/^If\s+/i, "").trim();
-  if (OPTION_TRANSLATIONS[stripped]) return OPTION_TRANSLATIONS[stripped];
+  if (hasOptionLabel(stripped)) return resolveOptionLabel(stripped);
   if (/^If\s+/i.test(lbl)) lbl = lbl.replace(/^If\s+/i, "").trim();
-  if (OPTION_TRANSLATIONS[lbl]) return OPTION_TRANSLATIONS[lbl];
+  if (hasOptionLabel(lbl)) return resolveOptionLabel(lbl);
 
   const formNumMatch = lbl.match(/^Form\s+(\d+)$/i);
   if (formNumMatch) {
     if (form.metaLines && form.metaLines.length > 0) {
       let card = "";
       let type = "";
-      if (form.metaLines.some((m) => /^Arts\b/i.test(m))) card = "Arts";
-      else if (form.metaLines.some((m) => /^Buster\b/i.test(m))) card = "Buster";
-      else if (form.metaLines.some((m) => /^Quick\b/i.test(m))) card = "Quick";
+      if (form.metaLines.some((m) => /^Arts\b/i.test(m))) card = t("term.card.arts");
+      else if (form.metaLines.some((m) => /^Buster\b/i.test(m))) card = t("term.card.buster");
+      else if (form.metaLines.some((m) => /^Quick\b/i.test(m))) card = t("term.card.quick");
 
-      if (form.metaLines.some((m) => /\bSingle-Target\b/i.test(m))) type = "Single-Target";
-      else if (form.metaLines.some((m) => /\bAOE\b/i.test(m))) type = "AOE";
-      else if (form.metaLines.some((m) => /\bSpecial\b|\bSupport\b/i.test(m))) type = "Special";
+      if (form.metaLines.some((m) => /\bSingle-Target\b|โจมตีเดี่ยว/i.test(m))) type = t("term.npTarget.st");
+      else if (form.metaLines.some((m) => /\bAOE\b|โจมตีหมู่/i.test(m))) type = t("term.npTarget.aoe");
+      else if (form.metaLines.some((m) => /\bSpecial\b|\bSupport\b|พิเศษ|สนับสนุน/i.test(m)))
+        type = t("term.npTarget.special");
 
       if (card && type) return `${card} ${type}`;
       if (card) return card;
       if (type) return type;
     }
-    return `[ Form ${formNumMatch[1]} ]`;
+    return t("servantInfo.modal.formBracketN", { n: formNumMatch[1] });
   }
 
   const finalLabel = stripped || lbl;
-  return /^If\s+/i.test(finalLabel) ? finalLabel.replace(/^If\s+/i, "").trim() : finalLabel;
+  const cleaned = /^If\s+/i.test(finalLabel) ? finalLabel.replace(/^If\s+/i, "").trim() : finalLabel;
+  return translateAscensionStageLabel(cleaned);
 }
 
 export function parseBlockHeaderOptions(rawEffects, headerRegex, formatLabel) {
@@ -146,7 +85,9 @@ export function parseSkillOptions(rawEffects) {
     return { hasOptions: false, options: [] };
   }
 
-  const cycleResult = parseBlockHeaderOptions(rawEffects, /^\[(\d+(?:st|nd|rd|th)\s+Time)\]$/i, (v) => v);
+  const cycleResult = parseBlockHeaderOptions(rawEffects, /^\[(\d+(?:st|nd|rd|th)\s+Time)\]$/i, (v) =>
+    resolveOptionLabel(v),
+  );
   if (cycleResult) {
     const first = cycleResult.options[0];
     const last = cycleResult.options[cycleResult.options.length - 1];
@@ -181,10 +122,7 @@ export function parseSkillOptions(rawEffects) {
       const tag = m[1].trim();
       const lowerTag = tag.toLowerCase();
       const isAllowedOptionTag =
-        hasSelectHeader ||
-        Object.prototype.hasOwnProperty.call(OPTION_TRANSLATIONS, tag) ||
-        /^option\s+\d+$/i.test(tag) ||
-        /^\d+個消費する$/.test(tag);
+        hasSelectHeader || hasOptionLabel(tag) || /^option\s+\d+$/i.test(tag) || /^\d+個消費する$/.test(tag);
       if (
         isAllowedOptionTag &&
         lowerTag !== "demerit" &&
@@ -218,12 +156,20 @@ export function parseSkillOptions(rawEffects) {
     return { hasOptions: false, options: [] };
   }
 
-  const options = optionRaws.map((raw, idx) => ({
-    idx,
-    raw,
-    label: translateOptionLabel(raw || `Option ${idx + 1}`),
-    effects: [],
-  }));
+  const options = optionRaws.map((raw, idx) => {
+    const optNumMatch = typeof raw === "string" ? raw.match(/^Option\s+(\d+)$/i) : null;
+    const label = optNumMatch
+      ? t("servantInfo.modal.optionN", { n: optNumMatch[1] })
+      : raw
+        ? translateOptionLabel(raw)
+        : t("servantInfo.modal.optionN", { n: idx + 1 });
+    return {
+      idx,
+      raw,
+      label,
+      effects: [],
+    };
+  });
 
   cleanLines.forEach((line) => {
     let matchedOptIdx = -1;
@@ -255,11 +201,21 @@ export function parseSkillOptions(rawEffects) {
 }
 
 export const EMPTY_EFFECTS_FALLBACK = {
-  passive: "No class passives.",
-  append: "No append skills.",
-  skill: "No skill effects.",
-  np: "No Noble Phantasm effects.",
-  bondCE: "No effects.",
+  get passive() {
+    return t("servantInfo.modal.emptyPassive");
+  },
+  get append() {
+    return t("servantInfo.modal.emptyAppend");
+  },
+  get skill() {
+    return t("servantInfo.modal.emptySkill");
+  },
+  get np() {
+    return t("servantInfo.modal.emptyNp");
+  },
+  get bondCE() {
+    return t("servantInfo.modal.emptyEffects");
+  },
 };
 
 export function buildCaptureFilename(collectionNo, servantName, slotTitle) {
