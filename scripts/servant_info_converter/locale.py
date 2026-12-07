@@ -429,7 +429,10 @@ _TH_AGAINST_ENEMIES_RE = re.compile(r"against \[([^\]]+)\] enemies by ")
 _TH_QUOTED_INNER_RE = re.compile(r'"([^"]+)"')
 _TH_MID_TARGET_RE = re.compile(r"(เพิ่ม NP|ฟื้นฟู HP|ลดคูลดาวน์สกิล(?:\s+สกิล\s+\d+)?)\s+ให้(ตนเอง|พันธมิตร)")
 _TH_TARGET_RE = re.compile(
-    r"((?:\s+<<[^>]+>>)*)\s+((?:ให้|ของ)(?:ตนเอง|พันธมิตร[^\s<(]*(?:\s+\[[^\]]+\][^\s<(]*|\s+\([^)]+\)[^\s<(]*)*)|ใส่ศัตรู[^\s<(]*)"
+    r"((?:\s+<<[^>]+>>)*)\s+("
+    r"(?:ให้|ของ)(?:ตนเอง|พันธมิตร[^\s<(]*(?:\s+(?:(?:และ|หรือ|ยกเว้น)\s+)?\[[^\]]+\][^\s<(]*|\s+\([^)]+\)[^\s<(]*)*)"
+    r"|ใส่ศัตรู[^\s<(]*(?:\s+(?:(?:และ|หรือ|ยกเว้น)\s+)?\[[^\]]+\][^\s<(]*|\s+\([^)]+\)[^\s<(]*)*"
+    r")"
     r"((?:\s+<<[^>]+>>|\s+\[Demerit\]|\s+ระหว่างที่ตนเองอยู่ในสนาม)*)$"
 )
 _TH_VAL_OR_DUR_RE = re.compile(r"\s+(?=\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?(?:%|\s*หน่วย|\s*ดวง|\s*เทิร์น|\s*ครั้ง|\s*ขั้น)|\()")
@@ -600,6 +603,16 @@ _TH_STATIC_REPLACEMENTS = (
     ("when Critical ก่อนสร้างความเสียหาย เมื่อโจมตี", "ก่อนสร้างความเสียหาย เมื่อโจมตีคริติคอล"),
     ("when Arts Buster หลังโจมตี", "หลังโจมตีด้วยการ์ด Arts หรือ Buster"),
     ("when ก่อนใช้โฮกุ", "ก่อนใช้โฮกุ"),
+    ("[Genderless]", "[ไม่ทราบเพศ]"),
+    ("[Non-Servant]", "[ไม่ใช่เซอร์แวนต์]"),
+    ("[Servant]", "[เซอร์แวนต์]"),
+    ("[Serpent]", "[งู]"),
+    ("[Round Table Knights]", "[อัศวินโต๊ะกลม]"),
+    ("[Targets with Special Attack: Good], [เป้าหมายโจมตีพิเศษ: ดี]", "[เป้าหมายโจมตีพิเศษ: ดี]"),
+    ("[Targets with Special Attack: Evil], [เป้าหมายโจมตีพิเศษ: ชั่วร้าย]", "[เป้าหมายโจมตีพิเศษ: ชั่วร้าย]"),
+    ("Arts ผนึกการ์ด", "ผนึกการ์ด Arts"),
+    ("Buster ผนึกการ์ด", "ผนึกการ์ด Buster"),
+    ("Quick ผนึกการ์ด", "ผนึกการ์ด Quick"),
 )
 _TH_REDUCE_CD_RE = re.compile(r"Reduce Skill Cooldown by (\d+(?:-\d+)?)")
 _TH_SELECT_OPT_RE = re.compile(r"Select (\d+) Options")
@@ -738,6 +751,9 @@ def postprocess_th_effect(line: str) -> str:
         )
     if line.startswith("โจมตี") and "ใส่ศัตรู" in line:
         return line
+    if "ยกเว้น [" not in line and "ลดความเสียหายจาก [" not in line:
+        line = re.sub(r"(\[[^\]]+\]),\s+และ\s+(\[[^\]]+\])", r"\1 หรือ \2", line)
+        line = re.sub(r"(\[[^\]]+\])\s+และ\s+(\[[^\]]+\])", r"\1 หรือ \2", line)
     m = _TH_TARGET_RE.search(line)
     if not m:
         return line
