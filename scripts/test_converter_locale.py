@@ -4,6 +4,7 @@ from scripts.servant_info_converter import effect_map as em
 from scripts.servant_info_converter.locale import (
     apply_servant_override,
     load_locale,
+    load_locale_data,
     register_locale_data,
     use_locale,
 )
@@ -17,11 +18,11 @@ class ConverterLocaleTests(unittest.TestCase):
         buff_templates = en.section("buff_templates")
 
         for key in em.FUNC_TYPE_NO_BUFF_SPEC:
-            self.assertIn(key, func_no_buff, f"Missing func_no_buff key in en.json: {key}")
+            self.assertIn(key, func_no_buff, f"Missing func_no_buff key in locales/en/*.json: {key}")
             self.assertIsInstance(em.FUNC_TYPE_NO_BUFF[key], em.FuncTypeEntry)
 
         for key in em.BUFF_TYPE_SPEC:
-            self.assertIn(key, buff_templates, f"Missing buff_templates key in en.json: {key}")
+            self.assertIn(key, buff_templates, f"Missing buff_templates key in locales/en/*.json: {key}")
             entry = em.BUFF_TYPE_MAP[key]
             self.assertIsInstance(entry, em.BuffTypeEntry)
 
@@ -262,9 +263,46 @@ class ConverterLocaleTests(unittest.TestCase):
         self.assertEqual((done, total), (1, 1))
         self.assertEqual(len(errors), 1)
         self.assertEqual(i18n_tool._count_leaf_strings("NONE", "", "buff.none", []), (0, 0))
-        synced = i18n_tool._merge_sync({"a": "One", "b": "Two"}, {"a": "หนึ่ง"})
-        self.assertEqual(synced, {"a": "หนึ่ง", "b": ""})
+        synced = i18n_tool._merge_sync(
+            {"a": "One", "b": "Two", "flag": True},
+            {"a": "หนึ่ง", "extra_th": "เพิ่ม", "flag": False},
+        )
+        self.assertEqual(synced, {"a": "หนึ่ง", "b": "", "flag": False, "extra_th": "เพิ่ม"})
         self.assertEqual(i18n_tool._merge_pair("Hello", {"en": "Old", "th": "สวัสดี"}, "th"), {"en": "Hello", "th": "สวัสดี"})
+
+    def test_directory_locale_loading_and_duplicate_guard(self):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            (base / "en").mkdir()
+            (base / "th" / "servants").mkdir(parents=True)
+            (base / "ja" / "servants").mkdir(parents=True)
+            (base / "dup").mkdir()
+
+            (base / "en" / "buffs.json").write_text(json.dumps({"buff_templates": {"upAtk": "Increase ATK"}}), encoding="utf-8")
+            (base / "en" / "targets.json").write_text(json.dumps({"targets": {"self": "for self"}}), encoding="utf-8")
+            (base / "th" / "buffs.json").write_text(json.dumps({"buff_templates": {"upAtk": "เพิ่ม ATK"}}), encoding="utf-8")
+            # Subdir override file must not be merged into top-level locale sections
+            (base / "th" / "servants" / "800100.json").write_text(json.dumps({"name": "มาชู"}), encoding="utf-8")
+            # Single-file fallback works even when <lang>/servants/ exists
+            (base / "ja.json").write_text(json.dumps({"buff_templates": {"upAtk": "攻撃力アップ"}}), encoding="utf-8")
+            (base / "ja" / "servants" / "800100.json").write_text(json.dumps({"name": "マシュ"}), encoding="utf-8")
+
+            th = load_locale("th", locales_dir=base)
+            self.assertEqual(th.section("buff_templates")["upAtk"], "เพิ่ม ATK")
+            self.assertEqual(th.section("targets")["self"], "for self")
+            self.assertNotIn("name", th.data)
+
+            ja = load_locale("ja", locales_dir=base)
+            self.assertEqual(ja.section("buff_templates")["upAtk"], "攻撃力アップ")
+
+            (base / "dup" / "a.json").write_text(json.dumps({"phrases": {"x": "1"}}), encoding="utf-8")
+            (base / "dup" / "b.json").write_text(json.dumps({"phrases": {"y": "2"}}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                load_locale_data("dup", locales_dir=base)
 
     def test_native_th_grammar_and_zero_regex(self):
         from pathlib import Path

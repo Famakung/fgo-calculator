@@ -2,7 +2,7 @@
 """Manual translation workflow CLI for FGO Calculator (Servant Info + UI).
 
 Subcommands:
-  sync     Sync locales/<lang>.json keys from locales/en.json (fills missing with "")
+  sync     Sync locales/<lang>/*.json keys from locales/en/*.json (fills missing with "")
   status   Show translation progress & validate {placeholder} parity
   preview  Preview one servant's rendered output under a locale
   extract  Create/update per-servant manual override JSON (locales/<lang>/servants/<id>.json)
@@ -31,7 +31,7 @@ from scripts.servant_info_converter.export_servant_info import (
     is_playable_servant,
     main as export_main,
 )
-from scripts.servant_info_converter.locale import use_locale
+from scripts.servant_info_converter.locale import load_locale_data, use_locale
 
 LOCALES_DIR = ROOT / "scripts" / "servant_info_converter" / "locales"
 DEFAULT_ATLAS_DIR = ROOT / ".cache" / "atlas"
@@ -48,7 +48,13 @@ def _empty_like(val: Any) -> Any:
 def _merge_sync(en_val: Any, cur_val: Any) -> Any:
     if isinstance(en_val, dict):
         cur_dict = cur_val if isinstance(cur_val, dict) else {}
-        return {k: _merge_sync(v, cur_dict.get(k)) for k, v in en_val.items()}
+        merged = {k: _merge_sync(v, cur_dict.get(k)) for k, v in en_val.items()}
+        for k, v in cur_dict.items():
+            if k not in merged:
+                merged[k] = v
+        return merged
+    if isinstance(en_val, bool):
+        return cur_val if isinstance(cur_val, bool) else en_val
     if isinstance(en_val, list):
         if isinstance(cur_val, list) and len(cur_val) == len(en_val):
             return [x if isinstance(x, str) else "" for x in cur_val]
@@ -58,10 +64,49 @@ def _merge_sync(en_val: Any, cur_val: Any) -> Any:
     return ""
 
 
+def _sync_locale_object(en_data: Dict[str, Any], cur_data: Dict[str, Any], *, include_scaling_delims: bool) -> Dict[str, Any]:
+    out: Dict[str, Any] = {}
+    if include_scaling_delims:
+        out["scaling_note_open"] = cur_data.get("scaling_note_open", "<<")
+        out["scaling_note_close"] = cur_data.get("scaling_note_close", ">>")
+    for sec_key, sec_val in en_data.items():
+        out[sec_key] = _merge_sync(sec_val, cur_data.get(sec_key))
+    for sec_key, sec_val in cur_data.items():
+        if sec_key not in out:
+            out[sec_key] = sec_val
+    return out
+
+
 def cmd_sync(lang: str) -> int:
     if lang == "en":
         print("Cannot sync 'en' onto itself.", file=sys.stderr)
         return 1
+
+    en_dir = LOCALES_DIR / "en"
+    en_files = sorted(en_dir.glob("*.json")) if en_dir.is_dir() else []
+    if en_files:
+        target_dir = LOCALES_DIR / lang
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for en_file in en_files:
+            en_data = json.loads(en_file.read_text(encoding="utf-8"))
+            target_file = target_dir / en_file.name
+            cur_data = (
+                json.loads(target_file.read_text(encoding="utf-8"))
+                if target_file.exists()
+                else {}
+            )
+            out = _sync_locale_object(
+                en_data,
+                cur_data,
+                include_scaling_delims=("phrases" in en_data),
+            )
+            target_file.write_text(
+                json.dumps(out, indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+        print(f"Synced {len(en_files)} files in {target_dir.relative_to(ROOT)}/ from en/.")
+        return 0
+
     en_path = LOCALES_DIR / "en.json"
     en_data = json.loads(en_path.read_text(encoding="utf-8"))
     target_path = LOCALES_DIR / f"{lang}.json"
@@ -70,14 +115,7 @@ def cmd_sync(lang: str) -> int:
         if target_path.exists()
         else {}
     )
-
-    out: Dict[str, Any] = {
-        "scaling_note_open": cur_data.get("scaling_note_open", "<<"),
-        "scaling_note_close": cur_data.get("scaling_note_close", ">>"),
-    }
-    for sec_key, sec_val in en_data.items():
-        out[sec_key] = _merge_sync(sec_val, cur_data.get(sec_key))
-
+    out = _sync_locale_object(en_data, cur_data, include_scaling_delims=True)
     target_path.parent.mkdir(parents=True, exist_ok=True)
     target_path.write_text(
         json.dumps(out, indent=2, ensure_ascii=False) + "\n",
@@ -151,18 +189,23 @@ def _count_frontend_js(lang: str) -> Optional[Tuple[int, int]]:
 
 
 def cmd_status(lang: str) -> int:
-    en_path = LOCALES_DIR / "en.json"
-    lang_path = LOCALES_DIR / f"{lang}.json"
-    if not lang_path.exists():
-        print(f"Locale file not found: {lang_path.relative_to(ROOT)}", file=sys.stderr)
+    try:
+        en_data = load_locale_data("en", LOCALES_DIR)
+        lang_data = load_locale_data(lang, LOCALES_DIR)
+    except (FileNotFoundError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
         return 1
 
-    en_data = json.loads(en_path.read_text(encoding="utf-8"))
-    lang_data = json.loads(lang_path.read_text(encoding="utf-8"))
+    lang_dir = LOCALES_DIR / lang
+    label = (
+        f"{lang_dir.relative_to(ROOT)}/*.json"
+        if lang_dir.is_dir() and any(lang_dir.glob("*.json"))
+        else str((LOCALES_DIR / f"{lang}.json").relative_to(ROOT))
+    )
 
     errors: List[str] = []
     grand_done, grand_total = 0, 0
-    print(f"=== Converter Locale: {lang_path.relative_to(ROOT)} ===")
+    print(f"=== Converter Locale: {label} ===")
     for sec_key, sec_val in en_data.items():
         done, total = _count_leaf_strings(sec_val, lang_data.get(sec_key), sec_key, errors)
         grand_done += done
@@ -492,7 +535,7 @@ def main(argv=None) -> int:
     parser = CliArgumentParser(description="Manual translation helper for FGO Calculator.")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p_sync = sub.add_parser("sync", help="Sync locales/<lang>.json keys from en.json")
+    p_sync = sub.add_parser("sync", help="Sync locales/<lang>/*.json keys from locales/en/*.json")
     p_sync.add_argument("--lang", required=True)
 
     p_status = sub.add_parser("status", help="Show translation progress and validate placeholders")

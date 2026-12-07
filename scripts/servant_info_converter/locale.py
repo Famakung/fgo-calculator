@@ -232,8 +232,46 @@ def register_locale_data(lang: str, data: Dict[str, Any]) -> ConverterLocale:
     return loc
 
 
+def load_locale_data(lang: str = "en", locales_dir: Optional[Path] = None) -> Dict[str, Any]:
+    """Load raw locale dict from locales/<lang>/*.json (or single-file locales/<lang>.json)."""
+    key = (lang or "en").strip() or "en"
+    base_dir = Path(locales_dir) if locales_dir is not None else _LOCALES_DIR
+    dir_path = base_dir / key
+    part_files = sorted(dir_path.glob("*.json")) if dir_path.is_dir() else []
+
+    if part_files:
+        merged: Dict[str, Any] = {}
+        seen_in: Dict[str, str] = {}
+        for part_path in part_files:
+            with open(part_path, "r", encoding="utf-8") as f:
+                part = json.load(f)
+            if not isinstance(part, dict):
+                raise ValueError(f"Converter locale file must be a JSON object: {part_path}")
+            for sec_key, sec_val in part.items():
+                if sec_key in merged:
+                    raise ValueError(
+                        f"Duplicate locale section '{sec_key}' in {part_path.name} "
+                        f"(already defined in {seen_in[sec_key]})"
+                    )
+                merged[sec_key] = sec_val
+                seen_in[sec_key] = part_path.name
+        return merged
+
+    file_path = base_dir / f"{key}.json"
+    if not file_path.exists():
+        raise FileNotFoundError(
+            f"Converter locale not found: {dir_path}/*.json or {file_path}"
+        )
+
+    with open(file_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, dict):
+        raise ValueError(f"Converter locale file must be a JSON object: {file_path}")
+    return data
+
+
 def load_locale(lang: str = "en", locales_dir: Optional[Path] = None) -> ConverterLocale:
-    """Load and cache a converter locale JSON, overlaying onto EN when lang != 'en'."""
+    """Load and cache a converter locale, overlaying onto EN when lang != 'en'."""
     key = (lang or "en").strip() or "en"
     if locales_dir is None and key in _LOCALE_CACHE:
         return _LOCALE_CACHE[key]
@@ -242,12 +280,7 @@ def load_locale(lang: str = "en", locales_dir: Optional[Path] = None) -> Convert
     if key in _REGISTERED_DATA and locales_dir is None:
         return register_locale_data(key, _REGISTERED_DATA[key])
 
-    path = base_dir / f"{key}.json"
-    if not path.exists():
-        raise FileNotFoundError(f"Converter locale file not found: {path}")
-
-    with open(path, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    data = load_locale_data(key, locales_dir=base_dir)
 
     fallback = load_locale("en", locales_dir=base_dir) if key != "en" else None
     loc = ConverterLocale(key, data, fallback=fallback)

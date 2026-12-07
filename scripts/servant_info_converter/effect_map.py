@@ -1,5 +1,5 @@
 # Language-neutral effect specs and icon mappings for Atlas Academy API data.
-# All English templates and labels live in locales/en.json (loaded via locale.py).
+# All English templates and labels live in locales/en/*.json (loaded via locale.py).
 
 from collections import namedtuple
 from .locale import LocaleBuffMap, LocaleFuncMap, LocaleMap, LocaleNpMap
