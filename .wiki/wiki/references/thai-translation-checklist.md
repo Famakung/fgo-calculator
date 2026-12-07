@@ -1,0 +1,503 @@
+---
+title: "Thai Translation Servant Checklist"
+category: reference
+sources:
+  - raw/notes/2026-11-24-legacy-servant-info-rules.md
+created: 2026-12-07
+updated: 2026-12-07
+tags: [i18n, thai-translation, checklist, servant-info]
+aliases: [Thai Translation Checklist, Servant Thai Checklist]
+confidence: high
+volatility: warm
+summary: "1-by-1 Thai translation review checklist for all 475 servants, ordered by collectionNo, with automated EN-leak counts from public/servant_info_th/."
+---
+
+# Thai Translation Servant Checklist
+
+> 1-by-1 manual QA checklist for all **475** servants generated into `public/servant_info_th/`.
+> Auto-scan status: **462** clean, **13** with EN leaks (mostly proper state names like `Death's Abyss` / `Order Change`). See [[references/thai-translation-guide]] for terminology & sentence rules.
+
+## Summary
+
+- Total servants: **475**
+- Auto-scan clean: **462**
+- Auto-scan EN leaks: **13**
+- Manual 1-by-1 reviewed: **0** / 475
+
+## Checklist (by Collection No.)
+
+- [ ] `No.001` (`800100`) **Mash Kyrielight** (Shielder) — 2 EN leaks (`Change`)
+- [ ] `No.002` (`100100`) **Altria Pendragon** (Saber) — clean
+- [ ] `No.003` (`100200`) **Altria Pendragon (Alter)** (Saber) — clean
+- [ ] `No.004` (`100300`) **Altria Pendragon (Lily)** (Saber) — clean
+- [ ] `No.005` (`100500`) **Nero Claudius** (Saber) — clean
+- [ ] `No.006` (`100800`) **Siegfried** (Saber) — clean
+- [ ] `No.007` (`101300`) **Gaius Julius Caesar** (Saber) — clean
+- [ ] `No.008` (`101800`) **Altera** (Saber) — clean
+- [ ] `No.009` (`102200`) **Gilles de Rais** (Saber) — clean
+- [ ] `No.010` (`102600`) **Chevalier d'Eon** (Saber) — clean
+- [ ] `No.011` (`200100`) **Emiya** (Archer) — clean
+- [ ] `No.012` (`200200`) **Gilgamesh** (Archer) — clean
+- [ ] `No.013` (`200300`) **Robin Hood** (Archer) — clean
+- [ ] `No.014` (`200500`) **Atalante** (Archer) — clean
+- [ ] `No.015` (`201200`) **Euryale** (Archer) — clean
+- [ ] `No.016` (`201300`) **Arash** (Archer) — clean
+- [ ] `No.017` (`300100`) **Cú Chulainn** (Lancer) — clean
+- [ ] `No.018` (`300500`) **Elisabeth Báthory** (Lancer) — clean
+- [ ] `No.019` (`300600`) **Musashibou Benkei** (Lancer) — clean
+- [ ] `No.020` (`300700`) **Cú Chulainn (Prototype)** (Lancer) — clean
+- [ ] `No.021` (`300900`) **Leonidas I** (Lancer) — clean
+- [ ] `No.022` (`301000`) **Romulus** (Lancer) — clean
+- [ ] `No.023` (`400100`) **Medusa** (Rider) — clean
+- [ ] `No.024` (`400600`) **Georgios** (Rider) — clean
+- [ ] `No.025` (`400800`) **Edward Teach** (Rider) — clean
+- [ ] `No.026` (`401100`) **Boudica** (Rider) — clean
+- [ ] `No.027` (`401400`) **Ushiwakamaru** (Rider) — clean
+- [ ] `No.028` (`401500`) **Alexander** (Rider) — clean
+- [ ] `No.029` (`401700`) **Marie Antoinette** (Rider) — clean
+- [ ] `No.030` (`401900`) **Martha** (Rider) — clean
+- [ ] `No.031` (`500100`) **Medea** (Caster) — clean
+- [ ] `No.032` (`500200`) **Gilles de Rais** (Caster) — clean
+- [ ] `No.033` (`500500`) **Hans Christian Andersen** (Caster) — clean
+- [ ] `No.034` (`500700`) **William Shakespeare** (Caster) — clean
+- [ ] `No.035` (`501400`) **Mephistopheles** (Caster) — clean
+- [ ] `No.036` (`501500`) **Wolfgang Amadeus Mozart** (Caster) — clean
+- [ ] `No.037` (`501900`) **Zhuge Liang (Lord El-Melloi II)** (Caster) — clean
+- [ ] `No.038` (`502100`) **Cú Chulainn** (Caster) — clean
+- [ ] `No.039` (`600100`) **Sasaki Kojirou** (Assassin) — clean
+- [ ] `No.040` (`600200`) **Hassan of the Cursed Arm** (Assassin) — clean
+- [ ] `No.041` (`601000`) **Stheno** (Assassin) — clean
+- [ ] `No.042` (`601100`) **Jing Ke** (Assassin) — clean
+- [ ] `No.043` (`601200`) **Charles-Henri Sanson** (Assassin) — clean
+- [ ] `No.044` (`601300`) **Phantom of the Opera** (Assassin) — clean
+- [ ] `No.045` (`601400`) **Mata Hari** (Assassin) — clean
+- [ ] `No.046` (`601700`) **Carmilla** (Assassin) — clean
+- [ ] `No.047` (`700100`) **Heracles** (Berserker) — clean
+- [ ] `No.048` (`700200`) **Lancelot** (Berserker) — clean
+- [ ] `No.049` (`700300`) **Lu Bu Fengxian** (Berserker) — clean
+- [ ] `No.050` (`700500`) **Spartacus** (Berserker) — clean
+- [ ] `No.051` (`700600`) **Sakata Kintoki** (Berserker) — clean
+- [ ] `No.052` (`700700`) **Vlad III** (Berserker) — clean
+- [ ] `No.053` (`700900`) **Asterios** (Berserker) — clean
+- [ ] `No.054` (`701000`) **Caligula** (Berserker) — clean
+- [ ] `No.055` (`701100`) **Darius III** (Berserker) — clean
+- [ ] `No.056` (`701300`) **Kiyohime** (Berserker) — clean
+- [ ] `No.057` (`701500`) **Eric Bloodaxe** (Berserker) — clean
+- [ ] `No.058` (`701600`) **Tamamo Cat** (Berserker) — clean
+- [ ] `No.059` (`900100`) **Jeanne d'Arc** (Ruler) — clean
+- [ ] `No.060` (`200900`) **Orion** (Archer) — clean
+- [ ] `No.061` (`502600`) **Elisabeth Báthory (Halloween)** (Caster) — clean
+- [ ] `No.062` (`500300`) **Tamamo-no-Mae** (Caster) — clean
+- [ ] `No.063` (`200600`) **David** (Archer) — clean
+- [ ] `No.064` (`301600`) **Hektor** (Lancer) — clean
+- [ ] `No.065` (`400300`) **Francis Drake** (Rider) — clean
+- [ ] `No.066` (`400900`) **Anne Bonny & Mary Read** (Rider) — clean
+- [ ] `No.067` (`501700`) **Medea (Lily)** (Caster) — clean
+- [ ] `No.068` (`102700`) **Okita Souji** (Saber) — clean
+- [ ] `No.069` (`202400`) **Oda Nobunaga** (Archer) — clean
+- [ ] `No.070` (`301300`) **Scáthach** (Lancer) — clean
+- [ ] `No.071` (`300200`) **Diarmuid Ua Duibhne** (Lancer) — clean
+- [ ] `No.072` (`101400`) **Fergus mac Róich** (Saber) — clean
+- [ ] `No.073` (`402200`) **Altria Pendragon (Santa Alter)** (Rider) — clean
+- [ ] `No.074` (`500400`) **Nursery Rhyme** (Caster) — clean
+- [ ] `No.075` (`600500`) **Jack the Ripper** (Assassin) — clean
+- [ ] `No.076` (`100900`) **Mordred** (Saber) — clean
+- [ ] `No.077` (`201100`) **Nikola Tesla** (Archer) — clean
+- [ ] `No.078` (`301900`) **Altria Pendragon (Alter)** (Lancer) — clean
+- [ ] `No.079` (`501000`) **Paracelsus von Hohenheim** (Caster) — clean
+- [ ] `No.080` (`501100`) **Charles Babbage** (Caster) — clean
+- [ ] `No.081` (`600700`) **Henry Jekyll & Hyde** (Assassin) — clean
+- [ ] `No.082` (`700400`) **Frankenstein** (Berserker) — clean
+- [ ] `No.084` (`201500`) **Arjuna** (Archer) — clean
+- [ ] `No.085` (`300400`) **Karna** (Lancer) — clean
+- [ ] `No.086` (`601800`) **Mysterious Heroine X** (Assassin) — clean
+- [ ] `No.087` (`301100`) **Fionn mac Cumhaill** (Lancer) — clean
+- [ ] `No.088` (`301200`) **Brynhild** (Lancer) — clean
+- [ ] `No.089` (`700800`) **Beowulf** (Berserker) — clean
+- [ ] `No.090` (`100600`) **Nero Claudius (Bride)** (Saber) — clean
+- [ ] `No.091` (`102800`) **Ryougi Shiki** (Saber) — clean
+- [ ] `No.092` (`602300`) **Ryougi Shiki** (Assassin) — clean
+- [ ] `No.093` (`900200`) **Amakusa Shirou** (Ruler) — clean
+- [ ] `No.094` (`400400`) **Astolfo** (Rider) — clean
+- [ ] `No.095` (`201800`) **Gilgamesh (Child)** (Archer) — clean
+- [ ] `No.096` (`1100200`) **Edmond Dantès** (Avenger) — clean
+- [ ] `No.097` (`701400`) **Florence Nightingale** (Berserker) — clean
+- [ ] `No.098` (`702000`) **Cú Chulainn (Alter)** (Berserker) — clean
+- [ ] `No.099` (`401300`) **Queen Medb** (Rider) — clean
+- [ ] `No.100` (`502300`) **Helena Blavatsky** (Caster) — clean
+- [ ] `No.101` (`101900`) **Rama** (Saber) — clean
+- [ ] `No.102` (`301700`) **Li Shuwen** (Lancer) — clean
+- [ ] `No.103` (`502500`) **Thomas Edison** (Caster) — clean
+- [ ] `No.104` (`501600`) **Geronimo** (Caster) — clean
+- [ ] `No.105` (`201000`) **Billy the Kid** (Archer) — clean
+- [ ] `No.106` (`1100300`) **Jeanne d'Arc (Alter)** (Avenger) — clean
+- [ ] `No.107` (`1100100`) **Aŋra Mainiiu** (Avenger) — clean
+- [ ] `No.108` (`400200`) **Iskandar** (Rider) — clean
+- [ ] `No.109` (`601500`) **Emiya (Assassin)** (Assassin) — clean
+- [ ] `No.110` (`600300`) **Hassan of the Hundred Personas** (Assassin) — clean
+- [ ] `No.111` (`502000`) **Irisviel (Holy Grail)** (Caster) — clean
+- [ ] `No.112` (`602100`) **Shuten-Douji** (Assassin) — clean
+- [ ] `No.113` (`502200`) **Xuanzang Sanzang** (Caster) — clean
+- [ ] `No.114` (`702300`) **Minamoto-no-Raikou** (Berserker) — clean
+- [ ] `No.115` (`402300`) **Sakata Kintoki** (Rider) — clean
+- [ ] `No.116` (`702200`) **Ibaraki-Douji** (Berserker) — clean
+- [ ] `No.117` (`601900`) **Fuuma "Evil-wind" Kotarou** (Assassin) — clean
+- [ ] `No.118` (`401200`) **Ozymandias** (Rider) — clean
+- [ ] `No.119` (`302000`) **Altria Pendragon** (Lancer) — clean
+- [ ] `No.120` (`501200`) **Nitocris** (Caster) — clean
+- [ ] `No.121` (`102000`) **Lancelot** (Saber) — clean
+- [ ] `No.122` (`200800`) **Tristan** (Archer) — clean
+- [ ] `No.123` (`100700`) **Gawain** (Saber) — clean
+- [ ] `No.124` (`600900`) **Hassan of the Serenity** (Assassin) — clean
+- [ ] `No.125` (`201400`) **Tawara Touta** (Archer) — clean
+- [ ] `No.126` (`101200`) **Bedivere** (Saber) — clean
+- [ ] `No.127` (`500900`) **Leonardo da Vinci** (Caster) — clean
+- [ ] `No.128` (`302400`) **Tamamo-no-Mae** (Lancer) — clean
+- [ ] `No.129` (`202600`) **Altria Pendragon** (Archer) — clean
+- [ ] `No.130` (`502700`) **Marie Antoinette** (Caster) — clean
+- [ ] `No.131` (`202500`) **Anne Bonny & Mary Read** (Archer) — clean
+- [ ] `No.132` (`402400`) **Mordred** (Rider) — clean
+- [ ] `No.133` (`602400`) **Scáthach** (Assassin) — clean
+- [ ] `No.134` (`302500`) **Kiyohime** (Lancer) — clean
+- [ ] `No.135` (`900400`) **Martha** (Ruler) — clean
+- [ ] `No.136` (`502800`) **Illyasviel von Einzbern** (Caster) — clean
+- [ ] `No.137` (`202700`) **Chloe von Einzbern** (Archer) — clean
+- [ ] `No.138` (`101000`) **Elisabeth Báthory (Brave)** (Saber) — clean
+- [ ] `No.139` (`600800`) **Cleopatra** (Assassin) — clean
+- [ ] `No.140` (`300300`) **Vlad III (EXTRA)** (Lancer) — clean
+- [ ] `No.141` (`302600`) **Jeanne d'Arc Alter Santa Lily** (Lancer) — clean
+- [ ] `No.142` (`202000`) **Ishtar** (Archer) — clean
+- [ ] `No.143` (`300800`) **Enkidu** (Lancer) — clean
+- [ ] `No.144` (`401800`) **Quetzalcoatl** (Rider) — clean
+- [ ] `No.145` (`501800`) **Gilgamesh** (Caster) — clean
+- [ ] `No.146` (`302700`) **Medusa** (Lancer) — clean
+- [ ] `No.147` (`1100400`) **Gorgon** (Avenger) — clean
+- [ ] `No.148` (`302800`) **Jaguar Warrior** (Lancer) — clean
+- [ ] `No.150` (`500800`) **Merlin** (Caster) — clean
+- [ ] `No.153` (`101700`) **Miyamoto Musashi** (Saber) — clean
+- [ ] `No.154` (`602500`) **"First Hassan"** (Assassin) — 2 EN leaks (`Death`)
+- [ ] `No.155` (`702400`) **Mysterious Heroine X (Alter)** (Berserker) — clean
+- [ ] `No.156` (`202300`) **James Moriarty** (Archer) — clean
+- [ ] `No.157` (`201600`) **Emiya (Alter)** (Archer) — clean
+- [ ] `No.158` (`1100500`) **Hessian Lobo** (Avenger) — clean
+- [ ] `No.159` (`602600`) **Yan Qing** (Assassin) — clean
+- [ ] `No.160` (`102900`) **Arthur Pendragon (Prototype)** (Saber) — clean
+- [ ] `No.161` (`702500`) **Hijikata Toshizo** (Berserker) — clean
+- [ ] `No.162` (`702600`) **Chacha** (Berserker) — clean
+- [ ] `No.163` (`1000200`) **Meltryllis** (Alterego) — clean
+- [ ] `No.164` (`1000100`) **Passionlip** (Alterego) — clean
+- [ ] `No.165` (`103000`) **Suzuka Gozen** (Saber) — clean
+- [ ] `No.166` (`2300100`) **BB** (Mooncancer) — clean
+- [ ] `No.167` (`1000300`) **Sessyoin Kiara** (Alterego) — clean
+- [ ] `No.169` (`503000`) **Scheherazade** (Caster) — clean
+- [ ] `No.170` (`602700`) **Wu Zetian** (Assassin) — clean
+- [ ] `No.171` (`702700`) **Penthesilea** (Berserker) — clean
+- [ ] `No.172` (`402500`) **Christopher Columbus** (Rider) — clean
+- [ ] `No.173` (`900500`) **Sherlock Holmes** (Ruler) — clean
+- [ ] `No.174` (`702800`) **Paul Bunyan** (Berserker) — clean
+- [ ] `No.175` (`503200`) **Nero Claudius** (Caster) — clean
+- [ ] `No.176` (`103100`) **Frankenstein** (Saber) — clean
+- [ ] `No.177` (`602800`) **Nitocris** (Assassin) — clean
+- [ ] `No.178` (`702900`) **Oda Nobunaga** (Berserker) — clean
+- [ ] `No.179` (`402700`) **Altria Pendragon (Alter)** (Rider) — clean
+- [ ] `No.180` (`202800`) **Helena Blavatsky** (Archer) — clean
+- [ ] `No.181` (`302900`) **Minamoto-no-Raikou** (Lancer) — clean
+- [ ] `No.182` (`402600`) **Ishtar** (Rider) — clean
+- [ ] `No.183` (`303000`) **Pārvatī** (Lancer) — clean
+- [ ] `No.184` (`202100`) **Tomoe Gozen** (Archer) — clean
+- [ ] `No.185` (`602900`) **Mochizuki Chiyome** (Assassin) — clean
+- [ ] `No.186` (`301400`) **Houzouin Inshun** (Lancer) — clean
+- [ ] `No.187` (`103200`) **Yagyu Tajima-no-kami Munenori** (Saber) — clean
+- [ ] `No.188` (`603000`) **Katou "Black Kite" Danzo** (Assassin) — clean
+- [ ] `No.189` (`603100`) **Osakabehime** (Assassin) — clean
+- [ ] `No.190` (`1000400`) **Mecha Eli-chan** (Alterego) — clean
+- [ ] `No.191` (`1000500`) **Mecha Eli-chan Mk.II** (Alterego) — clean
+- [ ] `No.192` (`503300`) **Circe** (Caster) — clean
+- [ ] `No.193` (`303100`) **Nezha** (Lancer) — clean
+- [ ] `No.194` (`503400`) **Queen of Sheba** (Caster) — clean
+- [ ] `No.195` (`2500100`) **Abigail Williams** (Foreigner) — clean
+- [ ] `No.196` (`303200`) **Ereshkigal** (Lancer) — clean
+- [ ] `No.197` (`202200`) **Attila the San(ta)** (Archer) — clean
+- [ ] `No.198` (`2500200`) **Katsushika Hokusai** (Foreigner) — clean
+- [ ] `No.199` (`603200`) **Semiramis** (Assassin) — clean
+- [ ] `No.200` (`202900`) **Asagami Fujino** (Archer) — clean
+- [ ] `No.201` (`503500`) **Anastasia** (Caster) — clean
+- [ ] `No.202` (`703000`) **Atalante (Alter)** (Berserker) — clean
+- [ ] `No.203` (`503600`) **Avicebron** (Caster) — 1 EN leaks (`Apply`)
+- [ ] `No.204` (`1100600`) **Antonio Salieri** (Avenger) — clean
+- [ ] `No.205` (`402800`) **Ivan the Terrible** (Rider) — clean
+- [ ] `No.206` (`402900`) **Achilles** (Rider) — clean
+- [ ] `No.207` (`203000`) **Chiron** (Archer) — clean
+- [ ] `No.208` (`503800`) **Sieg** (Caster) — clean
+- [ ] `No.209` (`1000700`) **Okita Souji (Alter)** (Alterego) — clean
+- [ ] `No.210` (`603300`) **Okada Izo** (Assassin) — clean
+- [ ] `No.211` (`403000`) **Sakamoto Ryouma** (Rider) — clean
+- [ ] `No.212` (`203100`) **Napoleon** (Archer) — clean
+- [ ] `No.213` (`103300`) **Sigurd** (Saber) — clean
+- [ ] `No.214` (`303300`) **Valkyrie** (Lancer) — clean
+- [ ] `No.215` (`503900`) **Scáthach-Skadi** (Caster) — clean
+- [ ] `No.216` (`203200`) **Jeanne d'Arc** (Archer) — clean
+- [ ] `No.217` (`303400`) **Ibaraki-Douji** (Lancer) — clean
+- [ ] `No.218` (`603400`) **Ushiwakamaru** (Assassin) — clean
+- [ ] `No.219` (`703100`) **Jeanne d'Arc (Alter)** (Berserker) — clean
+- [ ] `No.220` (`2300200`) **BB** (Mooncancer) — clean
+- [ ] `No.221` (`103400`) **Queen Medb** (Saber) — clean
+- [ ] `No.222` (`2500300`) **Mysterious Heroine XX** (Foreigner) — clean
+- [ ] `No.223` (`103500`) **Diarmuid Ua Duibhne** (Saber) — clean
+- [ ] `No.224` (`1000800`) **Sitonai** (Alterego) — clean
+- [ ] `No.225` (`504000`) **Shuten-Douji** (Caster) — clean
+- [ ] `No.226` (`703200`) **Xiang Yu** (Berserker) — clean
+- [ ] `No.227` (`103600`) **Prince of Lan Ling** (Saber) — clean
+- [ ] `No.228` (`303500`) **Qin Liangyu** (Lancer) — clean
+- [ ] `No.229` (`900600`) **Qin Shi Huang** (Ruler) — clean
+- [ ] `No.230` (`603500`) **Yu Mei-ren** (Assassin) — clean
+- [ ] `No.231` (`403100`) **Red Hare** (Rider) — clean
+- [ ] `No.232` (`303600`) **Bradamante** (Lancer) — clean
+- [ ] `No.233` (`900700`) **Quetzalcoatl (Samba/Santa)** (Ruler) — clean
+- [ ] `No.234` (`103700`) **Beni-Enma** (Saber) — clean
+- [ ] `No.235` (`603600`) **Li Shuwen** (Assassin) — clean
+- [ ] `No.236` (`504100`) **Miyu Edelfelt** (Caster) — clean
+- [ ] `No.237` (`504200`) **Murasaki Shikibu** (Caster) — clean
+- [ ] `No.238` (`1000900`) **Kingprotea** (Alterego) — clean
+- [ ] `No.239` (`603700`) **Kama** (Assassin) — clean
+- [ ] `No.241` (`403200`) **Sima Yi (Reines)** (Rider) — clean
+- [ ] `No.242` (`900800`) **Astraea** (Ruler) — clean
+- [ ] `No.243` (`603900`) **Gray** (Assassin) — clean
+- [ ] `No.244` (`2300300`) **Jinako Carigiri** (Mooncancer) — clean
+- [ ] `No.245` (`103900`) **Lakshmi Bai** (Saber) — clean
+- [ ] `No.246` (`203400`) **William Tell** (Archer) — clean
+- [ ] `No.247` (`703300`) **Arjuna (Alter)** (Berserker) — clean
+- [ ] `No.248` (`203300`) **Aśvatthāman** (Archer) — clean
+- [ ] `No.249` (`504300`) **Asclepius** (Caster) — clean
+- [ ] `No.250` (`1100700`) **Demon King Nobunaga** (Avenger) — clean
+- [ ] `No.251` (`703500`) **Mori Nagayoshi** (Berserker) — clean
+- [ ] `No.252` (`303800`) **Nagao Kagetora** (Lancer) — clean
+- [ ] `No.253` (`403500`) **Leonardo da Vinci** (Rider) — clean
+- [ ] `No.254` (`103800`) **Jason** (Saber) — clean
+- [ ] `No.255` (`203500`) **Paris** (Archer) — clean
+- [ ] `No.256` (`303900`) **Gareth** (Lancer) — clean
+- [ ] `No.257` (`403400`) **Bartholomew Roberts** (Rider) — clean
+- [ ] `No.258` (`504400`) **Chen Gong** (Caster) — clean
+- [ ] `No.259` (`603800`) **Charlotte Corday** (Assassin) — clean
+- [ ] `No.260` (`703400`) **Salome** (Berserker) — clean
+- [ ] `No.261` (`703600`) **Miyamoto Musashi** (Berserker) — clean
+- [ ] `No.262` (`203600`) **Osakabehime** (Archer) — clean
+- [ ] `No.263` (`403600`) **Carmilla** (Rider) — clean
+- [ ] `No.264` (`104000`) **Katsushika Hokusai** (Saber) — clean
+- [ ] `No.265` (`900900`) **Altria Pendragon** (Ruler) — clean
+- [ ] `No.266` (`304000`) **Mysterious Alter Ego Λ** (Lancer) — clean
+- [ ] `No.267` (`604000`) **Okita Souji** (Assassin) — clean
+- [ ] `No.268` (`1100900`) **Space Ishtar** (Avenger) — clean
+- [ ] `No.269` (`203700`) **Calamity Jane** (Archer) — clean
+- [ ] `No.270` (`104100`) **Astolfo** (Saber) — clean
+- [ ] `No.271` (`203900`) **Florence Nightingale (Santa)** (Archer) — clean
+- [ ] `No.272` (`203800`) **Super Orion** (Archer) — clean
+- [ ] `No.273` (`403900`) **Mandricardo** (Rider) — clean
+- [ ] `No.274` (`404000`) **Europa** (Rider) — clean
+- [ ] `No.275` (`2500400`) **Yang Guifei** (Foreigner) — clean
+- [ ] `No.276` (`204000`) **Sei Shounagon** (Archer) — clean
+- [ ] `No.277` (`403800`) **Odysseus** (Rider) — clean
+- [ ] `No.278` (`104200`) **Dioscuri** (Saber) — clean
+- [ ] `No.279` (`304100`) **Caenis** (Lancer) — clean
+- [ ] `No.280` (`304200`) **Romulus=Quirinus** (Lancer) — clean
+- [ ] `No.281` (`2500500`) **Voyager** (Foreigner) — clean
+- [ ] `No.282` (`703700`) **Kijyo Koyo** (Berserker) — clean
+- [ ] `No.283` (`304300`) **Utsumi Erice** (Lancer) — clean
+- [ ] `No.284` (`504500`) **Altria Caster** (Caster) — clean
+- [ ] `No.285` (`2300400`) **Sessyoin Kiara** (Mooncancer) — clean
+- [ ] `No.286` (`204200`) **Illyasviel von Einzbern** (Archer) — clean
+- [ ] `No.287` (`703800`) **Brynhild** (Berserker) — clean
+- [ ] `No.288` (`304400`) **Yu Mei-ren** (Lancer) — clean
+- [ ] `No.289` (`2500700`) **Abigail Williams (Summer)** (Foreigner) — clean
+- [ ] `No.290` (`104500`) **Tomoe Gozen** (Saber) — clean
+- [ ] `No.291` (`404100`) **Murasaki Shikibu** (Rider) — clean
+- [ ] `No.292` (`901000`) **Himiko** (Ruler) — clean
+- [ ] `No.293` (`104400`) **Saito Hajime** (Saber) — clean
+- [ ] `No.294` (`204100`) **Oda Nobukatsu** (Archer) — clean
+- [ ] `No.295` (`2500600`) **Van Gogh** (Foreigner) — clean
+- [ ] `No.296` (`403700`) **Nemo** (Rider) — clean
+- [ ] `No.297` (`1001000`) **Ashiya Douman** (Alterego) — clean
+- [ ] `No.298` (`104700`) **Watanabe-no-Tsuna** (Saber) — clean
+- [ ] `No.299` (`104600`) **Ibuki-Douji** (Saber) — clean
+- [ ] `No.300` (`304600`) **Vritra** (Lancer) — clean
+- [ ] `No.301` (`104800`) **Karna (Santa)** (Saber) — clean
+- [ ] `No.302` (`104900`) **Senji Muramasa** (Saber) — clean
+- [ ] `No.303` (`1101000`) **Taira-no-Kagekiyo** (Avenger) — clean
+- [ ] `No.304` (`604100`) **Kiichi Hogen** (Assassin) — clean
+- [ ] `No.305` (`901100`) **Amor (Caren)** (Ruler) — clean
+- [ ] `No.306` (`703900`) **Galatea** (Berserker) — clean
+- [ ] `No.307` (`504600`) **Miss Crane** (Caster) — clean
+- [ ] `No.308` (`2500800`) **Mysterious Idol X (Alter)** (Foreigner) — clean
+- [ ] `No.309` (`704000`) **Morgan** (Berserker) — clean
+- [ ] `No.310` (`105000`) **Barghest** (Saber) — 1 EN leaks (`Increase`)
+- [ ] `No.311` (`204300`) **Baobhan Sith** (Archer) — clean
+- [ ] `No.312` (`304800`) **Mélusine** (Lancer) — clean
+- [ ] `No.313` (`304700`) **Percival** (Lancer) — clean
+- [ ] `No.314` (`604200`) **Koyanskaya of Light** (Assassin) — clean
+- [ ] `No.315` (`404200`) **Habetrot** (Rider) — clean
+- [ ] `No.316` (`2800100`) **Oberon** (Pretender) — 1 EN leaks (`Change`)
+- [ ] `No.317` (`105100`) **Okita Souji (Alter)** (Saber) — clean
+- [ ] `No.318` (`204400`) **Anastasia & Viy** (Archer) — clean
+- [ ] `No.319` (`504800`) **Charlotte Corday** (Caster) — clean
+- [ ] `No.320` (`901200`) **Leonardo da Vinci** (Ruler) — clean
+- [ ] `No.321` (`1101100`) **Kama** (Avenger) — clean
+- [ ] `No.322` (`404500`) **Caenis** (Rider) — clean
+- [ ] `No.323` (`704100`) **Sei Shounagon** (Berserker) — clean
+- [ ] `No.324` (`2501000`) **Jacques de Molay** (Foreigner) — clean
+- [ ] `No.325` (`204500`) **Zenobia** (Archer) — clean
+- [ ] `No.326` (`404600`) **Elisabeth Báthory (Cinderella)** (Rider) — clean
+- [ ] `No.327` (`504900`) **Izumo-no-Okuni** (Caster) — clean
+- [ ] `No.328` (`1101200`) **Mysterious Ranmaru X** (Avenger) — clean
+- [ ] `No.329` (`305000`) **Sakamoto Ryouma** (Lancer) — clean
+- [ ] `No.330` (`505000`) **Martha (Santa)** (Caster) — clean
+- [ ] `No.331` (`404300`) **Taigong Wang** (Rider) — clean
+- [ ] `No.332` (`404400`) **Dobrynya Nikitich** (Rider) — clean
+- [ ] `No.334` (`2500900`) **Koyanskaya of Dark** (Foreigner) — clean
+- [ ] `No.335` (`2800200`) **Hephaistíon** (Pretender) — clean
+- [ ] `No.336` (`1001100`) **Manannán mac Lir (Bazett)** (Alterego) — clean
+- [ ] `No.337` (`105300`) **Hai Bà Trưng** (Saber) — clean
+- [ ] `No.338` (`1001200`) **Taisui Xingjun** (Alterego) — clean
+- [ ] `No.339` (`1001300`) **Super Bunyan** (Alterego) — clean
+- [ ] `No.340` (`504700`) **Daikokuten** (Caster) — clean
+- [ ] `No.341` (`304900`) **Mary Anning** (Lancer) — clean
+- [ ] `No.342` (`404700`) **Kōnstantînos XI** (Rider) — 1 EN leaks (`Gain`)
+- [ ] `No.343` (`105200`) **Charlemagne** (Saber) — clean
+- [ ] `No.344` (`104300`) **Roland** (Saber) — clean
+- [ ] `No.345` (`704200`) **Kriemhild** (Berserker) — clean
+- [ ] `No.346` (`901300`) **James Moriarty** (Ruler) — clean
+- [ ] `No.347` (`305100`) **Don Quixote** (Lancer) — clean
+- [ ] `No.348` (`505100`) **Zhang Jue** (Caster) — clean
+- [ ] `No.349` (`404800`) **Kyokutei Bakin** (Rider) — clean
+- [ ] `No.350` (`204600`) **Minamoto-no-Tametomo** (Archer) — clean
+- [ ] `No.351` (`2300500`) **Archetype: Earth** (Mooncancer) — clean
+- [ ] `No.352` (`1001400`) **Xu Fu** (Alterego) — clean
+- [ ] `No.353` (`2800300`) **Lady Avalon** (Pretender) — clean
+- [ ] `No.354` (`105400`) **Gareth** (Saber) — clean
+- [ ] `No.355` (`704300`) **Ibuki-Douji** (Berserker) — clean
+- [ ] `No.356` (`1101400`) **Utsumi Erice** (Avenger) — clean
+- [ ] `No.357` (`901400`) **Scáthach-Skadi** (Ruler) — clean
+- [ ] `No.358` (`505200`) **Wu Zetian** (Caster) — clean
+- [ ] `No.359` (`604500`) **Thrúd** (Assassin) — clean
+- [ ] `No.360` (`604400`) **Hildr** (Assassin) — clean
+- [ ] `No.361` (`604300`) **Ortlinde** (Assassin) — clean
+- [ ] `No.362` (`704400`) **Sen-no-Rikyu** (Berserker) — clean
+- [ ] `No.363` (`105500`) **Yamanami Keisuke** (Saber) — clean
+- [ ] `No.364` (`901500`) **Iyo** (Ruler) — clean
+- [ ] `No.365` (`604600`) **Huyan Zhuo** (Assassin) — clean
+- [ ] `No.366` (`404900`) **Huang Feihu** (Rider) — clean
+- [ ] `No.367` (`2800400`) **Nine-Tattoo Dragon Elisa** (Pretender) — clean
+- [ ] `No.368` (`305300`) **Britomart** (Lancer) — clean
+- [ ] `No.369` (`1001500`) **Kotomine Kirei** (Alterego) — clean
+- [ ] `No.370` (`1101500`) **Nitocris (Alter)** (Avenger) — clean
+- [ ] `No.371` (`604700`) **Tezcatlipoca** (Assassin) — clean
+- [ ] `No.372` (`2800500`) **Tenochtitlan** (Pretender) — clean
+- [ ] `No.373` (`2501100`) **Kukulcan** (Foreigner) — clean
+- [ ] `No.374` (`901600`) **Pope Johanna** (Ruler) — clean
+- [ ] `No.375` (`204700`) **Takasugi Shinsaku** (Archer) — clean
+- [ ] `No.376` (`1001600`) **Larva/Tiamat** (Alterego) — clean
+- [ ] `No.377` (`3300100`) **Sodom's Beast/Draco** (Beast) — clean
+- [ ] `No.378` (`604800`) **Locusta** (Assassin) — clean
+- [ ] `No.379` (`105700`) **Setanta** (Saber) — clean
+- [ ] `No.380` (`604900`) **Kashin Koji** (Assassin) — clean
+- [ ] `No.381` (`305400`) **Bhima** (Lancer) — clean
+- [ ] `No.382` (`704600`) **Duryodhana** (Berserker) — clean
+- [ ] `No.383` (`204800`) **Durga** (Archer) — clean
+- [ ] `No.384` (`105600`) **Medusa** (Saber) — clean
+- [ ] `No.385` (`505300`) **Aesc the Rain Witch** (Caster) — clean
+- [ ] `No.386` (`704700`) **Altria Caster** (Berserker) — clean
+- [ ] `No.387` (`405000`) **Suzuka Gozen (Summer Vacation)** (Rider) — clean
+- [ ] `No.388` (`1101600`) **Chloe von Einzbern** (Avenger) — clean
+- [ ] `No.389` (`2501200`) **Cnoc na Riabh Yaraan-doo** (Foreigner) — clean
+- [ ] `No.390` (`901700`) **Mélusine** (Ruler) — clean
+- [ ] `No.391` (`204900`) **UDK-Barghest** (Archer) — clean
+- [ ] `No.392` (`2800600`) **Cait Cú Cerpriestess** (Pretender) — clean
+- [ ] `No.393` (`2501300`) **Wandjina** (Foreigner) — clean
+- [ ] `No.394` (`205000`) **Ptolemaîos** (Archer) — clean
+- [ ] `No.395` (`205100`) **Sugitani Zenjubou** (Archer) — clean
+- [ ] `No.396` (`105800`) **Theseus** (Saber) — clean
+- [ ] `No.397` (`405200`) **Takeda Harunobu** (Rider) — clean
+- [ ] `No.398` (`704800`) **Nagakura Shinpachi** (Berserker) — clean
+- [ ] `No.399` (`205200`) **Saika Magoichi** (Archer) — clean
+- [ ] `No.400` (`901800`) **Uesugi Kenshin** (Ruler) — clean
+- [ ] `No.401` (`405300`) **Nemo (Santa)** (Rider) — clean
+- [ ] `No.402` (`105900`) **Yamato Takeru** (Saber) — clean
+- [ ] `No.403` (`1101800`) **Minamoto-no-Raikou/Ushi Gozen** (Avenger) — clean
+- [ ] `No.404` (`505400`) **Yui Shousetsu** (Caster) — clean
+- [ ] `No.405` (`106000`) **Miyamoto Iori** (Saber) — clean
+- [ ] `No.406` (`405500`) **Andromeda** (Rider) — clean
+- [ ] `No.407` (`1101300`) **Marie Antoinette (Alter)** (Avenger) — clean
+- [ ] `No.408` (`605000`) **Hassan of the Shining Star** (Assassin) — clean
+- [ ] `No.409` (`1101700`) **The Count of Monte Cristo** (Avenger) — clean
+- [ ] `No.410` (`2800700`) **Alessandro di Cagliostro** (Pretender) — clean
+- [ ] `No.413` (`2501400`) **Aozaki Aoko** (Foreigner) — clean
+- [ ] `No.414` (`704900`) **Shizuki Soujuurou** (Berserker) — clean
+- [ ] `No.415` (`505500`) **Kuonji Alice** (Caster) — 1 EN leaks (`Apply`)
+- [ ] `No.416` (`1001700`) **Hibiki & Chikagi** (Alterego) — clean
+- [ ] `No.417` (`3300200`) **Ereshkigal** (Beasteresh) — 2 EN leaks (`Increase, turn`)
+- [ ] `No.418` (`2300900`) **Mysterious Executor C.I.E.L** (Mooncancer) — clean
+- [ ] `No.419` (`305500`) **Dobrynya Nikitich** (Lancer) — clean
+- [ ] `No.420` (`1101900`) **Xu Fu** (Avenger) — clean
+- [ ] `No.421` (`2300600`) **BB Dubai** (Mooncancer) — clean
+- [ ] `No.422` (`2301000`) **Tenochtitlan** (Mooncancer) — clean
+- [ ] `No.423` (`2501600`) **Mysterious Heroine XX (Alter)** (Foreigner) — clean
+- [ ] `No.424` (`2300700`) **Kishinami Hakuno** (Mooncancer) — clean
+- [ ] `No.425` (`2300800`) **Kishinami Hakuno** (Mooncancer) — clean
+- [ ] `No.426` (`1001800`) **Kazuradrop** (Alterego) — clean
+- [ ] `No.427` (`205300`) **Tutankhamun** (Archer) — clean
+- [ ] `No.428` (`305600`) **Van Gogh (Miner)** (Lancer) — clean
+- [ ] `No.429` (`705000`) **Louhi** (Berserker) — clean
+- [ ] `No.430` (`2800800`) **Abigail Williams (Santa)** (Pretender) — clean
+- [ ] `No.431` (`2800900`) **Phantasmoon** (Pretender) — clean
+- [ ] `No.432` (`106100`) **Richard I** (Saber) — clean
+- [ ] `No.433` (`305700`) **Biscione** (Lancer) — clean
+- [ ] `No.434` (`106200`) **Kurohime** (Saber) — clean
+- [ ] `No.435` (`505800`) **Ono-no-Komachi** (Caster) — clean
+- [ ] `No.437` (`2801000`) **Dante Alighieri** (Pretender) — 1 EN leaks (`Apply`)
+- [ ] `No.438` (`901900`) **Metatron Jeanne** (Ruler) — clean
+- [ ] `No.439` (`305800`) **King Ashoka** (Lancer) — clean
+- [ ] `No.440` (`705100`) **Lilith** (Berserker) — clean
+- [ ] `No.441` (`2801100`) **Typhon Ephemeros** (Pretender) — clean
+- [ ] `No.442` (`305900`) **Indra** (Lancer) — clean
+- [ ] `No.444` (`4000100`) **U-Olga Marie** (Unbeastolgamarie) — 1 EN leaks (`Apply`)
+- [ ] `No.445` (`106300`) **Passionlip** (Saber) — clean
+- [ ] `No.446` (`405800`) **Kriemhild** (Rider) — clean
+- [ ] `No.447` (`705200`) **Huyan Zhuo** (Berserker) — 1 EN leaks (`Increase`)
+- [ ] `No.448` (`2301100`) **Jade Rabbit** (Mooncancer) — clean
+- [ ] `No.449` (`306000`) **Miyu Edelfelt** (Lancer) — clean
+- [ ] `No.450` (`205400`) **Larva/Tiamat** (Archer) — clean
+- [ ] `No.451` (`1001900`) **Jeunesse Crane** (Alterego) — clean
+- [ ] `No.452` (`405700`) **Nemo/Noah** (Rider) — clean
+- [ ] `No.453` (`605100`) **Kawakami Gensai** (Assassin) — clean
+- [ ] `No.454` (`1102100`) **Tōdō Heisuke** (Avenger) — clean
+- [ ] `No.455` (`306100`) **Harada Sanosuke** (Lancer) — clean
+- [ ] `No.456` (`106400`) **Kondo Isami** (Saber) — clean
+- [ ] `No.457` (`306200`) **Elisabeth Báthory** (Lancer) — clean
+- [ ] `No.458` (`1102200`) **Elisabeth of the End** (Avenger) — clean
+- [ ] `No.459` (`2801200`) **Solomon** (Pretender) — clean
+- [ ] `No.461` (`106500`) **Lord Logres** (Saber) — 2 EN leaks (`Change, Increase`)
+- [ ] `No.462` (`505900`) **Hanasaka-no-Okina** (Caster) — clean
+- [ ] `No.463` (`605200`) **Hebi Nyōbō** (Assassin) — clean
+- [ ] `No.464` (`1002000`) **Flora** (Alterego) — clean
+- [ ] `No.465` (`306400`) **Demeter** (Lancer) — clean
+- [ ] `No.466` (`106600`) **Jacques de Molay** (Saber) — clean
+- [ ] `No.467` (`505600`) **François Prélati** (Caster) — clean
+- [ ] `No.468` (`405600`) **Hippolyta** (Rider) — clean
+- [ ] `No.469` (`1102000`) **John Lackland** (Avenger) — clean
+- [ ] `No.470` (`205500`) **Urðr** (Archer) — clean
+- [ ] `No.471` (`1002200`) **Ascalaphus** (Alterego) — clean
+- [ ] `No.472` (`106700`) **Gray Lily** (Saber) — clean
+- [ ] `No.473` (`306300`) **Gray Lily** (Lancer) — clean
+- [ ] `No.474` (`605300`) **Hassan-i Sabbah** (Assassin) — clean
+- [ ] `No.475` (`705300`) **Beni-Enma** (Berserker) — clean
+- [ ] `No.476` (`2301200`) **Kingprotea** (Mooncancer) — clean
+- [ ] `No.477` (`506000`) **Biscione** (Caster) — clean
+- [ ] `No.478` (`405900`) **Lilith** (Rider) — clean
+- [ ] `No.479` (`1102300`) **Kingprotea Alter** (Avenger) — 2 EN leaks (`Increase`)
+- [ ] `No.480` (`205600`) **Ono-no-Komachi** (Archer) — clean
+- [ ] `No.481` (`2801300`) **Habetrot** (Pretender) — clean
+- [ ] `No.482` (`705400`) **ダイダロス** (Berserker) — clean
+- [ ] `No.483` (`406000`) **タマモアリア** (Rider) — clean
+- [ ] `No.484` (`2801400`) **卑弥呼＆壱与** (Pretender) — clean
+- [ ] `No.485` (`406100`) **Saika Magoichi** (Rider) — clean
+- [ ] `No.486` (`705500`) **松永久秀** (Berserker) — clean
+- [ ] `No.487` (`2501700`) **ダイナマイト利休** (Foreigner) — clean

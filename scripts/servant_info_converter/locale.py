@@ -422,8 +422,10 @@ _TH_SKILL_RELOAD_EN_RE = re.compile(
     r"Reduce used skill's cooldown by (\d+) after Skill Use(.*?)\(([^)]+), max (\d+) ครั้ง per skill\)"
 )
 _TH_CONSUME_STAR_NP_RE = re.compile(
-    r"Consume up to (\d+) Critical Stars to Increase NP Gauge by (\d+(?:-\d+)?%) per Critical Star consumed"
+    r"Consume up to (\d+) Critical Stars to (?:Increase NP Gauge by|เพิ่ม NP) (\d+(?:-\d+)?%) per Critical Star consumed"
 )
+_TH_GAIN_STACK_RE = re.compile(r"Gain (\d+) \[([^\]]+)\]")
+_TH_AGAINST_ENEMIES_RE = re.compile(r"against \[([^\]]+)\] enemies by ")
 _TH_QUOTED_INNER_RE = re.compile(r'"([^"]+)"')
 _TH_MID_TARGET_RE = re.compile(r"(เพิ่ม NP|ฟื้นฟู HP|ลดคูลดาวน์สกิล(?:\s+สกิล\s+\d+)?)\s+ให้(ตนเอง|พันธมิตร)")
 _TH_TARGET_RE = re.compile(
@@ -434,12 +436,108 @@ _TH_VAL_OR_DUR_RE = re.compile(r"\s+(?=\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?(?:%|\s*�
 _TH_DUR_RE = re.compile(r"\s+(?=\([^)]*(?:เทิร์น|ครั้ง)[^)]*\))")
 
 
+_TH_STATIC_REPLACEMENTS = (
+    ("Remove DEF Buffs", "ลบล้างบัฟป้องกัน"),
+    ("Remove ATK Buffs", "ลบล้างบัฟโจมตี"),
+    ("Remove Buffs", "ลบล้างบัฟ"),
+    ("Remove Debuffs", "ลบล้างดีบัฟ"),
+    ("Remove ", "ลบล้าง"),
+    ("Increase Buff Success Rate when receiving a Buff", "เพิ่มอัตราความสำเร็จของบัฟเมื่อได้รับบัฟ"),
+    ("Increase Critical Strength ", "เพิ่มพลังโจมตีคริติคอล "),
+    ("Increase NP Gauge by ", "เพิ่ม NP "),
+    ("Decrease DEF by ", "ลดพลังป้องกัน "),
+    ("Decrease NP Gauge by ", "ลด NP "),
+    ("Decrease Quick Card resistance by ", "ลดความต้านทานการ์ด Quick "),
+    ("Decrease ดีบัฟ Resist by ", "ลดความต้านทานดีบัฟ "),
+    ("Decrease Robin Counter by ", "ลด Robin Counter ลง "),
+    ("Decrease Charge ", "ลดเกจชาร์จ "),
+    ("equal to 2-3x the damage taken during the turn", "เท่ากับ 2-3 เท่าของความเสียหายที่ได้รับในเทิร์นนั้น"),
+    ("[HP Recovery per Turn, NP Gain per Turn, Critical Stars per Turn]", "[ฟื้นฟู HP ต่อเทิร์น, เพิ่ม NP ต่อเทิร์น, ได้รับดาวคริติคอลต่อเทิร์น]"),
+    ("Decrease HP by ", "ลด HP "),
+    ("Restore HP by ", "ฟื้นฟู HP "),
+    ("Change Extra Attacks to attack all enemies", "เปลี่ยน Extra Attack ให้โจมตีศัตรูทั้งหมด"),
+    ("Change NP Card type to ", "เปลี่ยนประเภทการ์ดโฮกุเป็น "),
+    ("Change Noble Phantasm to ", "เปลี่ยนโฮกุเป็น "),
+    ("Gain advantage against ", "ได้รับความได้เปรียบคลาสต่อ "),
+    ("Deal significant Quick damage by ", "โจมตี Quick อย่างรุนแรง "),
+    ("Deal damage to all enemies", "สร้างความเสียหายใส่ศัตรูทั้งหมด"),
+    ("NP Absorb", "ดูดซับ NP"),
+    ("Absorb ", "ดูดซับ"),
+    ("Extend duration of removable ", "ขยายระยะเวลาของผลที่ลบล้างได้ "),
+    ("Extend duration of ", "ขยายระยะเวลาของ "),
+    ("Transform into ", "แปลงร่างเป็น "),
+    ("Inflict ", "สร้างสถานะ"),
+    ("Apply Death <Ignore Guts>", "มอบสถานะความตาย <ทะลุผ่านกัทส์>"),
+    ("Apply Death", "มอบสถานะความตาย"),
+    ("Apply a state", "มอบสถานะ"),
+    ("Apply [", "มอบสถานะ ["),
+    ("On Instant Death", "เมื่อถูกสังหารทันที"),
+    ("Instant Death", "สังหารทันที"),
+    ("Sacrifice", "เสียสละ"),
+    ("at enemy turn end", "เมื่อจบเทิร์นศัตรู"),
+    ("at turn end", "เมื่อจบเทิร์น"),
+    ("at turn start", "เมื่อเริ่มเทิร์น"),
+    ("each turn", "ทุกเทิร์น"),
+    ("when defeated", "เมื่อถูกกำจัด"),
+    ("When normal attacking, consume ", "เมื่อโจมตีปกติ ใช้ "),
+    ("When performing an Extra Attack, consume all ", "เมื่อโจมตีด้วย Extra Attack ใช้ทั้งหมด "),
+    ("for all allies (including sub-members) except yourself", "ให้พันธมิตรทั้งหมด (รวมสมาชิกสำรอง) ยกเว้นตนเอง"),
+    ("for all allies on the field", "ให้พันธมิตรทั้งหมดในสนาม"),
+    ("for all allies behind yourself", "ให้พันธมิตรทั้งหมดที่อยู่ด้านหลังตนเอง"),
+    ("for all allies", "ให้พันธมิตรทั้งหมด"),
+    ("for all enemies on the field", "ใส่ศัตรูทั้งหมดในสนาม"),
+    ("for all enemies", "ใส่ศัตรูทั้งหมด"),
+    ("for yourself", "ให้ตนเอง"),
+    ("from all allies and enemies excluding yourself", "จากพันธมิตรและศัตรูทั้งหมดยกเว้นตนเอง"),
+    ("according to the number of allies and enemies excluding yourself in ", "ตามจำนวนพันธมิตรและศัตรูยกเว้นตนเองที่อยู่ในสถานะ "),
+    ("corresponding to the amount decreased", "ตามจำนวนที่ลดลง"),
+    ("effects by ", "เพิ่มขึ้น "),
+    ("[Death Resist Down]", "[ลดความต้านทานความตาย]"),
+    ("[Do not switch]", "[ไม่สลับตัว]"),
+    ("[Switch]", "[สลับตัว]"),
+    ("[Reflect Damage]", "[สะท้อนความเสียหาย]"),
+    ("[Skill Rank Up]", "[เพิ่มแรงก์สกิล]"),
+    (" to all enemies", " ใส่ศัตรูทั้งหมด"),
+    (" to a single enemy", " ใส่ศัตรูหนึ่งตัว"),
+)
+_TH_REDUCE_CD_RE = re.compile(r"Reduce Skill Cooldown by (\d+(?:-\d+)?)")
+_TH_SELECT_OPT_RE = re.compile(r"Select (\d+) Options")
+_TH_INFLICT_BY_RE = re.compile(r"(สร้างสถานะ[^\s(]+(?:\s+\{\{icon:[^}]+\}\})?)\s+by\s+(\d+(?:-\d+)?%?)")
+_TH_PER_STATE_RE = re.compile(r"per \[([^\]]+)\] state")
+_TH_PER_CONSUMED_RE = re.compile(r"per \[([^\]]+)\] consumed")
+
+
+def _fmt_th_np_type(label: str) -> str:
+    is_card = bool(
+        re.fullmatch(
+            r"(?:Arts|Buster|Quick)(?:,\s*(?:Arts|Buster|Quick))*(?:\s+or\s+(?:Arts|Buster|Quick))?",
+            label,
+        )
+    )
+    lbl = (
+        label.replace(" or ", " หรือ ")
+        .replace("Single-Target", "โจมตีเดี่ยว")
+        .replace("AOE", "โจมตีหมู่")
+        .replace("Support", "สนับสนุน")
+    )
+    return f"การ์ด {lbl}" if is_card else lbl
+
+
 def postprocess_th_effect(line: str) -> str:
     """Apply Thai target-before-value order and Apply=ให้ / Inflict=ใส่ / Other=ของ rules."""
     if not isinstance(line, str) or not line:
         return line
     line = _TH_CHANCE_RE.sub(r"โอกาส \1% ", line)
-    line = line.replace(" to all enemies", " ใส่ศัตรูทั้งหมด").replace(" to a single enemy", " ใส่ศัตรูหนึ่งตัว")
+    line = _TH_REDUCE_CD_RE.sub(r"ลดคูลดาวน์สกิลลง \1 เทิร์น", line)
+    line = _TH_SELECT_OPT_RE.sub(r"เลือก \1 ตัวเลือก", line)
+    for src, dst in _TH_STATIC_REPLACEMENTS:
+        if src in line:
+            line = line.replace(src, dst)
+    line = _TH_INFLICT_BY_RE.sub(r"\1 \2", line)
+    line = _TH_GAIN_STACK_RE.sub(r"ได้รับ [\2] \1 ขั้น", line)
+    line = _TH_AGAINST_ENEMIES_RE.sub(r"ต่อศัตรู [\1] ", line)
+    line = _TH_PER_STATE_RE.sub(r"ต่อสถานะ [\1]", line)
+    line = _TH_PER_CONSUMED_RE.sub(r"ต่อ [\1] ที่ใช้", line)
     line = _TH_EN_TIMES_RE.sub(r"\1 ครั้ง", line)
     line = _TH_EN_TURNS_RE.sub(r"\1 เทิร์น", line)
     line = _TH_CARD_PREFIX_RE.sub(r"\2 \1", line)
@@ -463,6 +561,12 @@ def postprocess_th_effect(line: str) -> str:
     line = _TH_MID_TARGET_RE.sub(r"\1 ของ\2", line)
     if '"' in line:
         line = _TH_QUOTED_INNER_RE.sub(lambda m: f'"{postprocess_th_effect(m.group(1))}"', line)
+    if "<เปลี่ยนประเภทการ์ดโฮกุเป็น [" in line:
+        line = re.sub(
+            r"<เปลี่ยนประเภทการ์ดโฮกุเป็น \[([^\]]+)\]",
+            lambda m: f"<เปลี่ยนประเภทการ์ดโฮกุเป็น{_fmt_th_np_type(m.group(1))}",
+            line,
+        )
     if line.startswith("โจมตี") and "ใส่ศัตรู" in line:
         return line
     m = _TH_TARGET_RE.search(line)
@@ -492,9 +596,20 @@ def postprocess_th_effect(line: str) -> str:
     else:
         res = f"{head} {target}{suffix}"
     res = res.replace("ลด HP ลง ของ", "ลด HP ของ")
-    return re.sub(
+    res = re.sub(
         r"เปลี่ยนคอมมานด์การ์ดทั้งหมดเป็นการ์ด (Buster|Arts|Quick) (\{\{icon:[^}]+\}\}) (ของ[^\s(]+)",
         r"เปลี่ยนคอมมานด์การ์ดทั้งหมด \2 \3เป็นการ์ด \1",
+        res,
+    )
+
+    res = re.sub(
+        r"เปลี่ยนประเภทการ์ดโฮกุเป็น \[([^\]]+)\] (\{\{icon:[^}]+\}\}) (ของ[^\s(]+)",
+        lambda m: f"เปลี่ยนประเภทการ์ดโฮกุ {m.group(2)} {m.group(3)}เป็น{_fmt_th_np_type(m.group(1))}",
+        res,
+    )
+    return re.sub(
+        r"เปลี่ยนประเภทการ์ดโฮกุเป็น \[([^\]]+)\]",
+        lambda m: f"เปลี่ยนประเภทการ์ดโฮกุเป็น{_fmt_th_np_type(m.group(1))}",
         res,
     )
 
