@@ -2912,7 +2912,7 @@ class ServantInfoConverterTests(unittest.TestCase):
         fx = _extract_single_np_data(np_data, ctx=ctx)["effects"]
         self.assertIn("10-50% Chance to Inflict Charm (1 turn) to all enemies <effect increases with Overcharge>", fx)
         self.assertIn("Gain Critical Stars by 5-25 <effect increases with Overcharge>", fx)
-        self.assertIn('Inflict Protection of Sakatsuki <Apply a state that "Gain Critical Stars by 5-25" at turn end> (3 turns) for yourself <effect increases with Overcharge>', fx)
+        self.assertIn('Apply [Protection of Sakatsuki] <Apply a state that "Gain Critical Stars by 5-25" at turn end> (3 turns) for yourself <effect increases with Overcharge>', fx)
         self.assertIn("Deal additional heavy damage by 100-400% (at OC2-5) <effect increases with Overcharge> to all enemies", fx)
         self.assertIn("Deal significant Special Attack [Male] by 150-250% damage <Special Attack damage increases with Level> by 900% <effect increases with Level> to a single enemy", fx)
         self.assertIn("Decrease Critical Rate by 10-50% (3 turns) for all enemies <effect increases with Overcharge>", fx)
@@ -3578,7 +3578,7 @@ class ServantInfoConverterTests(unittest.TestCase):
         }
         self.assertEqual(
             fmt_function(oberon_s2_fn, ctx=ctx),
-            'Inflict Morning Lark <Apply a state that "Decrease NP Gauge by 20% for yourself [Demerit]" at turn end> (1 time) for a single ally',
+            'Apply [Morning Lark] <Apply a state that "Decrease NP Gauge by 20% for yourself [Demerit]" at turn end> (1 time) for a single ally',
         )
 
         ciel_s2_fn = {

@@ -56,7 +56,7 @@
     "downGrantstate": "ลดอัตราสำเร็จดีบัฟ {val}",
     "upTolerance": "เพิ่มความต้านทานดีบัฟ {val}",
     "upToleranceSubstate": "เพิ่มความต้านทานการลบล้างบัฟ {val}",
-    "donotAct": "ใส่สถานะ{traits}",
+    "donotAct": "ติดสถานะ{traits}",
     "addDamage": "มอบสถานะเพิ่มความเสียหายคงที่ {val} หน่วย",
     "addMaxhp": "เพิ่ม HP สูงสุด {val} หน่วย",
     "donotRecovery": "ห้ามฟื้นฟู HP",
@@ -68,10 +68,10 @@
     "regainHp": "มอบสถานะฟื้นฟู HP ทุกเทิร์น {val} หน่วย",
     "regainStar": "ได้รับดาวคริติคอลทุกเทิร์น {val} ดวง",
     "subMaxhp": "ลด HP สูงสุด {val} หน่วย",
-    "reduceHp": "ใส่สถานะ{traits} {val} หน่วย",
+    "reduceHp": "ติดสถานะ{traits} {val} หน่วย",
     "hpReduceToRegain": "มอบสถานะฟื้นฟูจาก {traits}",
-    "upFuncHpReduce": "ใส่สถานะ{traits} {val}",
-    "lastSelfturnprogressFunction": "ใส่สถานะ{traits}",
+    "upFuncHpReduce": "ติดสถานะ{traits} {val}",
+    "lastSelfturnprogressFunction": "ติดสถานะ{traits}",
     "avoidance": "มอบสถานะหลบหลีก",
     "upGrantInstantdeath": "เพิ่มอัตราสำเร็จการตายทันที {val}",
     "upNonresistInstantdeath": "ลดความต้านทานการตายทันที {val}",
@@ -139,7 +139,7 @@
   },
   "buff_special_cases": {
     "downTolerance:3004": "เพิ่มอัตราสำเร็จบัฟเมื่อได้รับบัฟ {val}",
-    "avoidState:3004": "ใส่สถานะยกเลิกบัฟ"
+    "avoidState:3004": "ติดสถานะยกเลิกบัฟ"
   },
   "jp_buff_names": {
     "呪い滲出": "คำสาปซึมซาบ",

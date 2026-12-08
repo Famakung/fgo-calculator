@@ -64,6 +64,7 @@
     "delay_after_plural": "After {n} turns",
     "trigger_apply_state": "Apply a state{icon_part} that {that_verb}{rate_prefix}\"{inner}\" {trigger_phrase}{cond_str} {target}",
     "trigger_apply_state_tag": "Apply a state{icon_part}{tag_str} that {rate_prefix}\"{inner}\" {timing_str}{cond_str} {target}",
+    "trigger_apply_named_state": "Apply [{trait_name}]{icon_part} <Apply a state that {rate_prefix}\"{inner}\" {timing_str}>{cond_str} {target}",
     "trigger_inflict_state": "Inflict {trait_name}{icon_part} <Apply a state that {rate_prefix}\"{inner}\" {timing_str}>{cond_str} {target}",
     "for_skill_slot": " for Skill {n}",
     "conj_and": "and",

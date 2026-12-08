@@ -747,16 +747,17 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
             raw_bname = buff.get("name")
             trait_name = JP_BUFF_NAME_MAP.get(raw_bname, raw_bname)
 
+        is_inflict = is_enemy_target or is_demerit(fn, invert_perspective=parent_invert)
         outer_target = loc.target(
             target_type,
-            role="inflict" if (is_enemy_target or is_demerit(fn, invert_perspective=parent_invert)) else "apply",
+            role="inflict" if is_inflict else "apply",
             invert=parent_invert,
         )
 
         if trait_name:
             if inner_parts:
                 res = loc.phrase(
-                    "trigger_inflict_state",
+                    "trigger_inflict_state" if is_inflict else "trigger_apply_named_state",
                     trait_name=trait_name,
                     icon_part=icon_part,
                     rate_prefix=rate_prefix,
@@ -767,7 +768,7 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                 )
                 return f"{res}{outer_flags_note}{demerit_suffix}"
             return loc.assemble_effect(
-                loc.phrase("inflict_trait_plain", trait=trait_name),
+                loc.phrase("inflict_trait_plain" if is_inflict else "apply_bracket_trait", trait=trait_name),
                 icon=tok,
                 target=outer_target,
                 cond=outer_cond_str,
@@ -815,7 +816,7 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
         raw_bname = buff.get("name", "")
         bname = JP_BUFF_NAME_MAP.get(raw_bname, raw_bname)
         return loc.assemble_effect(
-            loc.phrase("inflict_trait_plain", trait=bname),
+            loc.phrase("inflict_trait_plain" if is_inflict else "apply_bracket_trait", trait=bname),
             icon=tok,
             target=outer_target,
             cond=outer_cond_str,
