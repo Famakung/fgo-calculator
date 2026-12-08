@@ -394,6 +394,39 @@ class ConverterLocaleTests(unittest.TestCase):
                 "ลดความต้านทานการโจมตีคริติคอล {val}",
             )
 
+    def test_named_selfturn_buff_uses_apply_not_inflict(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        ctx = FetchContext(
+            fetch_inner_skill=lambda sid: {
+                "id": 999998,
+                "functions": [{
+                    "funcId": 11, "funcType": "addState", "funcTargetType": "self",
+                    "buffs": [{"id": 100, "type": "addMaxhp", "icon": "https://x/bufficon_330.png"}],
+                    "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 2000}, {"Rate": 1000, "Turn": -1, "Count": -1, "Value": 3000}],
+                }],
+            } if sid == 999998 else None
+        )
+        fn = {
+            "funcId": 6, "funcType": "addState", "funcTargetType": "self",
+            "buffs": [{"id": 200, "type": "selfturnendFunction", "name": "Infinite Growth", "icon": "https://x/bufficon_343.png", "vals": [{"id": 3004}]}],
+            "svals": [
+                {"Rate": 1000, "Turn": 10, "Count": -1, "Value": 999998, "Value2": 1},
+                {"Rate": 1000, "Turn": 10, "Count": -1, "Value": 999998, "Value2": 2},
+            ],
+        }
+        with use_locale("en"):
+            self.assertEqual(
+                fmt_function(fn, ctx=ctx),
+                'Apply [Infinite Growth] {{icon:bufficon_343}} <Apply a state that "Increase Max HP {{icon:bufficon_330}} by 2000-3000 for yourself" at turn end> (10 turns) for yourself',
+            )
+        with use_locale("th"):
+            self.assertEqual(
+                fmt_function(fn, ctx=ctx),
+                'มอบสถานะ [การเติบโตไร้ขีดจำกัด] {{icon:bufficon_343}} <มอบสถานะ "เพิ่ม HP สูงสุด {{icon:bufficon_330}} ของตนเอง 2000-3000 หน่วย" เมื่อจบเทิร์น> ให้ตนเอง (10 เทิร์น)',
+            )
+
     def test_profile_gender_labels_and_caenis_filter(self):
         from scripts.servant_info_converter.utils import GENDER_LABELS, fmt_gender_blocks, fmt_trait_by_asc
 
