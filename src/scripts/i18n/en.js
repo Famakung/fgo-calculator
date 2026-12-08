@@ -185,6 +185,7 @@ export const EN_MESSAGES = {
   "servantInfo.capture.markdownCopied": "Markdown copied.",
   "servantInfo.capture.copyMarkdownError": "Could not copy markdown. Try again.",
   "servantInfo.capture.saveImageError": "Could not save image. Try again.",
+  "servantInfo.capture.saveMarkdownError": "Could not save markdown. Try again.",
   "servantInfo.capture.titleWithServant": "{title} with Servant",
   "servantInfo.capture.titleAllAscensions": "All Ascensions {title}",
   "servantInfo.capture.titleAllForms": "All Forms {title}",
@@ -202,6 +203,8 @@ export const EN_MESSAGES = {
   "servantInfo.markdown.statLine": "Base: {base} Max: {max}",
   "servantInfo.markdown.cardLine": "Card {deck}",
   "servantInfo.markdown.bondCeHeading": "## Bond Craft Essence ({name})",
+  "servantInfo.markdown.selectOptions": "Select {count} Options ({labels})",
+  "servantInfo.markdown.chanceOption": "[{pct}% Chance]",
 };
 
 export const EN_OPTION_LABELS = {

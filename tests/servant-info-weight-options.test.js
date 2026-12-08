@@ -526,3 +526,89 @@ test("existing Select N Options skills continue to work identically", async () =
     "Increase NP Gauge by 20-30% for yourself",
   ]);
 });
+
+test("B1-6 parseSkillOptions keeps Thai usable-only lines as shared effects, never option pills", async () => {
+  const { parseSkillOptions } = await import("../src/scripts/servant-info/formatters.js");
+  const { loadLocale, setLanguage } = await import("../src/scripts/i18n.js");
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    const result = parseSkillOptions([
+      "Select 2 Options ([ตัวเลือก A] / [ตัวเลือก B])",
+      "[ใช้ได้เฉพาะเมื่อ NP ตั้งแต่ 100% ขึ้นไป] เพิ่มพลังโจมตี ของตนเอง",
+      "[ไม่สามารถใช้ตอนเริ่มการต่อสู้ได้ ต้องชาร์จ 5 เทิร์น] ลดคูลดาวน์ ของตนเอง",
+      "[ตัวเลือก A] เพิ่ม NP ของตนเอง 20-30%",
+      "[ตัวเลือก B] ได้รับดาวคริติคอล 20 ดวง",
+    ]);
+    assert.equal(result.hasOptions, true);
+    assert.equal(result.kind, "select");
+    assert.deepEqual(
+      result.options.map((o) => o.label),
+      ["ตัวเลือก A", "ตัวเลือก B"],
+    );
+    assert.ok(
+      result.sharedEffects.some((line) => line.includes("[ใช้ได้เฉพาะเมื่อ NP ตั้งแต่ 100% ขึ้นไป]")),
+      "Thai usable-only line stays shared",
+    );
+    assert.ok(
+      result.sharedEffects.some((line) => line.includes("[ไม่สามารถใช้ตอนเริ่มการต่อสู้ได้ ต้องชาร์จ 5 เทิร์น]")),
+      "Thai cannot-use-at-start line stays shared",
+    );
+    assert.ok(
+      !result.options.some((o) => /ใช้ได้เฉพาะเมื่อ|ไม่สามารถใช้ตอนเริ่ม/.test(o.label)),
+      "usable-only tags never become option labels",
+    );
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("shared pure layer: getFormDisplayLabel NP targets, normalizeProfileForms and formatStageFieldSummary", async () => {
+  const { getFormDisplayLabel, normalizeProfileForms, formatStageFieldSummary } =
+    await import("../src/scripts/servant-info/formatters.js");
+  const { loadLocale, setLanguage } = await import("../src/scripts/i18n.js");
+
+  assert.equal(getFormDisplayLabel({ label: "AOE" }), "AOE");
+  assert.equal(getFormDisplayLabel({ label: "Single-Target" }), "Single-Target");
+  assert.equal(getFormDisplayLabel({ label: "Special" }), "Special");
+  assert.equal(getFormDisplayLabel({ label: "Support" }), "Support");
+  assert.equal(getFormDisplayLabel({ label: "Form 1" }), "[ Form 1 ]");
+  assert.equal(getFormDisplayLabel({ label: "Form 1" }, { bracketFormNumber: false }), "Form 1");
+
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    assert.equal(getFormDisplayLabel({ label: "AOE" }), "โจมตีหมู่");
+    assert.equal(getFormDisplayLabel({ label: "Single-Target" }), "โจมตีเดี่ยว");
+    assert.equal(getFormDisplayLabel({ label: "Special" }), "พิเศษ");
+    assert.equal(getFormDisplayLabel({ label: "Form 1" }), "[ ร่าง 1 ]");
+    assert.equal(getFormDisplayLabel({ label: "Form 1" }, { bracketFormNumber: false }), "ร่าง 1");
+
+    const svt = { className: "Saber", rarity: 4 };
+    const profile = {
+      forms: [{ label: "", alignment: "Unknown", subAttr: "Unknown", gender: "Unknown" }],
+      alignmentBlocks: [
+        "[1st&2nd Ascension]",
+        "Alignment: Lawful-Good",
+        "[3rd Ascension]",
+        "Alignment: Neutral-Balanced",
+      ],
+      attributeBlocks: [],
+      genderBlocks: [],
+    };
+    const forms = normalizeProfileForms(svt, profile);
+    assert.equal(forms.length, 2);
+    assert.equal(forms[0].label, "1st&2nd Ascension");
+    assert.equal(forms[0].alignment, "Lawful-Good");
+    assert.equal(forms[1].label, "3rd Ascension");
+    assert.equal(forms[1].alignment, "Neutral-Balanced");
+
+    assert.equal(
+      formatStageFieldSummary(profile.alignmentBlocks, "Unknown"),
+      "Lawful-Good (ยกระดับร่างวิญญาณขั้นที่ 1&2), Neutral-Balanced (ยกระดับร่างวิญญาณขั้นที่ 3)",
+    );
+    assert.equal(formatStageFieldSummary([], "Unknown"), null);
+  } finally {
+    setLanguage("en");
+  }
+});

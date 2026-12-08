@@ -163,6 +163,7 @@ export const TH_MESSAGES = {
   "servantInfo.capture.markdownCopied": "คัดลอก Markdown แล้ว",
   "servantInfo.capture.copyMarkdownError": "ไม่สามารถคัดลอก Markdown ได้ กรุณาลองใหม่อีกครั้ง",
   "servantInfo.capture.saveImageError": "ไม่สามารถบันทึกรูปภาพได้ กรุณาลองใหม่อีกครั้ง",
+  "servantInfo.capture.saveMarkdownError": "ไม่สามารถบันทึก Markdown ได้ กรุณาลองใหม่อีกครั้ง",
   "servantInfo.capture.titleWithServant": "{title} พร้อมเซอร์แวนท์",
   "servantInfo.capture.titleAllAscensions": "{title} (ยกระดับร่างวิญญาณทุกขั้น)",
   "servantInfo.capture.titleAllForms": "{title} (ทุกร่าง)",
@@ -178,6 +179,8 @@ export const TH_MESSAGES = {
   "servantInfo.markdown.statLine": "เริ่มต้น: {base} สูงสุด: {max}",
   "servantInfo.markdown.cardLine": "คอมมานด์การ์ด {deck}",
   "servantInfo.markdown.bondCeHeading": "## บอนด์คราฟต์เอสเซนส์ ({name})",
+  "servantInfo.markdown.selectOptions": "เลือก 1 จาก {count} ตัวเลือก ({labels})",
+  "servantInfo.markdown.chanceOption": "[โอกาส {pct}%]",
 };
 
 export const TH_OPTION_LABELS = {

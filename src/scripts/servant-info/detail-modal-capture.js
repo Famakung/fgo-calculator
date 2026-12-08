@@ -259,7 +259,7 @@ export const detailModalCaptureMethods = {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       console.error("Markdown export failed", err);
-      this._setCaptureStatus("Could not save markdown. Try again.");
+      this._setCaptureStatus(t("servantInfo.capture.saveMarkdownError"));
     }
   },
 

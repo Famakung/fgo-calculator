@@ -4,11 +4,19 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { buildServantMarkdown, cleanMarkdownLine } from "../src/scripts/servant-info/markdown-export.js";
 import { buildMarkdownFilename } from "../src/scripts/servant-info/formatters.js";
+import { loadLocale, setLanguage } from "../src/scripts/i18n.js";
 
 const DATA_DIR = fileURLToPath(new URL("../public/servant_info/", import.meta.url));
+const TH_DATA_DIR = fileURLToPath(new URL("../public/servant_info_th/", import.meta.url));
 
 function loadServant(id) {
   const path = `${DATA_DIR}${id}.json`;
+  if (!fs.existsSync(path)) return null;
+  return JSON.parse(fs.readFileSync(path, "utf8"));
+}
+
+function loadThServant(id) {
+  const path = `${TH_DATA_DIR}${id}.json`;
   if (!fs.existsSync(path)) return null;
   return JSON.parse(fs.readFileSync(path, "utf8"));
 }
@@ -395,4 +403,202 @@ test("live No.484 (Himiko & Iyo) matches line-for-line when data is present", ()
   ].join("\n");
 
   assert.equal(buildServantMarkdown(himiko, { displayName: "Himiko & Iyo" }), expected);
+});
+
+test("B1-2 TH: 1100100 select options are localized and shared effects render once", async () => {
+  const svt = loadThServant("1100100");
+  if (!svt) return; // generated data absent
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    const markdown = buildServantMarkdown(svt);
+    assert.ok(
+      markdown.includes("เลือก 1 จาก 3 ตัวเลือก ([ไม่มีกัทส์] / [กัทส์ (ฟื้นฟู HP 50%)] / [กัทส์ (ฟื้นฟู HP 1)])"),
+      "select header is localized with every option",
+    );
+    assert.ok(!markdown.includes("Select 3 Options"), "no raw English select header");
+    assert.ok(!markdown.split("\n").includes("[ไม่มีกัทส์]"), "an option with no own effects emits no bare pill line");
+    const sharedLine = 'หลังผ่านไป 5 เทิร์น "ทำให้ตายทันที ให้ตนเอง [Demerit]" ให้ตนเอง (5 เทิร์น)';
+    assert.equal(markdown.split(sharedLine).length - 1, 1, "shared effect appears exactly once");
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("B1-2 TH: 101000 chance options are localized and usable-only stays a shared line", async () => {
+  const svt = loadThServant("101000");
+  if (!svt) return; // generated data absent
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    const markdown = buildServantMarkdown(svt);
+    assert.equal(markdown.split("[โอกาส 20%]").length - 1, 5, "five localized chance markers");
+    assert.ok(!markdown.includes("[20% Chance]"), "no raw English chance marker");
+    assert.equal(
+      markdown.split("[ใช้ได้เฉพาะเมื่อ NP ตั้งแต่ 50% ขึ้นไป]").length - 1,
+      1,
+      "usable-only shared effect is not repeated per branch",
+    );
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("B1-2 TH: 705300 usage-cycle and nested chance markers are localized", async () => {
+  const svt = loadThServant("705300");
+  if (!svt) return; // generated data absent
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    const markdown = buildServantMarkdown(svt);
+    assert.ok(markdown.includes("[ครั้งที่ 1]"), "first cycle marker");
+    assert.ok(markdown.includes("[ครั้งที่ 6 -> ครั้งที่ 1]"), "last cycle marker loops back to the first");
+    assert.ok(markdown.includes("[โอกาส 95%]"), "nested 95% chance marker");
+    assert.ok(markdown.includes("[โอกาส 5%]"), "nested 5% chance marker");
+    assert.ok(!markdown.includes("[1st Time]"), "no raw English cycle marker");
+    assert.ok(!markdown.includes("[95% Chance]"), "no raw English chance marker");
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("B1-2 TH: 305600 keeps the Thai usable-only tag as a plain shared effect", async () => {
+  const svt = loadThServant("305600");
+  if (!svt) return; // generated data absent
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    const markdown = buildServantMarkdown(svt);
+    assert.ok(
+      markdown.includes(
+        "เลือก 1 จาก 3 ตัวเลือก ([เพิ่มพลังการ์ด Quick] / [เพิ่มพลังการ์ด Arts] / [เพิ่มพลังการ์ด Buster])",
+      ),
+      "select header is localized",
+    );
+    assert.ok(
+      markdown.split("\n").includes("[ใช้ได้เฉพาะเมื่อมีดาวคริติคอลมากกว่า 10 ดวง]"),
+      "usable-only tag stays a plain shared effect line, not an option pill",
+    );
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("B1-3a TH: 800100 form labels are localized", async () => {
+  const svt = loadThServant("800100");
+  if (!svt) return; // generated data absent
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    const markdown = buildServantMarkdown(svt);
+    assert.ok(markdown.includes("ร่าง: ยกระดับร่างวิญญาณทุกขั้น"));
+    assert.ok(markdown.includes("ร่าง: อาภรณ์วิญญาณ: Ortinax"));
+    assert.ok(markdown.includes("ร่าง: อาภรณ์วิญญาณ: Paladin"));
+    assert.ok(!markdown.includes("All Ascensions"));
+    assert.ok(!markdown.includes("Spiritron Dress:"));
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("B1-3a TH: 205000 NP sub-form ascension labels are localized", async () => {
+  const svt = loadThServant("205000");
+  if (!svt) return; // generated data absent
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    const markdown = buildServantMarkdown(svt);
+    assert.ok(markdown.includes("[ยกระดับร่างวิญญาณขั้นที่ 1&2]"));
+    assert.ok(markdown.includes("[ยกระดับร่างวิญญาณขั้นที่ 3]"));
+    assert.ok(!markdown.includes("Ascension"), "no raw English ascension label");
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("B1-3a TH: 204900 and 2300600 NP target form labels are localized", async () => {
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    const water = loadThServant("204900");
+    if (water) {
+      const markdown = buildServantMarkdown(water);
+      assert.ok(markdown.includes("[โจมตีหมู่]"));
+      assert.ok(markdown.includes("[โจมตีเดี่ยว]"));
+      assert.ok(!/\[(?:AOE|Single-Target|Special)\]/.test(markdown), "no raw English NP target label");
+    }
+    const bb = loadThServant("2300600");
+    if (bb) {
+      const markdown = buildServantMarkdown(bb);
+      assert.ok(markdown.includes("[โจมตีหมู่]"));
+      assert.ok(markdown.includes("[พิเศษ]"));
+      assert.ok(!/\[(?:AOE|Single-Target|Special)\]/.test(markdown), "no raw English NP target label");
+    }
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("B1-3a TH: 1002000 Form N labels become Thai form labels", async () => {
+  const svt = loadThServant("1002000");
+  if (!svt) return; // generated data absent
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    const markdown = buildServantMarkdown(svt);
+    assert.ok(markdown.includes("ร่าง: ร่าง 1"));
+    assert.ok(markdown.includes("ร่าง: ร่าง 2"));
+    assert.ok(!markdown.includes("Form 1"), "no raw English form label");
+    assert.ok(!markdown.includes("Form 2"), "no raw English form label");
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("B1-3b TH: 1001700 single-form profile fields are stage-grouped and localized", async () => {
+  const svt = loadThServant("1001700");
+  if (!svt) return; // generated data absent
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    const markdown = buildServantMarkdown(svt);
+    assert.ok(
+      markdown.includes(
+        "คุณลักษณะ: ระเบียบ-ดี (ยกระดับร่างวิญญาณขั้นที่ 1&2), กลาง-สมดุล (ยกระดับร่างวิญญาณขั้นที่ 3)",
+      ),
+    );
+    assert.ok(
+      markdown.includes(
+        "คุณสมบัติ: มนุษย์ (ยกระดับร่างวิญญาณขั้นที่ 1), ดิน (ยกระดับร่างวิญญาณขั้นที่ 2), ดวงดาว (ยกระดับร่างวิญญาณขั้นที่ 3)",
+      ),
+    );
+    assert.ok(markdown.includes("เพศ: หญิง (ยกระดับร่างวิญญาณขั้นที่ 1&2), ไม่ระบุ (ยกระดับร่างวิญญาณขั้นที่ 3)"));
+    assert.ok(!markdown.includes("Ascension"), "no raw English ascension label");
+    assert.ok(
+      !markdown.split("\n").some((line) => line.startsWith("ร่าง:")),
+      "single block is not duplicated per stage",
+    );
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("B1-3b TH: 4000100 bracketed alignment/attribute blocks are stage-grouped", async () => {
+  const svt = loadThServant("4000100");
+  if (!svt) return; // generated data absent
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    const markdown = buildServantMarkdown(svt);
+    assert.ok(
+      markdown.includes(
+        "คุณลักษณะ: ระเบียบ-ชั่วร้าย (ยกระดับร่างวิญญาณขั้นที่ 1&2), ระเบียบ-ดี (ยกระดับร่างวิญญาณขั้นที่ 3)",
+      ),
+    );
+    assert.ok(
+      markdown.includes("คุณสมบัติ: ดวงดาว (ยกระดับร่างวิญญาณขั้นที่ 1&2), มนุษย์ (ยกระดับร่างวิญญาณขั้นที่ 3)"),
+    );
+  } finally {
+    setLanguage("en");
+  }
 });
