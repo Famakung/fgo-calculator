@@ -4,7 +4,7 @@ category: reference
 sources:
   - raw/notes/2026-11-24-legacy-servant-info-rules.md
 created: 2026-12-07
-updated: 2026-12-07
+updated: 2026-12-08
 tags: [i18n, thai-translation, localization, servant-info, manual-workflow]
 aliases: [Thai Translation Guide, Thai Localization, Manual Translation Workflow]
 confidence: high
@@ -41,7 +41,7 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 - **Servant Names**: Full Thai transliteration (e.g., `มาชู คิริเอไลท์`); English names remain searchable automatically via `ServantData._search`.
 - **English-Kept & Transliterated UI Terms**: Keep universal JP English codes/cards/classes (`HP`, `ATK`, `NP`, `Buster`/`Arts`/`Quick`/`Extra`, `Overcharge`, class names) and katakana-English proper names (`Ortinax`, `Paladin`, `Bright Voyager`) in English. Transliterate `Craft Essence` (`คราฟต์เอสเซนส์` / `บอนด์คราฟต์เอสเซนส์`), `Append Skill` (`แอพเพนด์สกิล`), `Command Card` (`คอมมานด์การ์ด`), `Noble Phantasm` (`โฮกุ`), and `Guts` (`กัทส์`, no leading space after Thai words like `มอบสถานะกัทส์`) into Thai. Translate `Saint Graph` as `ร่างวิญญาณ`.
 - **Omit Non-Dynamic Subjective Qualifiers**: Omit `อย่างมาก` (`大アップ`), `เล็กน้อย` (`少し`), and `จำนวนมาก` (`大量`) from manual translations because the converter does not apply them dynamically across other servants and exact values are already shown. Dynamic NP damage words (`อย่างรุนแรง` = `np_damage_heavy` for AOE `強力な攻撃`, `อย่างรุนแรงมาก` = `np_damage_significant` for ST `超強力な攻撃`) remain allowed.
-- **Effect Sentence Order (Target Before Value)**: Place the target phrase immediately after the effect verb and icon, before values and durations (e.g., `เพิ่มพลังป้องกัน {{icon:...}} ของพันธมิตรทั้งหมด 15-20% (3 เทิร์น)`). For "Apply a state" lines with quoted or `<...>` descriptions, keep the state description with the verb and place the target right before the turn/time duration (e.g., `มอบสถานะ {{icon:...}} "..." ให้ตนเอง (3 เทิร์น)`). Target preposition rule: **Apply** (`มอบสถานะ...`) uses `ให้`, **Inflict** (debuffs/damage on enemies) uses `ใส่`, **Other** (stat/gauge/cooldown/skill/HP changes) uses `ของ`. Exception: NP damage lines keep `ใส่ศัตรู...` at the end.
+- **Effect Sentence Order (Target Before Value)**: Place the target phrase immediately after the effect verb and icon, before values and durations (e.g., `เพิ่มพลังป้องกัน {{icon:...}} ของพันธมิตรทั้งหมด 15-20% (3 เทิร์น)`). For "Apply a state" lines with quoted or `<...>` descriptions, keep the state description with the verb and place the target right before the turn/time duration (e.g., `มอบสถานะ {{icon:...}} "..." ให้ตนเอง (3 เทิร์น)`). Target preposition rule: **Apply** (`มอบสถานะ...`) uses `ให้`, **Inflict** (`ติดสถานะ...` for status debuffs, plus debuffs/damage on enemies) uses `ใส่`, **Other** (stat/gauge/cooldown/skill/HP changes) uses `ของ`. Exception: NP damage lines keep `ใส่ศัตรู...` at the end.
 - **Full Coverage**: Translate all tiers (Tier `0` non-rankup + all Rank-Up tiers), all Ascension / Spiritron Dress forms, and all option branches.
 
 ## Wire Tokens, Titles & Rank-Up Diff Contracts

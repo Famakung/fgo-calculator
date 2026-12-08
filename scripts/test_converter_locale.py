@@ -341,14 +341,14 @@ class ConverterLocaleTests(unittest.TestCase):
                 }),
                 "มอบสถานะอมตะ {{icon:bufficon_311}} ให้พันธมิตรหนึ่งคน (1 เทิร์น)",
             )
-            # Inflict debuff -> ใส่ + unit หน่วย
+            # Inflict debuff -> ติดสถานะ + ใส่ + unit หน่วย
             self.assertEqual(
                 fmt_function({
                     "funcId": 3, "funcType": "addState", "funcTargetType": "enemy",
                     "buffs": [{"id": 124, "type": "reduceHp", "name": "Poison", "icon": "https://x/bufficon_500.png", "vals": [{"id": 3011}]}],
                     "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 300}, {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 500}],
                 }),
-                "ใส่สถานะพิษ {{icon:bufficon_500}} ใส่ศัตรูหนึ่งตัว 300-500 หน่วย (3 เทิร์น)",
+                "ติดสถานะพิษ {{icon:bufficon_500}} ใส่ศัตรูหนึ่งตัว 300-500 หน่วย (3 เทิร์น)",
             )
             # Dual-clause NP drain preserves both targets natively
             self.assertEqual(
@@ -378,7 +378,7 @@ class ConverterLocaleTests(unittest.TestCase):
                     "buffs": [{"id": 500, "type": "attackAfterFunction", "icon": "https://x/bufficon_528.png"}],
                     "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 999999, "Value2": 1}, {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 999999, "Value2": 2}],
                 }, ctx=inner_ctx),
-                'มอบสถานะ {{icon:bufficon_528}} "ใส่สถานะพิษ {{icon:bufficon_500}} ใส่ศัตรูหนึ่งตัว 300-500 หน่วย (3 เทิร์น)" หลังโจมตี ให้ตนเอง (3 เทิร์น)',
+                'มอบสถานะ {{icon:bufficon_528}} "ติดสถานะพิษ {{icon:bufficon_500}} ใส่ศัตรูหนึ่งตัว 300-500 หน่วย (3 เทิร์น)" หลังโจมตี ให้ตนเอง (3 เทิร์น)',
             )
             # Thai card/trait prefixes in apply_card_prefix
             self.assertEqual(
