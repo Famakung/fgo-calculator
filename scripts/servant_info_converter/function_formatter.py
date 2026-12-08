@@ -725,15 +725,16 @@ def _format_inner_skill_parts(
                     and v.get("id", 0)
                     not in (
                         3004, 3005, 3006, 3007, 3008, 3009, 3010,
-                        3011, 3012, 3013, 3014, 3015, 3018, 3021, 3022, 3023, 3024, 3025, 3026,
+                        3011, 3012, 3013, 3014, 3015, 3018, 3019, 3021, 3022, 3023, 3024, 3025, 3026,
                         3027, 3030, 3031, 3032, 3039, 3040, 3041, 3043, 3049, 3052, 3058,
-                        3067, 3083, 3086, 3089, 3099, 3102, 3103, 3110,
+                        3067, 3083, 3086, 3089, 3090, 3099, 3102, 3103, 3110,
                     )
                 ]
             if state_trait_vals:
                 st = state_trait_vals[0]
                 st_label = TRAIT_ID_LABELS.get(st["id"], fmt_trait_name(st))
-                res = f"[{st_label}] <{res}>"
+                if f"[{st_label}]" not in res:
+                    res = f"[{st_label}] <{res}>"
 
         parts.append(res)
         kept_fns.append(ifn)

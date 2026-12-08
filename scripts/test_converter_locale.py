@@ -1081,6 +1081,7 @@ class ConverterLocaleTests(unittest.TestCase):
             "buff_resistance": re.compile(r"เพิ่มความต้านทานบัฟ"),
             "awkward_neg_trait": re.compile(r"\[ไม่ใช่ [^\]]+\]"),
             "unmatched_bracket_tag": re.compile(r"\[[^\]]*$|^[^\[]*\]"),
+            "double_wrapped_state": re.compile(r"\[([^\]]+)\] <[^<\"]*?\[\1\] \{\{icon:"),
         }
 
         failures = []
@@ -1203,7 +1204,7 @@ class EnBatch6Tests(unittest.TestCase):
                 "funcId": 21212, "funcType": "addState", "funcTargetType": "self",
                 "buffs": [{"id": 159, "type": "upGrantstate", "name": "Buff Chance Up",
                            "icon": "https://x/bufficon_307.png", "ckSelfIndv": [{"id": 3004}],
-                           "vals": [{"id": 3004}, {"id": 3090}], "tvals": [{"id": 3004}]}],
+                           "vals": [{"id": 3004}, {"id": 10052}], "tvals": [{"id": 3004}]}],
                 "svals": [{"Rate": 1000, "Turn": 5, "Count": -1, "Value": 150}],
             }],
         }
@@ -1217,6 +1218,69 @@ class EnBatch6Tests(unittest.TestCase):
         with use_locale("en"):
             out = fmt_trigger_function(fn, fn["svals"], ctx=ctx)
         self.assertIn('that applies "[', out)
+
+    def test_inner_state_wrap_not_redundant(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import _format_inner_skill_parts
+
+        def upgrantstate(vals):
+            return {
+                "id": 999901,
+                "functions": [{
+                    "funcId": 21212, "funcType": "addState", "funcTargetType": "self",
+                    "buffs": [{"id": 159, "type": "upGrantstate", "name": "Buff Chance Up",
+                               "icon": "https://x/bufficon_307.png", "ckSelfIndv": [{"id": 3004}],
+                               "vals": vals, "tvals": [{"id": 3004}]}],
+                    "svals": [{"Rate": 1000, "Turn": 5, "Count": -1, "Value": 150}],
+                }],
+            }
+
+        def td_type(trait_id):
+            return {
+                "id": 999904,
+                "functions": [{
+                    "funcId": 1, "funcType": "addStateShort", "funcTargetType": "self",
+                    "buffs": [{"id": 5910, "type": "tdTypeChangeArts", "name": "日輪",
+                               "icon": "https://x/bufficon_703.png",
+                               "vals": [{"id": 3004}, {"id": trait_id}],
+                               "script": {"INDIVIDUALITIE": {"id": 999904}}}],
+                    "svals": [{"Rate": 1000, "Turn": -1, "Count": -1}],
+                }],
+            }
+
+        outer = {"funcTargetType": "self", "buffs": [{"type": "continueFunction", "name": ""}]}
+        sv0 = {"Turn": -1, "Count": -1}
+
+        def render(inner):
+            parts, _ = _format_inner_skill_parts(
+                inner, outer, sv0, sv0, ctx=FetchContext(), inherit_team=True, invert_perspective=False
+            )
+            return parts[0]
+
+        cases = {
+            "en": {
+                "sure_hit": "[Sure Hit]",
+                "buff_succ": "[Buff Success Rate Up]",
+                "electro": "[Electrolytic Corrosion]",
+                "sunlight": "[Under the Sunlight]",
+                "sunlight_prefix": "Apply [Under the Sunlight]",
+            },
+            "th": {
+                "sure_hit": "[โจมตีแม่นยำ]",
+                "buff_succ": "[เพิ่มอัตราสำเร็จบัฟ]",
+                "electro": "[กัดกร่อนไฟฟ้า]",
+                "sunlight": "[ใต้แสงตะวัน]",
+                "sunlight_prefix": "มอบสถานะ [ใต้แสงตะวัน]",
+            },
+        }
+        for loc, c in cases.items():
+            with use_locale(loc):
+                self.assertNotIn(c["sure_hit"], render(upgrantstate([{"id": 3019}])))
+                self.assertNotIn(c["buff_succ"], render(upgrantstate([{"id": 3090}])))
+                self.assertIn(c["electro"], render(upgrantstate([{"id": 10052}])))
+                sun = render(td_type(3122))
+                self.assertTrue(sun.startswith(c["sunlight_prefix"]), sun)
+                self.assertEqual(sun.count(c["sunlight"]), 1, sun)
 
     def test_field_individuality_no_dup_condition(self):
         from scripts.servant_info_converter.function_formatter import _resolve_buff_script_indv
@@ -1279,6 +1343,7 @@ class EnBuiltQualityGateTests(unittest.TestCase):
             "dup_when_damaged": re.compile(r'when damaged by [^"]*when damaged'),
             "beast_roman": re.compile(r"Beast I I"),
             "unmatched_bracket": re.compile(r"\[[^\]]*$|^[^\[]*\]"),
+            "double_wrapped_state": re.compile(r"\[([^\]]+)\] <[^<\"]*?\[\1\] \{\{icon:"),
         }
 
         failures = []
