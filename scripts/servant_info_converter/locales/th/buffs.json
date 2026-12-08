@@ -50,7 +50,7 @@
     "donotNobleCondMismatch": "",
     "donotReplace": "ห้ามสลับตัว",
     "donotSkill": "ผนึกสกิล",
-    "donotSkillSelect": "ผนึกสกิล {val}",
+    "donotSkillSelect": "ผนึกสกิล {val} {icon} {target}",
     "continueFunction": "",
     "upGrantstate": "เพิ่มอัตราสำเร็จดีบัฟ {val}",
     "downGrantstate": "ลดอัตราสำเร็จดีบัฟ {val}",
@@ -140,6 +140,8 @@
   "buff_special_cases": {
     "downTolerance:3004": "เพิ่มอัตราสำเร็จบัฟเมื่อได้รับบัฟ {val}",
     "upTolerance:3005": "ลดอัตราสำเร็จบัฟเมื่อได้รับบัฟ {val}",
+    "upTolerance:3004": "ลดอัตราสำเร็จบัฟเมื่อได้รับบัฟ {val}",
+    "upTolerance:3006": "ลดอัตราสำเร็จเมื่อได้รับบัฟโจมตี {val}",
     "avoidState:3004": "ติดสถานะยกเลิกบัฟ"
   },
   "jp_buff_names": {

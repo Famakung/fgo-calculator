@@ -677,6 +677,8 @@ class ConverterLocaleTests(unittest.TestCase):
             out = fmt_trigger_function(fn, fn["svals"], ctx=ctx)
             self.assertTrue(out.startswith("Apply a state"))
             self.assertIn("for all enemies", out)
+            self.assertIn("for that enemy", out)
+            self.assertNotIn("for yourself", out)
 
     def test_th_bracket_inner_verb(self):
         from scripts.servant_info_converter.function_formatter import _prepend_th_bracket_verb
@@ -711,9 +713,15 @@ class ConverterLocaleTests(unittest.TestCase):
             "svals": [{"Rate": 1000}], "script": {},
         }
         with use_locale("th"):
-            self.assertIn("หากมีสถานะ [ใช้โฮกุแล้ว]", fmt_np_function(fn, np_individuality_trait="ใช้โฮกุแล้ว"))
+            self.assertTrue(
+                fmt_np_function(fn, np_individuality_trait="ใช้โฮกุแล้ว").startswith(
+                    "หากมีสถานะ [ใช้โฮกุแล้ว] ทำให้ตายทันที"
+                )
+            )
         with use_locale("en"):
-            self.assertIn("[Used NP]", fmt_np_function(fn, np_individuality_trait="Used NP"))
+            self.assertTrue(
+                fmt_np_function(fn, np_individuality_trait="Used NP").startswith("If [Used NP], Apply Death")
+            )
 
     def test_up_tolerance_special_case(self):
         from scripts.servant_info_converter.function_formatter import fmt_function
@@ -731,6 +739,299 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertIn("Decrease Buff Success Rate when receiving a Buff", fmt_function(fn))
         with use_locale("th"):
             self.assertIn("ลดอัตราสำเร็จบัฟเมื่อได้รับบัฟ", fmt_function(fn))
+
+    def test_up_tolerance_special_case_variants(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def fn(ck_id, val_ids):
+            return {
+                "funcId": 1, "funcType": "addState", "funcTargetType": "enemy",
+                "buffs": [{
+                    "id": 1, "type": "upTolerance", "name": "",
+                    "icon": "https://x/bufficon_506.png",
+                    "ckOpIndv": [{"id": ck_id}],
+                    "vals": [{"id": v} for v in val_ids],
+                }],
+                "svals": [{"Rate": 1000, "Turn": 1, "Count": -1, "Value": 100}],
+            }
+
+        # val match is any(...) across all vals, not just vals[0]
+        with use_locale("en"):
+            self.assertIn(
+                "Decrease Buff Success Rate when receiving a Buff", fmt_function(fn(3005, [9999, 3005]))
+            )
+        with use_locale("th"):
+            self.assertIn("ลดอัตราสำเร็จบัฟเมื่อได้รับบัฟ", fmt_function(fn(3005, [9999, 3005])))
+
+        # 3004 Buff -> upTolerance:3004 (mirrors TH wording)
+        with use_locale("en"):
+            en = fmt_function(fn(3004, [3005]))
+            self.assertIn("Decrease Buff Success Rate when receiving a Buff", en)
+            self.assertEqual(en.count("when receiving a Buff"), 1)
+        with use_locale("th"):
+            th = fmt_function(fn(3004, [3005]))
+            self.assertIn("ลดอัตราสำเร็จบัฟเมื่อได้รับบัฟ", th)
+            self.assertEqual(th.count("เมื่อได้รับบัฟ"), 1)
+
+        # 3006 ATK Buffs -> upTolerance:3006
+        with use_locale("en"):
+            self.assertIn("Decrease ATK Buff Success Rate", fmt_function(fn(3006, [3005])))
+        with use_locale("th"):
+            self.assertIn("ลดอัตราสำเร็จเมื่อได้รับบัฟโจมตี", fmt_function(fn(3006, [3005])))
+
+        # 3005 with vals=3004 stays Debuff Resist Up (special case NOT hijacked)
+        with use_locale("th"):
+            th = fmt_function(fn(3005, [3004]))
+            self.assertIn("เพิ่มความต้านทานดีบัฟ", th)
+            self.assertNotIn("ลดอัตราสำเร็จบัฟ", th)
+
+    def test_th_icon_space_before_trait(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def fn(buff_type, icon):
+            return {
+                "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+                "buffs": [{"id": 1, "type": buff_type, "icon": f"https://x/{icon}.png",
+                           "ckOpIndv": [{"id": 3005}]}],
+                "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 200},
+                          {"Rate": 1000, "Turn": -1, "Count": -1, "Value": 300}],
+            }
+
+        with use_locale("th"):
+            for buff_type, icon in (("upAtk", "bufficon_300"), ("upDefence", "bufficon_301"),
+                                    ("upDamage", "bufficon_302")):
+                th = fmt_function(fn(buff_type, icon))
+                self.assertIn(f" {{{{icon:{icon}}}}}", th, th)
+                self.assertNotIn(f"{{{{icon:{icon}}}}}", th.replace(f" {{{{icon:{icon}}}}}", ""), th)
+                self.assertNotIn("  ", th)
+        with use_locale("en"):
+            self.assertIn("Increase ATK {{icon:bufficon_300}} against [Debuff]",
+                          fmt_function(fn("upAtk", "bufficon_300")))
+
+    def test_th_remove_state_counted_spacing(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def fn(target_type, tid):
+            return {
+                "funcId": 1, "funcType": "subState", "funcTargetType": target_type,
+                "traitVals": [{"id": tid}],
+                "svals": [{"Rate": 1000, "Value2": 1, "Turn": -1, "Count": -1}],
+            }
+
+        with use_locale("th"):
+            self.assertIn("ลบล้างดีบัฟ ของพันธมิตรทั้งหมด 1 อัน", fmt_function(fn("ptAll", 3005)))
+            self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 อัน", fmt_function(fn("self", 2951)))
+        with use_locale("en"):
+            self.assertIn("Remove 1 Debuff for all allies", fmt_function(fn("ptAll", 3005)))
+
+    def test_th_negative_trait_polish(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def fn(target_type, neg_tid, extra=None):
+            tvals = [{"id": extra}] if extra else []
+            tvals.append({"id": neg_tid, "negative": True})
+            return {
+                "funcId": 1, "funcType": "addState", "funcTargetType": target_type,
+                "functvals": tvals,
+                "buffs": [{"id": 1, "type": "upAtk", "icon": "https://x/bufficon_300.png", "vals": []}],
+                "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 30}],
+            }
+
+        with use_locale("th"):
+            self.assertIn("[ไม่มีอมตะ]", fmt_function(fn("self", 3022)))
+            self.assertIn("[ที่ไม่ใช่ชินเซ็นกุมิ]", fmt_function(fn("ptAll", 10009)))
+            self.assertIn("[ยังมี Robin]", fmt_function(fn("self", 2887, extra=2913)))
+        with use_locale("en"):
+            self.assertIn("[not Invincible]", fmt_function(fn("self", 3022)))
+            self.assertIn("[not Shinsengumi]", fmt_function(fn("ptAll", 10009)))
+
+    def test_th_buff_cond_suffix_preserves_inner_demerit(self):
+        import types
+
+        from scripts.servant_info_converter.function_formatter import _with_buff_cond_suffix
+
+        buff = {"type": "upAtk", "script": {"INDIVIDUALITIE": {"id": 2039}}}
+        core = types.SimpleNamespace(target_type="self", ctx=None, target="")
+        with use_locale("th"):
+            res = 'มอบสถานะ "[Demerit]" ให้ตนเอง [Demerit]'
+            out = _with_buff_cond_suffix(res, core, buff)
+            self.assertTrue(out.endswith(" ขณะอยู่ในสนาม [ริมน้ำ] [Demerit]"), out)
+            self.assertEqual(out.count("[Demerit]"), 2)
+        with use_locale("en"):
+            self.assertEqual(
+                _with_buff_cond_suffix("x [Demerit]", core, buff),
+                "x while on a [Near Water] field [Demerit]",
+            )
+
+    def test_np_gain_star_field_prefix_single(self):
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
+
+        fn = {
+            "funcId": 1, "funcType": "gainStar", "funcTargetType": "self",
+            "funcquestTvals": [2038],
+            "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 10},
+                      {"Rate": 1000, "Turn": -1, "Count": -1, "Value": 30}],
+        }
+        with use_locale("th"):
+            out = fmt_np_function(fn)
+            self.assertTrue(out.startswith("เฉพาะเมื่ออยู่ในสนาม [แสงแดด] "), out)
+            self.assertEqual(out.count("เฉพาะเมื่ออยู่ในสนาม"), 1)
+        with use_locale("en"):
+            out = fmt_np_function(fn)
+            self.assertTrue(out.startswith("Only when on a [Sunlight] field, "), out)
+            self.assertEqual(out.count("Only when on a"), 1)
+
+    def test_th_type1_front_field_prefix(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
+
+        fn = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "funcquestTvals": [2038],
+            "buffs": [{"id": 1, "type": "upAtk", "icon": "https://x/bufficon_301.png", "vals": []}],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 30}],
+        }
+        with use_locale("th"):
+            th = fmt_function(fn)
+            self.assertTrue(th.startswith("เฉพาะเมื่ออยู่ในสนาม [แสงแดด] "), th)
+            self.assertEqual(th.count("เฉพาะเมื่ออยู่ในสนาม"), 1)
+        with use_locale("en"):
+            en = fmt_function(fn)
+            self.assertTrue(en.startswith("Only when on a [Sunlight] field, "), en)
+            self.assertEqual(en.count("Only when on a"), 1)
+
+        np_sub = {
+            "funcId": 1, "funcType": "subState", "funcTargetType": "enemy",
+            "funcquestTvals": [2038], "traitVals": [{"id": 3022}],
+            "svals": [{"Rate": 1000, "Value2": 1, "Turn": -1, "Count": -1}],
+        }
+        np_death = {
+            "funcId": 1, "funcType": "instantDeath", "funcTargetType": "enemy",
+            "funcquestTvals": [2038], "svals": [{"Rate": 500}, {"Rate": 1000}],
+        }
+        with use_locale("th"):
+            for np_fn in (np_sub, np_death):
+                out = fmt_np_function(np_fn)
+                self.assertTrue(out.startswith("เฉพาะเมื่ออยู่ในสนาม [แสงแดด] "), out)
+                self.assertEqual(out.count("เฉพาะเมื่ออยู่ในสนาม"), 1)
+        with use_locale("en"):
+            for np_fn in (np_sub, np_death):
+                out = fmt_np_function(np_fn)
+                self.assertTrue(out.startswith("Only when on a [Sunlight] field, "), out)
+                self.assertEqual(out.count("Only when on a"), 1)
+
+    def test_th_type2_back_disable_suffix(self):
+        from scripts.servant_info_converter.function_formatter import (
+            fmt_function,
+            _fmt_buff_script_indv_suffix,
+        )
+        from scripts.servant_info_converter.context import FetchContext
+
+        def field_fn(tid, negative=False, on_field=False):
+            return {
+                "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+                "buffs": [{"id": 1, "type": "upAtk", "icon": "https://x/bufficon_301.png", "vals": [],
+                           "script": {"INDIVIDUALITIE": {"id": tid, "negative": negative}}}],
+                "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 30, "OnField": 1 if on_field else 0}],
+            }
+
+        with use_locale("th"):
+            self.assertTrue(fmt_function(field_fn(2039)).endswith(" ขณะอยู่ในสนาม [ริมน้ำ]"))
+            self.assertTrue(fmt_function(field_fn(2884)).endswith(" ขณะอยู่ในสนาม [ความมืด]"))
+            self.assertTrue(fmt_function(field_fn(2039, negative=True)).endswith(" ขณะไม่อยู่ในสนาม [ริมน้ำ]"))
+            self.assertIn(
+                " ขณะอยู่ในสนาม [ริมน้ำ] ระหว่างที่ตนเองอยู่ในสนาม",
+                fmt_function(field_fn(2039, on_field=True)),
+            )
+        with use_locale("en"):
+            self.assertIn("while on a [Darkness] field for yourself", fmt_function(field_fn(2884)))
+            self.assertIn(
+                "while on a [Near Water] field for yourself when you are on the field",
+                fmt_function(field_fn(2039, on_field=True)),
+            )
+
+        animal = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "buffs": [{"id": 1, "type": "upAtk", "icon": "https://x/bufficon_301.png", "vals": [],
+                       "script": {"INDIVIDUALITIE_OR": [{"id": 2005}, {"id": 2632}, {"id": 2821}]}}],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 30}],
+        }
+        invincible = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "buffs": [{"id": 1, "type": "invincible", "icon": "https://x/bufficon_311.png",
+                       "script": {"INDIVIDUALITIE": {"id": 3022}}}],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1}],
+        }
+        robin = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "buffs": [{"id": 1, "type": "upAtk", "icon": "https://x/bufficon_301.png", "vals": [],
+                       "script": {"INDIVIDUALITIE": {"id": 2886, "negative": True}}}],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 30}],
+        }
+        with use_locale("th"):
+            self.assertTrue(fmt_function(animal).endswith("(3 เทิร์น) ขณะมี [สัตว์] อยู่ในสนาม"))
+            self.assertTrue(fmt_function(invincible).endswith("(3 เทิร์น) ขณะมีสถานะ [อมตะ]"))
+            self.assertTrue(fmt_function(robin).endswith(" ขณะไม่มีสถานะ [Robin Counter]"))
+        with use_locale("en"):
+            self.assertIn("while [Animal] is on field for yourself", fmt_function(animal))
+            self.assertIn("(3 turns) while [Invincible] for yourself", fmt_function(invincible))
+            self.assertIn("while not [Robin Counter] for yourself", fmt_function(robin))
+
+        seal = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "buffs": [{"id": 1, "type": "donotSkillSelect", "icon": "https://x/bufficon_511.png", "vals": [],
+                       "script": {"INDIVIDUALITIE": {"id": 2887}}}],
+            "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 3}],
+        }
+        with use_locale("th"):
+            out = fmt_function(seal)
+            self.assertTrue(out.startswith("ผนึกสกิล 3 "), out)
+            self.assertTrue(out.endswith("ให้ตนเอง ขณะมีสถานะ [ไม่มี Robin]"), out)
+
+        evil = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "ptFull",
+            "buffs": [{"id": 1, "type": "upAtk", "icon": "https://x/bufficon_301.png", "vals": [],
+                       "script": {"INDIVIDUALITIE": {"id": 304}}}],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 30}],
+        }
+        with use_locale("th"):
+            out = fmt_function(evil)
+            self.assertIn("ของพันธมิตร [ชั่วร้าย] ทั้งหมด", out)
+            self.assertNotIn("ขณะอยู่ในสนาม", out)
+        with use_locale("en"):
+            out = fmt_function(evil)
+            self.assertIn("for all [Evil] allies", out)
+            self.assertNotIn("while", out)
+
+        # fieldIndividualityChangedFunction: no duplicate field suffix (3300200 shape)
+        with use_locale("th"):
+            self.assertEqual(
+                _fmt_buff_script_indv_suffix(
+                    {"type": "fieldIndividualityChangedFunction", "script": {"INDIVIDUALITIE": {"id": 2039}}},
+                    "self", None, target="ให้ตนเอง",
+                ),
+                "",
+            )
+            inner_ctx = FetchContext(
+                fetch_inner_skill=lambda sid: {
+                    "id": 999999,
+                    "functions": [{
+                        "funcId": 10, "funcType": "addState", "funcTargetType": "self",
+                        "buffs": [{"id": 1, "type": "upAtk", "icon": "https://x/bufficon_301.png", "vals": []}],
+                        "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 10}],
+                    }],
+                } if sid == 999999 else None
+            )
+            bp_fn = {
+                "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+                "buffs": [{"id": 1, "type": "fieldIndividualityChangedFunction", "icon": "https://x/bufficon_331.png",
+                           "vals": [], "script": {"INDIVIDUALITIE": {"id": 2039}}}],
+                "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 999999}],
+            }
+            out = fmt_function(bp_fn, ctx=inner_ctx)
+            self.assertIn("เมื่อเข้าสู่สนาม [ริมน้ำ]", out)
+            self.assertNotIn("เฉพาะเมื่ออยู่ในสนาม", out)
+            self.assertNotIn("ขณะอยู่ในสนาม [ริมน้ำ]", out)
 
     def test_built_th_servant_info_quality_gate(self):
         import glob
@@ -758,6 +1059,28 @@ class ConverterLocaleTests(unittest.TestCase):
             "tolerance_icon": re.compile(
                 r"(bufficon_506[^\"]*เพิ่มความต้านทานดีบัฟ|เพิ่มความต้านทานดีบัฟ[^\"]*bufficon_506)"
             ),
+            "type1_mid_field": re.compile(r'(?:ตนเอง|พันธมิตร|ศัตรู)[^"\n]*เฉพาะเมื่อ(?:อยู่ในสนาม|มี \[)'),
+            "type2_mid_status": re.compile(r'(?:ตนเอง|พันธมิตร|ศัตรู)[^"\n]*หาก(?:มี|ไม่มี)สถานะ \['),
+            "seal_slot": re.compile(r"ผนึกสกิล\s*\{\{icon:[^}]+\}\}\s*ให้ตนเอง\s*\d"),
+            "darkness_status": re.compile(r"ขณะมีสถานะ \[ความมืด\]"),
+        }
+        # Effect-text guards applied only to built effect strings ("effects"/"bondCE"
+        # paths, excluding "originalName").
+        effect_leak_keys = {
+            "jp_char": re.compile(r"[\u3040-\u30FF\u4E00-\u9FFF]"),
+            "en_grammar_leak": re.compile(
+                r"\b(for yourself|for all |for one |to a single |to all |turns?\)|times?\)|"
+                r"Increase |Decrease |Apply |Inflict |Remove |Restore |Chance to|when attacking|"
+                r"when damaged|trigger: no inner_skill_id)\b"
+            ),
+            "raw_placeholder": re.compile(r"(?<!\{)\{[a-zA-Z_]\w*\}(?!\})"),
+            "double_space": re.compile(r"  +"),
+            "dup_field_cond": re.compile(r"(เฉพาะเมื่ออยู่ในสนาม.*เฉพาะเมื่ออยู่ในสนาม|ขณะอยู่ในสนาม.*ขณะอยู่ในสนาม)"),
+            "no_space_before_icon": re.compile(r"[\u0E00-\u0E7F]\{\{icon:"),
+            "remove_space_gap": re.compile(r"ลบล้าง\s+(?:บัฟ|ดีบัฟ|คำสาป|พิษ|เผาไหม้)"),
+            "buff_resistance": re.compile(r"เพิ่มความต้านทานบัฟ"),
+            "awkward_neg_trait": re.compile(r"\[ไม่ใช่ [^\]]+\]"),
+            "unmatched_bracket_tag": re.compile(r"\[[^\]]*$|^[^\[]*\]"),
         }
 
         failures = []
@@ -779,6 +1102,10 @@ class ConverterLocaleTests(unittest.TestCase):
                 for name, rx in leak_keys.items():
                     if rx.search(node):
                         failures.append(f"{name} @ {path}: {node[:120]}")
+                if ("effects" in path or "bondCE" in path) and "originalName" not in path:
+                    for name, rx in effect_leak_keys.items():
+                        if rx.search(node):
+                            failures.append(f"{name} @ {path}: {node[:120]}")
                 if "unknown buff type" in node.lower():
                     failures.append(f"unknown_buff @ {path}: {node[:120]}")
                 if ("มอบสถานะ" in node or "ติดสถานะ" in node) and '"[' in node:
@@ -790,6 +1117,195 @@ class ConverterLocaleTests(unittest.TestCase):
             walk(json.loads(Path(f).read_text(encoding="utf-8")), "")
 
         self.assertEqual(failures, [], f"{len(failures)} leak(s) across {len(files)} TH files:\n" + "\n".join(failures[:40]))
+
+
+class EnBatch6Tests(unittest.TestCase):
+    """Focused EN fixes for Batch 6 (buff templates, trigger grammar, spot bugs)."""
+
+    def test_up_chagetd_singular_and_plural(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def fn(vals):
+            return {
+                "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+                "buffs": [{"id": 1, "type": "upChagetd", "name": "", "ckSelfIndv": []}],
+                "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": v} for v in vals],
+            }
+
+        with use_locale("en"):
+            self.assertIn("Increase Overcharge by 1 stage when using NP", fmt_function(fn([1])))
+            self.assertIn("Increase Overcharge by 2 stages when using NP", fmt_function(fn([2])))
+            self.assertIn("Increase Overcharge by 1-2 stages when using NP", fmt_function(fn([1, 2])))
+            self.assertNotIn("1 stages", fmt_function(fn([1])))
+
+    def test_up_damagedropnp_when_damaged_once(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        fn = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "buffs": [{"id": 1, "type": "upDamagedropnp", "name": "", "icon": "https://x/bufficon_335.png"}],
+            "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 200}],
+        }
+        with use_locale("en"):
+            out = fmt_function(fn)
+        self.assertEqual(out.count("when damaged"), 1)
+
+    def test_up_grant_instant_death_has_by(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        fn = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "buffs": [{"id": 1, "type": "upGrantInstantdeath", "name": "", "icon": "https://x/bufficon_337.png"}],
+            "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 1000}],
+        }
+        with use_locale("en"):
+            self.assertIn("Increase Death Success Rate", fmt_function(fn))
+            self.assertIn("by 100%", fmt_function(fn))
+
+    def test_fmt_trigger_phrase_en_attack_variants(self):
+        from scripts.servant_info_converter.function_formatter import _fmt_trigger_phrase
+
+        with use_locale("en"):
+            def ph(tids, normal=False):
+                b = {
+                    "type": "commandattackAfterFunction" if normal else "attackAfterFunction",
+                    "ckSelfIndv": [{"id": t} for t in tids],
+                }
+                return _fmt_trigger_phrase(b, ("attacking", "after damage", normal))
+
+            self.assertEqual(ph([4004]), "when attacking with an Extra Attack after damage")
+            self.assertEqual(ph([4007]), "when attacking with NP after damage")
+            self.assertEqual(ph([4001, 4002]), "when Arts or Buster attacking after damage")
+            self.assertEqual(ph([2951]), "when attacking with [Mark of Sin] after damage")
+            self.assertEqual(ph([4003]), "when Quick attacking after damage")
+            self.assertEqual(ph([4100], True), "when Critical Normal attacking after damage")
+
+    def test_en_bracket_that_verb(self):
+        from scripts.servant_info_converter.function_formatter import _en_bracket_that_verb
+        from scripts.servant_info_converter.locale import get_active_locale
+
+        with use_locale("en"):
+            loc = get_active_locale()
+            self.assertEqual(_en_bracket_that_verb(["[X] <y>"], {"functions": []}, loc), "applies ")
+            self.assertEqual(
+                _en_bracket_that_verb(["[X] <y>"], {"functions": [{"funcTargetType": "enemy"}]}, loc),
+                "inflicts ",
+            )
+            self.assertEqual(_en_bracket_that_verb(["plain"], {"functions": []}, loc), "")
+
+    def test_trigger_apply_state_tag_en_bracketed_inner(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import fmt_trigger_function
+
+        inner = {
+            "id": 999903,
+            "functions": [{
+                "funcId": 21212, "funcType": "addState", "funcTargetType": "self",
+                "buffs": [{"id": 159, "type": "upGrantstate", "name": "Buff Chance Up",
+                           "icon": "https://x/bufficon_307.png", "ckSelfIndv": [{"id": 3004}],
+                           "vals": [{"id": 3004}, {"id": 3090}], "tvals": [{"id": 3004}]}],
+                "svals": [{"Rate": 1000, "Turn": 5, "Count": -1, "Value": 150}],
+            }],
+        }
+        ctx = FetchContext(fetch_inner_skill=lambda sid: inner if str(sid) == "999903" else None)
+        fn = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "buffs": [{"id": 5484, "type": "selfturnendFunction", "name": "Triggers Each Turn",
+                       "icon": "https://x/bufficon_343.png", "vals": [{"id": 3004}]}],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 999903}],
+        }
+        with use_locale("en"):
+            out = fmt_trigger_function(fn, fn["svals"], ctx=ctx)
+        self.assertIn('that applies "[', out)
+
+    def test_field_individuality_no_dup_condition(self):
+        from scripts.servant_info_converter.function_formatter import _resolve_buff_script_indv
+
+        buff = {
+            "type": "fieldIndividualityChangedFunction",
+            "script": {"INDIVIDUALITIE": {"id": 2039, "name": "fieldShore", "negative": False}},
+        }
+        self.assertEqual(_resolve_buff_script_indv(buff, "for yourself", "self", None), ("", ""))
+
+
+class EnBuiltQualityGateTests(unittest.TestCase):
+    def test_built_en_servant_info_quality_gate(self):
+        import glob
+        import json
+        import re
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        en_dir = root / "public" / "servant_info"
+        if not en_dir.is_dir():
+            self.skipTest("public/servant_info not built")
+
+        skip_keys = {
+            "name", "originalName", "saintGraphs", "cleanTitle",
+            "rawTitle", "equipLine", "cardDeck", "metaLines",
+        }
+        rules = {
+            "raw_trait_id": re.compile(r"\b\d+:[A-Za-z_]+\b"),
+            "unknown_or_trigger_err": re.compile(
+                r"unknown buff type|trigger: no inner_skill_id", re.IGNORECASE
+            ),
+            "jp_char": re.compile(r"[\u3040-\u30FF\u4E00-\u9FFF]"),
+            "raw_placeholder": re.compile(r"(?<!\{)\{[a-zA-Z_]\w*\}(?!\})"),
+            "double_space": re.compile(r"  +"),
+            "no_space_before_icon": re.compile(r"[A-Za-z0-9\]]\{\{icon:"),
+            "plural_1_bug": re.compile(r"\b1 (?:levels|stages|turns|times|stacks|hits)\b"),
+            "singular_gt1_bug": re.compile(r"\b(?:[2-9]|\d{2,}) (?:level|stage|turn|time)\b"),
+            "buff_resist_confusing": re.compile(r"Increase (?:ATK )?Buffs? Resist"),
+            "enemy_trigger_for_yourself": re.compile(
+                r'"[^"]*for yourself[^"]*"[^"]*for (?:all|one|a single) (?:\[[^\]]+\] )?enem'
+            ),
+            "awkward_when_attacking": re.compile(
+                r'when (?:Arts|Buster|Quick) (?:Arts|Buster|Quick) attacking|'
+                r'when Extra Normal attacking|when NP attacking|'
+                r'when (?!Normal |Quick |Arts |Buster |Critical |Non-Critical |attacking|defeating|'
+                r'using|damaged|entering|battle|Guts|a \[|targeted|countdown|you |HP |Master |'
+                r'Bond |in Starting|receiving|selecting|an ally)[A-Z][^"]*? attacking'
+            ),
+            "missing_that_verb_bracket": re.compile(r'that "\['),
+            "dup_field_en": re.compile(
+                r"(?:only when on a|when entering a|while on a) \[[^\]]+\] field.*(?:only when on a|while on a)"
+                r"|Only when on a \[[^\]]+\] field,.*Only when on a"
+            ),
+            "type1_mid_field_en": re.compile(r"only when (?:not )?on a \[[^\]]+\] field"),
+            "type2_only_when_on_field_en": re.compile(r"only when \[[^\]]+\] is on field"),
+            "type2_if_self_back_en": re.compile(r" if (?:not )?\[[^\]]+\] for "),
+            "awkward_for_trait_yourself": re.compile(r"for \[[^\]]+\] yourself"),
+            "missing_by_rate": re.compile(r"Increase Death Success Rate (?:\{\{icon:[^}]+\}\} )?\d"),
+            "dup_when_damaged": re.compile(r'when damaged by [^"]*when damaged'),
+            "beast_roman": re.compile(r"Beast I I"),
+            "unmatched_bracket": re.compile(r"\[[^\]]*$|^[^\[]*\]"),
+        }
+
+        failures = []
+        files = sorted(glob.glob(str(en_dir / "*.json")))
+        self.assertGreater(len(files), 0)
+
+        def walk(node, path):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    if k in skip_keys:
+                        continue
+                    walk(v, f"{path}.{k}" if path else k)
+            elif isinstance(node, list):
+                for i, v in enumerate(node):
+                    walk(v, f"{path}[{i}]")
+            elif isinstance(node, str):
+                if path.rsplit(".", 1)[-1] in skip_keys:
+                    return
+                if ("effects" in path or "bondCE" in path) and "originalName" not in path:
+                    for name, rx in rules.items():
+                        if rx.search(node):
+                            failures.append(f"{name} @ {path}: {node[:120]}")
+
+        for f in files:
+            walk(json.loads(Path(f).read_text(encoding="utf-8")), "")
+
+        self.assertEqual(failures, [], f"{len(failures)} EN leak(s) across {len(files)} files:\n" + "\n".join(failures[:40]))
 
 
 if __name__ == "__main__":

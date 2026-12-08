@@ -12,8 +12,8 @@
     "upDamageIndividualityActiveonly": "Increase Damage by {val}",
     "regainNp": "Increase NP Gauge each turn by {val}",
     "downNpturnval": "Apply a state where Charge is decreased by {val} each turn",
-    "upChagetd": "Increase NP Charge by {val} levels when using NP",
-    "upDamagedropnp": "Increase NP Gain when damaged by {val} when damaged",
+    "upChagetd": "Increase Overcharge by {val} stages when using NP",
+    "upDamagedropnp": "Increase NP Gain when damaged by {val}",
     "upDropnp": "Increase NP Gain by {val}",
     "downDropnp": "Decrease NP Gain by {val}",
     "upNpdamage": "Increase NP Strength by {val}",
@@ -73,7 +73,7 @@
     "upFuncHpReduce": "Inflict {traits} by {val}",
     "lastSelfturnprogressFunction": "Inflict {traits}",
     "avoidance": "Apply Evade",
-    "upGrantInstantdeath": "Increase Death Success Rate {val}",
+    "upGrantInstantdeath": "Increase Death Success Rate by {val}",
     "upNonresistInstantdeath": "Decrease Death Resist by {val}",
     "avoidanceAttackDeathDamage": "Apply Evade Death Damage",
     "avoidInstantdeath": "Apply Death Immune",
@@ -140,6 +140,8 @@
   "buff_special_cases": {
     "downTolerance:3004": "Increase Buff Success Rate when receiving a Buff by {val}",
     "upTolerance:3005": "Decrease Buff Success Rate when receiving a Buff by {val}",
+    "upTolerance:3004": "Decrease Buff Success Rate when receiving a Buff by {val}",
+    "upTolerance:3006": "Decrease ATK Buff Success Rate by {val}",
     "avoidState:3004": "Inflict Nullify Buff"
   },
   "jp_buff_names": {

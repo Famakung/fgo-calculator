@@ -93,6 +93,7 @@ FIELD_TRAITS = {
     2730,  # Void Space
     2829,  # Millennium Castle
     2878,  # Aerial
+    2884,  # Darkness
 }
 
 CARD_MAP = {
@@ -235,18 +236,24 @@ def is_demerit(fn, invert_perspective=False):
     return False
 
 
-def fmt_quest_field_target(fn, target):
+def fmt_quest_field_prefix(fn) -> str:
+    """Return a leading Type-1 (No Effect) field-condition prefix for the active locale, else ''."""
+    loc = get_active_locale()
     quest_fields = fn.get("funcquestTvals", [])
     if not quest_fields:
-        return target
-    loc = get_active_locale()
+        return ""
     or_word = loc.phrase("conj_or")
     labels = [f"[{fmt_trait_name(t)}]" for t in quest_fields]
     if len(labels) > 2:
         joined = ", ".join(labels[:-1]) + f" {or_word} {labels[-1]}"
     else:
         joined = f" {or_word} ".join(labels)
-    return loc.phrase("quest_field_target", joined=joined, target=target)
+    return loc.phrase("quest_field_prefix", joined=joined)
+
+
+def fmt_quest_field_target(fn, target):
+    """Return target unchanged: quest-field handling now lives in fmt_quest_field_prefix for all locales."""
+    return target
 
 
 def insert_tval_into_target(target, tval_str):

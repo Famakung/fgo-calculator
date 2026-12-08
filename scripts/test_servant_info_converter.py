@@ -2405,7 +2405,7 @@ class ServantInfoConverterTests(unittest.TestCase):
             "buffs": [{"id": 120, "type": "upDefence", "name": "DEF Up", "script": {"INDIVIDUALITIE": {"id": 3022, "name": "buffInvincible"}}}],
             "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 1000}],
         }
-        self.assertEqual(fmt_function(qsh_fn), "Increase DEF by 100% (3 turns) if [Invincible] for yourself")
+        self.assertEqual(fmt_function(qsh_fn), "Increase DEF by 100% (3 turns) while [Invincible] for yourself")
 
         # Target-trait filter: script INDIVIDUALITIE on a party target weaves into the target phrase
         evt_target_fn = {
@@ -2422,7 +2422,7 @@ class ServantInfoConverterTests(unittest.TestCase):
 
         # Same buff on self keeps the "if [Trait] for yourself" self-condition phrasing
         evt_self_fn = dict(evt_target_fn, funcTargetType="self")
-        self.assertEqual(fmt_function(evt_self_fn), "Increase DEF by 30% (3 turns) if [Evil] for yourself")
+        self.assertEqual(fmt_function(evt_self_fn), "Increase DEF by 30% (3 turns) while [Evil] for yourself")
 
         # Nemo/Noah ParamAddOpIndividualityAndCheck + INDIVIDUALITIE_OR
         nemo_crit = {
@@ -3183,7 +3183,7 @@ class ServantInfoConverterTests(unittest.TestCase):
                     ],
                 }
             )
-            self.assertEqual(res, f"{expected_cond}, Increase Death Success Rate 100% (1 turn) for yourself")
+            self.assertEqual(res, f"{expected_cond}, Increase Death Success Rate by 100% (1 turn) for yourself")
         # Exact phase and non-3300200 BattlePoint ID fallback
         self.assertEqual(
             fmt_function(
@@ -3204,7 +3204,7 @@ class ServantInfoConverterTests(unittest.TestCase):
                     ],
                 }
             ),
-            "When Battle Point Level is 10 or higher, Increase Death Success Rate 100% (1 turn) for yourself",
+            "When Battle Point Level is 10 or higher, Increase Death Success Rate by 100% (1 turn) for yourself",
         )
         self.assertEqual(
             fmt_function(
@@ -3225,7 +3225,7 @@ class ServantInfoConverterTests(unittest.TestCase):
                     ],
                 }
             ),
-            "When Master Affection Level is 5, Increase Death Success Rate 100% (1 turn) for yourself",
+            "When Master Affection Level is 5, Increase Death Success Rate by 100% (1 turn) for yourself",
         )
         # Non-3300200 displayBuffstring + CheckOverChargeStageRange is ignored
         self.assertIsNone(
@@ -4656,7 +4656,7 @@ class ServantInfoConverterTests(unittest.TestCase):
                 }],
                 "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 200}],
             }),
-            "Increase Buff Resist {{icon:bufficon_506}} by 20% (3 turns) when receiving a Buff for all enemies",
+            "Decrease Buff Success Rate when receiving a Buff {{icon:bufficon_506}} by 20% (3 turns) for all enemies",
         )
         self.assertEqual(
             fmt_function({
@@ -4984,7 +4984,7 @@ class TraitConditionIconTests(unittest.TestCase):
         # upTolerance is brackets:False; the icon stays after the trait phrase.
         self.assertEqual(
             fmt_function(self._fn("upTolerance", "bufficon_506", [{"id": 3004}])),
-            "Increase Buff Resist {{icon:bufficon_506}} by 30% (3 turns) when receiving a Buff for yourself",
+            "Decrease Buff Success Rate when receiving a Buff {{icon:bufficon_506}} by 30% (3 turns) for yourself",
         )
 
     def test_insert_buff_icon_is_idempotent(self):
