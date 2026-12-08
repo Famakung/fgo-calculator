@@ -736,6 +736,140 @@ class ConverterLocaleTests(unittest.TestCase):
         with use_locale("th"):
             self.assertIn("ลดอัตราสำเร็จบัฟเมื่อได้รับบัฟ", fmt_function(fn))
 
+    def test_up_tolerance_special_case_variants(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def fn(ck_id, val_ids):
+            return {
+                "funcId": 1, "funcType": "addState", "funcTargetType": "enemy",
+                "buffs": [{
+                    "id": 1, "type": "upTolerance", "name": "",
+                    "icon": "https://x/bufficon_506.png",
+                    "ckOpIndv": [{"id": ck_id}],
+                    "vals": [{"id": v} for v in val_ids],
+                }],
+                "svals": [{"Rate": 1000, "Turn": 1, "Count": -1, "Value": 100}],
+            }
+
+        # val match is any(...) across all vals, not just vals[0]
+        with use_locale("en"):
+            self.assertIn(
+                "Decrease Buff Success Rate when receiving a Buff", fmt_function(fn(3005, [9999, 3005]))
+            )
+        with use_locale("th"):
+            self.assertIn("ลดอัตราสำเร็จบัฟเมื่อได้รับบัฟ", fmt_function(fn(3005, [9999, 3005])))
+
+        # 3004 Buff -> upTolerance:3004 (TH only; EN keeps the generic wording)
+        with use_locale("en"):
+            self.assertIn("Increase Buff Resist", fmt_function(fn(3004, [3005])))
+        with use_locale("th"):
+            th = fmt_function(fn(3004, [3005]))
+            self.assertIn("ลดอัตราสำเร็จบัฟเมื่อได้รับบัฟ", th)
+            self.assertEqual(th.count("เมื่อได้รับบัฟ"), 1)
+
+        # 3006 ATK Buffs -> upTolerance:3006
+        with use_locale("en"):
+            self.assertIn("Increase ATK Buffs Resist", fmt_function(fn(3006, [3005])))
+        with use_locale("th"):
+            self.assertIn("ลดอัตราสำเร็จเมื่อได้รับบัฟโจมตี", fmt_function(fn(3006, [3005])))
+
+        # 3005 with vals=3004 stays Debuff Resist Up (special case NOT hijacked)
+        with use_locale("th"):
+            th = fmt_function(fn(3005, [3004]))
+            self.assertIn("เพิ่มความต้านทานดีบัฟ", th)
+            self.assertNotIn("ลดอัตราสำเร็จบัฟ", th)
+
+    def test_th_icon_space_before_trait(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def fn(buff_type, icon):
+            return {
+                "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+                "buffs": [{"id": 1, "type": buff_type, "icon": f"https://x/{icon}.png",
+                           "ckOpIndv": [{"id": 3005}]}],
+                "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 200},
+                          {"Rate": 1000, "Turn": -1, "Count": -1, "Value": 300}],
+            }
+
+        with use_locale("th"):
+            for buff_type, icon in (("upAtk", "bufficon_300"), ("upDefence", "bufficon_301"),
+                                    ("upDamage", "bufficon_302")):
+                th = fmt_function(fn(buff_type, icon))
+                self.assertIn(f" {{{{icon:{icon}}}}}", th, th)
+                self.assertNotIn(f"{{{{icon:{icon}}}}}", th.replace(f" {{{{icon:{icon}}}}}", ""), th)
+                self.assertNotIn("  ", th)
+        with use_locale("en"):
+            self.assertIn("Increase ATK {{icon:bufficon_300}} against [Debuff]",
+                          fmt_function(fn("upAtk", "bufficon_300")))
+
+    def test_th_remove_state_counted_spacing(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def fn(target_type, tid):
+            return {
+                "funcId": 1, "funcType": "subState", "funcTargetType": target_type,
+                "traitVals": [{"id": tid}],
+                "svals": [{"Rate": 1000, "Value2": 1, "Turn": -1, "Count": -1}],
+            }
+
+        with use_locale("th"):
+            self.assertIn("ลบล้างดีบัฟ ของพันธมิตรทั้งหมด 1 อัน", fmt_function(fn("ptAll", 3005)))
+            self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 อัน", fmt_function(fn("self", 2951)))
+        with use_locale("en"):
+            self.assertIn("Remove 1 Debuff for all allies", fmt_function(fn("ptAll", 3005)))
+
+    def test_th_negative_trait_polish(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def fn(target_type, neg_tid, extra=None):
+            tvals = [{"id": extra}] if extra else []
+            tvals.append({"id": neg_tid, "negative": True})
+            return {
+                "funcId": 1, "funcType": "addState", "funcTargetType": target_type,
+                "functvals": tvals,
+                "buffs": [{"id": 1, "type": "upAtk", "icon": "https://x/bufficon_300.png", "vals": []}],
+                "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 30}],
+            }
+
+        with use_locale("th"):
+            self.assertIn("[ไม่มีอมตะ]", fmt_function(fn("self", 3022)))
+            self.assertIn("[ที่ไม่ใช่ชินเซ็นกุมิ]", fmt_function(fn("ptAll", 10009)))
+            self.assertIn("[ยังมี Robin]", fmt_function(fn("self", 2887, extra=2913)))
+        with use_locale("en"):
+            self.assertIn("[not Invincible]", fmt_function(fn("self", 3022)))
+            self.assertIn("[not Shinsengumi]", fmt_function(fn("ptAll", 10009)))
+
+    def test_th_buff_cond_suffix_preserves_inner_demerit(self):
+        import types
+
+        from scripts.servant_info_converter.function_formatter import _with_buff_cond_suffix
+
+        buff = {"type": "upAtk", "script": {"INDIVIDUALITIE": {"id": 2039}}}
+        core = types.SimpleNamespace(target_type="self", ctx=None, target="")
+        with use_locale("th"):
+            res = 'มอบสถานะ "[Demerit]" ให้ตนเอง [Demerit]'
+            out = _with_buff_cond_suffix(res, core, buff)
+            self.assertTrue(out.endswith(" ขณะอยู่ในสนาม [ริมน้ำ] [Demerit]"), out)
+            self.assertEqual(out.count("[Demerit]"), 2)
+        with use_locale("en"):
+            self.assertEqual(_with_buff_cond_suffix("x [Demerit]", core, buff), "x [Demerit]")
+
+    def test_np_gain_star_field_prefix_single(self):
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
+
+        fn = {
+            "funcId": 1, "funcType": "gainStar", "funcTargetType": "self",
+            "funcquestTvals": [2038],
+            "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 10},
+                      {"Rate": 1000, "Turn": -1, "Count": -1, "Value": 30}],
+        }
+        with use_locale("th"):
+            out = fmt_np_function(fn)
+            self.assertTrue(out.startswith("เฉพาะเมื่ออยู่ในสนาม [แสงแดด] "), out)
+            self.assertEqual(out.count("เฉพาะเมื่ออยู่ในสนาม"), 1)
+        with use_locale("en"):
+            self.assertNotIn("เฉพาะเมื่ออยู่ในสนาม", fmt_np_function(fn))
+
     def test_th_type1_front_field_prefix(self):
         from scripts.servant_info_converter.function_formatter import fmt_function
         from scripts.servant_info_converter.np_formatter import fmt_np_function
@@ -902,6 +1036,24 @@ class ConverterLocaleTests(unittest.TestCase):
             "seal_slot": re.compile(r"ผนึกสกิล\s*\{\{icon:[^}]+\}\}\s*ให้ตนเอง\s*\d"),
             "darkness_status": re.compile(r"ขณะมีสถานะ \[ความมืด\]"),
         }
+        # Effect-text guards applied only to built effect strings ("effects"/"bondCE"
+        # paths, excluding "originalName").
+        effect_leak_keys = {
+            "jp_char": re.compile(r"[\u3040-\u30FF\u4E00-\u9FFF]"),
+            "en_grammar_leak": re.compile(
+                r"\b(for yourself|for all |for one |to a single |to all |turns?\)|times?\)|"
+                r"Increase |Decrease |Apply |Inflict |Remove |Restore |Chance to|when attacking|"
+                r"when damaged|trigger: no inner_skill_id)\b"
+            ),
+            "raw_placeholder": re.compile(r"(?<!\{)\{[a-zA-Z_]\w*\}(?!\})"),
+            "double_space": re.compile(r"  +"),
+            "dup_field_cond": re.compile(r"(เฉพาะเมื่ออยู่ในสนาม.*เฉพาะเมื่ออยู่ในสนาม|ขณะอยู่ในสนาม.*ขณะอยู่ในสนาม)"),
+            "no_space_before_icon": re.compile(r"[\u0E00-\u0E7F]\{\{icon:"),
+            "remove_space_gap": re.compile(r"ลบล้าง\s+(?:บัฟ|ดีบัฟ|คำสาป|พิษ|เผาไหม้)"),
+            "buff_resistance": re.compile(r"เพิ่มความต้านทานบัฟ"),
+            "awkward_neg_trait": re.compile(r"\[ไม่ใช่ [^\]]+\]"),
+            "unmatched_bracket_tag": re.compile(r"\[[^\]]*$|^[^\[]*\]"),
+        }
 
         failures = []
         files = sorted(glob.glob(str(th_dir / "*.json")))
@@ -922,6 +1074,10 @@ class ConverterLocaleTests(unittest.TestCase):
                 for name, rx in leak_keys.items():
                     if rx.search(node):
                         failures.append(f"{name} @ {path}: {node[:120]}")
+                if ("effects" in path or "bondCE" in path) and "originalName" not in path:
+                    for name, rx in effect_leak_keys.items():
+                        if rx.search(node):
+                            failures.append(f"{name} @ {path}: {node[:120]}")
                 if "unknown buff type" in node.lower():
                     failures.append(f"unknown_buff @ {path}: {node[:120]}")
                 if ("มอบสถานะ" in node or "ติดสถานะ" in node) and '"[' in node:

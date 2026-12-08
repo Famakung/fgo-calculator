@@ -231,7 +231,7 @@
     "increases_by_note": "<เพิ่มขึ้น {desc}>",
     "apply_linked_state": "มอบสถานะ [{name}]{icon_part} <{linked}> {target}{cond_str}",
     "decrease_counter_tmpl": "ลด {counter} {target} ลง {val}",
-    "remove_state_counted": "ลบล้าง {labels} {target} {count} อัน{cond_str}",
+    "remove_state_counted": "ลบล้าง{labels} {target} {count} อัน{cond_str}",
     "remove_state_all": "ลบล้าง{labels} {target}{cond_str}",
     "transform_asc_tmpl": "แปลงร่างเป็น{asc}",
     "transform_into_tmpl": "แปลงร่างเป็น [{name}]",

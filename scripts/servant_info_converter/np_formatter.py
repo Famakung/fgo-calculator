@@ -164,18 +164,19 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
             )
             trait_labels.append(label)
         joined = ", ".join(trait_labels)
+        lbl_arg = f" {joined}" if loc.target_order == "before_val" and joined.startswith("[") else joined
         if has_count:
             return _with_qf(loc.phrase(
                 "remove_state_counted",
                 count=count_str,
-                labels=joined,
+                labels=lbl_arg,
                 cond_str="",
                 target=target_of,
             ))
         return _with_qf(loc.phrase(
             "np_remove_state",
             count_prefix="",
-            labels=joined,
+            labels=lbl_arg,
             target=target_of,
         ))
     if func_type in DAMAGE_FUNC_TYPES:

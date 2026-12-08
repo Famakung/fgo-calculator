@@ -1157,8 +1157,8 @@ def _with_buff_cond_suffix(res, core, buff):
     suffix = _fmt_buff_script_indv_suffix(buff, core.target_type, core.ctx, target=core.target)
     if not suffix:
         return res
-    if " [Demerit]" in res:
-        return res.replace(" [Demerit]", f"{suffix} [Demerit]", 1)
+    if res.endswith(" [Demerit]"):
+        return f"{res[:-len(' [Demerit]')]}{suffix} [Demerit]"
     return f"{res}{suffix}"
 
 
@@ -2298,8 +2298,12 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
         t0_id = traits_raw[0].get("id", 0) if traits_raw else 0
         special_case_ids = config.get("special_case_ids", ())
         special_case_val_ids = config.get("special_case_val_ids")
-        val_ids_ok = not special_case_val_ids or (
-            (buff.get("vals") or [{}])[0].get("id") in special_case_val_ids
+        if isinstance(special_case_val_ids, dict):
+            req_val_ids = special_case_val_ids.get(t0_id)
+        else:
+            req_val_ids = special_case_val_ids
+        val_ids_ok = not req_val_ids or any(
+            v.get("id") in req_val_ids for v in buff.get("vals", [])
         )
         special_tmpl = (
             loc.buff_special_case(buff_type_str, t0_id)
@@ -2402,12 +2406,26 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
             if effect_tok and effect_tok not in template:
                 placed = False
                 for marker in cond_markers.values():
-                    if marker and marker in template:
-                        template = template.replace(marker, f"{effect_tok} {marker}", 1)
-                        placed = True
-                        break
+                    if marker:
+                        idx = template.find(marker)
+                        if idx != -1:
+                            lead_sp = " " if idx > 0 and template[idx - 1] != " " else ""
+                            template = (
+                                template[:idx]
+                                + f"{lead_sp}{effect_tok} {marker}"
+                                + template[idx + len(marker):]
+                            )
+                            placed = True
+                            break
                 if not placed and is_condition and bracketed:
-                    template = template.replace("{traits}", f"{effect_tok} {{traits}}", 1)
+                    idx = template.find("{traits}")
+                    if idx != -1:
+                        lead_sp = " " if idx > 0 and template[idx - 1] != " " else ""
+                        template = (
+                            template[:idx]
+                            + f"{lead_sp}{effect_tok} {{traits}}"
+                            + template[idx + len("{traits}"):]
+                        )
             template = template.replace("{traits}", traits_str)
         divisor = config.get("divisor", divisor)
         is_pct = config.get("is_percent", is_pct)
@@ -2863,18 +2881,19 @@ def _handle_sub_state(core):
     if not labels:
         return None
     joined_labels = " ".join(labels)
+    lbl_arg = f" {joined_labels}" if loc.target_order == "before_val" and joined_labels.startswith("[") else joined_labels
     target = core.target_for("of")
     if has_count:
         return loc.phrase(
             "remove_state_counted",
             count=count_str,
-            labels=joined_labels,
+            labels=lbl_arg,
             cond_str=core.cond_str,
             target=target,
         )
     return loc.phrase(
         "remove_state_all",
-        labels=joined_labels,
+        labels=lbl_arg,
         cond_str=core.cond_str,
         target=target,
     )
@@ -3374,11 +3393,13 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
         buff_type in ("guts", "gutsRatio") and _guts_mutual_exclusion(fn)
     ):
         if fn.get("funcTargetType", "") in ("self", "selfOnly"):
+            neg_traits = loc.section("negative_traits") if loc.target_order == "before_val" else {}
             traits = []
             for t in tvals:
                 label = TRAIT_ID_LABELS.get(t["id"], fmt_trait_name(t))
                 if t.get("negative"):
-                    traits.append(f"[{loc.phrase('not_trait', name=label)}]")
+                    neg_label = neg_traits.get(str(t["id"]))
+                    traits.append(f"[{neg_label}]" if neg_label else f"[{loc.phrase('not_trait', name=label)}]")
                 else:
                     traits.append(f"[{label}]")
             joined = _join_or(traits)
