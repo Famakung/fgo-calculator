@@ -119,7 +119,7 @@ export function appendHighlightedEffect(container, text) {
 }
 
 const TARGET_PHRASE_REGEX =
-  /\b(?:for|to)\s+(?:yourself|one ally|all allies(?:\s+excluding yourself)?|one enemy|all enemies|a single enemy)\b/gi;
+  /\b(?:for|to)\s+(?:yourself|one ally|a single ally|all allies(?:\s+excluding yourself)?|one enemy|a single enemy|that enemy|all enemies)\b/gi;
 const VALUE_TOKEN_REGEX =
   /\bby\s+(\d+(?:\.\d+)?(?:\s+to\s+\d+(?:\.\d+)?)?(?:-\d+(?:\.\d+)?)?%?)|(\b\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?%)|(\b\d+(?:-\d+)?\s+\[[^\]]+\])/gi;
 const TURN_TOKEN_REGEX = /\b\d+(?:-\d+)?\s+turns?\b/gi;
@@ -188,7 +188,13 @@ function extractQuotedInnerSpan(text) {
   return null;
 }
 
+function getInnerClauseSeparator() {
+  const custom = getEffectDiffPatterns();
+  return (custom && custom.clauseSeparator) || " & ";
+}
+
 function splitInnerClauses(inner) {
+  const sep = getInnerClauseSeparator();
   const clauses = [];
   let depth = 0;
   let inQuotes = false;
@@ -201,9 +207,14 @@ function splitInnerClauses(inner) {
       depth += 1;
     } else if (!inQuotes && ch === ">" && depth > 0) {
       depth -= 1;
-    } else if (!inQuotes && depth === 0 && inner.startsWith(" & ", i)) {
+    } else if (
+      !inQuotes &&
+      depth === 0 &&
+      inner.startsWith(sep, i) &&
+      (sep.endsWith(" ") || inner[i + sep.length] !== " ")
+    ) {
       clauses.push(inner.slice(start, i).trim());
-      i += 2;
+      i += sep.length - 1;
       start = i + 1;
     }
   }
@@ -410,7 +421,7 @@ function formatAnnotatedEffectLine(entry) {
         }
         denseLists.push(prevClauses);
       }
-      const annotatedInner = annotateRankUpEffects(denseLists).join(" & ");
+      const annotatedInner = annotateRankUpEffects(denseLists).join(getInnerClauseSeparator());
       text = `${text.slice(0, span.openIdx + 1)}${annotatedInner}${text.slice(span.closeIdx)}`;
     }
   }

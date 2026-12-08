@@ -22,6 +22,8 @@ globalThis.document = globalThis.document || {
 
 const { annotateRankUpEffects, appendHighlightedEffect, getCooldownRankUpCount, getCooldownRankUpTiers } =
   await import("../src/scripts/servant-info/effect-diff.js");
+const { registerLocale, setLanguage } = await import("../src/scripts/i18n.js");
+const { TH_LOCALE } = await import("../src/scripts/i18n/th.js");
 
 test("base tier only produces no rank up marks", () => {
   const res = annotateRankUpEffects([["Increase Arts Card effectiveness by 21-35% (1 turn) for yourself"]]);
@@ -361,4 +363,66 @@ test("inline {{icon:...}} tokens preserve rank-up diffing and render 24px img el
   assert.deepEqual(annotateRankUpEffects([bunyanIcon0, bunyanIcon1]), [
     "Deal significant damage <STR increases by 5% based on the number of [Likes!] {{icon:bufficon_372}} states (Max 10) on yourself> by 800-1200% <effect increases with Level> [\u25b21] to a single enemy",
   ]);
+});
+
+test("#227/#500 target upgrades for 'a single ally' place inline value/turn/target marks (103600 S2, 500500 S3)", () => {
+  const s2_0 = [
+    "Increase NP Gauge by 10-20% for a single ally",
+    "Increase Buff Success Rate {{icon:bufficon_307}} by 20-40% (1 turn) for a single ally",
+  ];
+  const s2_1 = [
+    "Increase NP Gauge by 20-30% for a single ally",
+    "Increase Buff Success Rate {{icon:bufficon_307}} by 20-40% (3 turns) for all allies",
+    "Gain Critical Stars by 10-20",
+  ];
+  assert.deepEqual(annotateRankUpEffects([s2_0, s2_1]), [
+    "Increase NP Gauge by 20-30% [\u25b21] for a single ally",
+    "Increase Buff Success Rate {{icon:bufficon_307}} by 20-40% (3 turns [\u25b21]) for all allies [\u25b21]",
+    "Gain Critical Stars by 10-20 [\u25b21]",
+  ]);
+
+  const s3_0 = ["Gain Critical Stars each turn {{icon:bufficon_320}} by 3-9 (3 turns) for yourself"];
+  const s3_1 = [
+    "Gain Critical Stars each turn {{icon:bufficon_320}} by 5-15 (3 turns) for a single ally",
+    "Increase NP Gauge each turn {{icon:bufficon_319}} by 5-10% (3 turns) for a single ally",
+  ];
+  assert.deepEqual(annotateRankUpEffects([s3_0, s3_1]), [
+    "Gain Critical Stars each turn {{icon:bufficon_320}} by 5-15 [\u25b21] (3 turns) for a single ally [\u25b21]",
+    "Increase NP Gauge each turn {{icon:bufficon_319}} by 5-10% (3 turns) for a single ally [\u25b21]",
+  ]);
+});
+
+test("TH quoted inner-clause upgrades split on ' และ' and mark each clause inline (1000900 S1, 504100 NP)", () => {
+  registerLocale("th", TH_LOCALE);
+  setLanguage("th");
+  try {
+    const s1_0 = [
+      'มอบสถานะ [การเติบโตไร้ขีดจำกัด] {{icon:bufficon_343}} <มอบสถานะ "เพิ่ม HP สูงสุด {{icon:bufficon_330}} ของตนเอง 2000-3000 หน่วย (สูงสุด 10 ขั้น)" เมื่อจบเทิร์น> ให้ตนเอง (10 เทิร์น)',
+    ];
+    const s1_1 = [
+      'มอบสถานะ [การเติบโตไร้ขีดจำกัด] {{icon:bufficon_343}} <มอบสถานะ "เพิ่ม HP สูงสุด {{icon:bufficon_330}} ของตนเอง 2000-4000 หน่วย (สูงสุด 10 ขั้น) และเพิ่มพลังป้องกันพิเศษต่อโฮกุ {{icon:bufficon_334}} ของตนเอง 8% (สูงสุด 10 ขั้น)" เมื่อจบเทิร์น> ให้ตนเอง (10 เทิร์น)',
+    ];
+    const s1Out = annotateRankUpEffects([s1_0, s1_1]);
+    assert.equal(s1Out.length, 1);
+    assert.equal((s1Out[0].match(/\[\u25b2[12]\]/g) || []).length, 2);
+    assert.ok(s1Out[0].includes("2000-4000 หน่วย [\u25b21]"));
+    assert.ok(s1Out[0].includes("ของตนเอง 8% (สูงสุด 10 ขั้น) [\u25b21]"));
+    assert.ok(!s1Out[0].includes(" & "));
+
+    const np_0 = [
+      'มอบสถานะ [การคุ้มครองแห่งซาคัตสึกิ] {{icon:bufficon_343}} <มอบสถานะ "เพิ่ม NP ของพันธมิตรทั้งหมด 10% และฟื้นฟู HP ของพันธมิตรทั้งหมด 500 หน่วย และได้รับดาวคริติคอล 5-25 ดวง" เมื่อจบเทิร์น> ให้ตนเอง (3 เทิร์น) <<ผลเพิ่มขึ้นตาม Overcharge>>',
+      "ลด HP ของตนเองลง 3000 หน่วย [Demerit]",
+    ];
+    const np_1 = [
+      'มอบสถานะ [การคุ้มครองแห่งซาคัตสึกิ] {{icon:bufficon_343}} <มอบสถานะ "เพิ่ม NP ของพันธมิตรทั้งหมด 10% และฟื้นฟู HP ของพันธมิตรทั้งหมด 1000 หน่วย และเพิ่มพลังโจมตี {{icon:bufficon_300}} ของพันธมิตรทั้งหมด 10% (3 เทิร์น) และได้รับดาวคริติคอล 5-25 ดวง" เมื่อจบเทิร์น> ให้ตนเอง (3 เทิร์น) <<ผลเพิ่มขึ้นตาม Overcharge>>',
+    ];
+    const npOut = annotateRankUpEffects([np_0, np_1]);
+    assert.equal(npOut.length, 1);
+    assert.equal((npOut[0].match(/\[\u25b2[12]\]/g) || []).length, 2);
+    assert.ok(npOut[0].includes("พันธมิตรทั้งหมด 1000 หน่วย [\u25b21]"));
+    assert.ok(npOut[0].includes("ของพันธมิตรทั้งหมด 10% (3 เทิร์น) [\u25b21]"));
+    assert.ok(!npOut[0].includes(" & "));
+  } finally {
+    setLanguage("en");
+  }
 });
