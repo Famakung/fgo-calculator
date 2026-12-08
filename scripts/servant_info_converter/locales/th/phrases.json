@@ -3,6 +3,7 @@
   "scaling_note_close": ">>",
   "oxford_comma": false,
   "phrases": {
+    "inline_clause_sep": " และ",
     "stage_fallback": "ขั้นที่ {k}",
     "equip_line": "เฉพาะเมื่อสวมใส่ให้ {servant_name} ({class_name})",
     "time_singular": "{n} ครั้ง",

@@ -79,6 +79,10 @@
       "Guts is activated",
       ""
     ],
+    "deadattackFunction": [
+      "defeating an enemy",
+      ""
+    ],
     "commandattackBeforeFunction": [
       "attacking",
       "before damage"

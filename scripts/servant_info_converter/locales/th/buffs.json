@@ -172,6 +172,21 @@
     "Triggers Each Turn (NP Absorb)": "ทำงานทุกเทิร์น (ดูดซับ NP)",
     "Triggers Each Turn (ATK Down & Critical Hit Rate Down)": "ทำงานทุกเทิร์น (ลดพลังโจมตี และลดอัตราการเกิดคริติคอล)",
     "Triggers Each Turn (NP Strength Up)": "ทำงานทุกเทิร์น (เพิ่มความแรงโฮกุ)",
-    "HP Loss Per Turn": "ลด HP ทุกเทิร์น"
+    "HP Loss Per Turn": "ลด HP ทุกเทิร์น",
+    "Curse": "คำสาป",
+    "呪い": "คำสาป",
+    "Poison": "พิษ",
+    "Burn": "เผาไหม้",
+    "Stun": "มึนงง",
+    "Charm": "หลงใหล",
+    "Confusion": "สับสน",
+    "Terror": "หวาดกลัว",
+    "Fear": "หวาดกลัว",
+    "Sleep": "หลับใหล",
+    "Pigify": "กลายเป็นหมู",
+    "Bind": "พันธนาการ",
+    "Spreading Fire": "ไฟลุกลาม",
+    "Skill Seal": "ผนึกสกิล",
+    "NP Seal": "ผนึกโฮกุ"
   }
 }
