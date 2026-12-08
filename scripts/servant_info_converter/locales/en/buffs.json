@@ -139,6 +139,7 @@
   },
   "buff_special_cases": {
     "downTolerance:3004": "Increase Buff Success Rate when receiving a Buff by {val}",
+    "upTolerance:3005": "Decrease Buff Success Rate when receiving a Buff by {val}",
     "avoidState:3004": "Inflict Nullify Buff"
   },
   "jp_buff_names": {

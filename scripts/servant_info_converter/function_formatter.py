@@ -444,21 +444,24 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
         is_crit = False
         is_non_crit = False
         is_np = False
+        is_extra = False
         other_traits = []
         for t in traits:
             tid = t.get("id")
             if tid == 4008:
                 continue
-            if tid in (4001, 4002, 4003, 4004) and not t.get("negative"):
+            if tid in (4001, 4002, 4003) and not t.get("negative"):
                 cname = TRAIT_ID_LABELS.get(tid, fmt_trait_name(t))
                 if cname not in cards:
                     cards.append(str(cname))
+            elif tid == 4004 and not t.get("negative"):
+                is_extra = True
             elif tid in (4100, 10050):
                 if t.get("negative"):
                     is_non_crit = True
                 else:
                     is_crit = True
-            elif tid == 4005 and not t.get("negative"):
+            elif tid in (4005, 4007) and not t.get("negative"):
                 is_np = True
             else:
                 lbl = TRAIT_ID_LABELS.get(tid, fmt_trait_name(t))
@@ -474,21 +477,30 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
         if btype in ("gutsFunction", "entryFunction", "continueFunction", "treasureDeviceAfterFunction", "treasureDeviceBeforeFunction", "deadattackFunction"):
             return action
         if btype == "npattackPrevBuff":
+            if cards:
+                return loc.phrase("trig_th_np_before_card", cards=_join_or(cards))
             return loc.phrase("trig_th_np_before")
 
         is_before = "Before" in btype
         head = loc.phrase("trig_th_before_attack" if is_before else "trig_th_after_attack")
-        if is_normal:
+        extra_only = is_extra and not cards and not is_np
+        if is_normal and not extra_only:
             head += loc.phrase("trig_th_normal_mod")
         parts = [head]
-        if cards and is_np:
-            parts.append(loc.phrase("trig_th_with_card_or_np", cards=_join_or(cards)))
-        elif cards:
-            parts.append(loc.phrase("trig_th_with_card", cards=_join_or(cards)))
-        elif is_np:
-            parts.append(loc.phrase("trig_th_with_np"))
-        elif is_crit:
-            parts.append(loc.phrase("trig_th_crit_normal" if is_normal else "trig_th_crit"))
+        if extra_only:
+            parts.append(loc.phrase("trig_th_with_extra"))
+        else:
+            if cards and is_extra:
+                cards = cards + ["Extra Attack"]
+            if cards and is_np:
+                parts.append(loc.phrase("trig_th_with_card_or_np", cards=_join_or(cards)))
+            elif cards:
+                parts.append(loc.phrase("trig_th_with_card", cards=_join_or(cards)))
+            elif is_np:
+                parts.append(loc.phrase("trig_th_with_np"))
+        has_attack_mod = bool(is_normal or cards or is_extra or is_np)
+        if is_crit:
+            parts.append(loc.phrase("trig_th_crit_normal" if has_attack_mod else "trig_th_crit"))
         elif is_non_crit:
             parts.append(loc.phrase("trig_th_non_crit"))
         if other_traits:
@@ -672,6 +684,19 @@ def _format_inner_skill_parts(
     return parts, kept_fns
 
 
+def _prepend_th_bracket_verb(inner_parts: list, inner_skill, loc) -> list:
+    """TH-only: prefix a bracketed inner trigger state with a Thai apply/inflict verb."""
+    if loc.target_order != "before_val" or not inner_parts or not inner_parts[0].startswith("["):
+        return inner_parts
+    is_inner_enemy = any(
+        ifn.get("funcTargetType") in ("enemy", "enemyOne", "enemyAll")
+        or ifn.get("funcTargetTeam") == "enemy"
+        for ifn in (inner_skill or {}).get("functions", [])
+    )
+    prefix = loc.phrase("th_inner_inflict_prefix" if is_inner_enemy else "th_inner_apply_prefix")
+    return [prefix + inner_parts[0], *inner_parts[1:]]
+
+
 def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
     buff = fn["buffs"][0]
     sv0 = outer_svals[0] if outer_svals else {}
@@ -706,12 +731,18 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
     if use_rate0 or use_rate9:
         rate_str = fmt_val_range(use_rate0, use_rate9, 10, False)
         rate_prefix = loc.phrase("has_chance_to_trigger", rate=rate_str)
+        countdown_rate_prefix = loc.phrase("countdown_chance_prefix", rate=rate_str)
     else:
         rate_prefix = ""
+        countdown_rate_prefix = ""
 
     is_enemy_target = target_type in ("enemy", "enemyOne", "enemyAll", "enemyFull", "enemyOther", "enemyOtherFull")
     parent_invert = bool(ctx and ctx.invert_perspective)
-    child_invert = (not parent_invert) if (is_enemy_target and buff.get("type") == "lastSelfturnprogressFunction") else parent_invert
+    invert_for_enemy = is_enemy_target and (
+        buff.get("type") == "lastSelfturnprogressFunction"
+        or loc.target_order == "before_val"
+    )
+    child_invert = (not parent_invert) if invert_for_enemy else parent_invert
 
     inner_parts, kept_fns = _format_inner_skill_parts(
         inner_skill,
@@ -742,7 +773,7 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                 "countdown_trigger_state",
                 trait_name=trait_name,
                 icon_part=icon_part,
-                rate_prefix=rate_prefix,
+                rate_prefix=countdown_rate_prefix,
                 inner=loc.join_inline_clauses(inner_parts),
                 cond_str=outer_cond_str,
                 target=outer_target,
@@ -826,11 +857,15 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                     return loc.phrase("each_turn_effect", effect=p, timing=timing_str)
 
             res = loc.phrase(
-                "trigger_apply_state_tag",
+                "trigger_inflict_state_tag"
+                if (is_enemy_target and loc.target_order == "before_val")
+                else "trigger_apply_state_tag",
                 icon_part=icon_part,
                 tag_str=tag_str,
                 rate_prefix=rate_prefix,
-                inner=loc.join_inline_clauses(inner_parts),
+                inner=loc.join_inline_clauses(
+                    _prepend_th_bracket_verb(inner_parts, inner_skill, loc)
+                ),
                 timing_str=timing_str,
                 cond_str=outer_cond_str,
                 target=outer_target,
@@ -856,8 +891,9 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
         )
         that_verb = "inflicts " if is_inner_enemy else "applies "
 
+    enemy_inflict = is_enemy_target and loc.target_order == "before_val"
     outer_target = apply_tvals_target(
-        loc.target(target_type, role="apply", invert=parent_invert),
+        loc.target(target_type, role="inflict" if enemy_inflict else "apply", invert=parent_invert),
         fn.get("functvals", []),
         target_type=target_type,
     )
@@ -877,11 +913,13 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
         )
 
     res = loc.phrase(
-        "trigger_apply_state",
+        "trigger_inflict_state_plain" if enemy_inflict else "trigger_apply_state",
         icon_part=icon_part,
         that_verb=that_verb,
         rate_prefix=rate_prefix,
-        inner=loc.join_inline_clauses(inner_parts),
+        inner=loc.join_inline_clauses(
+            _prepend_th_bracket_verb(inner_parts, inner_skill, loc)
+        ),
         trigger_phrase=trigger_phrase,
         cond_str=outer_cond_str,
         target=outer_target,
@@ -2208,9 +2246,13 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
         ]
         t0_id = traits_raw[0].get("id", 0) if traits_raw else 0
         special_case_ids = config.get("special_case_ids", ())
+        special_case_val_ids = config.get("special_case_val_ids")
+        val_ids_ok = not special_case_val_ids or (
+            (buff.get("vals") or [{}])[0].get("id") in special_case_val_ids
+        )
         special_tmpl = (
             loc.buff_special_case(buff_type_str, t0_id)
-            if len(traits_raw) == 1 and t0_id in special_case_ids
+            if len(traits_raw) == 1 and t0_id in special_case_ids and val_ids_ok
             else None
         )
         if special_tmpl:

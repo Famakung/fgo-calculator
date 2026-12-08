@@ -507,7 +507,6 @@ class ConverterLocaleTests(unittest.TestCase):
         self.assertNotIn("unknown buff type", out.lower())
 
     def test_ailment_curse_fallback_localized(self):
-        from scripts.servant_info_converter.context import FetchContext
         from scripts.servant_info_converter.function_formatter import _CoreCtx, _handle_selfturnend, fmt_function
 
         reduce_hp = {
@@ -582,6 +581,157 @@ class ConverterLocaleTests(unittest.TestCase):
         with use_locale("th"):
             self.assertIn("(Beast)", _handle_overwrite_class_relation(core, buff))
 
+    def test_trigger_phrase_th_fixes(self):
+        from scripts.servant_info_converter.function_formatter import _fmt_trigger_phrase
+        from scripts.servant_info_converter.utils import TRIGGER_INFO
+
+        def trig(btype, ids):
+            return _fmt_trigger_phrase(
+                {"type": btype, "ckSelfIndv": [{"id": i} for i in ids]},
+                TRIGGER_INFO[btype],
+            )
+
+        with use_locale("th"):
+            self.assertEqual(trig("attackAfterFunction", [4007]), "หลังโจมตีด้วยโฮกุ")
+            self.assertEqual(trig("attackBeforeFunction", [4007]), "ก่อนโจมตีด้วยโฮกุ")
+            self.assertEqual(trig("npattackPrevBuff", [4001]), "ก่อนโจมตีด้วยโฮกุการ์ด Arts")
+            self.assertEqual(trig("commandattackAfterFunction", [4004]), "หลังโจมตีด้วย Extra Attack")
+            combo = trig("attackAfterFunction", [4002, 4100])
+            self.assertIn("ด้วยการ์ด Buster", combo)
+            self.assertIn("แบบคริติคอล", combo)
+            self.assertNotIn("[NP]", trig("attackAfterFunction", [4007]))
+
+    def test_counter_th_phrase(self):
+        from scripts.servant_info_converter.locale import get_active_locale
+
+        with use_locale("th"):
+            out = get_active_locale().phrase(
+                "counter_apply_state",
+                name="Fragarach Counter",
+                icon_part="",
+                inner="X",
+                target="ให้ตนเอง",
+                cond_str="",
+            )
+            self.assertIn("จากการกระทำปกติของศัตรู", out)
+
+    def test_trigger_use_rate_th_prefixes(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import fmt_trigger_function
+
+        inner = {
+            "id": 999902,
+            "functions": [{
+                "funcId": 1, "funcType": "addState", "funcTargetType": "enemy",
+                "buffs": [{"id": 1, "type": "upDefence", "name": "", "icon": "", "vals": [{"id": 3001}]}],
+                "svals": [{"Rate": 1000, "Turn": 1, "Count": -1, "Value": 100}],
+            }],
+        }
+        ctx = FetchContext(fetch_inner_skill=lambda sid: inner if str(sid) == "999902" else None)
+
+        def make(btype):
+            return {
+                "funcId": 1, "funcType": "addState", "funcTargetType": "enemy",
+                "buffs": [{"id": 2, "type": btype, "name": "Countdown", "icon": "", "vals": [{"id": 3001}]}],
+                "svals": [
+                    {"Rate": 1000, "Turn": 3, "Count": -1, "SkillID": 999902, "UseRate": 300},
+                    {"Rate": 1000, "Turn": 3, "Count": -1, "SkillID": 999902, "UseRate": 300},
+                ],
+            }
+
+        with use_locale("th"):
+            fn = make("attackAfterFunction")
+            self.assertIn("ที่มีโอกาส 30% ที่จะทำงาน", fmt_trigger_function(fn, fn["svals"], ctx=ctx))
+            fn = make("lastSelfturnprogressFunction")
+            out = fmt_trigger_function(fn, fn["svals"], ctx=ctx)
+            self.assertIn("ด้วยโอกาส 30%", out)
+            self.assertNotIn("จะเปิดใช้งาน ที่มีโอกาส", out)
+
+    def test_enemy_trigger_th_perspective(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import fmt_trigger_function
+
+        inner = {
+            "id": 999903,
+            "functions": [{
+                "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+                "buffs": [{"id": 1, "type": "upDefence", "name": "", "icon": "", "vals": [{"id": 3001}]}],
+                "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 100}],
+            }],
+        }
+        ctx = FetchContext(fetch_inner_skill=lambda sid: inner if str(sid) == "999903" else None)
+        fn = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "enemyAll",
+            "buffs": [{"id": 2, "type": "attackAfterFunction", "name": "", "icon": ""}],
+            "svals": [
+                {"Rate": 1000, "Turn": 3, "Count": -1, "SkillID": 999903},
+                {"Rate": 1000, "Turn": 3, "Count": -1, "SkillID": 999903},
+            ],
+        }
+        with use_locale("th"):
+            out = fmt_trigger_function(fn, fn["svals"], ctx=ctx)
+            self.assertTrue(out.startswith("ติดสถานะ"))
+            self.assertIn("ใส่ศัตรูทั้งหมด", out)
+            self.assertIn("ศัตรูตัวนั้น", out)
+        with use_locale("en"):
+            out = fmt_trigger_function(fn, fn["svals"], ctx=ctx)
+            self.assertTrue(out.startswith("Apply a state"))
+            self.assertIn("for all enemies", out)
+
+    def test_th_bracket_inner_verb(self):
+        from scripts.servant_info_converter.function_formatter import _prepend_th_bracket_verb
+        from scripts.servant_info_converter.locale import get_active_locale
+
+        inner_self = {"functions": [{"funcType": "addState", "funcTargetType": "self"}]}
+        inner_enemy = {"functions": [{"funcType": "addState", "funcTargetType": "enemy"}]}
+        inner_team = {"functions": [{"funcType": "addState", "funcTargetTeam": "enemy"}]}
+
+        with use_locale("th"):
+            loc = get_active_locale()
+            self.assertEqual(
+                _prepend_th_bracket_verb(["[X] <y>"], inner_self, loc), ["มอบสถานะ [X] <y>"]
+            )
+            self.assertEqual(
+                _prepend_th_bracket_verb(["[X] <y>"], inner_enemy, loc), ["ติดสถานะ [X] <y>"]
+            )
+            self.assertEqual(
+                _prepend_th_bracket_verb(["[X] <y>"], inner_team, loc), ["ติดสถานะ [X] <y>"]
+            )
+            # Non-bracketed inner parts are left untouched.
+            self.assertEqual(_prepend_th_bracket_verb(["ลด HP"], inner_enemy, loc), ["ลด HP"])
+        with use_locale("en"):
+            loc = get_active_locale()
+            self.assertEqual(_prepend_th_bracket_verb(["[X] <y>"], inner_enemy, loc), ["[X] <y>"])
+
+    def test_np_force_death_trait_th(self):
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
+
+        fn = {
+            "funcId": 1, "funcType": "forceInstantDeath", "funcTargetType": "self",
+            "svals": [{"Rate": 1000}], "script": {},
+        }
+        with use_locale("th"):
+            self.assertIn("หากมีสถานะ [ใช้โฮกุแล้ว]", fmt_np_function(fn, np_individuality_trait="ใช้โฮกุแล้ว"))
+        with use_locale("en"):
+            self.assertIn("[Used NP]", fmt_np_function(fn, np_individuality_trait="Used NP"))
+
+    def test_up_tolerance_special_case(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        fn = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "enemy",
+            "buffs": [{
+                "id": 1, "type": "upTolerance", "name": "",
+                "icon": "https://x/bufficon_506.png",
+                "ckOpIndv": [{"id": 3005}], "vals": [{"id": 3005}],
+            }],
+            "svals": [{"Rate": 1000, "Turn": 1, "Count": -1, "Value": 100}],
+        }
+        with use_locale("en"):
+            self.assertIn("Decrease Buff Success Rate when receiving a Buff", fmt_function(fn))
+        with use_locale("th"):
+            self.assertIn("ลดอัตราสำเร็จบัฟเมื่อได้รับบัฟ", fmt_function(fn))
+
     def test_built_th_servant_info_quality_gate(self):
         import glob
         import json
@@ -596,13 +746,18 @@ class ConverterLocaleTests(unittest.TestCase):
         skip_keys = {"name", "saintGraphs", "cleanTitle", "rawTitle", "equipLine"}
         trait_leak = re.compile(r"\b\d+:[A-Za-z_]+\b")
         space_leak = re.compile(r"[\u0E00-\u0E7F][A-Za-z]|[A-Za-z][\u0E00-\u0E7F]")
-        class_leak = re.compile(r"ได้เปรียบคลาสต่อ\([^)]*\b\d+\b")
+        class_leak = re.compile(r"ได้เปรียบคลาสต่อ\s*\([^)]*\b\d+\b")
         icon_re = re.compile(r"\{\{icon:[^}]*\}\}")
         leak_keys = {
             "trait_id": trait_leak,
             "ampersand": re.compile(r" & "),
             "beast_roman": re.compile(r"Beast I I"),
             "class_id": class_leak,
+            "np_state": re.compile(r"เมื่อมีสถานะ \[NP\]"),
+            "extra_card": re.compile(r"โจมตีปกติด้วยการ์ด Extra"),
+            "tolerance_icon": re.compile(
+                r"(bufficon_506[^\"]*เพิ่มความต้านทานดีบัฟ|เพิ่มความต้านทานดีบัฟ[^\"]*bufficon_506)"
+            ),
         }
 
         failures = []
@@ -626,6 +781,8 @@ class ConverterLocaleTests(unittest.TestCase):
                         failures.append(f"{name} @ {path}: {node[:120]}")
                 if "unknown buff type" in node.lower():
                     failures.append(f"unknown_buff @ {path}: {node[:120]}")
+                if ("มอบสถานะ" in node or "ติดสถานะ" in node) and '"[' in node:
+                    failures.append(f"bracket_inner @ {path}: {node[:120]}")
                 if space_leak.search(icon_re.sub("", node)):
                     failures.append(f"space @ {path}: {node[:120]}")
 
