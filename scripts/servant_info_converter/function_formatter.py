@@ -508,6 +508,62 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
             parts.append(loc.phrase("trig_th_with_state", traits=" ".join(f"[{o}]" for o in other_traits)))
         return "".join(parts)
 
+    attack_types = (
+        "attackBeforeFunction",
+        "attackBeforeFunctionMainOnly",
+        "attackAfterFunction",
+        "attackAfterFunctionMainOnly",
+        "commandattackBeforeFunction",
+        "commandattackBeforeFunctionMainOnly",
+        "commandattackAfterFunction",
+        "commandattackAfterFunctionMainOnly",
+    )
+    if btype in attack_types:
+        cards = []
+        crit_mods = []
+        state_traits = []
+        is_extra = False
+        is_np = False
+        for t in traits:
+            tid = t.get("id")
+            if tid == 4008:
+                continue
+            if tid in (4001, 4002, 4003) and not t.get("negative"):
+                cname = str(TRAIT_ID_LABELS.get(tid, fmt_trait_name(t)))
+                if cname not in cards:
+                    cards.append(cname)
+            elif tid == 4004 and not t.get("negative"):
+                is_extra = True
+            elif tid in (4005, 4007) and not t.get("negative"):
+                is_np = True
+            elif tid in (4100, 10050):
+                mod = "Non-Critical" if t.get("negative") else "Critical"
+                if mod not in crit_mods:
+                    crit_mods.append(mod)
+            else:
+                lbl = str(TRAIT_ID_LABELS.get(tid, fmt_trait_name(t)))
+                if t.get("negative"):
+                    lbl = f"Non-{lbl}"
+                tag = f"[{lbl}]"
+                if tag not in state_traits:
+                    state_traits.append(tag)
+
+        timing_str = f" {timing}" if timing else ""
+        state_str = f" with {' or '.join(state_traits)}" if state_traits else ""
+        crit_prefix = f"{' '.join(crit_mods)} " if crit_mods else ""
+
+        if is_extra and not cards and not is_np:
+            return f"when {crit_prefix}attacking with an Extra Attack{state_str}{timing_str}"
+        if is_np and not cards and not is_extra:
+            return f"when {crit_prefix}attacking with NP{state_str}{timing_str}"
+        card_parts = list(cards)
+        if is_extra and cards:
+            card_parts.append("Extra")
+        card_str = f"{' or '.join(card_parts)} " if card_parts else ""
+        np_tail = " with NP" if is_np else ""
+        normal_prefix = "Normal " if is_normal else ""
+        return f"when {card_str}{crit_prefix}{normal_prefix}{action}{np_tail}{state_str}{timing_str}"
+
     trait_labels = []
     for t in traits:
         if t["id"] == 4008:
@@ -698,6 +754,18 @@ def _prepend_th_bracket_verb(inner_parts: list, inner_skill, loc) -> list:
     return [prefix + inner_parts[0], *inner_parts[1:]]
 
 
+def _en_bracket_that_verb(inner_parts: list, inner_skill, loc) -> str:
+    """EN-only: verb for a bracketed inner state in a trigger phrase ('applies'/'inflicts')."""
+    if inner_parts and inner_parts[0].startswith("[") and loc.target_order == "after_cond":
+        is_inner_enemy = any(
+            ifn.get("funcTargetType") in ("enemy", "enemyOne", "enemyAll")
+            or ifn.get("funcTargetTeam") == "enemy"
+            for ifn in (inner_skill or {}).get("functions", [])
+        )
+        return "inflicts " if is_inner_enemy else "applies "
+    return ""
+
+
 def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
     buff = fn["buffs"][0]
     sv0 = outer_svals[0] if outer_svals else {}
@@ -739,11 +807,7 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
 
     is_enemy_target = target_type in ("enemy", "enemyOne", "enemyAll", "enemyFull", "enemyOther", "enemyOtherFull")
     parent_invert = bool(ctx and ctx.invert_perspective)
-    invert_for_enemy = is_enemy_target and (
-        buff.get("type") == "lastSelfturnprogressFunction"
-        or loc.target_order == "before_val"
-    )
-    child_invert = (not parent_invert) if invert_for_enemy else parent_invert
+    child_invert = (not parent_invert) if is_enemy_target else parent_invert
 
     inner_parts, kept_fns = _format_inner_skill_parts(
         inner_skill,
@@ -863,6 +927,7 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                 else "trigger_apply_state_tag",
                 icon_part=icon_part,
                 tag_str=tag_str,
+                that_verb=_en_bracket_that_verb(inner_parts, inner_skill, loc),
                 rate_prefix=rate_prefix,
                 inner=loc.join_inline_clauses(
                     _prepend_th_bracket_verb(inner_parts, inner_skill, loc)
@@ -883,14 +948,7 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
             demerit=demerit_suffix,
         )
 
-    that_verb = ""
-    if inner_parts and inner_parts[0].startswith("[") and loc.target_order == "after_cond":
-        is_inner_enemy = any(
-            ifn.get("funcTargetType") in ("enemy", "enemyOne", "enemyAll")
-            or ifn.get("funcTargetTeam") == "enemy"
-            for ifn in (inner_skill or {}).get("functions", [])
-        )
-        that_verb = "inflicts " if is_inner_enemy else "applies "
+    that_verb = _en_bracket_that_verb(inner_parts, inner_skill, loc)
 
     enemy_inflict = is_enemy_target and loc.target_order == "before_val"
     outer_target = apply_tvals_target(
@@ -1051,6 +1109,7 @@ def _resolve_buff_script_indv(buff, target, target_type, ctx) -> tuple[str, str]
         "tdTypeChangeArts",
         "tdTypeChangeBuster",
         "tdTypeChangeQuick",
+        "fieldIndividualityChangedFunction",
     ):
         return ("", "")
 
@@ -1142,8 +1201,6 @@ def _fmt_buff_script_indv_suffix(buff, target_type, ctx, target="") -> str:
     """Return a trailing Type-2 (Disabled-when-unmet) condition for before_val locales (TH), else ''."""
     loc = get_active_locale()
     if loc.target_order != "before_val" or not buff:
-        return ""
-    if buff.get("type") == "fieldIndividualityChangedFunction":
         return ""
     kind, traits = _resolve_buff_script_indv(buff, target, target_type, ctx)
     phrase_key = _TH_BUFF_COND_SUFFIX_KEYS.get(kind)
@@ -2592,6 +2649,13 @@ def _render_buff_template(
         return res
 
     val_str = fmt_val_range(val0, val9, divisor, is_pct)
+    if (
+        buff_type_str == "upChagetd"
+        and loc.target_order == "after_cond"
+        and val_str == "1"
+        and "{val} stages" in template
+    ):
+        template = template.replace("{val} stages", "{val} stage", 1)
     param_add_val = core.sv0.get("ParamAddValue")
     ratio_hp_low = core.sv0.get("RatioHPLow")
     ratio_hp_high = core.sv0.get("RatioHPHigh")

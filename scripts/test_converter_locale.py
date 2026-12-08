@@ -677,6 +677,8 @@ class ConverterLocaleTests(unittest.TestCase):
             out = fmt_trigger_function(fn, fn["svals"], ctx=ctx)
             self.assertTrue(out.startswith("Apply a state"))
             self.assertIn("for all enemies", out)
+            self.assertIn("for that enemy", out)
+            self.assertNotIn("for yourself", out)
 
     def test_th_bracket_inner_verb(self):
         from scripts.servant_info_converter.function_formatter import _prepend_th_bracket_verb
@@ -717,7 +719,9 @@ class ConverterLocaleTests(unittest.TestCase):
                 )
             )
         with use_locale("en"):
-            self.assertIn("[Used NP]", fmt_np_function(fn, np_individuality_trait="Used NP"))
+            self.assertTrue(
+                fmt_np_function(fn, np_individuality_trait="Used NP").startswith("If [Used NP], Apply Death")
+            )
 
     def test_up_tolerance_special_case(self):
         from scripts.servant_info_converter.function_formatter import fmt_function
@@ -759,9 +763,11 @@ class ConverterLocaleTests(unittest.TestCase):
         with use_locale("th"):
             self.assertIn("ลดอัตราสำเร็จบัฟเมื่อได้รับบัฟ", fmt_function(fn(3005, [9999, 3005])))
 
-        # 3004 Buff -> upTolerance:3004 (TH only; EN keeps the generic wording)
+        # 3004 Buff -> upTolerance:3004 (mirrors TH wording)
         with use_locale("en"):
-            self.assertIn("Increase Buff Resist", fmt_function(fn(3004, [3005])))
+            en = fmt_function(fn(3004, [3005]))
+            self.assertIn("Decrease Buff Success Rate when receiving a Buff", en)
+            self.assertEqual(en.count("when receiving a Buff"), 1)
         with use_locale("th"):
             th = fmt_function(fn(3004, [3005]))
             self.assertIn("ลดอัตราสำเร็จบัฟเมื่อได้รับบัฟ", th)
@@ -769,7 +775,7 @@ class ConverterLocaleTests(unittest.TestCase):
 
         # 3006 ATK Buffs -> upTolerance:3006
         with use_locale("en"):
-            self.assertIn("Increase ATK Buffs Resist", fmt_function(fn(3006, [3005])))
+            self.assertIn("Decrease ATK Buff Success Rate", fmt_function(fn(3006, [3005])))
         with use_locale("th"):
             self.assertIn("ลดอัตราสำเร็จเมื่อได้รับบัฟโจมตี", fmt_function(fn(3006, [3005])))
 
@@ -1089,6 +1095,191 @@ class ConverterLocaleTests(unittest.TestCase):
             walk(json.loads(Path(f).read_text(encoding="utf-8")), "")
 
         self.assertEqual(failures, [], f"{len(failures)} leak(s) across {len(files)} TH files:\n" + "\n".join(failures[:40]))
+
+
+class EnBatch6Tests(unittest.TestCase):
+    """Focused EN fixes for Batch 6 (buff templates, trigger grammar, spot bugs)."""
+
+    def test_up_chagetd_singular_and_plural(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def fn(vals):
+            return {
+                "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+                "buffs": [{"id": 1, "type": "upChagetd", "name": "", "ckSelfIndv": []}],
+                "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": v} for v in vals],
+            }
+
+        with use_locale("en"):
+            self.assertIn("Increase Overcharge by 1 stage when using NP", fmt_function(fn([1])))
+            self.assertIn("Increase Overcharge by 2 stages when using NP", fmt_function(fn([2])))
+            self.assertIn("Increase Overcharge by 1-2 stages when using NP", fmt_function(fn([1, 2])))
+            self.assertNotIn("1 stages", fmt_function(fn([1])))
+
+    def test_up_damagedropnp_when_damaged_once(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        fn = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "buffs": [{"id": 1, "type": "upDamagedropnp", "name": "", "icon": "https://x/bufficon_335.png"}],
+            "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 200}],
+        }
+        with use_locale("en"):
+            out = fmt_function(fn)
+        self.assertEqual(out.count("when damaged"), 1)
+
+    def test_up_grant_instant_death_has_by(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        fn = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "buffs": [{"id": 1, "type": "upGrantInstantdeath", "name": "", "icon": "https://x/bufficon_337.png"}],
+            "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 1000}],
+        }
+        with use_locale("en"):
+            self.assertIn("Increase Death Success Rate", fmt_function(fn))
+            self.assertIn("by 100%", fmt_function(fn))
+
+    def test_fmt_trigger_phrase_en_attack_variants(self):
+        from scripts.servant_info_converter.function_formatter import _fmt_trigger_phrase
+
+        with use_locale("en"):
+            def ph(tids, normal=False):
+                b = {
+                    "type": "commandattackAfterFunction" if normal else "attackAfterFunction",
+                    "ckSelfIndv": [{"id": t} for t in tids],
+                }
+                return _fmt_trigger_phrase(b, ("attacking", "after damage", normal))
+
+            self.assertEqual(ph([4004]), "when attacking with an Extra Attack after damage")
+            self.assertEqual(ph([4007]), "when attacking with NP after damage")
+            self.assertEqual(ph([4001, 4002]), "when Arts or Buster attacking after damage")
+            self.assertEqual(ph([2951]), "when attacking with [Mark of Sin] after damage")
+            self.assertEqual(ph([4003]), "when Quick attacking after damage")
+            self.assertEqual(ph([4100], True), "when Critical Normal attacking after damage")
+
+    def test_en_bracket_that_verb(self):
+        from scripts.servant_info_converter.function_formatter import _en_bracket_that_verb
+        from scripts.servant_info_converter.locale import get_active_locale
+
+        with use_locale("en"):
+            loc = get_active_locale()
+            self.assertEqual(_en_bracket_that_verb(["[X] <y>"], {"functions": []}, loc), "applies ")
+            self.assertEqual(
+                _en_bracket_that_verb(["[X] <y>"], {"functions": [{"funcTargetType": "enemy"}]}, loc),
+                "inflicts ",
+            )
+            self.assertEqual(_en_bracket_that_verb(["plain"], {"functions": []}, loc), "")
+
+    def test_trigger_apply_state_tag_en_bracketed_inner(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import fmt_trigger_function
+
+        inner = {
+            "id": 999903,
+            "functions": [{
+                "funcId": 21212, "funcType": "addState", "funcTargetType": "self",
+                "buffs": [{"id": 159, "type": "upGrantstate", "name": "Buff Chance Up",
+                           "icon": "https://x/bufficon_307.png", "ckSelfIndv": [{"id": 3004}],
+                           "vals": [{"id": 3004}, {"id": 3090}], "tvals": [{"id": 3004}]}],
+                "svals": [{"Rate": 1000, "Turn": 5, "Count": -1, "Value": 150}],
+            }],
+        }
+        ctx = FetchContext(fetch_inner_skill=lambda sid: inner if str(sid) == "999903" else None)
+        fn = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "buffs": [{"id": 5484, "type": "selfturnendFunction", "name": "Triggers Each Turn",
+                       "icon": "https://x/bufficon_343.png", "vals": [{"id": 3004}]}],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 999903}],
+        }
+        with use_locale("en"):
+            out = fmt_trigger_function(fn, fn["svals"], ctx=ctx)
+        self.assertIn('that applies "[', out)
+
+    def test_field_individuality_no_dup_condition(self):
+        from scripts.servant_info_converter.function_formatter import _resolve_buff_script_indv
+
+        buff = {
+            "type": "fieldIndividualityChangedFunction",
+            "script": {"INDIVIDUALITIE": {"id": 2039, "name": "fieldShore", "negative": False}},
+        }
+        self.assertEqual(_resolve_buff_script_indv(buff, "for yourself", "self", None), ("", ""))
+
+
+class EnBuiltQualityGateTests(unittest.TestCase):
+    def test_built_en_servant_info_quality_gate(self):
+        import glob
+        import json
+        import re
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        en_dir = root / "public" / "servant_info"
+        if not en_dir.is_dir():
+            self.skipTest("public/servant_info not built")
+
+        skip_keys = {
+            "name", "originalName", "saintGraphs", "cleanTitle",
+            "rawTitle", "equipLine", "cardDeck", "metaLines",
+        }
+        rules = {
+            "raw_trait_id": re.compile(r"\b\d+:[A-Za-z_]+\b"),
+            "unknown_or_trigger_err": re.compile(
+                r"unknown buff type|trigger: no inner_skill_id", re.IGNORECASE
+            ),
+            "jp_char": re.compile(r"[\u3040-\u30FF\u4E00-\u9FFF]"),
+            "raw_placeholder": re.compile(r"(?<!\{)\{[a-zA-Z_]\w*\}(?!\})"),
+            "double_space": re.compile(r"  +"),
+            "no_space_before_icon": re.compile(r"[A-Za-z0-9\]]\{\{icon:"),
+            "plural_1_bug": re.compile(r"\b1 (?:levels|stages|turns|times|stacks|hits)\b"),
+            "singular_gt1_bug": re.compile(r"\b(?:[2-9]|\d{2,}) (?:level|stage|turn|time)\b"),
+            "buff_resist_confusing": re.compile(r"Increase (?:ATK )?Buffs? Resist"),
+            "enemy_trigger_for_yourself": re.compile(
+                r'"[^"]*for yourself[^"]*"[^"]*for (?:all|one|a single) (?:\[[^\]]+\] )?enem'
+            ),
+            "awkward_when_attacking": re.compile(
+                r'when (?:Arts|Buster|Quick) (?:Arts|Buster|Quick) attacking|'
+                r'when Extra Normal attacking|when NP attacking|'
+                r'when (?!Normal |Quick |Arts |Buster |Critical |Non-Critical |attacking|defeating|'
+                r'using|damaged|entering|battle|Guts|a \[|targeted|countdown|you |HP |Master |'
+                r'Bond |in Starting|receiving|selecting|an ally)[A-Z][^"]*? attacking'
+            ),
+            "missing_that_verb_bracket": re.compile(r'that "\['),
+            "dup_field_en": re.compile(
+                r"(?:only when on a|when entering a) \[[^\]]+\] field.*only when on a"
+            ),
+            "awkward_for_trait_yourself": re.compile(r"for \[[^\]]+\] yourself"),
+            "missing_by_rate": re.compile(r"Increase Death Success Rate (?:\{\{icon:[^}]+\}\} )?\d"),
+            "dup_when_damaged": re.compile(r'when damaged by [^"]*when damaged'),
+            "beast_roman": re.compile(r"Beast I I"),
+            "unmatched_bracket": re.compile(r"\[[^\]]*$|^[^\[]*\]"),
+        }
+
+        failures = []
+        files = sorted(glob.glob(str(en_dir / "*.json")))
+        self.assertGreater(len(files), 0)
+
+        def walk(node, path):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    if k in skip_keys:
+                        continue
+                    walk(v, f"{path}.{k}" if path else k)
+            elif isinstance(node, list):
+                for i, v in enumerate(node):
+                    walk(v, f"{path}[{i}]")
+            elif isinstance(node, str):
+                if path.rsplit(".", 1)[-1] in skip_keys:
+                    return
+                if ("effects" in path or "bondCE" in path) and "originalName" not in path:
+                    for name, rx in rules.items():
+                        if rx.search(node):
+                            failures.append(f"{name} @ {path}: {node[:120]}")
+
+        for f in files:
+            walk(json.loads(Path(f).read_text(encoding="utf-8")), "")
+
+        self.assertEqual(failures, [], f"{len(failures)} EN leak(s) across {len(files)} files:\n" + "\n".join(failures[:40]))
 
 
 if __name__ == "__main__":
