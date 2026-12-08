@@ -66,7 +66,7 @@
     "delay_after_singular": "หลังผ่านไป {n} เทิร์น",
     "delay_after_plural": "หลังผ่านไป {n} เทิร์น",
     "trigger_apply_state": "มอบสถานะ{icon_part} {that_verb}{rate_prefix}\"{inner}\" {trigger_phrase} {target}{cond_str}",
-    "trigger_apply_state_tag": "มอบสถานะ{icon_part}{tag_str} {rate_prefix}\"{inner}\" {timing_str} {target}{cond_str}",
+    "trigger_apply_state_tag": "มอบสถานะ{icon_part}{tag_str} {that_verb}{rate_prefix}\"{inner}\" {timing_str} {target}{cond_str}",
     "trigger_inflict_state_plain": "ติดสถานะ{icon_part} {that_verb}{rate_prefix}\"{inner}\" {trigger_phrase} {target}{cond_str}",
     "trigger_inflict_state_tag": "ติดสถานะ{icon_part}{tag_str} {rate_prefix}\"{inner}\" {timing_str} {target}{cond_str}",
     "trigger_apply_named_state": "มอบสถานะ [{trait_name}]{icon_part} <มอบสถานะ {rate_prefix}\"{inner}\" {timing_str}> {target}{cond_str}",

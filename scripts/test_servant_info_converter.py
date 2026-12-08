@@ -2405,7 +2405,7 @@ class ServantInfoConverterTests(unittest.TestCase):
             "buffs": [{"id": 120, "type": "upDefence", "name": "DEF Up", "script": {"INDIVIDUALITIE": {"id": 3022, "name": "buffInvincible"}}}],
             "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 1000}],
         }
-        self.assertEqual(fmt_function(qsh_fn), "Increase DEF by 100% (3 turns) if [Invincible] for yourself")
+        self.assertEqual(fmt_function(qsh_fn), "Increase DEF by 100% (3 turns) while [Invincible] for yourself")
 
         # Target-trait filter: script INDIVIDUALITIE on a party target weaves into the target phrase
         evt_target_fn = {
@@ -2422,7 +2422,7 @@ class ServantInfoConverterTests(unittest.TestCase):
 
         # Same buff on self keeps the "if [Trait] for yourself" self-condition phrasing
         evt_self_fn = dict(evt_target_fn, funcTargetType="self")
-        self.assertEqual(fmt_function(evt_self_fn), "Increase DEF by 30% (3 turns) if [Evil] for yourself")
+        self.assertEqual(fmt_function(evt_self_fn), "Increase DEF by 30% (3 turns) while [Evil] for yourself")
 
         # Nemo/Noah ParamAddOpIndividualityAndCheck + INDIVIDUALITIE_OR
         nemo_crit = {

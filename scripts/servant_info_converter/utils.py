@@ -237,10 +237,8 @@ def is_demerit(fn, invert_perspective=False):
 
 
 def fmt_quest_field_prefix(fn) -> str:
-    """Return a leading Type-1 (No Effect) field-condition prefix for before_val locales (TH), else ''."""
+    """Return a leading Type-1 (No Effect) field-condition prefix for the active locale, else ''."""
     loc = get_active_locale()
-    if loc.target_order != "before_val":
-        return ""
     quest_fields = fn.get("funcquestTvals", [])
     if not quest_fields:
         return ""
@@ -254,19 +252,8 @@ def fmt_quest_field_prefix(fn) -> str:
 
 
 def fmt_quest_field_target(fn, target):
-    quest_fields = fn.get("funcquestTvals", [])
-    if not quest_fields:
-        return target
-    loc = get_active_locale()
-    if loc.target_order == "before_val":
-        return target
-    or_word = loc.phrase("conj_or")
-    labels = [f"[{fmt_trait_name(t)}]" for t in quest_fields]
-    if len(labels) > 2:
-        joined = ", ".join(labels[:-1]) + f" {or_word} {labels[-1]}"
-    else:
-        joined = f" {or_word} ".join(labels)
-    return loc.phrase("quest_field_target", joined=joined, target=target)
+    """Return target unchanged: quest-field handling now lives in fmt_quest_field_prefix for all locales."""
+    return target
 
 
 def insert_tval_into_target(target, tval_str):

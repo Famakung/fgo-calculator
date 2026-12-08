@@ -858,7 +858,10 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertTrue(out.endswith(" ขณะอยู่ในสนาม [ริมน้ำ] [Demerit]"), out)
             self.assertEqual(out.count("[Demerit]"), 2)
         with use_locale("en"):
-            self.assertEqual(_with_buff_cond_suffix("x [Demerit]", core, buff), "x [Demerit]")
+            self.assertEqual(
+                _with_buff_cond_suffix("x [Demerit]", core, buff),
+                "x while on a [Near Water] field [Demerit]",
+            )
 
     def test_np_gain_star_field_prefix_single(self):
         from scripts.servant_info_converter.np_formatter import fmt_np_function
@@ -874,7 +877,9 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertTrue(out.startswith("เฉพาะเมื่ออยู่ในสนาม [แสงแดด] "), out)
             self.assertEqual(out.count("เฉพาะเมื่ออยู่ในสนาม"), 1)
         with use_locale("en"):
-            self.assertNotIn("เฉพาะเมื่ออยู่ในสนาม", fmt_np_function(fn))
+            out = fmt_np_function(fn)
+            self.assertTrue(out.startswith("Only when on a [Sunlight] field, "), out)
+            self.assertEqual(out.count("Only when on a"), 1)
 
     def test_th_type1_front_field_prefix(self):
         from scripts.servant_info_converter.function_formatter import fmt_function
@@ -891,7 +896,9 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertTrue(th.startswith("เฉพาะเมื่ออยู่ในสนาม [แสงแดด] "), th)
             self.assertEqual(th.count("เฉพาะเมื่ออยู่ในสนาม"), 1)
         with use_locale("en"):
-            self.assertIn("only when on a [Sunlight] field for yourself", fmt_function(fn))
+            en = fmt_function(fn)
+            self.assertTrue(en.startswith("Only when on a [Sunlight] field, "), en)
+            self.assertEqual(en.count("Only when on a"), 1)
 
         np_sub = {
             "funcId": 1, "funcType": "subState", "funcTargetType": "enemy",
@@ -908,7 +915,10 @@ class ConverterLocaleTests(unittest.TestCase):
                 self.assertTrue(out.startswith("เฉพาะเมื่ออยู่ในสนาม [แสงแดด] "), out)
                 self.assertEqual(out.count("เฉพาะเมื่ออยู่ในสนาม"), 1)
         with use_locale("en"):
-            self.assertIn("only when on a [Sunlight] field", fmt_np_function(np_sub))
+            for np_fn in (np_sub, np_death):
+                out = fmt_np_function(np_fn)
+                self.assertTrue(out.startswith("Only when on a [Sunlight] field, "), out)
+                self.assertEqual(out.count("Only when on a"), 1)
 
     def test_th_type2_back_disable_suffix(self):
         from scripts.servant_info_converter.function_formatter import (
@@ -934,7 +944,11 @@ class ConverterLocaleTests(unittest.TestCase):
                 fmt_function(field_fn(2039, on_field=True)),
             )
         with use_locale("en"):
-            self.assertIn("only when on a [Darkness] field for yourself", fmt_function(field_fn(2884)))
+            self.assertIn("while on a [Darkness] field for yourself", fmt_function(field_fn(2884)))
+            self.assertIn(
+                "while on a [Near Water] field for yourself when you are on the field",
+                fmt_function(field_fn(2039, on_field=True)),
+            )
 
         animal = {
             "funcId": 1, "funcType": "addState", "funcTargetType": "self",
@@ -958,6 +972,10 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertTrue(fmt_function(animal).endswith("(3 เทิร์น) ขณะมี [สัตว์] อยู่ในสนาม"))
             self.assertTrue(fmt_function(invincible).endswith("(3 เทิร์น) ขณะมีสถานะ [อมตะ]"))
             self.assertTrue(fmt_function(robin).endswith(" ขณะไม่มีสถานะ [Robin Counter]"))
+        with use_locale("en"):
+            self.assertIn("while [Animal] is on field for yourself", fmt_function(animal))
+            self.assertIn("(3 turns) while [Invincible] for yourself", fmt_function(invincible))
+            self.assertIn("while not [Robin Counter] for yourself", fmt_function(robin))
 
         seal = {
             "funcId": 1, "funcType": "addState", "funcTargetType": "self",
@@ -980,6 +998,10 @@ class ConverterLocaleTests(unittest.TestCase):
             out = fmt_function(evil)
             self.assertIn("ของพันธมิตร [ชั่วร้าย] ทั้งหมด", out)
             self.assertNotIn("ขณะอยู่ในสนาม", out)
+        with use_locale("en"):
+            out = fmt_function(evil)
+            self.assertIn("for all [Evil] allies", out)
+            self.assertNotIn("while", out)
 
         # fieldIndividualityChangedFunction: no duplicate field suffix (3300200 shape)
         with use_locale("th"):
@@ -1246,8 +1268,12 @@ class EnBuiltQualityGateTests(unittest.TestCase):
             ),
             "missing_that_verb_bracket": re.compile(r'that "\['),
             "dup_field_en": re.compile(
-                r"(?:only when on a|when entering a) \[[^\]]+\] field.*only when on a"
+                r"(?:only when on a|when entering a|while on a) \[[^\]]+\] field.*(?:only when on a|while on a)"
+                r"|Only when on a \[[^\]]+\] field,.*Only when on a"
             ),
+            "type1_mid_field_en": re.compile(r"only when (?:not )?on a \[[^\]]+\] field"),
+            "type2_only_when_on_field_en": re.compile(r"only when \[[^\]]+\] is on field"),
+            "type2_if_self_back_en": re.compile(r" if (?:not )?\[[^\]]+\] for "),
             "awkward_for_trait_yourself": re.compile(r"for \[[^\]]+\] yourself"),
             "missing_by_rate": re.compile(r"Increase Death Success Rate (?:\{\{icon:[^}]+\}\} )?\d"),
             "dup_when_damaged": re.compile(r'when damaged by [^"]*when damaged'),

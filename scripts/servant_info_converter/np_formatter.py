@@ -7,7 +7,6 @@ from .effect_map import (
 from .utils import (
     CARD_NAMES,
     NP_GAIN_CARD_KEY,
-    INDIVIDUALITIE_IGNORE,
     oc_last,
     fmt_trait_name,
     fmt_condition,
@@ -73,13 +72,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
         tvals = fn.get("functvals", [])
         if tvals:
             t = apply_tvals_target(t, tvals, target_type=target_type)
-        np_buffs = fn.get("buffs", [])
         t = fmt_quest_field_target(fn, t)
-        quest_fields = fn.get("funcquestTvals", [])
-        if loc.target_order != "before_val" and not quest_fields and np_buffs:
-            indv = np_buffs[0].get("script", {}).get("INDIVIDUALITIE")
-            if indv and indv.get("id") not in INDIVIDUALITIE_IGNORE:
-                t = loc.phrase("only_when_field", traits=f"[{fmt_trait_name(indv)}]", target=t)
         return t
 
     target_of = _np_target("of")

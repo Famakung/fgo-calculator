@@ -1177,18 +1177,14 @@ def _resolve_buff_script_indv(buff, target, target_type, ctx) -> tuple[str, str]
 
 
 def _fmt_buff_script_indv(buff, target, target_type, ctx) -> str:
-    """Format buff.script INDIVIDUALITIE / INDIVIDUALITIE_OR conditions into target."""
+    """Weave non-self buff.script target filters into target (Type-2 conditions emit via suffix)."""
     kind, traits = _resolve_buff_script_indv(buff, target, target_type, ctx)
-    if not kind:
-        return target
     if kind == "target_filter":
         return insert_tval_into_target(target, traits)
-    if get_active_locale().target_order == "before_val":
-        return target
-    return get_active_locale().phrase(kind, traits=traits, target=target)
+    return target
 
 
-_TH_BUFF_COND_SUFFIX_KEYS = {
+_BUFF_COND_SUFFIX_KEYS = {
     "only_when_field": "buff_cond_field",
     "only_when_not_field": "buff_cond_not_field",
     "only_when_on_field": "buff_cond_on_field",
@@ -1198,17 +1194,17 @@ _TH_BUFF_COND_SUFFIX_KEYS = {
 
 
 def _fmt_buff_script_indv_suffix(buff, target_type, ctx, target="") -> str:
-    """Return a trailing Type-2 (Disabled-when-unmet) condition for before_val locales (TH), else ''."""
-    loc = get_active_locale()
-    if loc.target_order != "before_val" or not buff:
+    """Return a trailing Type-2 (Disabled-when-unmet) condition for the active locale, else ''."""
+    if not buff:
         return ""
+    loc = get_active_locale()
     kind, traits = _resolve_buff_script_indv(buff, target, target_type, ctx)
-    phrase_key = _TH_BUFF_COND_SUFFIX_KEYS.get(kind)
+    phrase_key = _BUFF_COND_SUFFIX_KEYS.get(kind)
     return loc.phrase(phrase_key, traits=traits) if phrase_key else ""
 
 
 def _with_buff_cond_suffix(res, core, buff):
-    """Append the Type-2 Disable suffix to a special-handler result when it applies (TH only)."""
+    """Append the Type-2 Disable suffix to a special-handler result when it applies."""
     if not isinstance(res, str) or not res:
         return res
     suffix = _fmt_buff_script_indv_suffix(buff, core.target_type, core.ctx, target=core.target)
