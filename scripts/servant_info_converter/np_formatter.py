@@ -335,7 +335,11 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 oc_tag=oc_tag,
             )
     if func_type == "forceInstantDeath":
-        trait_str = f" [{np_individuality_trait}]" if np_individuality_trait else ""
+        trait_str = (
+            loc.phrase("np_force_death_trait", trait=np_individuality_trait)
+            if np_individuality_trait
+            else ""
+        )
         ignore_guts = (
             f" {loc.scaling_note('note_ignore_guts')}"
             if any(

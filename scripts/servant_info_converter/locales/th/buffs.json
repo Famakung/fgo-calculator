@@ -12,7 +12,7 @@
     "upDamageIndividualityActiveonly": "เพิ่มความเสียหาย {val}",
     "regainNp": "เพิ่ม NP ทุกเทิร์น {val}",
     "downNpturnval": "มอบสถานะลดชาร์จ {target} {val} ทุกเทิร์น",
-    "upChagetd": "เพิ่มขั้น Overcharge {target} {val} ขั้นเมื่อใช้โฮกุ",
+    "upChagetd": "เพิ่มขั้น Overcharge {target} {val} ขั้น เมื่อใช้โฮกุ",
     "upDamagedropnp": "เพิ่มอัตราการได้รับ NP เมื่อได้รับความเสียหาย {val}",
     "upDropnp": "เพิ่มอัตราการได้รับ NP {val}",
     "downDropnp": "ลดอัตราการได้รับ NP {val}",
@@ -139,6 +139,7 @@
   },
   "buff_special_cases": {
     "downTolerance:3004": "เพิ่มอัตราสำเร็จบัฟเมื่อได้รับบัฟ {val}",
+    "upTolerance:3005": "ลดอัตราสำเร็จบัฟเมื่อได้รับบัฟ {val}",
     "avoidState:3004": "ติดสถานะยกเลิกบัฟ"
   },
   "jp_buff_names": {
