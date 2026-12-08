@@ -50,7 +50,7 @@
     "donotNobleCondMismatch": "",
     "donotReplace": "ห้ามสลับตัว",
     "donotSkill": "ผนึกสกิล",
-    "donotSkillSelect": "ผนึกสกิล {val}",
+    "donotSkillSelect": "ผนึกสกิล {val} {icon} {target}",
     "continueFunction": "",
     "upGrantstate": "เพิ่มอัตราสำเร็จดีบัฟ {val}",
     "downGrantstate": "ลดอัตราสำเร็จดีบัฟ {val}",

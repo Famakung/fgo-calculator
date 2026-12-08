@@ -34,6 +34,7 @@ from .utils import (
     insert_tval_into_target,
     fmt_trait_name,
     fmt_quest_field_target,
+    fmt_quest_field_prefix,
     fmt_val_range,
     fmt_condition,
     fmt_hp_cond,
@@ -1036,8 +1037,13 @@ def _is_internal_hide_miss(func_type, buff_type, sv0) -> bool:
     return False
 
 
-def _fmt_buff_script_indv(buff, target, target_type, ctx) -> str:
-    """Format buff.script INDIVIDUALITIE / INDIVIDUALITIE_OR conditions into target."""
+def _resolve_buff_script_indv(buff, target, target_type, ctx) -> tuple[str, str]:
+    """Resolve buff.script INDIVIDUALITIE / INDIVIDUALITIE_OR into (kind, traits).
+
+    kind is "" (no condition), "target_filter" (weave into the target phrase),
+    or one of only_when_field / only_when_not_field / only_when_on_field /
+    if_self_trait / if_self_not_trait.
+    """
     script = buff.get("script", {})
     buff_type_str = buff.get("type", "")
     if buff_type_str in (
@@ -1046,10 +1052,10 @@ def _fmt_buff_script_indv(buff, target, target_type, ctx) -> str:
         "tdTypeChangeBuster",
         "tdTypeChangeQuick",
     ):
-        return target
+        return ("", "")
 
     loc = get_active_locale()
-    is_self = target_type in ("self", "selfOnly") or target in (
+    is_self = target_type in ("self", "selfOnly", "commandTypeSelfTreasureDevice") or target in (
         "for yourself",
         "yourself",
         loc.target("self", "apply"),
@@ -1062,16 +1068,16 @@ def _fmt_buff_script_indv(buff, target, target_type, ctx) -> str:
         is_neg = bool(indv.get("negative"))
         if indv.get("id") in FIELD_TRAITS:
             key = "only_when_not_field" if is_neg else "only_when_field"
-            return loc.phrase(key, traits=f"[{label}]", target=target)
+            return (key, f"[{label}]")
         if is_self:
             key = "if_self_not_trait" if is_neg else "if_self_trait"
-            return loc.phrase(key, traits=f"[{label}]", target=target)
+            return (key, f"[{label}]")
         tval_str = f"[{loc.phrase('not_trait', name=label)}]" if is_neg else f"[{label}]"
-        return insert_tval_into_target(target, tval_str)
+        return ("target_filter", tval_str)
 
     indv_or = [t for t in script.get("INDIVIDUALITIE_OR", []) if t.get("id") not in INDIVIDUALITIE_IGNORE]
     if not indv_or:
-        return target
+        return ("", "")
 
     resolved_ids = []
     has_internal_field_check = False
@@ -1098,17 +1104,62 @@ def _fmt_buff_script_indv(buff, target, target_type, ctx) -> str:
 
     if _ANIMAL_TRAIT_IDS.issubset(set(resolved_ids)):
         animal_lbl = loc.phrase("trait_animal")
-        return loc.phrase("only_when_on_field", traits=f"[{animal_lbl}]", target=target)
+        return ("only_when_on_field", f"[{animal_lbl}]")
 
     labels = [f"[{TRAIT_ID_LABELS.get(tid, fmt_trait_name(tid))}]" for tid in resolved_ids]
     joined = _join_or(labels)
     if all(tid in FIELD_TRAITS for tid in resolved_ids):
-        return loc.phrase("only_when_field", traits=joined, target=target)
+        return ("only_when_field", joined)
     if has_internal_field_check:
-        return loc.phrase("only_when_on_field", traits=joined, target=target)
+        return ("only_when_on_field", joined)
     if is_self:
-        return loc.phrase("if_self_trait", traits=joined, target=target)
-    return insert_tval_into_target(target, joined)
+        return ("if_self_trait", joined)
+    return ("target_filter", joined)
+
+
+def _fmt_buff_script_indv(buff, target, target_type, ctx) -> str:
+    """Format buff.script INDIVIDUALITIE / INDIVIDUALITIE_OR conditions into target."""
+    kind, traits = _resolve_buff_script_indv(buff, target, target_type, ctx)
+    if not kind:
+        return target
+    if kind == "target_filter":
+        return insert_tval_into_target(target, traits)
+    if get_active_locale().target_order == "before_val":
+        return target
+    return get_active_locale().phrase(kind, traits=traits, target=target)
+
+
+_TH_BUFF_COND_SUFFIX_KEYS = {
+    "only_when_field": "buff_cond_field",
+    "only_when_not_field": "buff_cond_not_field",
+    "only_when_on_field": "buff_cond_on_field",
+    "if_self_trait": "buff_cond_self_trait",
+    "if_self_not_trait": "buff_cond_self_not_trait",
+}
+
+
+def _fmt_buff_script_indv_suffix(buff, target_type, ctx, target="") -> str:
+    """Return a trailing Type-2 (Disabled-when-unmet) condition for before_val locales (TH), else ''."""
+    loc = get_active_locale()
+    if loc.target_order != "before_val" or not buff:
+        return ""
+    if buff.get("type") == "fieldIndividualityChangedFunction":
+        return ""
+    kind, traits = _resolve_buff_script_indv(buff, target, target_type, ctx)
+    phrase_key = _TH_BUFF_COND_SUFFIX_KEYS.get(kind)
+    return loc.phrase(phrase_key, traits=traits) if phrase_key else ""
+
+
+def _with_buff_cond_suffix(res, core, buff):
+    """Append the Type-2 Disable suffix to a special-handler result when it applies (TH only)."""
+    if not isinstance(res, str) or not res:
+        return res
+    suffix = _fmt_buff_script_indv_suffix(buff, core.target_type, core.ctx, target=core.target)
+    if not suffix:
+        return res
+    if " [Demerit]" in res:
+        return res.replace(" [Demerit]", f"{suffix} [Demerit]", 1)
+    return f"{res}{suffix}"
 
 
 def _resolve_target_key(fn, sv0, buffs, target_type, ctx) -> str:
@@ -2505,6 +2556,8 @@ def _render_buff_template(
 
     icon_tok = _buff_icon_token(buff)
 
+    buff_cond_suffix = _fmt_buff_script_indv_suffix(buff, core.target_type, core.ctx, target=_target)
+
     if divisor == 0:
         _cond = core.oc_times_cond if core.oc_times_cond else core.cond_str
         res = loc.assemble_effect(
@@ -2513,7 +2566,7 @@ def _render_buff_template(
             target=_target,
             val=str(val0) if "{val}" in template else None,
             cond=_cond,
-            extra_after_cond=f"{core.oc_times_tag}{op_cond_str}{hp_cond}",
+            extra_after_cond=f"{core.oc_times_tag}{op_cond_str}{hp_cond}{buff_cond_suffix}",
             on_field=core.on_field_str,
             demerit=demerit_suffix,
             rate_prefix=rate_prefix,
@@ -2624,7 +2677,7 @@ def _render_buff_template(
         val=val_str,
         cond=guts_cond_str,
         extra_after_val=guts_activation,
-        extra_after_cond=f"{op_cond_str}{hp_cond}",
+        extra_after_cond=f"{op_cond_str}{hp_cond}{buff_cond_suffix}",
         on_field=core.on_field_str,
         demerit=demerit_suffix,
         rate_prefix=rate_prefix,
@@ -2710,31 +2763,31 @@ def _handle_buff_type(core):
         if handler == "tdTypeChange":
             return _handle_td_type_change(core, buff)
         if handler == "skillRankUp":
-            return _handle_skill_rank_up(core, buff)
+            return _with_buff_cond_suffix(_handle_skill_rank_up(core, buff), core, buff)
         if handler == "overwriteClassRelation":
-            return _handle_overwrite_class_relation(core, buff)
+            return _with_buff_cond_suffix(_handle_overwrite_class_relation(core, buff), core, buff)
         if handler == "multiattack":
-            return _handle_multiattack(core, buff)
+            return _with_buff_cond_suffix(_handle_multiattack(core, buff), core, buff)
         if handler == "overwriteSvtCardType":
             return _handle_overwrite_svt_card_type(core, buff)
         if handler == "buffConvert":
             return _handle_buff_convert(core, buff)
         if handler == "deadFunction":
-            return _handle_dead_function(core, buff)
+            return _with_buff_cond_suffix(_handle_dead_function(core, buff), core, buff)
         if handler == "functionedFunction":
-            return _handle_functioned_function(core, buff)
+            return _with_buff_cond_suffix(_handle_functioned_function(core, buff), core, buff)
         if handler == "multiGutsBeforeFunction":
-            return _handle_multi_guts_before(core, buff)
+            return _with_buff_cond_suffix(_handle_multi_guts_before(core, buff), core, buff)
         if handler == "treasureDevicePostAfterFunction":
-            return _handle_td_post_after(core, buff)
+            return _with_buff_cond_suffix(_handle_td_post_after(core, buff), core, buff)
         if handler == "battlePointTrigger":
             return _handle_battle_point_trigger(core, buff)
         if handler == "counterFunction":
-            return _handle_counter_function(core, buff)
+            return _with_buff_cond_suffix(_handle_counter_function(core, buff), core, buff)
         if handler == "reflectionFunction":
-            return _handle_reflection_function(core, buff)
+            return _with_buff_cond_suffix(_handle_reflection_function(core, buff), core, buff)
         if handler == "shortenSkillAfterUseSkill":
-            return _handle_shorten_skill_after_use(core, buff)
+            return _with_buff_cond_suffix(_handle_shorten_skill_after_use(core, buff), core, buff)
         prev_tmpl = template
         template, divisor, is_pct = _resolve_traits_from_config(
             core, buff, config, template, divisor, is_pct
@@ -3330,6 +3383,9 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
                     traits.append(f"[{label}]")
             joined = _join_or(traits)
             result = loc.phrase("if_cond", cond=joined, result=result)
+    qf_prefix = fmt_quest_field_prefix(fn)
+    if qf_prefix:
+        result = f"{qf_prefix}{result}"
     return result
 
 

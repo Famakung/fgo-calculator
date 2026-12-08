@@ -12,6 +12,7 @@ from .utils import (
     fmt_trait_name,
     fmt_condition,
     fmt_quest_field_target,
+    fmt_quest_field_prefix,
     is_demerit,
     apply_tvals_target,
     group_items_with_meta,
@@ -24,7 +25,7 @@ from .utils import (
 )
 from .context import FetchContext
 from .locale import get_active_locale
-from .function_formatter import fmt_function, _buff_icon_token
+from .function_formatter import fmt_function, _buff_icon_token, _fmt_buff_script_indv_suffix
 
 DAMAGE_FUNC_TYPES = {
     "damageNp",
@@ -57,8 +58,15 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
     target_type = fn.get("funcTargetType", "")
     svals = fn.get("svals", [])
     loc = get_active_locale()
+
+    def _with_qf(res):
+        if res is None:
+            return None
+        qf = fmt_quest_field_prefix(fn)
+        return f"{qf}{res}" if qf else res
+
     if func_type == "moveToLastSubmember":
-        return loc.phrase("retreat_submember")
+        return _with_qf(loc.phrase("retreat_submember"))
 
     def _np_target(role: str) -> str:
         t = loc.target(target_type, role=role)
@@ -68,7 +76,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
         np_buffs = fn.get("buffs", [])
         t = fmt_quest_field_target(fn, t)
         quest_fields = fn.get("funcquestTvals", [])
-        if not quest_fields and np_buffs:
+        if loc.target_order != "before_val" and not quest_fields and np_buffs:
             indv = np_buffs[0].get("script", {}).get("INDIVIDUALITIE")
             if indv and indv.get("id") not in INDIVIDUALITIE_IGNORE:
                 t = loc.phrase("only_when_field", traits=f"[{fmt_trait_name(indv)}]", target=t)
@@ -90,35 +98,35 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
         sv_oc5 = oc_last(fn, svals)
         val_oc1, val_oc5 = sv0.get("Value", 0) // 100, sv_oc5.get("Value", 0) // 100
         if val_oc1 != val_oc5:
-            return loc.phrase(
+            return _with_qf(loc.phrase(
                 "np_gain_np_oc",
                 val=f"{val_oc1}-{val_oc5}",
                 note=loc.scaling_note("note_oc"),
                 target=target_of,
                 demerit=" [Demerit]" if is_demerit(fn) else "",
-            )
+            ))
 
     if func_type == "gainHp":
         sv_oc5 = oc_last(fn, svals)
         val_oc1, val_oc5 = sv0.get("Value", 0), sv_oc5.get("Value", 0)
         if val_oc1 != val_oc5:
-            return loc.phrase(
+            return _with_qf(loc.phrase(
                 "np_restore_hp_oc",
                 val=f"{val_oc1}-{val_oc5}",
                 note=loc.scaling_note("note_oc"),
                 target=target_of,
-            )
+            ))
 
     if func_type == "instantDeath":
         sv_oc5 = oc_last(fn, svals)
         rate_oc1, rate_oc5 = sv0.get("Rate", 0) // 10, sv_oc5.get("Rate", 0) // 10
         if rate_oc1 != rate_oc5:
-            return loc.phrase(
+            return _with_qf(loc.phrase(
                 "np_instant_death_oc",
                 val=f"{rate_oc1}-{rate_oc5}",
                 note=loc.scaling_note("note_oc"),
                 target=target_inflict,
-            )
+            ))
     if func_type == "gainStar":
         sv_oc5 = oc_last(fn, svals)
         val_oc1, val_oc5 = sv0.get("Value", 0), sv_oc5.get("Value", 0)
@@ -133,14 +141,14 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
             v2 = sv0.get("Value2")
             slot_str = loc.phrase("for_skill_slot", n=v2) if v2 else ""
             demerit = " [Demerit]" if is_demerit(fn) else ""
-            return loc.phrase(
+            return _with_qf(loc.phrase(
                 "np_shorten_skill_oc",
                 val=f"{val_oc1}-{val_oc5}",
                 slot_str=slot_str,
                 note=loc.scaling_note("note_cd_oc"),
                 target=target_of,
                 demerit=demerit,
-            )
+            ))
     if func_type == "subState" and fn.get("traitVals"):
         v2_0 = sv0.get("Value2")
         v2_5 = sv_np5.get("Value2")
@@ -157,19 +165,19 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
             trait_labels.append(label)
         joined = ", ".join(trait_labels)
         if has_count:
-            return loc.phrase(
+            return _with_qf(loc.phrase(
                 "remove_state_counted",
                 count=count_str,
                 labels=joined,
                 cond_str="",
                 target=target_of,
-            )
-        return loc.phrase(
+            ))
+        return _with_qf(loc.phrase(
             "np_remove_state",
             count_prefix="",
             labels=joined,
             target=target_of,
-        )
+        ))
     if func_type in DAMAGE_FUNC_TYPES:
         val_np1, val_np5 = sv0.get("Value", 0) // 10, sv_np5.get("Value", 0) // 10
         if val_np1 == 0 and val_np5 == 0:
@@ -178,13 +186,13 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
             oc_val2 = sv_oc2.get("Value", 0) // 10
             oc_val5 = sv_oc5.get("Value", 0) // 10
             if oc_val5 > 0:
-                return loc.phrase(
+                return _with_qf(loc.phrase(
                     "np_additional_dmg",
                     damage_word=damage_word,
                     val=f"{oc_val2}-{oc_val5}",
                     note=loc.scaling_note("note_oc"),
                     dmg_target=dmg_target,
-                )
+                ))
         val_str = f"{val_np1}-{val_np5}" if val_np1 != val_np5 else str(val_np1)
         template = NP_TYPE_MAP.get(func_type)
         if func_type == "damageNpIndividualSum":
@@ -321,7 +329,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                     else ""
                 )
                 trait_icon = _trait_icon_part(trait_id)
-            return template.format(
+            return _with_qf(template.format(
                 damage_word=damage_word,
                 val_str=val_str,
                 dmg_target=dmg_target,
@@ -333,7 +341,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 bp_max_str=bp_max_str,
                 max_count=sv0.get("ParamAddMaxCount", 1),
                 oc_tag=oc_tag,
-            )
+            ))
     if func_type == "forceInstantDeath":
         trait_str = (
             loc.phrase("np_force_death_trait", trait=np_individuality_trait)
@@ -353,13 +361,13 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
             if prefix and bare_target.startswith(prefix):
                 bare_target = bare_target[len(prefix) :]
                 break
-        return loc.phrase(
+        return _with_qf(loc.phrase(
             "np_force_death",
             ignore_guts=ignore_guts,
             trait_str=trait_str,
             bare_target=bare_target,
             demerit=" [Demerit]" if is_demerit(fn) else "",
-        )
+        ))
     buffs = fn.get("buffs", [])
     if buffs and buffs[0].get("type") == "addIndividuality":
         sv0 = svals[0] if svals else {}
@@ -370,12 +378,20 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
         tok = _buff_icon_token(buffs[0])
         icon_part = f" {tok}" if tok else ""
         cond = fmt_condition(sv0.get("Turn", -1), sv0.get("Count", -1))
-        return loc.phrase(
-            "np_apply_trait",
-            trait=trait_name,
-            icon_part=icon_part,
-            cond_part=" " + cond if cond else "",
-            target=target_apply,
+        buff_cond_suffix = (
+            _fmt_buff_script_indv_suffix(buffs[0], target_type, ctx, target=target_apply)
+            if not fn.get("funcquestTvals")
+            else ""
+        )
+        return _with_qf(
+            loc.phrase(
+                "np_apply_trait",
+                trait=trait_name,
+                icon_part=icon_part,
+                cond_part=" " + cond if cond else "",
+                target=target_apply,
+            )
+            + buff_cond_suffix
         )
     if svals:
         sv_oc5 = oc_last(fn, svals)
