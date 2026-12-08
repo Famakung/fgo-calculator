@@ -1,8 +1,16 @@
-import { formatNumber, formatServantNo } from "./formatters.js";
+import {
+  formatNumber,
+  formatServantNo,
+  formatStageFieldSummary,
+  getFormDisplayLabel,
+  localizeInlineAscensionTags,
+  parseSkillOptions,
+} from "./formatters.js";
 import { resolveAscensionName, resolveServantName, t } from "../i18n.js";
 
 const ICON_TOKEN = /\{\{icon:[A-Za-z0-9_-]+\}\}/g;
 const RANKUP_MARK = /\[▲[12]\]/g;
+const MARKDOWN_FORM_LABEL_OPTS = { bracketFormNumber: false, inferMetaFormLabel: false };
 
 // Render one effect line as plain text: drop buff-icon tokens and Rank Up markers, keep <...> notes and [Demerit].
 export function cleanMarkdownLine(text) {
@@ -73,6 +81,45 @@ function pushCleaned(target, values) {
   });
 }
 
+function pushOptionableEffects(target, rawEffects) {
+  if (!Array.isArray(rawEffects) || rawEffects.length === 0) return;
+  const optInfo = parseSkillOptions(rawEffects);
+  if (!optInfo.hasOptions) {
+    pushCleaned(target, rawEffects);
+    return;
+  }
+
+  if (optInfo.kind === "select") {
+    const labels = optInfo.options.map((opt) => `[${opt.label}]`).join(" / ");
+    target.push(t("servantInfo.markdown.selectOptions", { count: optInfo.options.length, labels }));
+    pushCleaned(target, optInfo.sharedEffects);
+    optInfo.options.forEach((opt) => {
+      if (!opt.ownEffects || opt.ownEffects.length === 0) return;
+      const nested = parseSkillOptions(opt.ownEffects);
+      if (nested.hasOptions) {
+        target.push(`[${opt.label}]`);
+        pushOptionableEffects(target, opt.ownEffects);
+      } else {
+        opt.ownEffects.forEach((eff) => {
+          const cleaned = cleanMarkdownLine(eff);
+          if (cleaned) target.push(`[${opt.label}] ${cleaned}`);
+        });
+      }
+    });
+    return;
+  }
+
+  pushCleaned(target, optInfo.sharedEffects);
+  optInfo.options.forEach((opt) => {
+    if (optInfo.kind === "weight") {
+      target.push(t("servantInfo.markdown.chanceOption", { pct: opt.rawMatch }));
+    } else {
+      target.push(`[${opt.label}]`);
+    }
+    pushOptionableEffects(target, opt.ownEffects);
+  });
+}
+
 function parseProfileBlock(blocks, prefix) {
   if (!Array.isArray(blocks)) return "";
   const re = new RegExp(`^${prefix}\\s*:\\s*(.+)$`, "i");
@@ -115,7 +162,7 @@ function resolveFormList(svt, displayName) {
   const defaultSubAttr = parseProfileBlock(profile.attributeBlocks, "Sub-Attribute");
   const defaultGender = parseProfileBlock(profile.genderBlocks, "Gender");
 
-  const read = (profileForm, configForm, idx = 0) => {
+  const read = (profileForm, configForm, idx = 0, singleProfile = false) => {
     const first = (...values) => values.find((v) => v !== undefined && v !== null && v !== "");
     const rarity = first(
       configForm && configForm.rarity,
@@ -132,17 +179,29 @@ function resolveFormList(svt, displayName) {
         resolvedSvtName,
         profile.name,
       ) || "";
+    const rawAlignment = first(profileForm && profileForm.alignment, defaultAlignment);
+    const rawSubAttr = first(profileForm && profileForm.subAttr, configForm && configForm.attribute, defaultSubAttr);
+    const rawGender = first(profileForm && profileForm.gender, defaultGender);
+    let alignment = rawAlignment;
+    let subAttr = rawSubAttr;
+    let gender = rawGender;
+    if (singleProfile) {
+      const stageAlign = formatStageFieldSummary(profile.alignmentBlocks, defaultAlignment);
+      const stageSubAttr = formatStageFieldSummary(profile.attributeBlocks, defaultSubAttr);
+      const stageGender = formatStageFieldSummary(profile.genderBlocks, defaultGender);
+      alignment = stageAlign || localizeInlineAscensionTags(rawAlignment);
+      subAttr = stageSubAttr || localizeInlineAscensionTags(rawSubAttr);
+      gender = stageGender || localizeInlineAscensionTags(rawGender);
+    }
     return {
       label: first(configForm && (configForm.label || configForm.name), profileForm && profileForm.label) || "",
       key: (configForm && configForm.key) || "",
       nameLine: joinNames([nameBase, ...stageNamesFor(svt, idx)]),
       className: first(profileForm && profileForm.className, configForm && configForm.className, svt.className) || "",
       rarityStr: first(profileForm && profileForm.rarityStr, profile.rarityStr, `${rarity || 0}★`),
-      alignment: first(profileForm && profileForm.alignment, defaultAlignment) || t("term.gender.unknown"),
-      subAttr:
-        first(profileForm && profileForm.subAttr, configForm && configForm.attribute, defaultSubAttr) ||
-        t("term.gender.unknown"),
-      gender: first(profileForm && profileForm.gender, defaultGender) || t("term.gender.unknown"),
+      alignment: alignment || t("term.gender.unknown"),
+      subAttr: subAttr || t("term.gender.unknown"),
+      gender: gender || t("term.gender.unknown"),
       hpBase: first(configForm && configForm.hpBase, profileForm && profileForm.hpBase, svt.hpBase),
       hpMax: first(configForm && configForm.hpMax, profileForm && profileForm.hpMax, svt.hpMax),
       atkBase: first(configForm && configForm.atkBase, profileForm && profileForm.atkBase, svt.atkBase),
@@ -170,12 +229,14 @@ function resolveFormList(svt, displayName) {
   if (profileForms.length > 1) {
     return { multi: true, forms: profileForms.map((profileForm, idx) => read(profileForm, null, idx)) };
   }
-  return { multi: false, forms: [read(profileForms[0] || null, null, 0)] };
+  return { multi: false, forms: [read(profileForms[0] || null, null, 0, true)] };
 }
 
 function profileLines(svt, form, multi) {
   const lines = [];
-  if (multi && form.label) lines.push(t("servantInfo.markdown.formPrefix", { label: form.label }));
+  if (multi && form.label) {
+    lines.push(t("servantInfo.markdown.formPrefix", { label: getFormDisplayLabel(form, MARKDOWN_FORM_LABEL_OPTS) }));
+  }
   lines.push(form.nameLine || "");
   lines.push(formatServantNo(svt.collectionNo, svt.id));
   lines.push(t("servantInfo.markdown.classLine", { className: form.className || "" }).trimEnd());
@@ -217,7 +278,7 @@ function skillLines(slotNum, variant, entry, subLabel) {
   const lines = [title];
   const cooldown = cleanMarkdownLine((entry && entry.cooldown) || variant.cooldown || "");
   if (cooldown) lines.push(cooldown);
-  pushCleaned(lines, effectsOf(entry, variant));
+  pushOptionableEffects(lines, effectsOf(entry, variant));
   return lines;
 }
 
@@ -227,7 +288,9 @@ function skillSections(slot, ctx) {
   const slotNum = slot.slotNum || 0;
   const forms = variant.forms;
   if (!ctx.multiProfile && Array.isArray(forms) && forms.length > 1) {
-    return forms.map((form) => skillLines(slotNum, variant, form, form.label || ""));
+    return forms.map((form) =>
+      skillLines(slotNum, variant, form, form.label ? getFormDisplayLabel(form, MARKDOWN_FORM_LABEL_OPTS) : ""),
+    );
   }
   const entry = formEntryFor(variant, ctx.formLabel, ctx.formKey, ctx.formIdx);
   return [skillLines(slotNum, variant, entry, "")];
@@ -239,7 +302,7 @@ function npLines(variant, entry, subLabel) {
   if (subLabel) title += ` [${subLabel}]`;
   const lines = [title];
   pushCleaned(lines, metaOf(entry, variant));
-  pushCleaned(lines, effectsOf(entry, variant));
+  pushOptionableEffects(lines, effectsOf(entry, variant));
   return lines;
 }
 
@@ -248,7 +311,9 @@ function npSections(slot, ctx) {
   if (!variant) return [];
   const forms = variant.forms;
   if (!ctx.multiProfile && Array.isArray(forms) && forms.length > 1) {
-    return forms.map((form) => npLines(variant, form, form.label || ""));
+    return forms.map((form) =>
+      npLines(variant, form, form.label ? getFormDisplayLabel(form, MARKDOWN_FORM_LABEL_OPTS) : ""),
+    );
   }
   const entry = formEntryFor(variant, ctx.formLabel, ctx.formKey, ctx.formIdx);
   return [npLines(variant, entry, "")];

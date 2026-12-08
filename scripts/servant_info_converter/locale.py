@@ -19,6 +19,50 @@ def _collapse_spaces(text: str) -> str:
     return text.strip()
 
 
+def _is_thai_char(ch: str) -> bool:
+    return "\u0E00" <= ch <= "\u0E7F"
+
+
+def _protected_token_end(text: str, start: int) -> int:
+    """Return the index just past a {{icon:...}} or {placeholder} token at start, else -1."""
+    if text.startswith("{{", start):
+        end = text.find("}}", start + 2)
+        return end + 2 if end != -1 and end > start + 2 else -1
+    if text[start] == "{":
+        j = start + 1
+        if j < len(text) and text[j].isascii() and (text[j].isalpha() or text[j] == "_"):
+            k = j + 1
+            while k < len(text) and text[k].isascii() and (text[k].isalnum() or text[k] == "_"):
+                k += 1
+            if k < len(text) and text[k] == "}":
+                return k + 1
+    return -1
+
+
+def normalize_thai_latin_spacing(text: str) -> str:
+    """Insert one space at Thai<->ASCII-letter boundaries, leaving {{icon:...}} and {placeholders} intact."""
+    if not text:
+        return text
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        end = _protected_token_end(text, i)
+        if end != -1:
+            out.append(text[i:end])
+            i = end
+            continue
+        ch = text[i]
+        prev = out[-1][-1] if out else ""
+        if (_is_thai_char(prev) and ch.isascii() and ch.isalpha()) or (
+            prev.isascii() and prev.isalpha() and _is_thai_char(ch)
+        ):
+            out.append(" ")
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def insert_icon_in_template(template: str, icon: str) -> str:
     """Insert an icon token into a template at {icon}, before {target}/{val}/<explain>, without regex."""
     if not icon:
@@ -117,7 +161,27 @@ class ConverterLocale:
         # Preserve unprovided template slots like {val}/{target}/{icon} for assemble_effect().
         for k, v in kwargs.items():
             tmpl = tmpl.replace(f"{{{k}}}", str(v))
+        if self.target_order == "before_val":
+            return normalize_thai_latin_spacing(tmpl)
         return tmpl
+
+    def join_inline_clauses(self, parts) -> str:
+        items = [str(p) for p in (parts or []) if p]
+        if not items:
+            return ""
+        if len(items) == 1:
+            return items[0]
+        sep = self.phrase("inline_clause_sep")
+        if sep.endswith(" "):
+            return sep.join(items)
+        out = items[0]
+        for item in items[1:]:
+            first = item[0]
+            if first in ("[", "(", '"') or (first.isascii() and first.isalnum()):
+                out = f"{out}{sep} {item}"
+            else:
+                out = f"{out}{sep}{item}"
+        return out
 
     def scaling_note(self, key: str, **kwargs) -> str:
         text = self.phrase(key, **kwargs)
@@ -198,6 +262,8 @@ class ConverterLocale:
             if val is not None:
                 rendered = rendered.replace("{val}", val_str)
             res = f"{rate_prefix}{rendered}{extra_after_val}{cond}{extra_after_cond}{on_field}{demerit}"
+            if self.target_order == "before_val":
+                res = normalize_thai_latin_spacing(res)
             return _collapse_spaces(res)
 
         if self.target_order == "before_val":
@@ -215,11 +281,15 @@ class ConverterLocale:
             else:
                 body = f"{tmpl} {target}" if target else tmpl
             res = f"{rate_prefix}{body}{extra_after_val}{cond}{extra_after_cond}{on_field}{demerit}"
+            if self.target_order == "before_val":
+                res = normalize_thai_latin_spacing(res)
             return _collapse_spaces(res)
 
         rendered = tmpl.replace("{val}", val_str) if val is not None else tmpl
         target_part = f" {target}" if target else ""
         res = f"{rate_prefix}{rendered}{extra_after_val}{cond}{extra_after_cond}{target_part}{on_field}{demerit}"
+        if self.target_order == "before_val":
+            res = normalize_thai_latin_spacing(res)
         return _collapse_spaces(res)
 
 

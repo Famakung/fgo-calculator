@@ -16,8 +16,9 @@ export function translateOptionLabel(rawLabel) {
   return resolveOptionLabel(rawLabel);
 }
 
-export function getFormDisplayLabel(form) {
+export function getFormDisplayLabel(form, options = {}) {
   if (!form) return "";
+  const { bracketFormNumber = true, inferMetaFormLabel = true } = options;
   let lbl = (form.label || form.name || "").trim();
   if (hasOptionLabel(lbl)) return resolveOptionLabel(lbl);
   let stripped = lbl.replace(/^\[+|\]+$/g, "").trim();
@@ -27,9 +28,12 @@ export function getFormDisplayLabel(form) {
   if (/^If\s+/i.test(lbl)) lbl = lbl.replace(/^If\s+/i, "").trim();
   if (hasOptionLabel(lbl)) return resolveOptionLabel(lbl);
 
-  const formNumMatch = lbl.match(/^Form\s+(\d+)$/i);
+  const finalLabel = stripped || lbl;
+  const cleaned = /^If\s+/i.test(finalLabel) ? finalLabel.replace(/^If\s+/i, "").trim() : finalLabel;
+
+  const formNumMatch = cleaned.match(/^Form\s+(\d+)$/i);
   if (formNumMatch) {
-    if (form.metaLines && form.metaLines.length > 0) {
+    if (inferMetaFormLabel && form.metaLines && form.metaLines.length > 0) {
       let card = "";
       let type = "";
       if (form.metaLines.some((m) => /^Arts\b/i.test(m))) card = t("term.card.arts");
@@ -45,15 +49,28 @@ export function getFormDisplayLabel(form) {
       if (card) return card;
       if (type) return type;
     }
-    return t("servantInfo.modal.formBracketN", { n: formNumMatch[1] });
+    return bracketFormNumber
+      ? t("servantInfo.modal.formBracketN", { n: formNumMatch[1] })
+      : t("servantInfo.modal.formN", { n: formNumMatch[1] });
   }
 
-  const finalLabel = stripped || lbl;
-  const cleaned = /^If\s+/i.test(finalLabel) ? finalLabel.replace(/^If\s+/i, "").trim() : finalLabel;
+  if (/^AOE$/i.test(cleaned)) return t("term.npTarget.aoe");
+  if (/^Single-Target$/i.test(cleaned)) return t("term.npTarget.st");
+  if (/^Special$/i.test(cleaned)) return t("term.npTarget.special");
+  if (/^Support$/i.test(cleaned)) return t("term.npTarget.support");
   return translateAscensionStageLabel(cleaned);
 }
 
-export function parseBlockHeaderOptions(rawEffects, headerRegex, formatLabel) {
+const NON_OPTION_TAG_PREFIXES = [
+  "usable only when",
+  "cannot use at the start",
+  "cannot be used at the start",
+  "unknown ",
+  "ใช้ได้เฉพาะเมื่อ",
+  "ไม่สามารถใช้ตอนเริ่มการต่อสู้ได้",
+];
+
+export function parseBlockHeaderOptions(rawEffects, headerRegex, formatLabel, kind = "block") {
   const options = [];
   const sharedEffects = [];
   let currentOpt = null;
@@ -66,27 +83,33 @@ export function parseBlockHeaderOptions(rawEffects, headerRegex, formatLabel) {
         idx: options.length,
         raw: label,
         label,
+        rawMatch: m[1],
         effects: [...sharedEffects],
+        ownEffects: [],
       };
       options.push(currentOpt);
     } else if (currentOpt) {
       currentOpt.effects.push(line);
+      currentOpt.ownEffects.push(line);
     } else {
       sharedEffects.push(line);
     }
   });
 
   if (options.length < 2) return null;
-  return { hasOptions: true, options };
+  return { hasOptions: true, kind, sharedEffects, options };
 }
 
 export function parseSkillOptions(rawEffects) {
   if (!rawEffects || !Array.isArray(rawEffects)) {
-    return { hasOptions: false, options: [] };
+    return { hasOptions: false, kind: null, sharedEffects: [], options: [] };
   }
 
-  const cycleResult = parseBlockHeaderOptions(rawEffects, /^\[(\d+(?:st|nd|rd|th)\s+Time)\]$/i, (v) =>
-    resolveOptionLabel(v),
+  const cycleResult = parseBlockHeaderOptions(
+    rawEffects,
+    /^\[(\d+(?:st|nd|rd|th)\s+Time)\]$/i,
+    (v) => resolveOptionLabel(v),
+    "cycle",
   );
   if (cycleResult) {
     const first = cycleResult.options[0];
@@ -95,7 +118,12 @@ export function parseSkillOptions(rawEffects) {
     return cycleResult;
   }
 
-  const weightResult = parseBlockHeaderOptions(rawEffects, /^\[(\d+(?:\.\d+)?)%\s*Chance\]$/i, (v) => `${v}%`);
+  const weightResult = parseBlockHeaderOptions(
+    rawEffects,
+    /^\[(\d+(?:\.\d+)?)%\s*Chance\]$/i,
+    (v) => `${v}%`,
+    "weight",
+  );
   if (weightResult) return weightResult;
 
   let headerOptions = [];
@@ -103,7 +131,7 @@ export function parseSkillOptions(rawEffects) {
   const cleanLines = [];
 
   rawEffects.forEach((line) => {
-    const headerMatch = line.match(/^Select\s+\d+\s+Options(?:\s*\((.+?)\))?/i);
+    const headerMatch = line.match(/^Select\s+\d+\s+Options(?:\s*\((.+)\))?/i);
     if (headerMatch) {
       hasSelectHeader = true;
       if (headerMatch[1]) {
@@ -126,8 +154,7 @@ export function parseSkillOptions(rawEffects) {
       if (
         isAllowedOptionTag &&
         lowerTag !== "demerit" &&
-        !lowerTag.startsWith("usable only when") &&
-        !lowerTag.startsWith("unknown ") &&
+        !NON_OPTION_TAG_PREFIXES.some((prefix) => lowerTag.startsWith(prefix)) &&
         !tagsFound.includes(tag)
       ) {
         tagsFound.push(tag);
@@ -136,7 +163,7 @@ export function parseSkillOptions(rawEffects) {
   });
 
   if (!hasSelectHeader && tagsFound.length === 0 && !cleanLines.some((t) => /^Option\s+\d+/i.test(t))) {
-    return { hasOptions: false, options: [] };
+    return { hasOptions: false, kind: null, sharedEffects: [], options: [] };
   }
 
   let optionRaws = [];
@@ -153,7 +180,7 @@ export function parseSkillOptions(rawEffects) {
   }
 
   if (optionRaws.length < 2) {
-    return { hasOptions: false, options: [] };
+    return { hasOptions: false, kind: null, sharedEffects: [], options: [] };
   }
 
   const options = optionRaws.map((raw, idx) => {
@@ -168,9 +195,11 @@ export function parseSkillOptions(rawEffects) {
       raw,
       label,
       effects: [],
+      ownEffects: [],
     };
   });
 
+  const sharedEffects = [];
   cleanLines.forEach((line) => {
     let matchedOptIdx = -1;
     let strippedLine = line;
@@ -192,12 +221,150 @@ export function parseSkillOptions(rawEffects) {
 
     if (matchedOptIdx >= 0) {
       options[matchedOptIdx].effects.push(strippedLine);
+      options[matchedOptIdx].ownEffects.push(strippedLine);
     } else {
+      sharedEffects.push(line);
       options.forEach((opt) => opt.effects.push(line));
     }
   });
 
-  return { hasOptions: true, options };
+  return { hasOptions: true, kind: "select", sharedEffects, options };
+}
+
+export function hasBracketedStageBlocks(blocks) {
+  return Array.isArray(blocks) && blocks.some((line) => /^\[.+\]$/.test(String(line || "").trim()));
+}
+
+export function parseProfileBlocksByStage(blocks, fallbackValue) {
+  const byStage = { 1: fallbackValue, 2: fallbackValue, 3: fallbackValue };
+  if (!Array.isArray(blocks) || blocks.length === 0) return byStage;
+  let currentStages = null;
+  for (const rawItem of blocks) {
+    const item = String(rawItem || "").trim();
+    if (!item) continue;
+    const tagMatch = item.match(/^\[(.+)\]$/);
+    if (tagMatch) {
+      const hdr = tagMatch[1].toLowerCase();
+      const stages = [];
+      if (/\b1st\b/.test(hdr)) stages.push("1");
+      if (/\b2nd\b/.test(hdr)) stages.push("2");
+      if (/\b3rd\b/.test(hdr)) stages.push("3");
+      currentStages = stages.length > 0 ? stages : null;
+      continue;
+    }
+    const val = item.replace(/^(?:Alignment|Sub-Attribute|Gender)\s*:\s*/i, "").trim();
+    if (!val) continue;
+    const targets = currentStages || ["1", "2", "3"];
+    targets.forEach((s) => {
+      byStage[s] = val;
+    });
+  }
+  return byStage;
+}
+
+export function groupProfileStages(keyForStage) {
+  const t1 = keyForStage("1");
+  const t2 = keyForStage("2");
+  const t3 = keyForStage("3");
+  if (t1 === t2 && t2 === t3) return null;
+  if (t1 === t2) {
+    return [
+      { label: "1st&2nd Ascension", stage: "1" },
+      { label: "3rd Ascension", stage: "3" },
+    ];
+  }
+  if (t1 === t3) {
+    return [
+      { label: "1st&3rd Ascension", stage: "1" },
+      { label: "2nd Ascension", stage: "2" },
+    ];
+  }
+  if (t2 === t3) {
+    return [
+      { label: "1st Ascension", stage: "1" },
+      { label: "2nd&3rd Ascension", stage: "2" },
+    ];
+  }
+  return [
+    { label: "1st Ascension", stage: "1" },
+    { label: "2nd Ascension", stage: "2" },
+    { label: "3rd Ascension", stage: "3" },
+  ];
+}
+
+export function normalizeProfileForms(svt, profile) {
+  if (profile && Array.isArray(profile.forms) && profile.forms.length > 0) {
+    const normalized = profile.forms.map((f, i) => ({
+      index: i,
+      globalFormIndex: f.globalFormIndex !== undefined ? f.globalFormIndex : i,
+      label: f.label || "",
+      className: f.className || svt.className || "",
+      alignment: f.alignment || "Unknown",
+      subAttr: f.subAttr || "Unknown",
+      gender: f.gender || "Unknown",
+      rarity: f.rarity !== undefined ? f.rarity : svt.rarity || 0,
+      hpBase: f.hpBase !== undefined ? f.hpBase : svt.hpBase || "",
+      hpMax: f.hpMax !== undefined ? f.hpMax : svt.hpMax || "",
+      atkBase: f.atkBase !== undefined ? f.atkBase : svt.atkBase || "",
+      atkMax: f.atkMax !== undefined ? f.atkMax : svt.atkMax || "",
+      cardDeck: f.cardDeck || "",
+      hits: Array.isArray(f.hits) ? f.hits : [],
+    }));
+    const hasBracketedBlock =
+      normalized.length === 1 &&
+      [profile.attributeBlocks, profile.alignmentBlocks, profile.genderBlocks].some(hasBracketedStageBlocks);
+    if (hasBracketedBlock) {
+      const base = normalized[0];
+      const alignByStage = parseProfileBlocksByStage(profile.alignmentBlocks, base.alignment);
+      const attrByStage = parseProfileBlocksByStage(profile.attributeBlocks, base.subAttr);
+      const genderByStage = parseProfileBlocksByStage(profile.genderBlocks, base.gender);
+      const groups = groupProfileStages((s) => `${alignByStage[s]}\0${attrByStage[s]}\0${genderByStage[s]}`);
+      if (groups) {
+        return groups.map((g, i) => ({
+          ...base,
+          index: i,
+          label: g.label,
+          alignment: alignByStage[g.stage],
+          subAttr: attrByStage[g.stage],
+          gender: genderByStage[g.stage],
+        }));
+      }
+    }
+    return normalized;
+  }
+  return [
+    {
+      index: 0,
+      globalFormIndex: 0,
+      label: "",
+      className: svt.className || "",
+      alignment: "Unknown",
+      subAttr: "Unknown",
+      gender: "Unknown",
+      rarity: svt.rarity || 0,
+      hpBase: svt.hpBase || "",
+      hpMax: svt.hpMax || "",
+      atkBase: svt.atkBase || "",
+      atkMax: svt.atkMax || "",
+      cardDeck: "",
+      hits: [],
+    },
+  ];
+}
+
+export function formatStageFieldSummary(blocks, fallbackValue) {
+  if (!hasBracketedStageBlocks(blocks)) return null;
+  const byStage = parseProfileBlocksByStage(blocks, fallbackValue);
+  const groups = groupProfileStages((s) => byStage[s]);
+  if (!groups) return byStage["1"] || fallbackValue || "";
+  return groups.map((g) => `${byStage[g.stage]} (${translateAscensionStageLabel(g.label)})`).join(", ");
+}
+
+const INLINE_ASCENSION_TAG_RE = /\s*\(((?:1st&2nd|1st&3rd|2nd&3rd|1st|2nd|3rd|Final) Ascension)\)/g;
+
+export function localizeInlineAscensionTags(value) {
+  if (!value) return value;
+  return String(value).replace(INLINE_ASCENSION_TAG_RE, (_, stage) => ` (${translateAscensionStageLabel(stage)})`);
 }
 
 export const EMPTY_EFFECTS_FALLBACK = {

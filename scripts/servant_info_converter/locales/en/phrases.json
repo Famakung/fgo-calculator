@@ -1,6 +1,7 @@
 {
   "oxford_comma": true,
   "phrases": {
+    "inline_clause_sep": " & ",
     "stage_fallback": "Stage {k}",
     "equip_line": "Only when equipped on {servant_name} ({class_name})",
     "time_singular": "{n} time",

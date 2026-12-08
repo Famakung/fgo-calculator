@@ -205,18 +205,39 @@ def _get_trigger_prefix(sv0, ctx=None) -> str:
     return ""
 
 
+_ROMAN_NUMERAL_STEMS = ("III", "II", "IV", "VII", "VI", "V", "I")
+
+
+def _roman_side_suffix(word):
+    """Join a trailing class letter to a Roman numeral word (IIIL -> III/L)."""
+    if len(word) < 2 or word[-1] not in "LR":
+        return word
+    if word[:-1] in _ROMAN_NUMERAL_STEMS:
+        return f"{word[:-1]}/{word[-1]}"
+    return word
+
+
 def _camel_to_title(s):
-    """Convert camelCase string to Title Case words."""
+    """Convert camelCase to Title Case words, preserving Roman numerals (e.g. III/L, II, IV)."""
+    text = str(s or "")
     words, word = [], ""
-    for ch in s:
-        if ch.isupper() and word:
-            words.append(word)
-            word = ch
-        else:
-            word += ch
+    for i, ch in enumerate(text):
+        if word:
+            prev = word[-1]
+            nxt = text[i + 1] if i + 1 < len(text) else ""
+            if (prev.islower() or prev.isdigit()) and ch.isupper():
+                words.append(word)
+                word = ch
+                continue
+            if prev.isupper() and ch.isupper() and nxt.islower():
+                words.append(word)
+                word = ch
+                continue
+        word += ch
     if word:
         words.append(word)
-    return " ".join(w.capitalize() for w in words)
+    out = [_roman_side_suffix(w) for w in words]
+    return " ".join(w if w.isupper() else w.capitalize() for w in out)
 
 
 def _fmt_state_flags_note(sv0: dict, buff: dict, sibling_fns=None) -> str:
@@ -450,7 +471,7 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
             if other_traits:
                 return loc.phrase("trig_th_damaged_while", traits=_join_or(other_traits))
             return action
-        if btype in ("gutsFunction", "entryFunction", "continueFunction", "treasureDeviceAfterFunction", "treasureDeviceBeforeFunction"):
+        if btype in ("gutsFunction", "entryFunction", "continueFunction", "treasureDeviceAfterFunction", "treasureDeviceBeforeFunction", "deadattackFunction"):
             return action
         if btype == "npattackPrevBuff":
             return loc.phrase("trig_th_np_before")
@@ -498,6 +519,8 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
     if btype == "damageFunction":
         return f"when {trait_str}{action}"
     if btype == "gutsFunction":
+        return f"when {trait_str}{action}"
+    if btype == "deadattackFunction":
         return f"when {trait_str}{action}"
     return f"when {trait_str}{prefix}{action}{timing_str}"
 
@@ -720,7 +743,7 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                 trait_name=trait_name,
                 icon_part=icon_part,
                 rate_prefix=rate_prefix,
-                inner=" & ".join(inner_parts),
+                inner=loc.join_inline_clauses(inner_parts),
                 cond_str=outer_cond_str,
                 target=outer_target,
                 flags=outer_flags_note,
@@ -761,7 +784,7 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                     trait_name=trait_name,
                     icon_part=icon_part,
                     rate_prefix=rate_prefix,
-                    inner=" & ".join(inner_parts),
+                    inner=loc.join_inline_clauses(inner_parts),
                     timing_str=timing_str,
                     cond_str=outer_cond_str,
                     target=outer_target,
@@ -807,7 +830,7 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                 icon_part=icon_part,
                 tag_str=tag_str,
                 rate_prefix=rate_prefix,
-                inner=" & ".join(inner_parts),
+                inner=loc.join_inline_clauses(inner_parts),
                 timing_str=timing_str,
                 cond_str=outer_cond_str,
                 target=outer_target,
@@ -858,7 +881,7 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
         icon_part=icon_part,
         that_verb=that_verb,
         rate_prefix=rate_prefix,
-        inner=" & ".join(inner_parts),
+        inner=loc.join_inline_clauses(inner_parts),
         trigger_phrase=trigger_phrase,
         cond_str=outer_cond_str,
         target=outer_target,
@@ -930,7 +953,7 @@ def fmt_delay_fn(fn, ctx=None) -> str | None:
         "delay_state",
         delay_str=delay_str,
         icon_part=icon_part,
-        inner=" & ".join(inner_parts),
+        inner=loc.join_inline_clauses(inner_parts),
         cond_str=outer_cond_str,
         target=outer_target,
     )
@@ -1309,7 +1332,11 @@ def _handle_selfturnend(core):
     cond = fmt_condition(sv0.get("Turn", -1), sv0.get("Count", -1))
     cond_str_outer = f" {cond}" if cond else ""
     ailment_ids = [v for v in buff.get("vals", []) if v["id"] not in AILMENT_IGNORE]
-    ailment = fmt_trait_name(ailment_ids[0]) if ailment_ids else buff["name"]
+    ailment = (
+        fmt_trait_name(ailment_ids[0])
+        if ailment_ids
+        else JP_BUFF_NAME_MAP.get(buff["name"], buff["name"])
+    )
     target = core.target_for("inflict")
     if use_rate0 or use_rate9:
         use_rate_str = fmt_val_range(use_rate0, use_rate9, 10, True)
@@ -1550,6 +1577,33 @@ def _handle_td_type_change(core, buff):
     return format_td_type_change_infos([info]) if info else None
 
 
+def _format_relation_class_list(class_keys):
+    """Format overwriteClassRelation class keys, collapsing the full Beast-group (e.g. 1100100 Bond CE) to 'Beast'."""
+    loc = get_active_locale()
+    display_names = loc.section("class_display_names")
+    beast_sub_keys = [k for k in class_keys if str(k).lower().startswith("beast")]
+    collapse_beast_group = "beast" in class_keys and len(beast_sub_keys) >= 2
+
+    formatted = []
+    seen = set()
+    for key in sorted(class_keys):
+        skey = str(key)
+        low = skey.lower()
+        if collapse_beast_group and (
+            low.startswith("beast")
+            or low.startswith("unbeast")
+            or skey in ("uOlgaMarieAlienGod", "demonGodPillar")
+            or skey.isdigit()
+        ):
+            label = display_names.get("beast") or "Beast"
+        else:
+            label = display_names.get(skey) or _camel_to_title(skey)
+        if label and label not in seen:
+            seen.add(label)
+            formatted.append(label)
+    return ", ".join(formatted)
+
+
 def _handle_overwrite_class_relation(core, buff):
     """Handle the overwriteClassRelation special buff handler."""
     loc = get_active_locale()
@@ -1567,7 +1621,7 @@ def _handle_overwrite_class_relation(core, buff):
         def_classes.update(e.keys())
 
     if atk_classes:
-        class_names = ", ".join(_camel_to_title(c) for c in sorted(atk_classes))
+        class_names = _format_relation_class_list(atk_classes)
         return loc.assemble_effect(
             loc.phrase("class_advantage_against", classes=class_names),
             icon=tok,
@@ -1586,7 +1640,7 @@ def _handle_overwrite_class_relation(core, buff):
                 target=core.target_for("of"),
                 cond=core.cond_str,
             )
-        class_names = ", ".join(_camel_to_title(c) for c in sorted(def_classes))
+        class_names = _format_relation_class_list(def_classes)
         return loc.assemble_effect(
             loc.phrase("negate_def_disadvantage_against", classes=class_names),
             icon=tok,
@@ -1741,7 +1795,7 @@ def _handle_dead_function(core, buff):
                 "dead_inflict_named",
                 name=bname,
                 icon_part=icon_part,
-                inner=" & ".join(parts),
+                inner=loc.join_inline_clauses(parts),
                 when_defeated=when_defeated,
                 cond_str=core.cond_str,
                 target=core.target_for("inflict"),
@@ -1749,7 +1803,7 @@ def _handle_dead_function(core, buff):
         return loc.phrase(
             "dead_apply_state",
             icon_part=icon_part,
-            inner=" & ".join(parts),
+            inner=loc.join_inline_clauses(parts),
             when_defeated=when_defeated,
             cond_str=core.cond_str,
             target=core.target_for("apply"),
@@ -1827,7 +1881,7 @@ def _handle_functioned_function(core, buff):
             icon_part=icon_part,
             that_verb="",
             rate_prefix="",
-            inner=" & ".join(parts),
+            inner=loc.join_inline_clauses(parts),
             trigger_phrase=trig_phrase,
             cond_str=core.cond_str,
             target=core.target_for("apply"),
@@ -1875,7 +1929,7 @@ def _handle_multi_guts_before(core, buff):
         icon_part=icon_part,
         that_verb="",
         rate_prefix="",
-        inner=" & ".join(parts),
+        inner=loc.join_inline_clauses(parts),
         trigger_phrase=trig_phrase,
         cond_str=core.cond_str,
         target=core.target_for("apply"),
@@ -1921,7 +1975,7 @@ def _handle_td_post_after(core, buff):
         icon_part=icon_part,
         that_verb="",
         rate_prefix="",
-        inner=" & ".join(parts),
+        inner=loc.join_inline_clauses(parts),
         trigger_phrase=trig_phrase,
         cond_str=core.cond_str,
         target=core.target_for("apply"),
@@ -1978,7 +2032,7 @@ def _handle_battle_point_trigger(core, buff):
         icon_part=icon_part,
         that_verb="",
         rate_prefix="",
-        inner=" & ".join(parts),
+        inner=loc.join_inline_clauses(parts),
         trigger_phrase=trig_phrase,
         cond_str=core.cond_str,
         target=core.target_for("apply"),
@@ -2036,7 +2090,7 @@ def _handle_counter_function(core, buff):
             "counter_apply_state",
             name=bname,
             icon_part=icon_part,
-            inner=" & ".join(parts),
+            inner=loc.join_inline_clauses(parts),
             cond_str=core.cond_str,
             target=core.target_for("apply"),
         )
@@ -2075,7 +2129,7 @@ def _handle_reflection_function(core, buff):
             "reflection_apply_state",
             name=bname,
             icon_part=icon_part,
-            inner=" & ".join(parts),
+            inner=loc.join_inline_clauses(parts),
             cond_str=core.cond_str,
             target=core.target_for("apply"),
         )
@@ -2567,7 +2621,7 @@ def _handle_buff_type(core):
                     "apply_linked_state",
                     name=bname,
                     icon_part=icon_part,
-                    linked=" & ".join(linked_parts),
+                    linked=loc.join_inline_clauses(linked_parts),
                     cond_str=core.cond_str,
                     target=core.target_for("apply"),
                 )

@@ -446,6 +446,194 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertEqual(fmt_gender_blocks(caenis), ["Gender: ไม่ระบุ"])
             self.assertEqual(fmt_trait_by_asc(female, "gender", GENDER_LABELS), "หญิง")
 
+    def test_join_inline_clauses_locale_aware(self):
+        en = load_locale("en")
+        th = load_locale("th")
+        self.assertEqual(en.join_inline_clauses(["Increase ATK", "Increase DEF"]), "Increase ATK & Increase DEF")
+        self.assertEqual(en.join_inline_clauses(["solo"]), "solo")
+        self.assertEqual(en.join_inline_clauses([]), "")
+        # Thai clause starting with a Thai letter: separator with no trailing space
+        self.assertEqual(th.join_inline_clauses(["เพิ่ม ATK", "เพิ่ม DEF"]), "เพิ่ม ATK และเพิ่ม DEF")
+        # Bracket / ASCII-starting clause: separator with a trailing space
+        self.assertEqual(
+            th.join_inline_clauses(["เพิ่ม ATK", "[ได้รับดาวคริติคอลทุกเทิร์น]"]),
+            "เพิ่ม ATK และ [ได้รับดาวคริติคอลทุกเทิร์น]",
+        )
+        self.assertEqual(th.join_inline_clauses(["เพิ่ม ATK", "NP"]), "เพิ่ม ATK และ NP")
+
+    def test_normalize_thai_latin_spacing(self):
+        from scripts.servant_info_converter.locale import normalize_thai_latin_spacing
+
+        self.assertEqual(
+            normalize_thai_latin_spacing("เปลี่ยนExtra Attackให้โจมตีศัตรูทั้งหมด"),
+            "เปลี่ยน Extra Attack ให้โจมตีศัตรูทั้งหมด",
+        )
+        self.assertEqual(
+            normalize_thai_latin_spacing("ขณะมีสถานะCait Cú Cerpriestess อยู่ในสนาม"),
+            "ขณะมีสถานะ Cait Cú Cerpriestess อยู่ในสนาม",
+        )
+        self.assertEqual(normalize_thai_latin_spacing("{{icon:bufficon_521}}{val}"), "{{icon:bufficon_521}}{val}")
+        self.assertEqual(normalize_thai_latin_spacing("ติดสถานะพิษ 500 หน่วย"), "ติดสถานะพิษ 500 หน่วย")
+
+    def test_deadattack_function_localized(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        inner = {
+            "id": 999901,
+            "functions": [{
+                "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+                "buffs": [{"id": 1, "type": "addIndividuality", "name": "", "icon": "", "vals": [{"id": 2827}]}],
+                "svals": [{"Rate": 1000, "Turn": 5, "Count": -1}],
+            }],
+        }
+        ctx = FetchContext(fetch_inner_skill=lambda sid: inner if str(sid) == "999901" else None)
+        fn = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "buffs": [{"id": 2, "type": "deadattackFunction", "name": "", "icon": ""}],
+            "svals": [
+                {"Rate": 1000, "Turn": -1, "Count": -1, "SkillID": 999901},
+                {"Rate": 1000, "Turn": -1, "Count": -1, "SkillID": 999901},
+            ],
+        }
+        with use_locale("en"):
+            out = fmt_function(fn, ctx=ctx)
+            self.assertIn("when defeating an enemy", out)
+            self.assertIn("[Likes!]", out)
+        with use_locale("th"):
+            out = fmt_function(fn, ctx=ctx)
+            self.assertIn("เมื่อกำจัดศัตรูได้", out)
+            self.assertIn("[ถูกใจ!]", out)
+        self.assertNotIn("unknown buff type", out.lower())
+
+    def test_ailment_curse_fallback_localized(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import _CoreCtx, _handle_selfturnend, fmt_function
+
+        reduce_hp = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "enemy",
+            "buffs": [{"id": 1, "type": "reduceHp", "name": "Curse", "icon": "", "vals": [{"id": 2729}, {"id": 3005}]}],
+            "svals": [
+                {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 500},
+                {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 800},
+            ],
+        }
+        with use_locale("th"):
+            out = fmt_function(reduce_hp)
+            self.assertIn("คำสาป", out)
+            self.assertNotIn("Curse", out)
+
+            s_fn = {"buffs": [{"id": 1, "type": "selfturnendFunction", "name": "Curse", "vals": []}]}
+            sv0 = {"Turn": 3, "Count": -1}
+            core = _CoreCtx(
+                fn=s_fn, sv0=sv0, sv9=sv0, svals=[sv0, sv0], func_type="addState",
+                target_type="enemy", target_key="enemy", target="for one enemy",
+                tvals=[], cond_str="", on_field_str="",
+            )
+            out = _handle_selfturnend(core)
+            self.assertIn("คำสาป", out)
+            self.assertNotIn("Curse", out)
+
+    def test_new_traits_2501300_2835_2615(self):
+        from scripts.servant_info_converter.utils import apply_tvals_target, fmt_trait_name
+
+        with use_locale("en"):
+            self.assertEqual(fmt_trait_name({"id": 2501300}), "Wandjina")
+            self.assertEqual(fmt_trait_name({"id": 2615}), "Caenis")
+            self.assertEqual(
+                apply_tvals_target("for one enemy", [{"id": 2835, "negative": True}]),
+                "for one [not Immune to Pigify] enemy",
+            )
+        with use_locale("th"):
+            self.assertEqual(fmt_trait_name({"id": 2501300}), "Wandjina")
+            self.assertEqual(fmt_trait_name({"id": 2615}), "Caenis")
+            self.assertEqual(fmt_trait_name({"id": 2835}), "ภูมิคุ้มกันกลายเป็นหมู")
+            self.assertEqual(
+                apply_tvals_target("for one enemy", [{"id": 2835, "negative": True}]),
+                "for one [ที่ไม่มีภูมิคุ้มกันกลายเป็นหมู] enemy",
+            )
+
+    def test_camel_to_title_and_class_relation_collapse(self):
+        from scripts.servant_info_converter.function_formatter import (
+            _CoreCtx,
+            _camel_to_title,
+            _handle_overwrite_class_relation,
+        )
+
+        self.assertEqual(_camel_to_title("beastIIIL"), "Beast III/L")
+        self.assertEqual(_camel_to_title("beastII"), "Beast II")
+        self.assertEqual(_camel_to_title("beastIV"), "Beast IV")
+        self.assertEqual(_camel_to_title("alterEgo"), "Alter Ego")
+
+        buff = {
+            "type": "overwriteClassRelation",
+            "script": {"relationId": {"atkSide": {"1": {
+                "42": 1, "44": 1, "beast": 1, "beastI": 1, "beastIIIL": 1,
+                "demonGodPillar": 1, "uOlgaMarieAlienGod": 1,
+            }}}},
+        }
+        core = _CoreCtx(
+            fn={"funcTargetType": "self"}, sv0={}, sv9={}, svals=[{}], func_type="addState",
+            target_type="self", target_key="self", target="for yourself",
+            tvals=[], cond_str="", on_field_str="",
+        )
+        with use_locale("en"):
+            self.assertIn("(Beast)", _handle_overwrite_class_relation(core, buff))
+        with use_locale("th"):
+            self.assertIn("(Beast)", _handle_overwrite_class_relation(core, buff))
+
+    def test_built_th_servant_info_quality_gate(self):
+        import glob
+        import json
+        import re
+        from pathlib import Path
+
+        root = Path(__file__).resolve().parent.parent
+        th_dir = root / "public" / "servant_info_th"
+        if not th_dir.is_dir():
+            self.skipTest("public/servant_info_th not built")
+
+        skip_keys = {"name", "saintGraphs", "cleanTitle", "rawTitle", "equipLine"}
+        trait_leak = re.compile(r"\b\d+:[A-Za-z_]+\b")
+        space_leak = re.compile(r"[\u0E00-\u0E7F][A-Za-z]|[A-Za-z][\u0E00-\u0E7F]")
+        class_leak = re.compile(r"ได้เปรียบคลาสต่อ\([^)]*\b\d+\b")
+        icon_re = re.compile(r"\{\{icon:[^}]*\}\}")
+        leak_keys = {
+            "trait_id": trait_leak,
+            "ampersand": re.compile(r" & "),
+            "beast_roman": re.compile(r"Beast I I"),
+            "class_id": class_leak,
+        }
+
+        failures = []
+        files = sorted(glob.glob(str(th_dir / "*.json")))
+        self.assertGreater(len(files), 0)
+
+        def walk(node, path):
+            if isinstance(node, dict):
+                for k, v in node.items():
+                    if k in skip_keys:
+                        continue
+                    walk(v, f"{path}.{k}" if path else k)
+            elif isinstance(node, list):
+                for i, v in enumerate(node):
+                    walk(v, f"{path}[{i}]")
+            elif isinstance(node, str):
+                if path.rsplit(".", 1)[-1] in skip_keys:
+                    return
+                for name, rx in leak_keys.items():
+                    if rx.search(node):
+                        failures.append(f"{name} @ {path}: {node[:120]}")
+                if "unknown buff type" in node.lower():
+                    failures.append(f"unknown_buff @ {path}: {node[:120]}")
+                if space_leak.search(icon_re.sub("", node)):
+                    failures.append(f"space @ {path}: {node[:120]}")
+
+        for f in files:
+            walk(json.loads(Path(f).read_text(encoding="utf-8")), "")
+
+        self.assertEqual(failures, [], f"{len(failures)} leak(s) across {len(files)} TH files:\n" + "\n".join(failures[:40]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -12,6 +12,8 @@ import {
   formatServantNo,
   getRarityStars,
   getFormDisplayLabel,
+  normalizeProfileForms,
+  parseProfileBlocksByStage,
   translateOptionLabel,
 } from "./formatters.js";
 import { getTargetStageForAscensionForm, getVariantByTier } from "./effect-diff.js";
@@ -465,118 +467,11 @@ export const detailModalHeroMethods = {
   },
 
   _parseProfileBlocksByStage(blocks, fallbackValue) {
-    const byStage = { 1: fallbackValue, 2: fallbackValue, 3: fallbackValue };
-    if (!Array.isArray(blocks) || blocks.length === 0) return byStage;
-    let currentStages = null;
-    for (const rawItem of blocks) {
-      const item = String(rawItem || "").trim();
-      if (!item) continue;
-      const tagMatch = item.match(/^\[(.+)\]$/);
-      if (tagMatch) {
-        const hdr = tagMatch[1].toLowerCase();
-        const stages = [];
-        if (/\b1st\b/.test(hdr)) stages.push("1");
-        if (/\b2nd\b/.test(hdr)) stages.push("2");
-        if (/\b3rd\b/.test(hdr)) stages.push("3");
-        currentStages = stages.length > 0 ? stages : null;
-        continue;
-      }
-      const val = item.replace(/^(?:Alignment|Sub-Attribute|Gender)\s*:\s*/i, "").trim();
-      if (!val) continue;
-      const targets = currentStages || ["1", "2", "3"];
-      targets.forEach((s) => {
-        byStage[s] = val;
-      });
-    }
-    return byStage;
+    return parseProfileBlocksByStage(blocks, fallbackValue);
   },
 
   _normalizeProfileForms(svt, profile) {
-    if (profile && Array.isArray(profile.forms) && profile.forms.length > 0) {
-      const normalized = profile.forms.map((f, i) => ({
-        index: i,
-        globalFormIndex: f.globalFormIndex !== undefined ? f.globalFormIndex : i,
-        label: f.label || "",
-        className: f.className || svt.className || "",
-        alignment: f.alignment || "Unknown",
-        subAttr: f.subAttr || "Unknown",
-        gender: f.gender || "Unknown",
-        rarity: f.rarity !== undefined ? f.rarity : svt.rarity || 0,
-        hpBase: f.hpBase !== undefined ? f.hpBase : svt.hpBase || "",
-        hpMax: f.hpMax !== undefined ? f.hpMax : svt.hpMax || "",
-        atkBase: f.atkBase !== undefined ? f.atkBase : svt.atkBase || "",
-        atkMax: f.atkMax !== undefined ? f.atkMax : svt.atkMax || "",
-        cardDeck: f.cardDeck || "",
-        hits: Array.isArray(f.hits) ? f.hits : [],
-      }));
-      const hasBracketedBlock =
-        normalized.length === 1 &&
-        [profile.attributeBlocks, profile.alignmentBlocks, profile.genderBlocks].some(
-          (arr) => Array.isArray(arr) && arr.some((line) => /^\[.+\]$/.test(String(line || "").trim())),
-        );
-      if (hasBracketedBlock) {
-        const base = normalized[0];
-        const alignByStage = this._parseProfileBlocksByStage(profile.alignmentBlocks, base.alignment);
-        const attrByStage = this._parseProfileBlocksByStage(profile.attributeBlocks, base.subAttr);
-        const genderByStage = this._parseProfileBlocksByStage(profile.genderBlocks, base.gender);
-        const stageTuple = (s) => `${alignByStage[s]}\0${attrByStage[s]}\0${genderByStage[s]}`;
-        const t1 = stageTuple("1");
-        const t2 = stageTuple("2");
-        const t3 = stageTuple("3");
-        const groups =
-          t1 === t2 && t2 === t3
-            ? null
-            : t1 === t2
-              ? [
-                  { label: "1st&2nd Ascension", stage: "1" },
-                  { label: "3rd Ascension", stage: "3" },
-                ]
-              : t1 === t3
-                ? [
-                    { label: "1st&3rd Ascension", stage: "1" },
-                    { label: "2nd Ascension", stage: "2" },
-                  ]
-                : t2 === t3
-                  ? [
-                      { label: "1st Ascension", stage: "1" },
-                      { label: "2nd&3rd Ascension", stage: "2" },
-                    ]
-                  : [
-                      { label: "1st Ascension", stage: "1" },
-                      { label: "2nd Ascension", stage: "2" },
-                      { label: "3rd Ascension", stage: "3" },
-                    ];
-        if (groups) {
-          return groups.map((g, i) => ({
-            ...base,
-            index: i,
-            label: g.label,
-            alignment: alignByStage[g.stage],
-            subAttr: attrByStage[g.stage],
-            gender: genderByStage[g.stage],
-          }));
-        }
-      }
-      return normalized;
-    }
-    return [
-      {
-        index: 0,
-        globalFormIndex: 0,
-        label: "",
-        className: svt.className || "",
-        alignment: "Unknown",
-        subAttr: "Unknown",
-        gender: "Unknown",
-        rarity: svt.rarity || 0,
-        hpBase: svt.hpBase || "",
-        hpMax: svt.hpMax || "",
-        atkBase: svt.atkBase || "",
-        atkMax: svt.atkMax || "",
-        cardDeck: "",
-        hits: [],
-      },
-    ];
+    return normalizeProfileForms(svt, profile);
   },
 
   _resolveServantFormsList(formConfig, formsToUse, isServantFormProfile, slots) {

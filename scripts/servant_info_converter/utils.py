@@ -34,6 +34,7 @@ _TRIGGER_COMMAND_FLAGS = {
     "attackAfterFunction": False,
     "attackAfterFunctionMainOnly": False,
     "damageFunction": False,
+    "deadattackFunction": False,
     "gutsFunction": False,
     "commandattackBeforeFunction": True,
     "commandattackBeforeFunctionMainOnly": True,

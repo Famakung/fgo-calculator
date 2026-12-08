@@ -1105,7 +1105,7 @@ def format_append_skills_structured(data, ctx=None) -> list:
             if res and res not in fx_parts:
                 fx_parts.append(res)
         if fx_parts:
-            append_lines.append(" & ".join(fx_parts))
+            append_lines.append(get_active_locale().join_inline_clauses(fx_parts))
 
     append_title = get_active_locale().phrase("slot_append_skills")
     variant = {
