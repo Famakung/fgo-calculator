@@ -21,7 +21,13 @@ from .locale import (
 )
 from .servant_formatter import _make_lookup, build_formatted_servant
 from .skill_formatter import _fmt_passive_skill_list
-from .utils import atomic_write_text, find_transform_svt_id
+from .utils import (
+    atomic_write_text,
+    classify_costume_forms,
+    find_transform_svt_id,
+    has_separate_saint_graph,
+    hydrate_dynamic_registries,
+)
 
 try:
     from cli_utils import CliArgumentParser
@@ -90,9 +96,6 @@ def build_skill_by_id(
     return skill_by_id
 
 
-_NO_SAINT_GRAPH_FORM_IDS = {600710, 1002100, 2501500}  # Transform partner CharaGraphs that 404 on Atlas CDN
-
-
 def _sg_sorted_keys(d: dict) -> List[str]:
     return sorted(d, key=lambda k: (0, int(k)) if str(k).lstrip("-").isdigit() else (1, 0))
 
@@ -108,8 +111,6 @@ def _bordered_face_url(url: str) -> str:
     return url
 
 
-_MASH_ID = 800100
-_MASH_SKIP_KEYS = {"800151", "800200"}  # duplicate Ortinax costume / NPC art
 _ASC_FACE = {"1": "000.webp", "2": "001.webp", "3": "002.webp", "4": "003.webp"}
 _ASC_LIMIT_KEYS = {"1": ("0",), "2": ("1", "2"), "3": ("3",), "4": ("4",)}
 _ASC_KEYWORDS = (
@@ -122,14 +123,6 @@ _ASC_KEYWORDS = (
 def _costume_id(k, info: dict) -> int:
     cid = info.get("id")
     return cid if isinstance(cid, int) else int(k) % 100
-
-
-def _mash_form(cid: int) -> int:
-    if cid in (12, 13, 18):
-        return 1
-    if cid in (17, 19, 20):
-        return 2
-    return 0
 
 
 def _stage_from_label(info: dict) -> Optional[str]:
@@ -239,7 +232,9 @@ def extract_saint_graphs(
     face_urls: Dict[str, str] = {}
     partner_faces: Dict[str, str] = {}
     svt_id = svt.get("id")
-    is_mash = svt_id == _MASH_ID
+    costume_info = classify_costume_forms(svt)
+    skipped_keys = costume_info["skipped_keys"] if costume_info else set()
+    form_index_by_costume_id = costume_info["index_by_costume_id"] if costume_info else {}
 
     base_np_names = {
         (np.get("name") or "").strip()
@@ -301,11 +296,11 @@ def extract_saint_graphs(
         add(k, _asc_label(k), asc[k], "ascension", extra)
     costumes = (svt.get("profile") or {}).get("costume") or {}
     cos = graph.get("costume") or {}
-    cos_keys = [k for k in _sg_sorted_keys(cos) if not (is_mash and str(k) in _MASH_SKIP_KEYS)]
+    cos_keys = [k for k in _sg_sorted_keys(cos) if str(k) not in skipped_keys]
     for k in cos_keys:
         info = costumes.get(str(k)) or {}
         cid = _costume_id(k, info)
-        extra = {"form": _mash_form(cid) if is_mash else 0}
+        extra = {"form": form_index_by_costume_id.get(cid, 0)}
         stage = _stage_from_skills(svt, cid) or _stage_from_label(info)
         if stage:
             extra["ascensionStage"] = stage
@@ -319,13 +314,13 @@ def extract_saint_graphs(
         add(k, cos_label, cos[k], "costume", extra)
 
     partner_id = find_transform_svt_id(svt)
-    if svt_by_id and partner_id and svt_id not in _NO_SAINT_GRAPH_FORM_IDS:
+    if svt_by_id and partner_id:
         partner = svt_by_id.get(partner_id)
         if partner:
             partner_assets = partner.get("extraAssets") or {}
             partner_faces_assets = partner_assets.get("faces") or {}
             partner_asc_faces = partner_faces_assets.get("ascension") or {}
-            if partner_id not in _NO_SAINT_GRAPH_FORM_IDS:
+            if has_separate_saint_graph(svt, partner):
                 partner_name = partner.get("name")
                 partner_orig = partner.get("originalName", "")
                 partner_graph = partner_assets.get("charaGraph") or {}
@@ -765,6 +760,7 @@ def _export_all_servant_info_impl(
     svt_by_id = build_svt_by_id(nice_servants)
     if skill_by_id is None:
         skill_by_id = build_skill_by_id(nice_servants, nice_skills=nice_skills)
+    hydrate_dynamic_registries(nice_servants, skill_by_id.values())
 
     target_set: Optional[Set[str]] = (
         {str(tid) for tid in target_ids} if target_ids is not None else None

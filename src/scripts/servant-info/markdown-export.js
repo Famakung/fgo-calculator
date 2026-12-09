@@ -235,7 +235,11 @@ function resolveFormList(svt, displayName) {
 function profileLines(svt, form, multi) {
   const lines = [];
   if (multi && form.label) {
-    lines.push(t("servantInfo.markdown.formPrefix", { label: getFormDisplayLabel(form, MARKDOWN_FORM_LABEL_OPTS) }));
+    lines.push(
+      t("servantInfo.markdown.formPrefix", {
+        label: getFormDisplayLabel(form, { ...MARKDOWN_FORM_LABEL_OPTS, svtId: svt.id }),
+      }),
+    );
   }
   lines.push(form.nameLine || "");
   lines.push(formatServantNo(svt.collectionNo, svt.id));
@@ -289,7 +293,12 @@ function skillSections(slot, ctx) {
   const forms = variant.forms;
   if (!ctx.multiProfile && Array.isArray(forms) && forms.length > 1) {
     return forms.map((form) =>
-      skillLines(slotNum, variant, form, form.label ? getFormDisplayLabel(form, MARKDOWN_FORM_LABEL_OPTS) : ""),
+      skillLines(
+        slotNum,
+        variant,
+        form,
+        form.label ? getFormDisplayLabel(form, { ...MARKDOWN_FORM_LABEL_OPTS, svtId: ctx.svtId }) : "",
+      ),
     );
   }
   const entry = formEntryFor(variant, ctx.formLabel, ctx.formKey, ctx.formIdx);
@@ -312,7 +321,11 @@ function npSections(slot, ctx) {
   const forms = variant.forms;
   if (!ctx.multiProfile && Array.isArray(forms) && forms.length > 1) {
     return forms.map((form) =>
-      npLines(variant, form, form.label ? getFormDisplayLabel(form, MARKDOWN_FORM_LABEL_OPTS) : ""),
+      npLines(
+        variant,
+        form,
+        form.label ? getFormDisplayLabel(form, { ...MARKDOWN_FORM_LABEL_OPTS, svtId: ctx.svtId }) : "",
+      ),
     );
   }
   const entry = formEntryFor(variant, ctx.formLabel, ctx.formKey, ctx.formIdx);
@@ -347,6 +360,7 @@ function buildFormString(svt, form, multi, formIdx, bondSections) {
     formLabel: multi ? String(form.label || "").toLowerCase() : "",
     formKey: multi ? String(form.key || "").toLowerCase() : "",
     formIdx,
+    svtId: svt.id,
   };
 
   const sections = [profileLines(svt, form, multi), statsLines(form)];

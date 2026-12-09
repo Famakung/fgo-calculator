@@ -427,6 +427,266 @@ class ConverterLocaleTests(unittest.TestCase):
                 'มอบสถานะ [การเติบโตไร้ขีดจำกัด] {{icon:bufficon_343}} <มอบสถานะ "เพิ่ม HP สูงสุด {{icon:bufficon_330}} ของตนเอง 2000-3000 หน่วย" เมื่อจบเทิร์น> ให้ตนเอง (10 เทิร์น)',
             )
 
+    def test_tagged_buff_trait_priority_and_new_traits(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def ctx_for(referenced, freq=None, **extra):
+            return FetchContext(
+                referenced_traits=set(referenced),
+                buff_trait_freq=freq or {},
+                **extra,
+            )
+
+        def buff_fn(buff_type, vals, icon=None, ck_op=None):
+            buff = {"id": 1, "type": buff_type, "vals": [{"id": v} for v in vals]}
+            if icon:
+                buff["icon"] = icon
+            if ck_op:
+                buff["ckOpIndv"] = [{"id": t} for t in ck_op]
+            return {
+                "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+                "buffs": [buff],
+                "svals": [
+                    {"Rate": 1000, "Turn": -1, "Count": -1, "Value": 2000},
+                    {"Rate": 1000, "Turn": -1, "Count": -1, "Value": 3000},
+                ],
+            }
+
+        # addMaxhp carries both 2387 (Infinite Growth) and 2386 (Growth); the most
+        # specific (lowest buff frequency) trait 2386 wins.
+        add_maxhp = buff_fn("addMaxhp", [3004, 2387, 2386], icon="https://x/bufficon_330.png")
+        add_maxhp_ctx = ctx_for({2386, 2387}, {2387: 2, 2386: 1})
+        with use_locale("en"):
+            out = fmt_function(add_maxhp, ctx=add_maxhp_ctx)
+            self.assertIn("Increase Max HP with [Growth]", out)
+            self.assertNotIn("[Infinite Growth]", out)
+        with use_locale("th"):
+            out = fmt_function(add_maxhp, ctx=add_maxhp_ctx)
+            self.assertIn("เพิ่ม HP สูงสุด พร้อม [การเติบโต]", out)
+            self.assertNotIn("[การเติบโตไร้ขีดจำกัด]", out)
+
+        # upToleranceSubstate carries only 2387 -> Infinite Growth.
+        tol = buff_fn("upToleranceSubstate", [3004, 2387], icon="https://x/bufficon_348.png")
+        tol_ctx = ctx_for({2387})
+        with use_locale("en"):
+            self.assertIn("with [Infinite Growth]", fmt_function(tol, ctx=tol_ctx))
+        with use_locale("th"):
+            self.assertIn("พร้อม [การเติบโตไร้ขีดจำกัด]", fmt_function(tol, ctx=tol_ctx))
+
+        # upSpecialdefence carries 2664: keep [NP] / ต่อโฮกุ and add the tagged trait.
+        spec = buff_fn("upSpecialdefence", [3004, 2664], icon="https://x/bufficon_334.png", ck_op=[4007])
+        spec_ctx = ctx_for({2664})
+        with use_locale("en"):
+            out = fmt_function(spec, ctx=spec_ctx)
+            self.assertIn("[NP]", out)
+            self.assertIn("with [NP Damage Resistance [Growth]]", out)
+        with use_locale("th"):
+            out = fmt_function(spec, ctx=spec_ctx)
+            self.assertIn("ต่อโฮกุ", out)
+            self.assertIn("พร้อม [ต้านทานความเสียหายโฮกุ (การเติบโต)]", out)
+
+        # upCriticaldamage carries 2874 -> Enshrined Deity's Anger.
+        crit = buff_fn("upCriticaldamage", [3004, 2874], icon="https://x/bufficon_324.png")
+        crit_ctx = ctx_for({2874})
+        with use_locale("en"):
+            self.assertIn("with [Enshrined Deity's Anger]", fmt_function(crit, ctx=crit_ctx))
+        with use_locale("th"):
+            self.assertIn("พร้อม [ความพิโรธของเทพผู้สถิต]", fmt_function(crit, ctx=crit_ctx))
+
+        # Regression: 2911 (regainStar on Aoko) stays unchanged in EN and TH.
+        star = buff_fn("regainStar", [3004, 3081, 2911], icon="https://x/bufficon_320.png")
+        star_ctx = ctx_for({2911})
+        with use_locale("en"):
+            self.assertEqual(
+                fmt_function(star, ctx=star_ctx),
+                "Gain Critical Stars each turn with [Normal Aoko Buff] {{icon:bufficon_320}} by 2000-3000 for yourself",
+            )
+        with use_locale("th"):
+            self.assertEqual(
+                fmt_function(star, ctx=star_ctx),
+                "ได้รับดาวคริติคอลทุกเทิร์น พร้อม [บัฟ Aoko ปกติ] {{icon:bufficon_320}} ของตนเอง 2000-3000 ดวง",
+            )
+
+    def test_dynamic_trait_graph_excludes_outer_for_unknown_ids(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import (
+            _pick_buff_bracket_tag,
+            build_servant_trait_graph,
+        )
+
+        inner_skill = {
+            "id": 999001,
+            "functions": [
+                {
+                    "funcType": "addState",
+                    "funcTargetType": "self",
+                    "traitVals": [{"id": 2998}, {"id": 10998}],
+                    "buffs": [{"type": "upCriticaldamage", "vals": [{"id": 3004}, {"id": 10998}, {"id": 2998}]}],
+                    "svals": [{"Rate": 1000, "Value": 2000}],
+                }
+            ],
+        }
+        outer_fn = {
+            "funcId": 1,
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "traitVals": [{"id": 10998}],
+            "buffs": [{"type": "gutsFunction", "vals": [{"id": 3004}, {"id": 10998}]}],
+            "svals": [{"Rate": 1000, "Value": 999001}],
+        }
+        svt_data = {"id": 9999999, "skills": [{"id": 9999998, "functions": [outer_fn]}]}
+
+        def fetch_inner(iid):
+            return inner_skill if str(iid) == "999001" else None
+
+        referenced, freq = build_servant_trait_graph(svt_data, fetch_inner)
+        self.assertIn(10998, referenced)
+        self.assertIn(2998, referenced)
+        self.assertEqual(freq.get(2998), 1)
+
+        loc = register_locale_data(
+            "future_traits",
+            {"traits": {"2998": "Future Inner", "10998": "Future Outer"}},
+        )
+        with use_locale(loc):
+            ctx = FetchContext(
+                svt_data=svt_data,
+                fetch_inner_skill=fetch_inner,
+                outer_trait_ids={10998},
+            )
+            tag = _pick_buff_bracket_tag(
+                {"type": "upCriticaldamage", "vals": [{"id": 3004}, {"id": 10998}, {"id": 2998}]},
+                ctx,
+            )
+            self.assertEqual(tag, "Future Inner")
+            # Only the outer trait present -> nothing surfaces inside.
+            self.assertIsNone(
+                _pick_buff_bracket_tag(
+                    {"type": "upCriticaldamage", "vals": [{"id": 3004}, {"id": 10998}]},
+                    ctx,
+                )
+            )
+
+    def test_dynamic_battle_point_max_phase(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        svt_data = {
+            "id": 9999999,
+            "battlePoints": [
+                {"id": 9999999, "phases": [{"phase": p} for p in range(8)]},
+            ],
+        }
+        ctx = FetchContext(svt_data=svt_data)
+
+        def bp_fn(level):
+            return {
+                "funcId": 1,
+                "funcType": "addState",
+                "funcTargetType": "self",
+                "buffs": [{"type": "upAtk", "vals": [{"id": 3004}]}],
+                "svals": [
+                    {
+                        "Rate": 1000,
+                        "Turn": 3,
+                        "Count": -1,
+                        "Value": 300,
+                        "CheckBattlePointPhaseRange": [
+                            {"battlePointId": 9999999, "range": [f"{level}<="]}
+                        ],
+                    },
+                    {
+                        "Rate": 1000,
+                        "Turn": 3,
+                        "Count": -1,
+                        "Value": 500,
+                        "CheckBattlePointPhaseRange": [
+                            {"battlePointId": 9999999, "range": [f"{level}<="]}
+                        ],
+                    },
+                ],
+            }
+
+        with use_locale("en"):
+            top = fmt_function(bp_fn(7), ctx=ctx)
+            mid = fmt_function(bp_fn(5), ctx=ctx)
+        self.assertIn("When Battle Point Level is 7,", top)
+        self.assertIn("When Battle Point Level is 5 or higher,", mid)
+
+    def test_hydrate_dynamic_registries_future_ids(self):
+        from scripts.servant_info_converter.utils import (
+            FIELD_TRAITS,
+            TRAIT_ICON_MAP,
+            hydrate_dynamic_registries,
+        )
+
+        field_before = set(FIELD_TRAITS)
+        icon_before = dict(TRAIT_ICON_MAP)
+        try:
+            servant = {
+                "id": 9999999,
+                "skills": [
+                    {
+                        "id": 1,
+                        "functions": [
+                            {
+                                "funcType": "addState",
+                                "funcTargetType": "fieldOther",
+                                "buffs": [{"type": "fieldIndividuality", "vals": [{"id": 2997}]}],
+                                "svals": [{"Rate": 1000, "Value": 1}],
+                            },
+                            {
+                                "funcType": "addState",
+                                "funcTargetType": "self",
+                                "buffs": [
+                                    {
+                                        "type": "addIndividuality",
+                                        "icon": "https://x/bufficon_999.png",
+                                        "vals": [{"id": 10997}],
+                                    }
+                                ],
+                                "svals": [{"Rate": 1000, "Value": 10997}],
+                            },
+                            {
+                                "funcType": "addState",
+                                "funcTargetType": "self",
+                                "buffs": [
+                                    {
+                                        "type": "addIndividuality",
+                                        "icon": "https://x/bufficon_998.png",
+                                        "vals": [{"id": 9999}],
+                                    }
+                                ],
+                                "svals": [{"Rate": 1000, "Value": 0}],
+                            },
+                            {
+                                "funcType": "addState",
+                                "funcTargetType": "self",
+                                "buffs": [
+                                    {
+                                        "type": "addIndividuality",
+                                        "icon": "https://x/bufficon_997.png",
+                                        "vals": [{"id": 9999}],
+                                    }
+                                ],
+                                "svals": [{"Rate": 1000, "Value": 9999}],
+                            },
+                        ],
+                    }
+                ],
+            }
+            hydrate_dynamic_registries([servant])
+            self.assertIn(2997, FIELD_TRAITS)
+            self.assertEqual(TRAIT_ICON_MAP.get(10997), "bufficon_999")
+            self.assertNotIn(0, TRAIT_ICON_MAP)
+            self.assertNotIn(9999, TRAIT_ICON_MAP)
+        finally:
+            FIELD_TRAITS.clear()
+            FIELD_TRAITS.update(field_before)
+            TRAIT_ICON_MAP.clear()
+            TRAIT_ICON_MAP.update(icon_before)
+
     def test_profile_gender_labels_and_caenis_filter(self):
         from scripts.servant_info_converter.utils import GENDER_LABELS, fmt_gender_blocks, fmt_trait_by_asc
 
@@ -552,6 +812,101 @@ class ConverterLocaleTests(unittest.TestCase):
                 "for one [ที่ไม่มีภูมิคุ้มกันกลายเป็นหมู] enemy",
             )
 
+    def test_transform_form_names_localized_with_same_name_guard(self):
+        from scripts.servant_info_converter.export_servant_info import (
+            build_servant_info_payload,
+            build_svt_by_id,
+        )
+        from scripts.servant_info_converter.function_formatter import fmt_function
+        from scripts.test_servant_info_converter import _make_transform_pair
+
+        def form_labels(payload):
+            slots = {s["slotKey"]: s for s in payload["formatted"]["slots"]}
+            return {
+                key: [f["label"] for f in slots[key]["variantsByTier"][0]["forms"]]
+                for key in ("skill_1", "np_1")
+                if key in slots
+            }
+
+        # Same-name transform (Flora): distinct locale labels distinguish the two
+        # forms, while the shared Atlas name keeps changeName False on both.
+        main_svt, trans_svt = _make_transform_pair()
+        flora = dict(main_svt, id=1002000, collectionNo=464, name="Flora", originalName="フローラ", relateId={"transform": [1002100]})
+        flora2 = dict(trans_svt, id=1002100, collectionNo=0, name="Flora", originalName="フローラ")
+        flora_by_id = build_svt_by_id([flora, flora2])
+        for lang, normal, garden in (
+            ("en", "Flora (Normal)", "Flora (Underworld Garden)"),
+            ("th", "ฟลอรา (ปกติ)", "ฟลอรา (สวนดอกไม้ยมโลก)"),
+        ):
+            with use_locale(lang):
+                payload = build_servant_info_payload(flora, svt_by_id=flora_by_id, skill_by_id={})
+            labels = form_labels(payload)
+            self.assertEqual(labels["skill_1"], [f"If {normal}", f"If {garden}"])
+            self.assertEqual(labels["np_1"], [f"If {normal}", f"If {garden}"])
+            fc = payload["formatted"]["formConfig"]
+            self.assertEqual(fc["0"]["label"], normal)
+            self.assertEqual(fc["0"]["name"], normal)
+            self.assertEqual(fc["1"]["label"], garden)
+            self.assertEqual(fc["1"]["name"], garden)
+            self.assertIs(fc["0"]["changeName"], False)
+            self.assertIs(fc["1"]["changeName"], False)
+
+        # transformServant trait names come from locales/{en,th}/traits.json.
+        to_garden = {
+            "funcId": 331, "funcType": "transformServant", "funcTargetType": "self",
+            "funcTargetTeam": "player", "buffs": [], "svals": [{"Value": 1002100}],
+        }
+        to_normal = {
+            "funcId": 331, "funcType": "transformServant", "funcTargetType": "self",
+            "funcTargetTeam": "player", "buffs": [], "svals": [{"Value": 1002000}],
+        }
+        with use_locale("en"):
+            self.assertIn("[Flora (Underworld Garden)]", fmt_function(to_garden))
+            self.assertIn("[Flora (Normal)]", fmt_function(to_normal))
+        with use_locale("th"):
+            self.assertIn("[ฟลอรา (สวนดอกไม้ยมโลก)]", fmt_function(to_garden))
+            self.assertIn("[ฟลอรา (ปกติ)]", fmt_function(to_normal))
+
+        # Same-name guard stays covered by a synthetic pair (IDs absent from
+        # TRAIT_ID_LABELS, identical Atlas names) -> labels collapse to Form 1 / Form 2.
+        syn_main, syn_trans = _make_transform_pair()
+        synthetic = dict(syn_main, id=9902000, name="Synthetic", originalName="シンセ", relateId={"transform": [9902100]})
+        synthetic2 = dict(syn_trans, id=9902100, collectionNo=0, name="Synthetic", originalName="シンセ")
+        syn_by_id = build_svt_by_id([synthetic, synthetic2])
+        with use_locale("en"):
+            syn_payload = build_servant_info_payload(synthetic, svt_by_id=syn_by_id, skill_by_id={})
+        syn_labels = form_labels(syn_payload)
+        self.assertEqual(syn_labels["skill_1"], ["If Form 1", "If Form 2"])
+        self.assertEqual(syn_labels["np_1"], ["If Form 1", "If Form 2"])
+        syn_fc = syn_payload["formatted"]["formConfig"]
+        self.assertEqual(syn_fc["0"]["label"], "Form 1")
+        self.assertEqual(syn_fc["1"]["label"], "Form 2")
+        self.assertIs(syn_fc["0"]["changeName"], False)
+        self.assertIs(syn_fc["1"]["changeName"], False)
+
+        # Distinct-name transform (505600/505700): EN unchanged, TH names localized.
+        main_5056, trans_5057 = _make_transform_pair()
+        pair_by_id = build_svt_by_id([main_5056, trans_5057])
+        with use_locale("en"):
+            en_labels = form_labels(build_servant_info_payload(main_5056, svt_by_id=pair_by_id, skill_by_id={}))
+            self.assertEqual(en_labels["skill_1"], ["If François Prélati", "If Francesca Prélati"])
+        with use_locale("th"):
+            th_labels = form_labels(build_servant_info_payload(main_5056, svt_by_id=pair_by_id, skill_by_id={}))
+            self.assertEqual(th_labels["skill_1"], ["If ฟร็องซัวส์ เปรลาตี", "If ฟรานเชสกา เปรลาตี"])
+
+        # functvals trait names also come from locales/{en,th}/traits.json.
+        condition_fn = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "funcTargetTeam": "player",
+            "buffs": [{"id": 10, "type": "upAtk", "name": "ATK Up", "icon": "https://x/bufficon_101.png"}],
+            "functvals": [{"id": 600710}],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 20}],
+        }
+        with use_locale("en"):
+            self.assertIn("[Hyde]", fmt_function(condition_fn))
+        with use_locale("th"):
+            self.assertIn("หาก [ไฮด์]", fmt_function(condition_fn))
+
     def test_camel_to_title_and_class_relation_collapse(self):
         from scripts.servant_info_converter.function_formatter import (
             _CoreCtx,
@@ -600,6 +955,66 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertIn("ด้วยการ์ด Buster", combo)
             self.assertIn("แบบคริติคอล", combo)
             self.assertNotIn("[NP]", trig("attackAfterFunction", [4007]))
+
+    def test_trigger_phrase_th_entry_function_condition(self):
+        from scripts.servant_info_converter.function_formatter import _fmt_trigger_phrase
+        from scripts.servant_info_converter.utils import TRIGGER_INFO
+
+        def trig(btype, ids):
+            return _fmt_trigger_phrase(
+                {"type": btype, "ckSelfIndv": [{"id": i} for i in ids]},
+                TRIGGER_INFO[btype],
+            )
+
+        with use_locale("th"):
+            self.assertEqual(
+                trig("entryFunction", [2875]),
+                "เมื่อลงสนามขณะมีสถานะ [ยกระดับร่างวิญญาณขั้นที่ 1 หรือ 2]",
+            )
+            self.assertEqual(
+                trig("entryFunction", [2876]),
+                "เมื่อลงสนามขณะมีสถานะ [ยกระดับร่างวิญญาณขั้นที่ 3]",
+            )
+            self.assertEqual(trig("entryFunction", []), "เมื่อลงสนาม")
+            self.assertEqual(
+                _fmt_trigger_phrase(
+                    {"type": "entryFunction", "ckSelfIndv": [{"id": 2875, "negative": True}]},
+                    TRIGGER_INFO["entryFunction"],
+                ),
+                "เมื่อลงสนามขณะไม่มีสถานะ [ยกระดับร่างวิญญาณขั้นที่ 1 หรือ 2]",
+            )
+
+    def test_add_individuality_placeholder_label_from_vals(self):
+        from scripts.servant_info_converter.function_formatter import _extract_add_individuality_label
+
+        fn = {
+            "buffs": [
+                {"type": "addIndividuality", "name": "マジックバレット", "vals": [{"id": 2885}]}
+            ],
+            "svals": [{"Value": 9999}, {"Value": 9999}],
+        }
+        with use_locale("en"):
+            self.assertEqual(_extract_add_individuality_label(fn), "Magic Bullets")
+        with use_locale("th"):
+            self.assertEqual(_extract_add_individuality_label(fn), "กระสุนเวท")
+
+    def test_select_n_options_phrase_localized(self):
+        from scripts.servant_info_converter.locale import get_active_locale
+
+        with use_locale("en"):
+            loc = get_active_locale()
+            self.assertEqual(
+                loc.phrase("select_n_options_with_opts", n=2, opts="[A] / [B]"),
+                "Select 2 Options ([A] / [B])",
+            )
+            self.assertEqual(loc.phrase("select_n_options", n=3), "Select 3 Options")
+        with use_locale("th"):
+            loc = get_active_locale()
+            self.assertEqual(
+                loc.phrase("select_n_options_with_opts", n=2, opts="[A] / [B]"),
+                "เลือก 2 ตัวเลือก ([A] / [B])",
+            )
+            self.assertEqual(loc.phrase("select_n_options", n=3), "เลือก 3 ตัวเลือก")
 
     def test_counter_th_phrase(self):
         from scripts.servant_info_converter.locale import get_active_locale
@@ -823,6 +1238,65 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 อัน", fmt_function(fn("self", 2951)))
         with use_locale("en"):
             self.assertIn("Remove 1 Debuff for all allies", fmt_function(fn("ptAll", 3005)))
+
+    def test_th_cooldown_templates_no_extra_spacing(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def shorten(target_type, slot=None):
+            sv = {"Rate": 1000, "Turn": -1, "Count": -1, "Value": 1}
+            if slot:
+                sv["Value2"] = slot
+            return {"funcId": 1, "funcType": "shortenSkill", "funcTargetType": target_type, "svals": [sv]}
+
+        with use_locale("th"):
+            self.assertEqual(fmt_function(shorten("self")), "ลดคูลดาวน์สกิลของตนเองลง 1 เทิร์น")
+            self.assertEqual(fmt_function(shorten("self", 3)), "ลดคูลดาวน์สกิล 3 ของตนเองลง 1 เทิร์น")
+            self.assertEqual(
+                fmt_function(shorten("ptAll")), "ลดคูลดาวน์สกิลของพันธมิตรทั้งหมดลง 1 เทิร์น"
+            )
+            for target in ("self", "ptAll"):
+                self.assertNotIn("  ", fmt_function(shorten(target)))
+        with use_locale("en"):
+            self.assertIn("Reduce Skill Cooldown by 1 for Skill 3", fmt_function(shorten("self", 3)))
+
+    def test_th_append5_reload_no_extra_spacing(self):
+        import types
+
+        from scripts.servant_info_converter.function_formatter import _handle_shorten_skill_after_use
+
+        core = types.SimpleNamespace(
+            val0=1,
+            val9=1,
+            sv0={"Count": 1, "ShortenMaxCountEachSkill": [1, 1, 1]},
+            sv9={"Count": 3, "ShortenMaxCountEachSkill": [1, 1, 1]},
+            cond_str="",
+            invert=False,
+            target_for=lambda role: "ของตนเอง",
+        )
+        with use_locale("th"):
+            out = _handle_shorten_skill_after_use(core, {})
+        self.assertEqual(
+            out,
+            "ลดคูลดาวน์ของสกิลที่ใช้ของตนเองลง 1 เทิร์นหลังใช้สกิล (1-3 ครั้ง, สูงสุด 1 ครั้งต่อสกิล)",
+        )
+
+    def test_th_multi_trait_state_removal_joins_with_comma(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        fn = {
+            "funcId": 1,
+            "funcType": "subState",
+            "funcTargetType": "self",
+            "traitVals": [{"id": 2386}, {"id": 2387}, {"id": 2664}],
+            "svals": [{"Rate": 1000, "Value2": 0, "Turn": -1, "Count": -1}],
+        }
+        with use_locale("th"):
+            th = fmt_function(fn)
+            self.assertIn("], [", th)
+            self.assertNotIn("] [", th)
+            self.assertIn("ลบล้าง [การเติบโต], [การเติบโตไร้ขีดจำกัด], [ต้านทานความเสียหายโฮกุ (การเติบโต)] ของตนเอง", th)
+        with use_locale("en"):
+            self.assertIn("] [", fmt_function(fn))  # EN join logic stays space-separated
 
     def test_th_negative_trait_polish(self):
         from scripts.servant_info_converter.function_formatter import fmt_function
@@ -1082,6 +1556,9 @@ class ConverterLocaleTests(unittest.TestCase):
             "awkward_neg_trait": re.compile(r"\[ไม่ใช่ [^\]]+\]"),
             "unmatched_bracket_tag": re.compile(r"\[[^\]]*$|^[^\[]*\]"),
             "double_wrapped_state": re.compile(r"\[([^\]]+)\] <[^<\"]*?\[\1\] \{\{icon:"),
+            "remove_space_joined_traits": re.compile(r"ลบล้าง \[[^\]]+\] \[[^\]]+\]"),
+            "cooldown_space_before_target": re.compile(r"ลดคูลดาวน์(?:สกิล|ของสกิลที่ใช้)\s+ของ"),
+            "cooldown_space_before_down": re.compile(r"ลดคูลดาวน์[^\n\"]*?\s+ลง\s+\d"),
         }
 
         failures = []

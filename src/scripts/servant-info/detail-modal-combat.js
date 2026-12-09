@@ -515,7 +515,7 @@ export const detailModalCombatMethods = {
       this._renderFormSelectorButtons(
         formBar,
         servantForms.map((sf) => ({
-          label: getFormDisplayLabel(sf),
+          label: getFormDisplayLabel(sf, { svtId: modalState.svt.id }),
           formIdx: sf.index,
           formLabel: sf.label,
           active: sf.index === currentFormIdx,
@@ -547,7 +547,7 @@ export const detailModalCombatMethods = {
         this._renderFormSelectorButtons(
           formBar,
           variant.forms.map((f, i) => ({
-            label: getFormDisplayLabel(f),
+            label: getFormDisplayLabel(f, { svtId: modalState.svt.id }),
             formIdx: i,
             formLabel: f.label || "",
             active: i === fIdx,
@@ -638,7 +638,7 @@ export const detailModalCombatMethods = {
         type: "button",
         "aria-pressed": String(i === optIdx),
       });
-      btn.textContent = getFormDisplayLabel(opt);
+      btn.textContent = getFormDisplayLabel(opt, { svtId: modalState.svt.id });
       btn.addEventListener("click", () => {
         if (String(i) === card.dataset.activeNpOption) return;
         card.dataset.activeNpOption = String(i);
@@ -755,7 +755,7 @@ export const detailModalCombatMethods = {
       this._renderFormSelectorButtons(
         formBar,
         servantForms.map((sf) => ({
-          label: getFormDisplayLabel(sf),
+          label: getFormDisplayLabel(sf, { svtId: modalState.svt.id }),
           formIdx: sf.index,
           formLabel: sf.label,
           active: sf.index === currentFormIdx,
@@ -816,7 +816,7 @@ export const detailModalCombatMethods = {
         this._renderFormSelectorButtons(
           formBar,
           variant.forms.map((f, i) => ({
-            label: getFormDisplayLabel(f),
+            label: getFormDisplayLabel(f, { svtId: modalState.svt.id }),
             formIdx: i,
             formLabel: f.label || "",
             active: i === idx,
@@ -852,7 +852,7 @@ export const detailModalCombatMethods = {
             "data-form-idx": String(i),
             "data-form-label": f.label || "",
           });
-          btn.textContent = getFormDisplayLabel(f);
+          btn.textContent = getFormDisplayLabel(f, { svtId: modalState.svt.id });
           btn.addEventListener("click", () => {
             if (String(i) === card.dataset.activeNpForm) return;
             this._renderNpContent(card, variant, String(i), modalState);

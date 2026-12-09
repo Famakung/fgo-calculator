@@ -15,6 +15,13 @@ from .effect_map import (
     get_buff_target_role,
     get_func_target_role,
 )
+from .constants import (
+    ANIMAL_CHARACTERISTIC_TRAITS,
+    GENERIC_BUFF_CATEGORY_TRAITS,
+    NON_TAGGABLE_BUFF_TYPES,
+    TRAIT_PLACEHOLDER,
+    is_custom_trait,
+)
 from .context import FetchContext
 from .locale import get_active_locale, insert_icon_in_template
 from .utils import (
@@ -447,6 +454,8 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
         is_np = False
         is_extra = False
         other_traits = []
+        state_pos = []
+        state_neg = []
         for t in traits:
             tid = t.get("id")
             if tid == 4008:
@@ -467,7 +476,11 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
             else:
                 lbl = TRAIT_ID_LABELS.get(tid, fmt_trait_name(t))
                 if t.get("negative"):
+                    if lbl not in state_neg:
+                        state_neg.append(str(lbl))
                     lbl = loc.phrase("not_trait", name=lbl)
+                elif lbl not in state_pos:
+                    state_pos.append(str(lbl))
                 if lbl not in other_traits:
                     other_traits.append(str(lbl))
 
@@ -476,6 +489,14 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
                 return loc.phrase("trig_th_damaged_while", traits=_join_or(other_traits))
             return action
         if btype in ("gutsFunction", "entryFunction", "continueFunction", "treasureDeviceAfterFunction", "treasureDeviceBeforeFunction", "deadattackFunction"):
+            if btype == "entryFunction":
+                cond = ""
+                if state_pos:
+                    cond += loc.phrase("trig_th_while_state", traits=_join_or(state_pos))
+                if state_neg:
+                    cond += loc.phrase("trig_th_while_no_state", traits=_join_or(state_neg))
+                if cond:
+                    return action + cond
             return action
         if btype == "npattackPrevBuff":
             if cards:
@@ -632,13 +653,28 @@ def _extract_add_individuality_label(fn: dict) -> str | None:
         return None
     sv0 = (fn.get("svals") or [{}])[0]
     trait_id = sv0.get("Value")
-    valid_vals = [v for v in buffs[0].get("vals", []) if v.get("id") not in (3004, 3005, 3009)]
-    raw_name = buffs[0].get("name")
+    buff = buffs[0]
+    valid_vals = [v for v in buff.get("vals", []) if v.get("id") not in (3004, 3005, 3009)]
+    raw_name = buff.get("name")
+    # Val 9999 (placeholder) carries no label: reuse the first custom trait in vals instead.
+    custom_trait_id = None
+    if not trait_id or trait_id == TRAIT_PLACEHOLDER:
+        custom_trait_id = next(
+            (
+                v.get("id")
+                for v in buff.get("vals", [])
+                if isinstance(v, dict)
+                and is_custom_trait(v.get("id"))
+                and v.get("id") in TRAIT_ID_LABELS
+            ),
+            None,
+        )
     return (
-        (TRAIT_ID_LABELS.get(trait_id) if trait_id and trait_id != 9999 else None)
+        (TRAIT_ID_LABELS.get(trait_id) if trait_id and trait_id != TRAIT_PLACEHOLDER else None)
+        or (TRAIT_ID_LABELS.get(custom_trait_id) if custom_trait_id else None)
         or (JP_BUFF_NAME_MAP.get(raw_name, raw_name) if raw_name else None)
         or (fmt_trait_name(valid_vals[0]) if valid_vals else None)
-        or (fmt_trait_name(trait_id) if trait_id and trait_id != 9999 else None)
+        or (fmt_trait_name(trait_id) if trait_id and trait_id != TRAIT_PLACEHOLDER else None)
     )
 
 
@@ -653,6 +689,8 @@ def _format_inner_skill_parts(
     invert_perspective: bool = False,
     triggered_actor_target: bool = False,
     lv_key: str = "Value2",
+    outer_trait_ids=None,
+    unnamed_outer_trigger: bool = False,
 ) -> tuple[list[str], list[dict]]:
     """Format an inner skill's functions through the shared converter core. Returns (parts, kept_fns)."""
     if not inner_skill:
@@ -671,6 +709,11 @@ def _format_inner_skill_parts(
         )
     )
     inner_ctx.functions = raw_fns
+    if outer_trait_ids is not None:
+        inner_ctx.outer_trait_ids = outer_trait_ids
+    inner_ctx.unnamed_outer_trigger = unnamed_outer_trigger or bool(
+        getattr(inner_ctx, "unnamed_outer_trigger", False)
+    )
     is_enemy_outer = (
         outer_fn.get("funcTargetType") in ("enemy", "enemyOne", "enemyAll")
         or outer_fn.get("funcTargetTeam") == "enemy"
@@ -722,13 +765,7 @@ def _format_inner_skill_parts(
                     if v.get("id", 0) in TRAIT_ID_LABELS
                     and v.get("id", 0) >= 3000
                     and v.get("id", 0) not in AILMENT_IGNORE
-                    and v.get("id", 0)
-                    not in (
-                        3004, 3005, 3006, 3007, 3008, 3009, 3010,
-                        3011, 3012, 3013, 3014, 3015, 3018, 3019, 3021, 3022, 3023, 3024, 3025, 3026,
-                        3027, 3030, 3031, 3032, 3039, 3040, 3041, 3043, 3049, 3052, 3058,
-                        3067, 3083, 3086, 3089, 3090, 3099, 3102, 3103, 3110,
-                    )
+                    and v.get("id", 0) not in GENERIC_BUFF_CATEGORY_TRAITS
                 ]
             if state_trait_vals:
                 st = state_trait_vals[0]
@@ -775,6 +812,19 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
     if not inner_skill_id:
         return "[trigger: no inner_skill_id in svals[0]]"
 
+    outer_trait_ids = {
+        v["id"]
+        for v in buff.get("vals", []) or []
+        if isinstance(v, dict) and is_custom_trait(v.get("id"))
+    }
+    unnamed_outer_trigger = not any(
+        isinstance(v, dict)
+        and isinstance(v.get("id"), int)
+        and v["id"] >= 3000
+        and v["id"] not in AILMENT_IGNORE
+        for v in buff.get("vals", []) or []
+    )
+
     loc = get_active_locale()
     info = TRIGGER_INFO.get(buff["type"])
     trigger_phrase = _fmt_trigger_phrase(buff, info)
@@ -818,6 +868,8 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
         ctx=ctx,
         inherit_team=not child_invert,
         invert_perspective=child_invert,
+        outer_trait_ids=outer_trait_ids,
+        unnamed_outer_trigger=unnamed_outer_trigger,
     )
 
     tok = _buff_icon_token(buff)
@@ -1062,9 +1114,6 @@ def fmt_delay_fn(fn, ctx=None) -> str | None:
 # ---------------------------------------------------------------------------
 
 
-_ANIMAL_TRAIT_IDS = {2005, 2632, 2821}
-
-
 def _is_solo_enemy_down_crit(fn, buff_type, target_type, ctx) -> bool:
     """Allow enemy-team downCriticalrate only when no downCriticalpoint or lossStar companion exists."""
     if buff_type != "downCriticalrate" or target_type not in ("enemy", "enemyOne", "enemyAll"):
@@ -1162,7 +1211,7 @@ def _resolve_buff_script_indv(buff, target, target_type, ctx) -> tuple[str, str]
         elif tid is not None and tid not in resolved_ids:
             resolved_ids.append(tid)
 
-    if _ANIMAL_TRAIT_IDS.issubset(set(resolved_ids)):
+    if ANIMAL_CHARACTERISTIC_TRAITS.issubset(set(resolved_ids)):
         animal_lbl = loc.phrase("trait_animal")
         return ("only_when_on_field", f"[{animal_lbl}]")
 
@@ -2311,7 +2360,7 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
         valid_vals = [
             v for v in buff.get("vals", []) if v.get("id") not in (3004, 3005)
         ]
-        if tid and tid != 9999 and tid in TRAIT_ID_LABELS:
+        if tid and tid != TRAIT_PLACEHOLDER and tid in TRAIT_ID_LABELS:
             traits_raw = [{"id": tid}]
         elif not tid and core.sv0.get("AddIndividualityEx") and buff.get("name"):
             raw_bname = buff["name"]
@@ -2321,7 +2370,7 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
         elif buff.get("name"):
             raw_bname = buff["name"]
             traits_raw = [{"name": JP_BUFF_NAME_MAP.get(raw_bname, raw_bname)}]
-        elif tid and tid != 9999:
+        elif tid and tid != TRAIT_PLACEHOLDER:
             traits_raw = [{"id": tid}]
     elif source == "vals_field":
         field_indiv = core.sv0.get("FieldIndividuality") or core.sv0.get("TargetList")
@@ -2513,6 +2562,157 @@ def _guts_activation_str(sv0, sv9) -> str:
     return ""
 
 
+def build_servant_trait_graph(svt_data, fetch_inner_skill=None):
+    """Scan a servant (plus 1-level inner skills) for its trait reference graph.
+
+    Returns (referenced_traits, buff_trait_freq):
+      referenced_traits: every integer trait ID the servant references through
+        functvals / traitVals / tvals / ckSelfIndv / ckOpIndv / script individuality.
+      buff_trait_freq: how many distinct buffs carry each custom trait ID.
+    """
+    referenced: set = set()
+    freq: dict = {}
+    if not isinstance(svt_data, dict):
+        return referenced, freq
+
+    seen_inner: set = set()
+
+    def scan_fn(fn):
+        for field in ("functvals", "traitVals", "tvals"):
+            for tv in fn.get(field, []) or []:
+                tid = tv.get("id") if isinstance(tv, dict) else None
+                if isinstance(tid, int):
+                    referenced.add(tid)
+        for b in fn.get("buffs", []) or []:
+            scan_buff(b)
+
+    def scan_buff(b):
+        if not isinstance(b, dict):
+            return
+        for field in ("ckSelfIndv", "ckOpIndv"):
+            for tv in b.get(field, []) or []:
+                tid = tv.get("id") if isinstance(tv, dict) else None
+                if isinstance(tid, int):
+                    referenced.add(tid)
+        script = b.get("script") or {}
+        for field in ("INDIVIDUALITIE", "INDIVIDUALITIE_OR"):
+            val = script.get(field)
+            vals = val if isinstance(val, list) else ([val] if isinstance(val, dict) else [])
+            for tv in vals:
+                tid = tv.get("id") if isinstance(tv, dict) else tv
+                if isinstance(tid, int):
+                    referenced.add(tid)
+        custom_here = set()
+        for v in b.get("vals", []) or []:
+            tid = v.get("id") if isinstance(v, dict) else None
+            if not is_custom_trait(tid):
+                continue
+            if tid in AILMENT_IGNORE or tid in FIELD_TRAITS or tid in GENERIC_BUFF_CATEGORY_TRAITS:
+                continue
+            custom_here.add(tid)
+        for tid in custom_here:
+            freq[tid] = freq.get(tid, 0) + 1
+
+    def scan_container(container):
+        if not isinstance(container, dict):
+            return
+        for key in ("skills", "noblePhantasms", "classPassive", "appendPassive"):
+            for sk in container.get(key, []) or []:
+                if not isinstance(sk, dict):
+                    continue
+                for fn in sk.get("functions", []) or []:
+                    if isinstance(fn, dict):
+                        scan_fn(fn)
+
+    def scan_inner(container):
+        if not fetch_inner_skill or not isinstance(container, dict):
+            return
+        for key in ("skills", "noblePhantasms", "classPassive", "appendPassive"):
+            for sk in container.get(key, []) or []:
+                if not isinstance(sk, dict):
+                    continue
+                for fn in sk.get("functions", []) or []:
+                    if not isinstance(fn, dict):
+                        continue
+                    for sv in fn.get("svals", []) or []:
+                        if not isinstance(sv, dict):
+                            continue
+                        iid = sv.get("SkillID") or sv.get("Value")
+                        if iid is None:
+                            continue
+                        key_s = str(iid)
+                        if key_s in seen_inner:
+                            continue
+                        seen_inner.add(key_s)
+                        try:
+                            in_sk = fetch_inner_skill(iid)
+                        except Exception:
+                            in_sk = None
+                        if in_sk:
+                            scan_container({"skills": [in_sk]})
+
+    scan_container(svt_data)
+    scan_inner(svt_data)
+    return referenced, freq
+
+
+def _servant_trait_graph(ctx):
+    """Return (referenced_traits, buff_trait_freq) for ctx, or (None, {}) when unknown."""
+    if ctx is None:
+        return None, {}
+    if getattr(ctx, "referenced_traits", None) is not None:
+        return ctx.referenced_traits, getattr(ctx, "buff_trait_freq", None) or {}
+    cached = getattr(ctx, "_trait_graph_cache", None)
+    if cached is not None:
+        return cached
+    svt_data = getattr(ctx, "svt_data", None)
+    if not isinstance(svt_data, dict):
+        return None, {}
+    graph = build_servant_trait_graph(svt_data, getattr(ctx, "fetch_inner_skill", None))
+    ctx._trait_graph_cache = graph
+    return graph
+
+
+def _pick_buff_bracket_tag(buff, ctx) -> str | None:
+    """Return the bracket-tag label for the buff's most specific referenced trait, else None.
+
+    Traits are resolved from the servant's own reference graph (no hardcoded IDs).
+    Traits carried by an outer trigger are excluded so an inner buff shows its own
+    (more specific) trait, and unnamed-state inner traits >= 10000 are left to the
+    inner-skill wrapper instead of being tagged here.
+    """
+    if not isinstance(buff, dict) or buff.get("type") in NON_TAGGABLE_BUFF_TYPES:
+        return None
+    referenced, freq = _servant_trait_graph(ctx)
+    if not referenced:
+        return None
+    outer_ids = getattr(ctx, "outer_trait_ids", None) or set()
+    unnamed_outer = bool(getattr(ctx, "unnamed_outer_trigger", False))
+    candidates = []
+    for v in buff.get("vals", []) or []:
+        tid = v.get("id") if isinstance(v, dict) else None
+        if not is_custom_trait(tid):
+            continue
+        if tid not in referenced or tid in outer_ids:
+            continue
+        if tid in AILMENT_IGNORE or tid in FIELD_TRAITS or tid in GENERIC_BUFF_CATEGORY_TRAITS:
+            continue
+        if tid not in TRAIT_ID_LABELS:
+            continue
+        if unnamed_outer and tid >= 10000:
+            continue
+        candidates.append(tid)
+    if not candidates:
+        return None
+    best = candidates[0]
+    best_freq = freq.get(best, 0)
+    for tid in candidates[1:]:
+        tid_freq = freq.get(tid, 0)
+        if tid_freq < best_freq:
+            best, best_freq = tid, tid_freq
+    return TRAIT_ID_LABELS[best]
+
+
 def _render_buff_template(
     core,
     buff,
@@ -2545,18 +2745,8 @@ def _render_buff_template(
         template = apply_card_prefix(
             buff_type_str, template, card_prefix, _buff_icon_token(buff)
         )
-    tag_traits = [
-        TRAIT_ID_LABELS[v["id"]]
-        for v in buff.get("vals", [])
-        if v.get("id") in TRAIT_ID_LABELS and v.get("id") == 2911
-    ]
-    if tag_traits:
-        tag_name = tag_traits[0]
-        tag_phrase = loc.phrase("with_bracket_tag", tag=tag_name).strip()
-        if " by {val}" in template:
-            template = template.replace(" by {val}", f" {tag_phrase} by {{val}}")
-        elif "{val}" in template:
-            template = template.replace("{val}", f"{tag_phrase} {{val}}")
+    # Run the named-status gate first so a buff already displayed as "[State] <...>"
+    # is not re-tagged with the same state by the bracket-tag injection below.
     script_indv = (buff.get("script") or {}).get("INDIVIDUALITIE")
     if (
         buff_type_str == "upCommandall"
@@ -2579,6 +2769,15 @@ def _render_buff_template(
                 inner=template,
                 while_clause=while_clause,
             )
+    tag_name = _pick_buff_bracket_tag(buff, core.ctx)
+    if tag_name and f"[{tag_name}]" not in template:
+        tag_phrase = loc.phrase("with_bracket_tag", tag=tag_name).strip()
+        if " by {val}" in template:
+            template = template.replace(" by {val}", f" {tag_phrase} by {{val}}")
+        elif "{val}" in template:
+            template = template.replace("{val}", f"{tag_phrase} {{val}}")
+        else:
+            template = f"{template} {tag_phrase}"
 
     use_rate = not config and isinstance(entry, FuncTypeEntry) and entry.use_rate
     val0 = core.val0
@@ -2708,11 +2907,11 @@ def _render_buff_template(
             for tid in grp
             if tid > 0 and tid != 5000 and tid not in INDIVIDUALITIE_IGNORE
         ]
-        if _ANIMAL_TRAIT_IDS.issubset(set(and_check_ids)):
+        if ANIMAL_CHARACTERISTIC_TRAITS.issubset(set(and_check_ids)):
             animal_lbl = loc.phrase("trait_animal")
             if animal_lbl not in param_traits:
                 param_traits.append(animal_lbl)
-            and_check_ids = [tid for tid in and_check_ids if tid not in _ANIMAL_TRAIT_IDS]
+            and_check_ids = [tid for tid in and_check_ids if tid not in ANIMAL_CHARACTERISTIC_TRAITS]
         for tid in and_check_ids:
             tname = TRAIT_ID_LABELS.get(tid, str(tid))
             if tname not in param_traits:
@@ -2941,7 +3140,7 @@ def _handle_sub_state(core):
             labels.append(f"[{label}]")
     if not labels:
         return None
-    joined_labels = " ".join(labels)
+    joined_labels = (", " if loc.target_order == "before_val" else " ").join(labels)
     lbl_arg = f" {joined_labels}" if loc.target_order == "before_val" and joined_labels.startswith("[") else joined_labels
     target = core.target_for("of")
     if has_count:
@@ -3271,6 +3470,26 @@ def _handle_func_type_no_buff(core):
 # ---------------------------------------------------------------------------
 
 
+def _get_bp_max_phase(ctx, bp_id) -> int | None:
+    """Return the highest declared phase for a servant's battle point, else None."""
+    battle_points = ((getattr(ctx, "svt_data", None) or {}).get("battlePoints") or []) if ctx else []
+    if not battle_points:
+        return None
+    entry = None
+    for bp in battle_points:
+        if bp_id is not None and bp.get("id") == bp_id:
+            entry = bp
+            break
+    if entry is None:
+        entry = battle_points[0]
+    phases = [
+        p.get("phase")
+        for p in entry.get("phases") or []
+        if isinstance(p.get("phase"), int)
+    ]
+    return max(phases) if phases else None
+
+
 def _fmt_function_core(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
     core = _resolve_core_context(fn, sv_start, sv_end, ctx)
     if core is None:
@@ -3397,7 +3616,8 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
         rng = (bp_phase_ranges[0].get("range") or [""])[0]
         if rng.endswith("<=") and rng[:-2].isdigit():
             lvl_num = int(rng[:-2])
-            if bp_id == 3300200 and lvl_num >= 10:
+            max_phase = _get_bp_max_phase(ctx, bp_id)
+            if max_phase is not None and lvl_num >= max_phase:
                 result = loc.phrase("when_bp_eq", name=level_name, val=lvl_num, result=result)
             else:
                 result = loc.phrase("when_bp_gte", name=level_name, val=lvl_num, result=result)

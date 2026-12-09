@@ -11,6 +11,10 @@ class FetchContext:
         invert_perspective=False,
         triggered_actor_target=False,
         locale=None,
+        outer_trait_ids=None,
+        unnamed_outer_trigger=False,
+        referenced_traits=None,
+        buff_trait_freq=None,
     ):
         self.fetch = fetch
         self.fetch_inner_skill = fetch_inner_skill
@@ -20,6 +24,10 @@ class FetchContext:
         self.invert_perspective = invert_perspective
         self.triggered_actor_target = triggered_actor_target
         self.locale = locale
+        self.outer_trait_ids = outer_trait_ids
+        self.unnamed_outer_trigger = unnamed_outer_trigger
+        self.referenced_traits = referenced_traits
+        self.buff_trait_freq = buff_trait_freq
 
     def with_perspective(self, invert_perspective, triggered_actor_target=None):
         return FetchContext(
@@ -35,4 +43,8 @@ class FetchContext:
                 else triggered_actor_target
             ),
             locale=self.locale,
+            outer_trait_ids=self.outer_trait_ids,
+            unnamed_outer_trigger=self.unnamed_outer_trigger,
+            referenced_traits=self.referenced_traits,
+            buff_trait_freq=self.buff_trait_freq,
         )

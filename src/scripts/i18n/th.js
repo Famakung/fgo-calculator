@@ -117,6 +117,7 @@ export const TH_MESSAGES = {
   "servantInfo.modal.stageN": "ขั้นที่ {n}",
   "servantInfo.modal.formN": "ร่าง {n}",
   "servantInfo.modal.formBracketN": "[ ร่าง {n} ]",
+  "servantInfo.spiritronDressForm": "อาภรณ์วิญญาณ: {name}",
   "servantInfo.modal.optionN": "ตัวเลือก {n}",
   "servantInfo.modal.expendStars": "ใช้ดาวคริติคอล {n} ดวง",
   "servantInfo.modal.profileStatus": "โปรไฟล์ & สถานะ",
@@ -227,11 +228,21 @@ export const TH_OPTION_LABELS = {
   "All Ascensions": "ยกระดับร่างวิญญาณทุกขั้น",
   "Spiritron Dress: Ortinax": "อาภรณ์วิญญาณ: Ortinax",
   "Spiritron Dress: Paladin": "อาภรณ์วิญญาณ: Paladin",
+  Jekyll: "เจคิลล์",
+  Hyde: "ไฮด์",
+  "Normal Aoko": "อาโอโกะ (ปกติ)",
+  "Super Aoko": "ซูเปอร์อาโอโกะ",
 };
 
 export const TH_OVERRIDES = {
   servants: TH_SERVANT_NAMES,
   ascensions: TH_ASCENSION_NAMES,
+  forms: {
+    1002000: {
+      "Form 1": "ฟลอรา (ปกติ)",
+      "Form 2": "ฟลอรา (สวนดอกไม้ยมโลก)",
+    },
+  },
   costumes: {
     800130: "ชุดว่ายน้ำฤดูร้อนนิรันดร์",
     800140: "Ortinax",

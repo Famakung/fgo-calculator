@@ -540,7 +540,7 @@ export const detailModalHeroMethods = {
           "data-global-idx": String(f.globalFormIndex !== undefined ? f.globalFormIndex : i),
           "data-form-label": f.label || "",
         });
-        btn.textContent = getFormDisplayLabel(f);
+        btn.textContent = getFormDisplayLabel(f, { svtId: svt.id });
         formBtnGroup.appendChild(btn);
       });
       formBar.appendChild(formBtnGroup);

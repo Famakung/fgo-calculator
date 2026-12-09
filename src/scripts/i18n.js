@@ -1,4 +1,4 @@
-import { EN_MESSAGES, EN_OPTION_LABELS } from "./i18n/en.js";
+import { EN_FORM_OVERRIDES, EN_MESSAGES, EN_OPTION_LABELS } from "./i18n/en.js";
 import {
   EN_ASCENSION_NAMES,
   EN_CE_NAMES,
@@ -17,6 +17,7 @@ const _locales = {
       costumes: EN_COSTUME_LABELS,
       ces: EN_CE_NAMES,
       series: EN_SERIES_NAMES,
+      forms: EN_FORM_OVERRIDES,
     },
   },
 };
@@ -90,6 +91,7 @@ export function registerLocale(lang, bundle) {
       costumes: bundle.overrides?.costumes || {},
       ces: bundle.overrides?.ces || {},
       series: bundle.overrides?.series || {},
+      forms: bundle.overrides?.forms || {},
     },
     diffPatterns: bundle.diffPatterns || null,
     fallback: base,
@@ -156,6 +158,22 @@ function _lookupOverride(section, key) {
   return undefined;
 }
 
+// Per-servant form label override: overrides.forms[svtId][canonicalWireLabel]. "Form 1"/"Form 2".
+export function tFormOverride(svtId, rawLabel) {
+  if (svtId === undefined || svtId === null || svtId === "" || !rawLabel) return undefined;
+  const id = String(svtId);
+  const label = String(rawLabel);
+  const activeMap = _locales[_lang]?.overrides?.forms;
+  if (activeMap && activeMap[id] && Object.prototype.hasOwnProperty.call(activeMap[id], label)) {
+    return activeMap[id][label];
+  }
+  const enMap = _locales.en.overrides.forms;
+  if (enMap && enMap[id] && Object.prototype.hasOwnProperty.call(enMap[id], label)) {
+    return enMap[id][label];
+  }
+  return undefined;
+}
+
 export function resolveServantName(id, rawName) {
   return _lookupOverride("servants", id) || rawName || "";
 }
@@ -186,6 +204,34 @@ export function resolveSeriesName(rawSeries) {
   return _lookupOverride("series", rawSeries) || rawSeries || "";
 }
 
+const _normIndexCache = new WeakMap();
+
+function _normalizeLabelKey(value) {
+  return String(value)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+// Diacritic-insensitive fallback for the name-keyed override maps (ascensions/costumes). EN keeps
+// exact matching so the English UX stays byte-identical; only the active non-EN locale gets fuzzy hits.
+function _lookupNormalizedOverride(section, key) {
+  if (_lang === "en") return undefined;
+  const map = _locales[_lang]?.overrides?.[section];
+  if (!map) return undefined;
+  let index = _normIndexCache.get(map);
+  if (!index) {
+    index = new Map();
+    for (const raw of Object.keys(map)) {
+      const normalized = _normalizeLabelKey(raw);
+      if (!index.has(normalized)) index.set(normalized, map[raw]);
+    }
+    _normIndexCache.set(map, index);
+  }
+  return index.get(_normalizeLabelKey(key));
+}
+
 function _lookupOption(key) {
   if (!key) return undefined;
   const activeOpts = _locales[_lang]?.options;
@@ -195,7 +241,12 @@ function _lookupOption(key) {
   if (Object.prototype.hasOwnProperty.call(EN_OPTION_LABELS, key) && EN_OPTION_LABELS[key]) {
     return EN_OPTION_LABELS[key];
   }
-  return _lookupOverride("costumes", key) || _lookupOverride("ascensions", key);
+  return (
+    _lookupOverride("costumes", key) ||
+    _lookupOverride("ascensions", key) ||
+    _lookupNormalizedOverride("costumes", key) ||
+    _lookupNormalizedOverride("ascensions", key)
+  );
 }
 
 export function hasOptionLabel(rawLabel) {

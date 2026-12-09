@@ -1,5 +1,6 @@
 import os
 
+from .constants import TRAIT_PLACEHOLDER, is_custom_trait
 from .effect_map import TRAIT_ID_LABELS, NEGATIVE_TRAIT_LABELS, TRAIT_ICON_MAP
 from .locale import LocaleMap, LocaleTriggerMap, get_active_locale
 
@@ -95,6 +96,59 @@ FIELD_TRAITS = {
     2878,  # Aerial
     2884,  # Darkness
 }
+
+# Atlas's generic "unknown buff" icon. Mapping a trait to it would add a
+# meaningless marker (e.g. "[Good] {{icon:bufficon_520}}"), so dynamic icon
+# hydration only keeps traits whose addIndividuality buff has a specific icon.
+_GENERIC_TRAIT_ICON = "bufficon_520"
+
+# skill containers that carry functions in a servant/skill object.
+_SKILL_GROUP_KEYS = ("skills", "noblePhantasms", "classPassive", "appendPassive")
+
+# Servant-applied custom traits that mark a battle field condition.
+_FIELD_BUFF_TYPES = ("fieldIndividuality", "toFieldChangeField")
+
+
+def _iter_functions(container):
+    """Yield every function dict across a container's skill groups."""
+    for key in _SKILL_GROUP_KEYS:
+        for skill in container.get(key, []) or []:
+            for fn in skill.get("functions", []) or []:
+                yield fn
+
+
+def hydrate_dynamic_registries(servants, inner_skills=None):
+    """Discover field traits and specific trait icons from live Atlas data.
+
+    Adds servant-applied field traits to FIELD_TRAITS and addIndividuality trait
+    icons to TRAIT_ICON_MAP so new servants work with no code edits. Static seed
+    entries always win because additions use setdefault-style insertion.
+    """
+    containers = list(servants or [])
+    skill_iter = inner_skills.values() if isinstance(inner_skills, dict) else (inner_skills or [])
+    for skill in skill_iter:
+        containers.append({"skills": [skill]})
+
+    for container in containers:
+        for fn in _iter_functions(container):
+            for buff in fn.get("buffs", []) or []:
+                btype = buff.get("type")
+                if btype in _FIELD_BUFF_TYPES:
+                    for val in buff.get("vals", []) or []:
+                        tid = val.get("id") if isinstance(val, dict) else None
+                        if is_custom_trait(tid):
+                            FIELD_TRAITS.add(tid)
+                if btype != "addIndividuality":
+                    continue
+                icon = buff.get("icon") or ""
+                stem = icon.rsplit("/", 1)[-1].split(".")[0]
+                # shortcut: 520 is unreadable as an icon, so only specific icons hydrate.
+                if not stem or stem == _GENERIC_TRAIT_ICON:
+                    continue
+                for sv in fn.get("svals", []) or []:
+                    value = sv.get("Value") if isinstance(sv, dict) else None
+                    if isinstance(value, int) and not isinstance(value, bool) and value > 0 and value != TRAIT_PLACEHOLDER:
+                        TRAIT_ICON_MAP.setdefault(value, stem)
 
 CARD_MAP = {
     "1": "A",
@@ -787,8 +841,11 @@ def get_ascension_conditions(item, svt_id, svt_key=None):
             num = c["condNum"]
             if 1 <= num <= 4:
                 ascs.add(num if num < 4 else 3)
-            elif svt_id in (800100, 304800) and num in (11, 12, 13):
-                ascs.add(3)
+            elif num >= 11:
+                # Costume-locked (Spiritron Dress) skill/NP: attribute to Stage 3 unless the
+                # item pins a specific ascension through condLimitCount.
+                lim = item.get("condLimitCount")
+                ascs.add(lim if isinstance(lim, int) and 2 <= lim <= 3 else 3)
     return ascs
 
 
@@ -891,110 +948,177 @@ def find_transform_svt_id(data):
     return None
 
 
-def is_mash(svt_id):
-    """Check if servant ID corresponds to Mash Kyrielight (800100 / No. 1)."""
-    if svt_id is None:
+def has_separate_saint_graph(base_svt: dict, partner_svt: dict) -> bool:
+    """True when a transform partner ships its own CharaGraph art on Atlas CDN.
+
+    Battle-only partners that share the base servant's exact name and carry no
+    collection number reuse the base art; a distinct name or a real collection
+    number means separate art (e.g. Francesca Prelati vs Henry Jekyll & Hyde).
+    """
+    if not base_svt or not partner_svt:
         return False
-    return str(svt_id) in ("1", "800100")
+    if base_svt.get("name") != partner_svt.get("name"):
+        return True
+    return partner_svt.get("collectionNo", 0) != 0
 
 
-def detect_costume_form(release_conditions):
-    """Detect costume form from releaseConditions."""
-    for r in (release_conditions or []):
-        if r.get("condType") == "equipWithTargetCostume":
-            c = r.get("condNum")
-            if c in (12, 13, 18):
-                return "Spiritron Dress: Ortinax"
-            elif c in (17, 19, 20):
-                return "Spiritron Dress: Paladin"
+def _costume_sort_key(key):
+    skey = str(key)
+    return (0, int(skey)) if skey.lstrip("-").isdigit() else (1, 0)
+
+
+def is_costume_form_servant(svt_data) -> bool:
+    """Structural trigger for multi-form costume servants: a costume tier that
+    overwrites rarity or base HP. Selects Mash and any future rarity/form-changing
+    Spiritron Dress servant without naming any servant ID."""
+    if not svt_data:
+        return False
+    asc_add = svt_data.get("ascensionAdd") or {}
+    return any((asc_add.get(field) or {}).get("costume") for field in ("overwriteRarity", "overwriteHpBase"))
+
+
+def classify_costume_forms(svt_data):
+    """Derive multi-form costume tiers (base / alternate battle / upgraded) from Atlas data.
+
+    Returns None for single-form servants. Otherwise a dict:
+      - forms: {0,1,2} form tables matching the profile/formConfig schema
+      - index_by_costume_id: {costume numeric id -> form index} for skill/NP grouping
+      - label_by_index: {form index -> display label}
+      - skipped_keys / skipped_ids: duplicate or NPC costume entries (costumeCollectionNo == 0)
+    """
+    if not is_costume_form_servant(svt_data):
+        return None
+    data = svt_data
+    asc_add = data.get("ascensionAdd") or {}
+    costumes = (data.get("profile") or {}).get("costume") or {}
+
+    id_by_key = {}
+    for key, info in costumes.items():
+        cid = info.get("id") if isinstance(info, dict) else None
+        if isinstance(cid, int):
+            id_by_key[str(key)] = cid
+
+    def _ids_from_field(field):
+        ids = set()
+        for key in ((asc_add.get(field) or {}).get("costume") or {}):
+            skey = str(key)
+            if skey in id_by_key:
+                ids.add(id_by_key[skey])
+            elif skey.isdigit():
+                ids.add(int(skey))
+        return ids
+
+    upgraded_ids = _ids_from_field("overwriteRarity") | _ids_from_field("attribute")
+    skipped_keys = {
+        k for k, info in costumes.items() if isinstance(info, dict) and info.get("costumeCollectionNo") == 0
+    }
+    skipped_ids = {id_by_key.get(str(k)) for k in skipped_keys}
+    skipped_ids.discard(None)
+
+    def _is_alternate(key):
+        info = costumes.get(key) or {}
+        text = f"{info.get('shortName', '')} {info.get('name', '')}"
+        return "Ortinax" in text or "オルテナウス" in text
+
+    index_by_costume_id = {}
+    for key in costumes:
+        cid = id_by_key.get(str(key))
+        if cid is None:
+            continue
+        if cid in upgraded_ids:
+            index_by_costume_id[cid] = 2
+        elif _is_alternate(key):
+            index_by_costume_id[cid] = 1
+        else:
+            index_by_costume_id[cid] = 0
+    for cid in upgraded_ids:
+        index_by_costume_id.setdefault(cid, 2)
+
+    def _rep_shortname(form_index):
+        for key in sorted(costumes, key=_costume_sort_key):
+            if str(key) in skipped_keys:
+                continue
+            cid = id_by_key.get(str(key))
+            if cid is not None and index_by_costume_id.get(cid) == form_index:
+                info = costumes[key]
+                return (info.get("shortName") or info.get("name") or "").strip()
+        return ""
+
+    label_by_index = {0: "All Ascensions"}
+    for idx in (1, 2):
+        rep = _rep_shortname(idx)
+        label_by_index[idx] = f"Spiritron Dress: {rep}" if rep else f"Form {idx + 1}"
+
+    base_attr = (data.get("attribute") or "earth").capitalize()
+
+    def _overwrite(field, fallback):
+        for key, val in (((asc_add.get(field) or {}).get("costume")) or {}).items():
+            skey = str(key)
+            cid = id_by_key.get(skey)
+            if cid is None and skey.isdigit():
+                cid = int(skey)
+            if cid in upgraded_ids:
+                return val
+        return fallback
+
+    upgraded_attr = (_overwrite("attribute", "") or "").capitalize() or base_attr
+
+    costume_ids = {0: [], 1: [], 2: []}
+    for key in sorted(costumes, key=_costume_sort_key):
+        if str(key) in skipped_keys:
+            continue
+        cid = id_by_key.get(str(key))
+        if cid is None:
+            continue
+        costume_ids[index_by_costume_id.get(cid, 0)].append(str(key))
+
+    forms = {}
+    for idx in (0, 1, 2):
+        label = label_by_index[idx]
+        upgraded = idx == 2
+        forms[idx] = {
+            "index": idx,
+            "key": label.lower().replace(": ", "_").replace(" ", "_"),
+            "label": label,
+            "name": label,
+            "attribute": upgraded_attr if upgraded else base_attr,
+            "hpBase": _overwrite("overwriteHpBase", data.get("hpBase")) if upgraded else data.get("hpBase"),
+            "hpMax": _overwrite("overwriteHpMax", data.get("hpMax")) if upgraded else data.get("hpMax"),
+            "atkBase": _overwrite("overwriteAtkBase", data.get("atkBase")) if upgraded else data.get("atkBase"),
+            "atkMax": _overwrite("overwriteAtkMax", data.get("atkMax")) if upgraded else data.get("atkMax"),
+            "rarity": _overwrite("overwriteRarity", data.get("rarity")) if upgraded else data.get("rarity"),
+            "changeName": False,
+            "changeIcon": True,
+            "costume_ids": costume_ids[idx],
+        }
+
+    return {
+        "forms": forms,
+        "index_by_costume_id": index_by_costume_id,
+        "label_by_index": label_by_index,
+        "skipped_keys": skipped_keys,
+        "skipped_ids": skipped_ids,
+    }
+
+
+def detect_costume_form(release_conditions, forms_info=None):
+    """Map an equipWithTargetCostume condition to its derived form label."""
+    if forms_info:
+        index_by_cid = forms_info["index_by_costume_id"]
+        label_by_index = forms_info["label_by_index"]
+        for r in (release_conditions or []):
+            if r.get("condType") == "equipWithTargetCostume":
+                idx = index_by_cid.get(r.get("condNum"))
+                if idx in label_by_index:
+                    return label_by_index[idx]
+        return label_by_index.get(0, "All Ascensions")
     return "All Ascensions"
 
 
 def resolve_costume_forms(data):
-    """Dynamically resolve multi-form configuration for costume-based servants like Mash Kyrielight."""
-    if not data:
-        return None
-    svt_id = str(data.get("id"))
-    is_mash_svt = svt_id in ("1", "800100") or str(data.get("collectionNo")) == "1"
-    if not is_mash_svt:
-        return None
-
-    base_attr = (data.get("attribute") or "earth").capitalize()
-    paladin_attr = "Human"
-    asc_add = data.get("ascensionAdd", {})
-    attr_cos = asc_add.get("attribute", {}).get("costume", {})
-    for cid, at in attr_cos.items():
-        if cid in ("800190", "800200", "800210"):
-            paladin_attr = at.capitalize()
-            break
-
-    def _get_cos_overwrite(field_name, default_val):
-        field_dict = asc_add.get(field_name, {}).get("costume", {})
-        for k in ("800190", "800200", "800210", "17", "19", "20"):
-            if k in field_dict:
-                return field_dict[k]
-        return default_val
-
-    base_hp = data.get("hpBase")
-    max_hp = data.get("hpMax")
-    base_atk = data.get("atkBase")
-    max_atk = data.get("atkMax")
-    base_rarity = data.get("rarity")
-
-    paladin_hp_base = _get_cos_overwrite("overwriteHpBase", base_hp)
-    paladin_hp_max = _get_cos_overwrite("overwriteHpMax", max_hp)
-    paladin_atk_base = _get_cos_overwrite("overwriteAtkBase", base_atk)
-    paladin_atk_max = _get_cos_overwrite("overwriteAtkMax", max_atk)
-    paladin_rarity = _get_cos_overwrite("overwriteRarity", base_rarity)
-
-    forms = {
-        0: {
-            "index": 0,
-            "key": "all_ascensions",
-            "label": "All Ascensions",
-            "name": "All Ascensions",
-            "attribute": base_attr,
-            "hpBase": base_hp,
-            "hpMax": max_hp,
-            "atkBase": base_atk,
-            "atkMax": max_atk,
-            "rarity": base_rarity,
-            "changeName": False,
-            "changeIcon": True,
-            "costume_ids": ["800130", "800160", "800170"],
-        },
-        1: {
-            "index": 1,
-            "key": "spiritron_dress_ortinax",
-            "label": "Spiritron Dress: Ortinax",
-            "name": "Spiritron Dress: Ortinax",
-            "attribute": base_attr,
-            "hpBase": base_hp,
-            "hpMax": max_hp,
-            "atkBase": base_atk,
-            "atkMax": max_atk,
-            "rarity": base_rarity,
-            "changeName": False,
-            "changeIcon": True,
-            "costume_ids": ["800140", "800150"],
-        },
-        2: {
-            "index": 2,
-            "key": "spiritron_dress_paladin",
-            "label": "Spiritron Dress: Paladin",
-            "name": "Spiritron Dress: Paladin",
-            "attribute": paladin_attr,
-            "hpBase": paladin_hp_base,
-            "hpMax": paladin_hp_max,
-            "atkBase": paladin_atk_base,
-            "atkMax": paladin_atk_max,
-            "rarity": paladin_rarity,
-            "changeName": False,
-            "changeIcon": True,
-            "costume_ids": ["800190", "800210"],
-        },
-    }
-    return forms
+    """Multi-form costume configuration for costume-based servants, or None."""
+    forms_info = classify_costume_forms(data)
+    return forms_info["forms"] if forms_info else None
 
 
 def fold_chained_functions(functions: list) -> list[tuple[dict, int]]:

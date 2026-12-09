@@ -14,7 +14,7 @@ from .utils import (
     fmt_condition,
     get_card_prefix,
     group_items_with_meta,
-    is_mash,
+    classify_costume_forms,
     detect_costume_form,
     append_chained_roll_tag,
 )
@@ -352,9 +352,9 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
 
         if btn_labels and len(btn_labels) >= 2:
             opt_names = " / ".join(f"[{lbl}]" for lbl in btn_labels)
-            lines.append(f"Select {max_idx + 1} Options ({opt_names})")
+            lines.append(loc.phrase("select_n_options_with_opts", n=max_idx + 1, opts=opt_names))
         else:
-            lines.append(f"Select {max_idx + 1} Options")
+            lines.append(loc.phrase("select_n_options", n=max_idx + 1))
 
         for fn in functions:
             ai = (fn.get("svals") or [{}])[0].get("ActSelectIndex")
@@ -409,8 +409,9 @@ def _skill_icon_path(sk) -> str:
     return f"skill_icons/{stem}.webp" if stem else ""
 
 
-def _fmt_mash_skills_structured(skills, svt_id, ctx=None) -> list:
-    forms = ["All Ascensions", "Spiritron Dress: Ortinax", "Spiritron Dress: Paladin"]
+def _fmt_costume_form_skills_structured(skills, forms_info, ctx=None) -> list:
+    label_by_index = forms_info["label_by_index"]
+    forms = [label_by_index[i] for i in sorted(label_by_index)]
     slots = []
 
     rankup_map = {}
@@ -423,7 +424,7 @@ def _fmt_mash_skills_structured(skills, svt_id, ctx=None) -> list:
         for sk in slot_skills:
             sk_form = "All Ascensions"
             for s in sk.get("skillSvts", []):
-                f = detect_costume_form(s.get("releaseConditions", []))
+                f = detect_costume_form(s.get("releaseConditions", []), forms_info)
                 if f != "All Ascensions":
                     sk_form = f
                     break
@@ -611,8 +612,11 @@ def format_skills_structured(
     transform_skills=None,
     transform_svt_id=None,
 ) -> list:
-    if is_mash(svt_id):
-        return _fmt_mash_skills_structured(skills, svt_id, ctx=ctx)
+    if not skills:
+        return []
+    forms_info = classify_costume_forms(ctx.svt_data if ctx else None)
+    if forms_info:
+        return _fmt_costume_form_skills_structured(skills, forms_info, ctx=ctx)
 
     items = group_items_with_meta(skills, svt_id, "Skill", svt_key="skillSvts")
 
@@ -685,6 +689,8 @@ def format_skills_structured(
         if trans_sk and trans_sk.get("id") != sk0.get("id"):
             main_name = TRAIT_ID_LABELS.get(svt_id, "Form 1")
             trans_name = TRAIT_ID_LABELS.get(transform_svt_id, "Form 2")
+            if main_name == trans_name:
+                main_name, trans_name = "Form 1", "Form 2"
 
             header = f"Skill {num}{stag0}"
             tier = tier0
@@ -891,11 +897,6 @@ def skills_to_markdown(structured_skills: list) -> list:
     return lines
 
 
-def _fmt_mash_skills(skills, svt_id, ctx=None) -> list:
-    structured = _fmt_mash_skills_structured(skills, svt_id, ctx=ctx)
-    return skills_to_markdown(structured)
-
-
 def fmt_skills(
     skills,
     svt_id,
@@ -1010,6 +1011,8 @@ def format_passives_structured(
         svt_id = data.get("id") if isinstance(data, dict) else None
         main_name = TRAIT_ID_LABELS.get(svt_id, "Form 1")
         trans_name = TRAIT_ID_LABELS.get(transform_svt_id, "Form 2")
+        if main_name == trans_name:
+            main_name, trans_name = "Form 1", "Form 2"
         forms = [
             {
                 "formIndex": 0,
