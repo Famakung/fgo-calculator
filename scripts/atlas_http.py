@@ -85,7 +85,7 @@ def fetch_url(
                 time.sleep(backoff)
                 continue
             if 400 <= e.code < 500:
-                break
+                raise
             time.sleep(1.0 * (attempt + 1))
         except ValueError:
             raise

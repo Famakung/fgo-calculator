@@ -2656,11 +2656,17 @@ def build_servant_trait_graph(svt_data, fetch_inner_skill=None):
                 for fn in sk.get("functions", []) or []:
                     if not isinstance(fn, dict):
                         continue
+                    has_trigger_buff = any(
+                        isinstance(b, dict) and str(b.get("type") or "").endswith("Function")
+                        for b in (fn.get("buffs") or [])
+                    )
                     for sv in fn.get("svals", []) or []:
                         if not isinstance(sv, dict):
                             continue
-                        iid = sv.get("SkillID") or sv.get("Value")
-                        if iid is None:
+                        iid = sv.get("SkillID")
+                        if iid is None and has_trigger_buff:
+                            iid = sv.get("Value")
+                        if iid is None or not isinstance(iid, int) or isinstance(iid, bool) or iid <= 0:
                             continue
                         key_s = str(iid)
                         if key_s in seen_inner:
