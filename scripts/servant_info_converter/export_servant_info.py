@@ -760,7 +760,11 @@ def _export_all_servant_info_impl(
     svt_by_id = build_svt_by_id(nice_servants)
     if skill_by_id is None:
         skill_by_id = build_skill_by_id(nice_servants, nice_skills=nice_skills)
-    hydrate_dynamic_registries(nice_servants, skill_by_id.values())
+    hydrate_dynamic_registries(
+        nice_servants,
+        skill_by_id.values(),
+        equip_by_id.values() if equip_by_id else None,
+    )
 
     target_set: Optional[Set[str]] = (
         {str(tid) for tid in target_ids} if target_ids is not None else None

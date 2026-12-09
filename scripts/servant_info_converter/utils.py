@@ -92,6 +92,7 @@ FIELD_TRAITS = {
     2121,  # Burning
     2392,  # City
     2730,  # Void Space
+    2732,  # Near Water or Void Space
     2829,  # Millennium Castle
     2878,  # Aerial
     2884,  # Darkness
@@ -108,6 +109,22 @@ _SKILL_GROUP_KEYS = ("skills", "noblePhantasms", "classPassive", "appendPassive"
 # Servant-applied custom traits that mark a battle field condition.
 _FIELD_BUFF_TYPES = ("fieldIndividuality", "toFieldChangeField")
 
+# Function types whose trait references count stackable states ("per [X] state").
+# Only "damageNpIndividualSum" counts buff stacks on the acting unit; the
+# gainNp*Sum variants count units/targets present on the field, so their trait
+# references mark field/entity states rather than stackable counters.
+_COUNTING_FUNC_TYPES = ("damageNpIndividualSum",)
+
+# Custom traits that act as stackable counters rather than binary states,
+# discovered structurally in hydrate_dynamic_registries (zero hardcoded IDs).
+STACKABLE_TRAITS: set[int] = set()
+
+
+def fmt_trait_tag(trait_id, label: str) -> str:
+    """Bracketed trait label with its icon token appended when the trait maps to one."""
+    tok = trait_icon_token(trait_id)
+    return f"[{label}] {tok}" if tok else f"[{label}]"
+
 
 def _iter_functions(container):
     """Yield every function dict across a container's skill groups."""
@@ -117,18 +134,144 @@ def _iter_functions(container):
                 yield fn
 
 
-def hydrate_dynamic_registries(servants, inner_skills=None):
-    """Discover field traits and specific trait icons from live Atlas data.
+def _iter_function_lists(container):
+    """Yield each function list across a container's skill groups."""
+    for key in _SKILL_GROUP_KEYS:
+        for skill in container.get(key, []) or []:
+            yield skill.get("functions", []) or []
 
-    Adds servant-applied field traits to FIELD_TRAITS and addIndividuality trait
-    icons to TRAIT_ICON_MAP so new servants work with no code edits. Static seed
+
+def _buff_stem(buff) -> str:
+    """Icon stem of a buff's icon URL ('' when absent)."""
+    if not isinstance(buff, dict):
+        return ""
+    icon = buff.get("icon") or ""
+    return icon.rsplit("/", 1)[-1].split(".")[0] if icon else ""
+
+
+def _sv_int(sv, key):
+    """Integer value of sv[key], or None when absent/non-integer."""
+    if not isinstance(sv, dict):
+        return None
+    value = sv.get(key)
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _first_sval(fn):
+    svals = fn.get("svals") or [{}]
+    return svals[0] if svals else {}
+
+
+def sub_state_count(sv) -> int:
+    """Removal count of a subState sval; 0 means remove all.
+
+    The count lives in 'Value' (oldest-first) or 'Value2' (newest-first).
+    Only positive values count; both absent/0 means the removal has no limit.
+    """
+    v1 = _sv_int(sv, "Value") or 0
+    v2 = _sv_int(sv, "Value2") or 0
+    return (v1 if v1 > 0 else 0) + (v2 if v2 > 0 else 0)
+
+
+def _resolve_add_individuality_trait_id(fn):
+    """Primary trait id granted by an addIndividuality function, or None."""
+    buffs = fn.get("buffs") or []
+    if not buffs or buffs[0].get("type") != "addIndividuality":
+        return None
+    value = _sv_int(_first_sval(fn), "Value")
+    if value is not None and value > 0 and value != TRAIT_PLACEHOLDER:
+        return value
+    for val in buffs[0].get("vals", []) or []:
+        tid = val.get("id") if isinstance(val, dict) else None
+        if is_custom_trait(tid):
+            return tid
+    return None
+
+
+def _stack_consumption_trait_id(fns):
+    """Trait id consumed by a repeating (subState, addState/addStateShort) loop, else None."""
+    pairs = [f for f in fns if f.get("funcType") != "displayBuffstring"]
+    if not pairs or len(pairs) % 2 != 0:
+        return None
+    consumed = None
+    for i in range(0, len(pairs), 2):
+        sub_fn, add_fn = pairs[i], pairs[i + 1]
+        if sub_fn.get("funcType") != "subState" or not sub_fn.get("traitVals"):
+            return None
+        if add_fn.get("funcType") not in ("addState", "addStateShort") or not add_fn.get("buffs"):
+            return None
+        first = sub_fn["traitVals"][0]
+        tid = first.get("id") if isinstance(first, dict) else None
+        if not is_custom_trait(tid):
+            return None
+        if consumed is None:
+            consumed = tid
+        elif consumed != tid:
+            return None
+    return consumed
+
+
+def _collect_stackable_traits(fns):
+    """Record stackable counter traits from one function list's API signals."""
+    run_tid = None
+    run_len = 0
+    for fn in fns:
+        buffs = fn.get("buffs") or []
+        btype = buffs[0].get("type") if buffs else None
+        if btype == "addIndividuality":
+            tid = _resolve_add_individuality_trait_id(fn)
+            if tid is not None:
+                if (_sv_int(_first_sval(fn), "SameBuffLimitNum") or 0) > 1:
+                    STACKABLE_TRAITS.add(tid)
+                run_len = run_len + 1 if tid == run_tid else 1
+                run_tid = tid
+                if run_len > 1 and is_custom_trait(tid):
+                    STACKABLE_TRAITS.add(tid)
+                continue
+        run_tid, run_len = None, 0
+        if fn.get("funcType") in _COUNTING_FUNC_TYPES:
+            for key in ("functvals", "traitVals"):
+                for t in fn.get(key) or []:
+                    tid = t.get("id") if isinstance(t, dict) else None
+                    if is_custom_trait(tid):
+                        STACKABLE_TRAITS.add(tid)
+    consumed = _stack_consumption_trait_id(fns)
+    if consumed is not None:
+        STACKABLE_TRAITS.add(consumed)
+
+
+def hydrate_dynamic_registries(servants, inner_skills=None, equips=None):
+    """Discover field traits, trait icons, and stackable counter traits from Atlas data.
+
+    Adds servant-applied field traits to FIELD_TRAITS, addIndividuality and
+    unique-stem custom status icons to TRAIT_ICON_MAP, and counter traits to
+    STACKABLE_TRAITS so new servants work with no code edits. Static seed
     entries always win because additions use setdefault-style insertion.
     """
-    containers = list(servants or [])
+    servant_list = list(servants or [])
+    containers = list(servant_list)
+    containers.extend(equips or [])
     skill_iter = inner_skills.values() if isinstance(inner_skills, dict) else (inner_skills or [])
     for skill in skill_iter:
         containers.append({"skills": [skill]})
 
+    # Innate entities (servant traits and ascension individuality) are binary
+    # states, never stackable counters, so a counting function or a repeated
+    # grant must not leak them into STACKABLE_TRAITS.
+    innate_traits = set()
+    for svt in servant_list:
+        for trait in svt.get("traits") or []:
+            tid = trait.get("id") if isinstance(trait, dict) else None
+            if tid is not None:
+                innate_traits.add(tid)
+        asc_indv = ((svt.get("ascensionAdd") or {}).get("individuality") or {}).get("ascension") or {}
+        for trait_list in asc_indv.values():
+            for trait in trait_list or []:
+                tid = trait.get("id") if isinstance(trait, dict) else None
+                if tid is not None:
+                    innate_traits.add(tid)
+
+    non_add_stems = {}
     for container in containers:
         for fn in _iter_functions(container):
             for buff in fn.get("buffs", []) or []:
@@ -138,17 +281,34 @@ def hydrate_dynamic_registries(servants, inner_skills=None):
                         tid = val.get("id") if isinstance(val, dict) else None
                         if is_custom_trait(tid):
                             FIELD_TRAITS.add(tid)
-                if btype != "addIndividuality":
-                    continue
-                icon = buff.get("icon") or ""
-                stem = icon.rsplit("/", 1)[-1].split(".")[0]
                 # shortcut: 520 is unreadable as an icon, so only specific icons hydrate.
+                stem = _buff_stem(buff)
                 if not stem or stem == _GENERIC_TRAIT_ICON:
                     continue
-                for sv in fn.get("svals", []) or []:
-                    value = sv.get("Value") if isinstance(sv, dict) else None
-                    if isinstance(value, int) and not isinstance(value, bool) and value > 0 and value != TRAIT_PLACEHOLDER:
-                        TRAIT_ICON_MAP.setdefault(value, stem)
+                if btype == "addIndividuality":
+                    for sv in fn.get("svals", []) or []:
+                        value = _sv_int(sv, "Value")
+                        if value is not None and value > 0 and value != TRAIT_PLACEHOLDER:
+                            TRAIT_ICON_MAP.setdefault(value, stem)
+                    trait_id = _resolve_add_individuality_trait_id(fn)
+                    if trait_id is not None:
+                        TRAIT_ICON_MAP.setdefault(trait_id, stem)
+                else:
+                    for val in buff.get("vals", []) or []:
+                        tid = val.get("id") if isinstance(val, dict) else None
+                        if is_custom_trait(tid):
+                            non_add_stems.setdefault(tid, set()).add(stem)
+        for fns in _iter_function_lists(container):
+            _collect_stackable_traits(fns)
+
+    # A custom status carried by exactly one distinct icon stem is that icon.
+    for tid, stems in non_add_stems.items():
+        if len(stems) == 1:
+            TRAIT_ICON_MAP.setdefault(tid, next(iter(stems)))
+
+    # Field markers and innate entity traits are binary states, never counters.
+    STACKABLE_TRAITS.difference_update(innate_traits)
+    STACKABLE_TRAITS.difference_update(FIELD_TRAITS)
 
 CARD_MAP = {
     "1": "A",

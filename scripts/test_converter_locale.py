@@ -17,6 +17,71 @@ from scripts.servant_info_converter.locale import (
 from scripts.servant_info_converter.utils import fmt_condition
 
 
+def _synthetic_stack_servant():
+    """Fixture with synthetic future trait IDs (2991-2994) proving zero hardcode."""
+
+    def indiv(icon, tid, **svals):
+        sval = {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 9999}
+        sval.update(svals)
+        return {
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "buffs": [{"type": "addIndividuality", "icon": f"https://x/{icon}.png", "vals": [{"id": tid}]}],
+            "svals": [sval],
+        }
+
+    def carrier(buff_type, icon, tid):
+        return {
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "buffs": [{"type": buff_type, "icon": f"https://x/{icon}.png", "vals": [{"id": 3004}, {"id": tid}]}],
+            "svals": [{"Rate": 1000, "Value": 20}],
+        }
+
+    def counting(func_type, tid):
+        return {
+            "funcType": func_type,
+            "funcTargetType": "self",
+            "traitVals": [{"id": tid, "name": "synthetic"}],
+            "svals": [{"Rate": 1000, "Value": 20}],
+        }
+
+    return {
+        "id": 9999999,
+        # Innate identity traits are never stackable counters, even when counted.
+        "traits": [{"id": 2995, "name": "innate"}, {"id": 10010, "name": "identity"}],
+        "skills": [
+            {
+                "id": 1,
+                "functions": [
+                    # Placeholder Val (9999) custom counter with a stack limit.
+                    indiv("bufficon_901", 2991, SameBuffLimitNum=5),
+                    # Reinforced by two identical consecutive grants (no limit set).
+                    indiv("bufficon_904", 2994, Value=2994),
+                    indiv("bufficon_904", 2994, Value=2994),
+                    # Custom status carried by exactly one icon stem.
+                    carrier("upAtk", "bufficon_902", 2992),
+                    # Ambiguous status: two distinct stems -> never hydrated.
+                    carrier("upAtk", "bufficon_905", 2993),
+                    carrier("downAtk", "bufficon_906", 2993),
+                    # Field marker granted by a servant buff (never a counter).
+                    carrier("fieldIndividuality", "bufficon_907", 2996),
+                    # Counting functions must never promote innate/field traits.
+                    counting("damageNpIndividualSum", 2995),
+                    counting("gainNpIndividualSum", 2996),
+                    counting("damageNpIndividualSum", 2039),
+                    # Innate identity trait granted twice: still excluded.
+                    indiv("bufficon_908", 10010, Value=10010),
+                    indiv("bufficon_908", 10010, Value=10010),
+                    # Engine (non-custom) trait granted twice: never a counter.
+                    indiv("bufficon_909", 4004, Value=4004),
+                    indiv("bufficon_909", 4004, Value=4004),
+                ],
+            }
+        ],
+    }
+
+
 class ConverterLocaleTests(unittest.TestCase):
     def test_en_locale_covers_all_specs(self):
         en = load_locale("en")
@@ -687,6 +752,239 @@ class ConverterLocaleTests(unittest.TestCase):
             TRAIT_ICON_MAP.clear()
             TRAIT_ICON_MAP.update(icon_before)
 
+    def test_hydrate_stackable_traits_and_unique_stem_icons(self):
+        from scripts.servant_info_converter.utils import (
+            STACKABLE_TRAITS,
+            TRAIT_ICON_MAP,
+            hydrate_dynamic_registries,
+        )
+
+        icon_before = dict(TRAIT_ICON_MAP)
+        stack_before = set(STACKABLE_TRAITS)
+        try:
+            hydrate_dynamic_registries([_synthetic_stack_servant()])
+            self.assertEqual(TRAIT_ICON_MAP.get(2991), "bufficon_901")
+            self.assertEqual(TRAIT_ICON_MAP.get(2992), "bufficon_902")
+            self.assertNotIn(2993, TRAIT_ICON_MAP)
+            self.assertIn(2991, STACKABLE_TRAITS)
+            self.assertIn(2994, STACKABLE_TRAITS)
+            self.assertNotIn(2993, STACKABLE_TRAITS)
+            # Innate servant traits and field traits are never stackable counters.
+            self.assertNotIn(2995, STACKABLE_TRAITS)
+            self.assertNotIn(10010, STACKABLE_TRAITS)
+            self.assertNotIn(2996, STACKABLE_TRAITS)
+            self.assertNotIn(2039, STACKABLE_TRAITS)
+            # Engine (non-custom) repeated grants are never counters.
+            self.assertNotIn(4004, STACKABLE_TRAITS)
+        finally:
+            TRAIT_ICON_MAP.clear()
+            TRAIT_ICON_MAP.update(icon_before)
+            STACKABLE_TRAITS.clear()
+            STACKABLE_TRAITS.update(stack_before)
+
+    def test_counted_stack_and_status_icon_rendering(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import _fmt_trigger_phrase, fmt_function
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
+        from scripts.servant_info_converter.utils import (
+            STACKABLE_TRAITS,
+            TRAIT_ICON_MAP,
+            TRIGGER_INFO,
+            hydrate_dynamic_registries,
+        )
+
+        icon_before = dict(TRAIT_ICON_MAP)
+        stack_before = set(STACKABLE_TRAITS)
+
+        def indiv(name, icon, tid, **svals):
+            sval = {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 9999}
+            sval.update(svals)
+            return {
+                "funcId": 1,
+                "funcType": "addState",
+                "funcTargetType": "self",
+                "buffs": [
+                    {
+                        "id": 1,
+                        "type": "addIndividuality",
+                        "name": name,
+                        "icon": f"https://x/{icon}.png",
+                        "vals": [{"id": tid}],
+                    }
+                ],
+                "svals": [sval],
+            }
+
+        inner = {
+            "id": 888888,
+            "functions": [
+                {
+                    "funcId": 1,
+                    "funcType": "subState",
+                    "funcTargetType": "self",
+                    "traitVals": [{"id": 2991, "name": "synthetic"}],
+                    "svals": [{"Rate": 1000, "Count": 1, "Value": 1}],
+                },
+                {
+                    "funcId": 2,
+                    "funcType": "addState",
+                    "funcTargetType": "self",
+                    "buffs": [{"id": 3, "type": "upAtk", "icon": "https://x/bufficon_300.png", "vals": [{"id": 3004}]}],
+                    "svals": [{"Rate": 1000, "Turn": 3, "Value": 100}],
+                },
+            ],
+        }
+        gain_inner = {
+            "id": 888889,
+            "functions": [
+                {
+                    "funcId": 1,
+                    "funcType": "addState",
+                    "funcTargetType": "self",
+                    "buffs": [
+                        {
+                            "id": 1,
+                            "type": "addIndividuality",
+                            "name": "Synthetic Stack",
+                            "icon": "https://x/bufficon_901.png",
+                            "vals": [{"id": 2991}],
+                        }
+                    ],
+                    "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 9999, "SameBuffLimitNum": 20}],
+                },
+                {
+                    "funcId": 2,
+                    "funcType": "addState",
+                    "funcTargetType": "self",
+                    "buffs": [
+                        {
+                            "id": 1,
+                            "type": "addIndividuality",
+                            "name": "Synthetic Stack",
+                            "icon": "https://x/bufficon_901.png",
+                            "vals": [{"id": 2991}],
+                        }
+                    ],
+                    "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 9999, "SameBuffLimitNum": 20}],
+                },
+            ],
+        }
+        inner_by_id = {888888: inner, 888889: gain_inner}
+        ctx = FetchContext(fetch_inner_skill=lambda sid: inner_by_id.get(sid))
+        consume_fn = {
+            "funcId": 9,
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "buffs": [
+                {
+                    "id": 9,
+                    "type": "selfturnendFunction",
+                    "name": "Synthetic Inner",
+                    "icon": "https://x/bufficon_999.png",
+                    "ckSelfIndv": [{"id": 4004, "negative": True}],
+                    "vals": [{"id": 3004}],
+                }
+            ],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 888888, "Value2": 1}],
+        }
+        sub_fn = {
+            "funcId": 5,
+            "funcType": "subState",
+            "funcTargetType": "self",
+            "traitVals": [{"id": 2991, "name": "synthetic"}],
+            "svals": [{"Rate": 1000, "Count": 1, "Value": 0, "Value2": 0}],
+        }
+        sub_count_fn = {
+            "funcId": 6,
+            "funcType": "subState",
+            "funcTargetType": "self",
+            "traitVals": [{"id": 2991, "name": "synthetic"}],
+            "svals": [{"Rate": 1000, "Count": 1, "Value": 10, "Value2": 0}],
+        }
+        gain_fn = {
+            "funcId": 10,
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "buffs": [
+                {
+                    "id": 10,
+                    "type": "selfturnendFunction",
+                    "icon": "https://x/bufficon_999.png",
+                    "vals": [{"id": 3004}],
+                }
+            ],
+            "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 888889, "Value2": 1}],
+        }
+        try:
+            hydrate_dynamic_registries([_synthetic_stack_servant()])
+            with use_locale("en"):
+                multi = fmt_function(indiv("Synthetic Stack", "bufficon_901", 2991, SameBuffLimitNum=5), ctx=ctx)
+                single = fmt_function(indiv("Synthetic Stack", "bufficon_901", 2991), ctx=ctx)
+                risky = fmt_function(indiv("Synthetic Stack", "bufficon_901", 2991, Rate=800, UnSubState=1), ctx=ctx)
+                binary = fmt_function(indiv("Binary State", "bufficon_903", 2993), ctx=ctx)
+                consume = fmt_function(consume_fn, ctx=ctx)
+                substate = fmt_function(sub_fn, ctx=ctx)
+                substate_counted = fmt_function(sub_count_fn, ctx=ctx)
+                np_substate = fmt_np_function(sub_fn)
+                np_substate_counted = fmt_np_function(sub_count_fn)
+                gain = fmt_function(gain_fn, ctx=ctx)
+            self.assertIn("Apply 1 [Synthetic Stack] {{icon:bufficon_901}} (3 turns, Max 5 stacks)", multi)
+            self.assertIn("Apply 1 [Synthetic Stack] {{icon:bufficon_901}} (3 turns)", single)
+            self.assertNotIn("Max", single)
+            self.assertNotIn("Chance", single)
+            # Probabilistic + unremovable single-stack buff keeps its metadata.
+            self.assertIn("80% Chance to", risky)
+            self.assertIn("Apply 1 [Synthetic Stack] {{icon:bufficon_901}}", risky)
+            self.assertIn("<unable to remove>", risky)
+            self.assertNotIn("Apply 1", binary)
+            self.assertIn("consume 1 [2991:synthetic] {{icon:bufficon_901}}", consume)
+            self.assertIn("Remove [2991:synthetic] {{icon:bufficon_901}}", substate)
+            self.assertIn("Remove 10 [2991:synthetic] {{icon:bufficon_901}}", substate_counted)
+            self.assertNotIn("Remove 10", substate)
+            # Value2-only (newest-first) and Value-only (oldest-first) NP counts.
+            self.assertIn("Remove [2991:synthetic] {{icon:bufficon_901}}", np_substate)
+            self.assertIn("Remove 10 [2991:synthetic] {{icon:bufficon_901}}", np_substate_counted)
+            # EN repeated-stack gain each turn carries the stack cap.
+            self.assertIn("Gain 2 [Synthetic Stack] {{icon:bufficon_901}} (Max 20 stacks) each turn", gain)
+            with use_locale("th"):
+                th_multi = fmt_function(indiv("Synthetic Stack", "bufficon_901", 2991, SameBuffLimitNum=5), ctx=ctx)
+                th_binary = fmt_function(indiv("Binary State", "bufficon_903", 2993), ctx=ctx)
+                th_consume = fmt_function(consume_fn, ctx=ctx)
+                th_substate = fmt_function(sub_fn, ctx=ctx)
+                th_substate_counted = fmt_function(sub_count_fn, ctx=ctx)
+                th_np_substate = fmt_np_function(sub_fn)
+                th_np_substate_counted = fmt_np_function(sub_count_fn)
+                th_neg = _fmt_trigger_phrase(
+                    {"type": "damageFunction", "ckSelfIndv": [{"id": 2997, "name": "syntheticNeg", "negative": True}]},
+                    TRIGGER_INFO.get("damageFunction"),
+                )
+            self.assertIn("มอบสถานะ [Synthetic Stack] {{icon:bufficon_901}} 1 ขั้น", th_multi)
+            self.assertIn("สูงสุด 5 ขั้น", th_multi)
+            self.assertLess(th_multi.index("{{icon:bufficon_901}}"), th_multi.index("1 ขั้น"))
+            self.assertNotIn("1 ขั้น", th_binary)
+            self.assertIn("ใช้ [2991:synthetic] {{icon:bufficon_901}} 1 ขั้น", th_consume)
+            self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}}", th_substate)
+            self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}} ของตนเอง 10 ขั้น", th_substate_counted)
+            self.assertNotIn("10 อัน", th_substate)
+            self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}}", th_np_substate)
+            self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}} ของตนเอง 10 ขั้น", th_np_substate_counted)
+            # Negative trigger traits keep exactly one bracket pair.
+            self.assertIn("เมื่อได้รับความเสียหายขณะมีสถานะ [ไม่ใช่ ", th_neg)
+            for out in (
+                multi, single, risky, binary, consume, substate, gain,
+                substate_counted, np_substate, np_substate_counted,
+                th_multi, th_binary, th_consume, th_substate, th_neg,
+                th_substate_counted, th_np_substate, th_np_substate_counted,
+            ):
+                self.assertNotIn("{{icon:bufficon_901}} {{icon:bufficon_901}}", out)
+                self.assertNotIn("[[", out)
+                self.assertNotIn("]]", out)
+        finally:
+            TRAIT_ICON_MAP.clear()
+            TRAIT_ICON_MAP.update(icon_before)
+            STACKABLE_TRAITS.clear()
+            STACKABLE_TRAITS.update(stack_before)
+
     def test_profile_gender_labels_and_caenis_filter(self):
         from scripts.servant_info_converter.utils import GENDER_LABELS, fmt_gender_blocks, fmt_trait_by_asc
 
@@ -1225,6 +1523,7 @@ class ConverterLocaleTests(unittest.TestCase):
 
     def test_th_remove_state_counted_spacing(self):
         from scripts.servant_info_converter.function_formatter import fmt_function
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
 
         def fn(target_type, tid):
             return {
@@ -1235,9 +1534,34 @@ class ConverterLocaleTests(unittest.TestCase):
 
         with use_locale("th"):
             self.assertIn("ลบล้างดีบัฟ ของพันธมิตรทั้งหมด 1 อัน", fmt_function(fn("ptAll", 3005)))
-            self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 อัน", fmt_function(fn("self", 2951)))
+            self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 ขั้น", fmt_function(fn("self", 2951)))
+            # Engine buff (tid >= 3000) keeps the อัน counter unit, for skills and NPs alike.
+            self.assertIn("ลบล้างบัฟ ของตนเอง 1 อัน", fmt_function(fn("self", 3004)))
+            self.assertIn("ลบล้างบัฟ ของตนเอง 1 อัน", fmt_np_function(fn("self", 3004)))
+            # Bracketed custom status uses the ขั้น stack unit for NPs too.
+            self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 ขั้น", fmt_np_function(fn("self", 2951)))
         with use_locale("en"):
             self.assertIn("Remove 1 Debuff for all allies", fmt_function(fn("ptAll", 3005)))
+            self.assertIn("Remove 1 [Mark of Sin]", fmt_function(fn("self", 2951)))
+
+    def test_th_status_count_scaling_uses_stack_unit(self):
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
+
+        fn = {
+            "funcId": 1,
+            "funcType": "damageNpIndividualSum",
+            "funcTargetType": "enemyOne",
+            "svals": [
+                {"Value": 8000, "Target": 0, "TargetList": [2827], "Correction": 50, "ParamAddMaxCount": 10},
+                {"Value": 12000, "Target": 0, "TargetList": [2827], "Correction": 50, "ParamAddMaxCount": 10},
+            ],
+        }
+        with use_locale("th"):
+            th = fmt_np_function(fn)
+            self.assertIn("(สูงสุด 10 ขั้น)", th)
+            self.assertNotIn("(สูงสุด 10)", th)
+        with use_locale("en"):
+            self.assertIn("(Max 10)", fmt_np_function(fn))
 
     def test_th_cooldown_templates_no_extra_spacing(self):
         from scripts.servant_info_converter.function_formatter import fmt_function

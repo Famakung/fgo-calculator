@@ -29,6 +29,7 @@ from .utils import (
     AILMENT_IGNORE,
     INDIVIDUALITIE_IGNORE,
     FIELD_TRAITS,
+    STACKABLE_TRAITS,
     ASC_ORD,
     CARD_NAMES,
     get_card_prefix,
@@ -38,8 +39,10 @@ from .utils import (
     _collapse_servant_pair,
     _join_trait_brackets,
     _join_single_bracket,
+    _resolve_add_individuality_trait_id,
     insert_tval_into_target,
     fmt_trait_name,
+    fmt_trait_tag,
     fmt_quest_field_target,
     fmt_quest_field_prefix,
     fmt_val_range,
@@ -47,6 +50,7 @@ from .utils import (
     fmt_hp_cond,
     fmt_sub_state_label,
     oc_last,
+    sub_state_count,
     trait_icon_token,
 )
 
@@ -186,7 +190,7 @@ def _get_trigger_prefix(sv0, ctx=None) -> str:
             tvals = ref_fn.get("functvals", [])
             if tvals:
                 traits = [
-                    f"[{TRAIT_ID_LABELS.get(t.get('id'), fmt_trait_name(t))}]"
+                    fmt_trait_tag(t.get("id"), TRAIT_ID_LABELS.get(t.get("id"), fmt_trait_name(t)))
                     for t in tvals
                 ]
                 joined = _join_or(traits)
@@ -384,6 +388,8 @@ def _parse_stack_consumption_loop(inner_skill, buff, outer_target_type="self"):
     role = get_buff_target_role(buff_type)
     target_str = loc.target(outer_target_type, role=role)
     icon_tok = _buff_icon_token(add_fn0["buffs"][0])
+    trait_tok = trait_icon_token(trait_id)
+    trait_icon_part = f" {trait_tok}" if trait_tok else ""
 
     if loc.target_order == "before_val":
         buff_action = loc.assemble_effect(entry.template, icon=icon_tok, target=target_str, val=val_str)
@@ -419,6 +425,7 @@ def _parse_stack_consumption_loop(inner_skill, buff, outer_target_type="self"):
             "stack_consume_one",
             trig=trig,
             trait=single_trait_name,
+            icon_part=trait_icon_part,
             action=buff_action,
             cond=cond_1,
             target=target_str,
@@ -428,6 +435,7 @@ def _parse_stack_consumption_loop(inner_skill, buff, outer_target_type="self"):
         trig=trig,
         traits=trait_name,
         single_trait=single_trait_name,
+        icon_part=trait_icon_part,
         action=buff_action,
         cond=cond_1,
         target=target_str,
@@ -475,14 +483,18 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
                 is_np = True
             else:
                 lbl = TRAIT_ID_LABELS.get(tid, fmt_trait_name(t))
+                tag = fmt_trait_tag(tid, lbl)
                 if t.get("negative"):
-                    if lbl not in state_neg:
-                        state_neg.append(str(lbl))
-                    lbl = loc.phrase("not_trait", name=lbl)
-                elif lbl not in state_pos:
-                    state_pos.append(str(lbl))
-                if lbl not in other_traits:
-                    other_traits.append(str(lbl))
+                    if tag not in state_neg:
+                        state_neg.append(tag)
+                    neg_tag = f"[{loc.phrase('not_trait', name=lbl)}]"
+                    if neg_tag not in other_traits:
+                        other_traits.append(neg_tag)
+                else:
+                    if tag not in state_pos:
+                        state_pos.append(tag)
+                    if tag not in other_traits:
+                        other_traits.append(tag)
 
         if btype == "damageFunction":
             if other_traits:
@@ -526,7 +538,7 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
         elif is_non_crit:
             parts.append(loc.phrase("trig_th_non_crit"))
         if other_traits:
-            parts.append(loc.phrase("trig_th_with_state", traits=" ".join(f"[{o}]" for o in other_traits)))
+            parts.append(loc.phrase("trig_th_with_state", traits=" ".join(other_traits)))
         return "".join(parts)
 
     attack_types = (
@@ -564,8 +576,9 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
             else:
                 lbl = str(TRAIT_ID_LABELS.get(tid, fmt_trait_name(t)))
                 if t.get("negative"):
-                    lbl = f"Non-{lbl}"
-                tag = f"[{lbl}]"
+                    tag = f"[Non-{lbl}]"
+                else:
+                    tag = fmt_trait_tag(tid, lbl)
                 if tag not in state_traits:
                     state_traits.append(tag)
 
@@ -962,13 +975,20 @@ def fmt_trigger_function(fn, outer_svals, ctx=None) -> str | None:
                 if len(kept_fns) > 1 and len(set(inner_parts)) == 1:
                     counter_name = _extract_add_individuality_label(kept_fns[0])
                     if counter_name:
+                        inner_buff = (kept_fns[0].get("buffs") or [{}])[0]
+                        inner_tok = _buff_icon_token(inner_buff) or tok
+                        inner_icon_part = f" {inner_tok}" if inner_tok else ""
+                        inner_sv0 = (kept_fns[0].get("svals") or [{}])[0]
+                        inner_max = inner_sv0.get("SameBuffLimitNum")
+                        gain_cond = loc.phrase("max_stacks", n=inner_max) if inner_max else ""
                         return loc.phrase(
                             "gain_stacks_each_turn",
                             count=len(kept_fns),
                             label=counter_name,
-                            icon_part=icon_part,
+                            icon_part=inner_icon_part,
                             timing=timing_str,
                             target=loc.target(target_type, role="of", invert=parent_invert),
+                            cond_str=f" ({gain_cond})" if gain_cond else "",
                         )
                 elif len(inner_parts) == 1:
                     p = inner_parts[0]
@@ -1215,7 +1235,9 @@ def _resolve_buff_script_indv(buff, target, target_type, ctx) -> tuple[str, str]
         animal_lbl = loc.phrase("trait_animal")
         return ("only_when_on_field", f"[{animal_lbl}]")
 
-    labels = [f"[{TRAIT_ID_LABELS.get(tid, fmt_trait_name(tid))}]" for tid in resolved_ids]
+    labels = [
+        fmt_trait_tag(tid, TRAIT_ID_LABELS.get(tid, fmt_trait_name(tid))) for tid in resolved_ids
+    ]
     joined = _join_or(labels)
     if all(tid in FIELD_TRAITS for tid in resolved_ids):
         return ("only_when_field", joined)
@@ -2154,7 +2176,7 @@ def _handle_td_post_after(core, buff):
         return None
 
     op_traits = [
-        f"[{TRAIT_ID_LABELS.get(t['id'], fmt_trait_name(t))}]"
+        fmt_trait_tag(t["id"], TRAIT_ID_LABELS.get(t["id"], fmt_trait_name(t)))
         for t in buff.get("ckOpIndv", [])
         if not t.get("negative")
     ]
@@ -2893,14 +2915,17 @@ def _render_buff_template(
         param_val_str = fmt_val_range(param_val0, param_val9, divisor, is_pct)
         max_count = core.sv0.get("ParamAddMaxCount")
         max_count_str = loc.phrase("max_paren", n=max_count) if max_count else ""
+        max_count_stack_str = loc.phrase("max_paren_stack", n=max_count) if max_count else ""
 
         param_traits = []
+        seen_names = set()
         for key in ("ParamAddSelfIndividuality", "ParamAddOpIndividuality"):
             for tid in core.sv0.get(key, []):
                 if tid not in INDIVIDUALITIE_IGNORE:
                     tname = TRAIT_ID_LABELS.get(tid, str(tid))
-                    if tname not in param_traits:
-                        param_traits.append(tname)
+                    if tname not in seen_names:
+                        seen_names.add(tname)
+                        param_traits.append((tid, tname))
         and_check_ids = [
             tid
             for grp in core.sv0.get("ParamAddOpIndividualityAndCheck", [])
@@ -2909,20 +2934,28 @@ def _render_buff_template(
         ]
         if ANIMAL_CHARACTERISTIC_TRAITS.issubset(set(and_check_ids)):
             animal_lbl = loc.phrase("trait_animal")
-            if animal_lbl not in param_traits:
-                param_traits.append(animal_lbl)
+            if animal_lbl not in seen_names:
+                seen_names.add(animal_lbl)
+                param_traits.append((None, animal_lbl))
             and_check_ids = [tid for tid in and_check_ids if tid not in ANIMAL_CHARACTERISTIC_TRAITS]
         for tid in and_check_ids:
             tname = TRAIT_ID_LABELS.get(tid, str(tid))
-            if tname not in param_traits:
-                param_traits.append(tname)
-        trait_str = f" {loc.phrase('conj_and')} ".join(f"[{t}]" for t in param_traits) if param_traits else ""
+            if tname not in seen_names:
+                seen_names.add(tname)
+                param_traits.append((tid, tname))
+        trait_str = (
+            f" {loc.phrase('conj_and')} ".join(fmt_trait_tag(tid, tname) for tid, tname in param_traits)
+            if param_traits
+            else ""
+        )
 
         target_type_id = core.sv0.get("ParamAddIndividualityTargetType")
         if target_type_id == 6:
             scaling_desc = loc.phrase("param_based_on_enemies", val=param_val_str, max_str=max_count_str)
         elif trait_str:
-            scaling_desc = loc.phrase("param_based_on_states", val=param_val_str, traits=trait_str, max_str=max_count_str)
+            scaling_desc = loc.phrase(
+                "param_based_on_states", val=param_val_str, traits=trait_str, max_str=max_count_stack_str
+            )
         elif max_count:
             scaling_desc = f"{param_val_str}{max_count_str}"
         else:
@@ -3000,6 +3033,29 @@ def _handle_buff_type(core):
                 )
         if not buff.get("name") and not core.sv0.get("Value") and not [v for v in buff.get("vals", []) if v.get("id") not in (3004, 3005)]:
             return None
+
+        tid = _resolve_add_individuality_trait_id(core.fn)
+        custom_vals = [
+            v for v in buff.get("vals", []) if isinstance(v, dict) and is_custom_trait(v.get("id"))
+        ]
+        if (
+            tid is not None
+            and len(custom_vals) <= 1
+            and ((core.sv0.get("SameBuffLimitNum") or 0) > 1 or tid in STACKABLE_TRAITS)
+        ):
+            label = _extract_add_individuality_label(core.fn)
+            if label:
+                tok = _buff_icon_token(buff)
+                flags_note = _fmt_state_flags_note(core.sv0, buff, getattr(core.ctx, "functions", None))
+                return loc.assemble_effect(
+                    loc.phrase("apply_counted_trait", count=1, label=label),
+                    icon=tok,
+                    target=core.target_for("apply"),
+                    cond=core.cond_str,
+                    extra_after_cond=flags_note,
+                    on_field=core.on_field_str,
+                    demerit=" [Demerit]" if is_demerit(core.fn, invert_perspective=core.invert) else "",
+                )
 
     if buff_type_str == "donotAct" and {3066, 3076}.issubset(
         {v.get("id") for v in buff.get("vals", [])}
@@ -3121,11 +3177,11 @@ def _handle_sub_state(core):
     if not traits:
         return None
     loc = get_active_locale()
-    v2_0 = core.sv0.get("Value2")
-    v2_9 = core.sv9.get("Value2")
-    has_count = bool(v2_0 and v2_0 > 0)
-    count_str = fmt_val_range(v2_0, v2_9, 1, False) if has_count else ""
-    is_singular = bool(v2_0 == 1 and (not v2_9 or v2_9 == 1))
+    cnt0 = sub_state_count(core.sv0)
+    cnt9 = sub_state_count(core.sv9)
+    has_count = cnt0 > 0
+    count_str = fmt_val_range(cnt0, cnt9, 1, False) if has_count else ""
+    is_singular = bool(cnt0 == 1 and (cnt9 == 0 or cnt9 == 1))
     labels = []
     for t in traits:
         if t.get("id", 0) >= 10000:
@@ -3137,15 +3193,16 @@ def _handle_sub_state(core):
         if label in ("Debuff", "Debuffs") or t.get("id", 0) >= 3000:
             labels.append(label)
         else:
-            labels.append(f"[{label}]")
+            labels.append(fmt_trait_tag(t["id"], label))
     if not labels:
         return None
     joined_labels = (", " if loc.target_order == "before_val" else " ").join(labels)
     lbl_arg = f" {joined_labels}" if loc.target_order == "before_val" and joined_labels.startswith("[") else joined_labels
     target = core.target_for("of")
+    all_bracketed_status = bool(labels) and all(lbl.startswith("[") for lbl in labels)
     if has_count:
         return loc.phrase(
-            "remove_state_counted",
+            "remove_state_counted_stack" if all_bracketed_status else "remove_state_counted",
             count=count_str,
             labels=lbl_arg,
             cond_str=core.cond_str,
@@ -3682,7 +3739,7 @@ def fmt_function(fn, sv_start=None, sv_end=None, ctx=None) -> str | None:
                     neg_label = neg_traits.get(str(t["id"]))
                     traits.append(f"[{neg_label}]" if neg_label else f"[{loc.phrase('not_trait', name=label)}]")
                 else:
-                    traits.append(f"[{label}]")
+                    traits.append(fmt_trait_tag(t["id"], label))
             joined = _join_or(traits)
             result = loc.phrase("if_cond", cond=joined, result=result)
     qf_prefix = fmt_quest_field_prefix(fn)
@@ -3696,7 +3753,9 @@ def fmt_function_stacked(fn, count, ctx=None) -> str | None:
     sv0, sv9 = svals[0], svals[-1]
     buff = (fn.get("buffs") or [{}])[0]
     loc = get_active_locale()
-    cond_str = fmt_condition(sv0.get("Turn", -1), sv0.get("Count", -1))
+    stack_limit = sv0.get("SameBuffLimitNum")
+    extra_cond = loc.phrase("max_stacks", n=stack_limit) if stack_limit else None
+    cond_str = fmt_condition(sv0.get("Turn", -1), sv0.get("Count", -1), extra=extra_cond)
     cond_str = f" {cond_str}" if cond_str else ""
     if (
         buff.get("type") == "downTolerance"
