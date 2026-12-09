@@ -422,3 +422,90 @@ test("th locale translates every playable servant and ascension name and keeps E
     ServantData.refreshLocale();
   }
 });
+
+test("getFormDisplayLabel dynamically localizes Form N, Spiritron Dress, transform and diacritic names", async () => {
+  const { getFormDisplayLabel } = await import("../src/scripts/servant-info/formatters.js");
+  const opts = { bracketFormNumber: false };
+  try {
+    // EN stays byte-identical to the canonical wire labels (no dynamic rewrite leaks in).
+    setLanguage("en");
+    for (const label of [
+      "Form 1",
+      "Form 3",
+      "Spiritron Dress: Ortinax",
+      "Spiritron Dress: Future",
+      "Normal Aoko",
+      "Jekyll",
+      "François Prélati",
+    ]) {
+      assert.equal(getFormDisplayLabel({ label }, opts), label, `EN label must be untouched: ${label}`);
+    }
+
+    await loadLocale("th");
+    setLanguage("th");
+
+    // Future `Form N` and `Spiritron Dress: X` resolve with no per-servant rule.
+    assert.equal(getFormDisplayLabel({ label: "Form 1" }, opts), "ร่าง 1");
+    assert.equal(getFormDisplayLabel({ label: "Form 3" }, opts), "ร่าง 3");
+    assert.equal(getFormDisplayLabel({ label: "Form 1" }), "[ ร่าง 1 ]");
+    assert.equal(getFormDisplayLabel({ label: "Spiritron Dress: Ortinax" }, opts), "อาภรณ์วิญญาณ: Ortinax");
+    assert.equal(getFormDisplayLabel({ label: "Spiritron Dress: Astral" }, opts), "อาภรณ์วิญญาณ: Astral");
+
+    // Transform-only form nicknames: the leading "If " is stripped before lookup.
+    assert.equal(getFormDisplayLabel({ label: "If Jekyll" }, opts), "เจคิลล์");
+    assert.equal(getFormDisplayLabel({ label: "If Hyde" }, opts), "ไฮด์");
+    assert.equal(getFormDisplayLabel({ label: "If Normal Aoko" }, opts), "อาโอโกะ (ปกติ)");
+    assert.equal(getFormDisplayLabel({ label: "If Super Aoko" }, opts), "ซูเปอร์อาโอโกะ");
+
+    // Named transform partners: exact and diacritic-insensitive ("Francois Prelati" -> "François Prélati").
+    assert.equal(getFormDisplayLabel({ label: "If François Prélati" }, opts), "ฟร็องซัวส์ เปรลาตี");
+    assert.equal(getFormDisplayLabel({ label: "If Francesca Prélati" }, opts), "ฟรานเชสกา เปรลาตี");
+    assert.equal(getFormDisplayLabel({ label: "Francesca Prelati" }, opts), "ฟรานเชสกา เปรลาตี");
+    assert.equal(getFormDisplayLabel({ label: "Francois Prelati" }, opts), "ฟร็องซัวส์ เปรลาตี");
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("getFormDisplayLabel applies the per-servant Flora (1002000) form override in EN and TH", async () => {
+  const { getFormDisplayLabel } = await import("../src/scripts/servant-info/formatters.js");
+  const bare = { bracketFormNumber: false };
+  try {
+    setLanguage("en");
+    for (const svtId of [1002000, "1002000"]) {
+      assert.equal(getFormDisplayLabel({ label: "Form 1" }, { ...bare, svtId }), "Flora (Normal)");
+      assert.equal(getFormDisplayLabel({ label: "If Form 1" }, { ...bare, svtId }), "Flora (Normal)");
+      assert.equal(getFormDisplayLabel({ label: "Form 2" }, { ...bare, svtId }), "Flora (Underworld Garden)");
+      assert.equal(getFormDisplayLabel({ label: "If Form 2" }, { ...bare, svtId }), "Flora (Underworld Garden)");
+      // The override is returned verbatim: no "[ ... ]" bracket formatting is applied.
+      assert.equal(getFormDisplayLabel({ label: "Form 1" }, { svtId }), "Flora (Normal)");
+    }
+
+    await loadLocale("th");
+    setLanguage("th");
+    for (const svtId of [1002000, "1002000"]) {
+      assert.equal(getFormDisplayLabel({ label: "Form 1" }, { ...bare, svtId }), "ฟลอรา (ปกติ)");
+      assert.equal(getFormDisplayLabel({ label: "If Form 1" }, { ...bare, svtId }), "ฟลอรา (ปกติ)");
+      assert.equal(getFormDisplayLabel({ label: "Form 2" }, { ...bare, svtId }), "ฟลอรา (สวนดอกไม้ยมโลก)");
+      assert.equal(getFormDisplayLabel({ label: "If Form 2" }, { ...bare, svtId }), "ฟลอรา (สวนดอกไม้ยมโลก)");
+      assert.equal(getFormDisplayLabel({ label: "Form 1" }, { svtId }), "ฟลอรา (ปกติ)");
+    }
+  } finally {
+    setLanguage("en");
+  }
+
+  // Unknown / future servant ids and an omitted svtId fall back to the generic Form N rule unchanged.
+  assert.equal(getFormDisplayLabel({ label: "Form 1" }, bare), "Form 1");
+  assert.equal(getFormDisplayLabel({ label: "Form 2" }, bare), "Form 2");
+  assert.equal(getFormDisplayLabel({ label: "Form 1" }, { ...bare, svtId: 9999999 }), "Form 1");
+  assert.equal(getFormDisplayLabel({ label: "Form 2" }, { ...bare, svtId: 9999999 }), "Form 2");
+  assert.equal(getFormDisplayLabel({ label: "Form 1" }, { ...bare, svtId: "9999999" }), "Form 1");
+  try {
+    await loadLocale("th");
+    setLanguage("th");
+    assert.equal(getFormDisplayLabel({ label: "Form 1" }, bare), "ร่าง 1");
+    assert.equal(getFormDisplayLabel({ label: "Form 2" }, { ...bare, svtId: 9999999 }), "ร่าง 2");
+  } finally {
+    setLanguage("en");
+  }
+});

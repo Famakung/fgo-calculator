@@ -1,4 +1,4 @@
-import { hasOptionLabel, resolveOptionLabel, t, translateAscensionStageLabel } from "../i18n.js";
+import { hasOptionLabel, resolveOptionLabel, t, tFormOverride, translateAscensionStageLabel } from "../i18n.js";
 
 export function formatNumber(val) {
   if (val === null || val === undefined || val === "") return "-";
@@ -18,7 +18,7 @@ export function translateOptionLabel(rawLabel) {
 
 export function getFormDisplayLabel(form, options = {}) {
   if (!form) return "";
-  const { bracketFormNumber = true, inferMetaFormLabel = true } = options;
+  const { bracketFormNumber = true, inferMetaFormLabel = true, svtId = null } = options;
   let lbl = (form.label || form.name || "").trim();
   if (hasOptionLabel(lbl)) return resolveOptionLabel(lbl);
   let stripped = lbl.replace(/^\[+|\]+$/g, "").trim();
@@ -30,6 +30,12 @@ export function getFormDisplayLabel(form, options = {}) {
 
   const finalLabel = stripped || lbl;
   const cleaned = /^If\s+/i.test(finalLabel) ? finalLabel.replace(/^If\s+/i, "").trim() : finalLabel;
+
+  // Per-servant override first, before any bracket/meta formatting, so a mapped label renders verbatim.
+  if (svtId !== null) {
+    const override = tFormOverride(svtId, cleaned);
+    if (override) return override;
+  }
 
   const formNumMatch = cleaned.match(/^Form\s+(\d+)$/i);
   if (formNumMatch) {
@@ -53,6 +59,9 @@ export function getFormDisplayLabel(form, options = {}) {
       ? t("servantInfo.modal.formBracketN", { n: formNumMatch[1] })
       : t("servantInfo.modal.formN", { n: formNumMatch[1] });
   }
+
+  const dressMatch = cleaned.match(/^Spiritron Dress:\s*(.+)$/i);
+  if (dressMatch) return t("servantInfo.spiritronDressForm", { name: dressMatch[1].trim() });
 
   if (/^AOE$/i.test(cleaned)) return t("term.npTarget.aoe");
   if (/^Single-Target$/i.test(cleaned)) return t("term.npTarget.st");

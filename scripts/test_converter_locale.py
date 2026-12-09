@@ -812,6 +812,101 @@ class ConverterLocaleTests(unittest.TestCase):
                 "for one [ที่ไม่มีภูมิคุ้มกันกลายเป็นหมู] enemy",
             )
 
+    def test_transform_form_names_localized_with_same_name_guard(self):
+        from scripts.servant_info_converter.export_servant_info import (
+            build_servant_info_payload,
+            build_svt_by_id,
+        )
+        from scripts.servant_info_converter.function_formatter import fmt_function
+        from scripts.test_servant_info_converter import _make_transform_pair
+
+        def form_labels(payload):
+            slots = {s["slotKey"]: s for s in payload["formatted"]["slots"]}
+            return {
+                key: [f["label"] for f in slots[key]["variantsByTier"][0]["forms"]]
+                for key in ("skill_1", "np_1")
+                if key in slots
+            }
+
+        # Same-name transform (Flora): distinct locale labels distinguish the two
+        # forms, while the shared Atlas name keeps changeName False on both.
+        main_svt, trans_svt = _make_transform_pair()
+        flora = dict(main_svt, id=1002000, collectionNo=464, name="Flora", originalName="フローラ", relateId={"transform": [1002100]})
+        flora2 = dict(trans_svt, id=1002100, collectionNo=0, name="Flora", originalName="フローラ")
+        flora_by_id = build_svt_by_id([flora, flora2])
+        for lang, normal, garden in (
+            ("en", "Flora (Normal)", "Flora (Underworld Garden)"),
+            ("th", "ฟลอรา (ปกติ)", "ฟลอรา (สวนดอกไม้ยมโลก)"),
+        ):
+            with use_locale(lang):
+                payload = build_servant_info_payload(flora, svt_by_id=flora_by_id, skill_by_id={})
+            labels = form_labels(payload)
+            self.assertEqual(labels["skill_1"], [f"If {normal}", f"If {garden}"])
+            self.assertEqual(labels["np_1"], [f"If {normal}", f"If {garden}"])
+            fc = payload["formatted"]["formConfig"]
+            self.assertEqual(fc["0"]["label"], normal)
+            self.assertEqual(fc["0"]["name"], normal)
+            self.assertEqual(fc["1"]["label"], garden)
+            self.assertEqual(fc["1"]["name"], garden)
+            self.assertIs(fc["0"]["changeName"], False)
+            self.assertIs(fc["1"]["changeName"], False)
+
+        # transformServant trait names come from locales/{en,th}/traits.json.
+        to_garden = {
+            "funcId": 331, "funcType": "transformServant", "funcTargetType": "self",
+            "funcTargetTeam": "player", "buffs": [], "svals": [{"Value": 1002100}],
+        }
+        to_normal = {
+            "funcId": 331, "funcType": "transformServant", "funcTargetType": "self",
+            "funcTargetTeam": "player", "buffs": [], "svals": [{"Value": 1002000}],
+        }
+        with use_locale("en"):
+            self.assertIn("[Flora (Underworld Garden)]", fmt_function(to_garden))
+            self.assertIn("[Flora (Normal)]", fmt_function(to_normal))
+        with use_locale("th"):
+            self.assertIn("[ฟลอรา (สวนดอกไม้ยมโลก)]", fmt_function(to_garden))
+            self.assertIn("[ฟลอรา (ปกติ)]", fmt_function(to_normal))
+
+        # Same-name guard stays covered by a synthetic pair (IDs absent from
+        # TRAIT_ID_LABELS, identical Atlas names) -> labels collapse to Form 1 / Form 2.
+        syn_main, syn_trans = _make_transform_pair()
+        synthetic = dict(syn_main, id=9902000, name="Synthetic", originalName="シンセ", relateId={"transform": [9902100]})
+        synthetic2 = dict(syn_trans, id=9902100, collectionNo=0, name="Synthetic", originalName="シンセ")
+        syn_by_id = build_svt_by_id([synthetic, synthetic2])
+        with use_locale("en"):
+            syn_payload = build_servant_info_payload(synthetic, svt_by_id=syn_by_id, skill_by_id={})
+        syn_labels = form_labels(syn_payload)
+        self.assertEqual(syn_labels["skill_1"], ["If Form 1", "If Form 2"])
+        self.assertEqual(syn_labels["np_1"], ["If Form 1", "If Form 2"])
+        syn_fc = syn_payload["formatted"]["formConfig"]
+        self.assertEqual(syn_fc["0"]["label"], "Form 1")
+        self.assertEqual(syn_fc["1"]["label"], "Form 2")
+        self.assertIs(syn_fc["0"]["changeName"], False)
+        self.assertIs(syn_fc["1"]["changeName"], False)
+
+        # Distinct-name transform (505600/505700): EN unchanged, TH names localized.
+        main_5056, trans_5057 = _make_transform_pair()
+        pair_by_id = build_svt_by_id([main_5056, trans_5057])
+        with use_locale("en"):
+            en_labels = form_labels(build_servant_info_payload(main_5056, svt_by_id=pair_by_id, skill_by_id={}))
+            self.assertEqual(en_labels["skill_1"], ["If François Prélati", "If Francesca Prélati"])
+        with use_locale("th"):
+            th_labels = form_labels(build_servant_info_payload(main_5056, svt_by_id=pair_by_id, skill_by_id={}))
+            self.assertEqual(th_labels["skill_1"], ["If ฟร็องซัวส์ เปรลาตี", "If ฟรานเชสกา เปรลาตี"])
+
+        # functvals trait names also come from locales/{en,th}/traits.json.
+        condition_fn = {
+            "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+            "funcTargetTeam": "player",
+            "buffs": [{"id": 10, "type": "upAtk", "name": "ATK Up", "icon": "https://x/bufficon_101.png"}],
+            "functvals": [{"id": 600710}],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 20}],
+        }
+        with use_locale("en"):
+            self.assertIn("[Hyde]", fmt_function(condition_fn))
+        with use_locale("th"):
+            self.assertIn("หาก [ไฮด์]", fmt_function(condition_fn))
+
     def test_camel_to_title_and_class_relation_collapse(self):
         from scripts.servant_info_converter.function_formatter import (
             _CoreCtx,

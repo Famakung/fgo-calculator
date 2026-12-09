@@ -145,7 +145,7 @@ export const detailModalCaptureMethods = {
       return {
         source: "npForms",
         choices: withTierHistory(
-          forms.map((f) => toChoice(f, getFormDisplayLabel(f))),
+          forms.map((f) => toChoice(f, getFormDisplayLabel(f, { svtId: state.svt?.id }))),
           (c, i) => this._buildNpTierEffectsHistory(slot, variant, forms[i], null, null, state),
         ),
       };
@@ -169,7 +169,7 @@ export const detailModalCaptureMethods = {
       return {
         source: "npOptions",
         choices: withTierHistory(
-          activeForm.options.map((o) => toChoice(o, getFormDisplayLabel(o))),
+          activeForm.options.map((o) => toChoice(o, getFormDisplayLabel(o, { svtId: state.svt?.id }))),
           (c, i) => this._buildNpTierEffectsHistory(slot, variant, activeForm, i, activeForm.options[i], state),
         ),
       };

@@ -689,6 +689,8 @@ def format_skills_structured(
         if trans_sk and trans_sk.get("id") != sk0.get("id"):
             main_name = TRAIT_ID_LABELS.get(svt_id, "Form 1")
             trans_name = TRAIT_ID_LABELS.get(transform_svt_id, "Form 2")
+            if main_name == trans_name:
+                main_name, trans_name = "Form 1", "Form 2"
 
             header = f"Skill {num}{stag0}"
             tier = tier0
@@ -1009,6 +1011,8 @@ def format_passives_structured(
         svt_id = data.get("id") if isinstance(data, dict) else None
         main_name = TRAIT_ID_LABELS.get(svt_id, "Form 1")
         trans_name = TRAIT_ID_LABELS.get(transform_svt_id, "Form 2")
+        if main_name == trans_name:
+            main_name, trans_name = "Form 1", "Form 2"
         forms = [
             {
                 "formIndex": 0,

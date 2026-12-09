@@ -875,6 +875,8 @@ def format_np_structured(
     # Transform servants
     main_name = TRAIT_ID_LABELS.get(svt_id, "Form 1")
     trans_name = TRAIT_ID_LABELS.get(transform_svt_id, "Form 2")
+    if main_name == trans_name:
+        main_name, trans_name = "Form 1", "Form 2"
 
     trans_items = (
         group_items_with_meta(

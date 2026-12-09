@@ -519,6 +519,8 @@ export const TH_ASCENSION_NAMES = {
   "Father Kotomine": "บาทหลวงโคโตมิเนะ",
   "Francesca Prelati": "ฟรานเชสกา เปรลาตี",
   "Francesca Prélat": "ฟรานเชสกา เปรลาตี",
+  "Francesca Prélati": "ฟรานเชสกา เปรลาตี",
+  "François Prélati": "ฟร็องซัวส์ เปรลาตี",
   "Golden BB": "โกลเด้น BB",
   "Great Stone Statue God": "เทพเจ้าเทวรูปหินผู้ยิ่งใหญ่",
   "Grigori Rasputin": "กริกอรี รัสปูติน",

@@ -137,6 +137,7 @@ export const EN_MESSAGES = {
   "servantInfo.modal.stageN": "Stage {n}",
   "servantInfo.modal.formN": "Form {n}",
   "servantInfo.modal.formBracketN": "[ Form {n} ]",
+  "servantInfo.spiritronDressForm": "Spiritron Dress: {name}",
   "servantInfo.modal.optionN": "Option {n}",
   "servantInfo.modal.expendStars": "Expend {n} Critical Stars",
   "servantInfo.modal.profileStatus": "Profile & Status",
@@ -251,4 +252,12 @@ export const EN_OPTION_LABELS = {
   "All Ascensions": "All Ascensions",
   "Spiritron Dress: Ortinax": "Spiritron Dress: Ortinax",
   "Spiritron Dress: Paladin": "Spiritron Dress: Paladin",
+};
+
+// Per-servant form selector labels, keyed by servant id then the canonical wire label.
+export const EN_FORM_OVERRIDES = {
+  1002000: {
+    "Form 1": "Flora (Normal)",
+    "Form 2": "Flora (Underworld Garden)",
+  },
 };

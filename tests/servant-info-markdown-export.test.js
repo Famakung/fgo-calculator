@@ -546,8 +546,8 @@ test("B1-3a TH: 1002000 Form N labels become Thai form labels", async () => {
   setLanguage("th");
   try {
     const markdown = buildServantMarkdown(svt);
-    assert.ok(markdown.includes("ร่าง: ร่าง 1"));
-    assert.ok(markdown.includes("ร่าง: ร่าง 2"));
+    assert.ok(markdown.includes("ร่าง: ฟลอรา (ปกติ)"));
+    assert.ok(markdown.includes("ร่าง: ฟลอรา (สวนดอกไม้ยมโลก)"));
     assert.ok(!markdown.includes("Form 1"), "no raw English form label");
     assert.ok(!markdown.includes("Form 2"), "no raw English form label");
   } finally {

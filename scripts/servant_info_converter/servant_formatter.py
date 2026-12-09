@@ -389,7 +389,17 @@ def build_formatted_servant(
                 "key": trans_label.lower(),
             },
         }
-        if same_name:
+        # Keep the header name (changeName False) when both forms are the same servant
+        # identity: identical labels, or the shared Atlas name carrying a form qualifier
+        # (e.g. "Flora (Normal)" / "Flora (Underworld Garden)").
+        main_base, main_sep, _ = main_name.partition(" (")
+        trans_base, trans_sep, _ = trans_name.partition(" (")
+        same_identity = same_name or (
+            data.get("name") == transform_data.get("name")
+            and main_sep and trans_sep
+            and main_base == trans_base
+        )
+        if same_identity:
             form_config["0"]["changeName"] = False
             form_config["1"]["changeName"] = False
         overrides = _derive_transform_form_identity(data, transform_data)

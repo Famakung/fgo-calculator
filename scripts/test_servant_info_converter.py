@@ -1303,11 +1303,14 @@ class ServantInfoConverterTests(unittest.TestCase):
         payload = build_servant_info_payload(flora, svt_by_id=build_svt_by_id([flora, flora2]), skill_by_id={})
         self._assert_clean_schema(payload)
         fc = payload["formatted"]["formConfig"]
-        self.assertEqual(fc["0"]["label"], "Form 1")
-        self.assertEqual(fc["1"]["label"], "Form 2")
+        self.assertEqual(fc["0"]["label"], "Flora (Normal)")
+        self.assertEqual(fc["1"]["label"], "Flora (Underworld Garden)")
         self.assertFalse(fc["0"]["changeName"])
         self.assertFalse(fc["1"]["changeName"])
-        self.assertEqual([f["label"] for f in payload["formatted"]["profile"]["forms"]], ["Form 1", "Form 2"])
+        self.assertEqual(
+            [f["label"] for f in payload["formatted"]["profile"]["forms"]],
+            ["Flora (Normal)", "Flora (Underworld Garden)"],
+        )
 
     def test_future_transform_form_identity_derivation(self):
         base = {
