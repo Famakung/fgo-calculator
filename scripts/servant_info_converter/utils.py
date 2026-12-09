@@ -934,6 +934,20 @@ def fmt_sub_state_label(label: str, is_singular: bool) -> str:
     return label
 
 
+def fmt_sub_state_target_arg(labels, joined_labels: str, target: str, loc) -> str:
+    """Return the `of`-target argument for a subState removal phrase.
+
+    Thai ('before_val') glues the target to a bare single-word label so
+    `ลบล้างดีบัฟ ของตนเอง` becomes `ลบล้างดีบัฟของตนเอง`. Bracketed statuses,
+    icon-tagged labels, multi-item lists and labels with inner spaces keep the
+    separating space. English keeps the target untouched (templates hold it).
+    """
+    if loc.target_order != "before_val" or not target:
+        return target
+    needs_space = len(labels) > 1 or " " in joined_labels or joined_labels.endswith(("]", "}"))
+    return f" {target}" if needs_space else target
+
+
 def fmt_condition(turn, count, turn_end=None, extra=None, count_end=None):
     loc = get_active_locale()
     parts = []

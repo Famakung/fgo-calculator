@@ -549,7 +549,7 @@ class ConverterLocaleTests(unittest.TestCase):
         with use_locale("th"):
             out = fmt_function(spec, ctx=spec_ctx)
             self.assertIn("ต่อโฮกุ", out)
-            self.assertIn("พร้อม [ต้านทานความเสียหายโฮกุ (การเติบโต)]", out)
+            self.assertIn("พร้อม [ต้านทานความเสียหายโฮกุ [การเติบโต]]", out)
 
         # upCriticaldamage carries 2874 -> Enshrined Deity's Anger.
         crit = buff_fn("upCriticaldamage", [3004, 2874], icon="https://x/bufficon_324.png")
@@ -559,7 +559,7 @@ class ConverterLocaleTests(unittest.TestCase):
         with use_locale("th"):
             self.assertIn("พร้อม [ความพิโรธของเทพผู้สถิต]", fmt_function(crit, ctx=crit_ctx))
 
-        # Regression: 2911 (regainStar on Aoko) stays unchanged in EN and TH.
+        # Regression: 2911 (regainStar on Aoko) stays EN "Normal Aoko Buff" and TH "บัฟอาโอโกะ (ปกติ)".
         star = buff_fn("regainStar", [3004, 3081, 2911], icon="https://x/bufficon_320.png")
         star_ctx = ctx_for({2911})
         with use_locale("en"):
@@ -570,7 +570,7 @@ class ConverterLocaleTests(unittest.TestCase):
         with use_locale("th"):
             self.assertEqual(
                 fmt_function(star, ctx=star_ctx),
-                "ได้รับดาวคริติคอลทุกเทิร์น พร้อม [บัฟ Aoko ปกติ] {{icon:bufficon_320}} ของตนเอง 2000-3000 ดวง",
+                "ได้รับดาวคริติคอลทุกเทิร์น พร้อม [บัฟอาโอโกะ (ปกติ)] {{icon:bufficon_320}} ของตนเอง 2000-3000 ดวง",
             )
 
     def test_dynamic_trait_graph_excludes_outer_for_unknown_ids(self):
@@ -1327,6 +1327,37 @@ class ConverterLocaleTests(unittest.TestCase):
                 "เมื่อลงสนามขณะไม่มีสถานะ [ยกระดับร่างวิญญาณขั้นที่ 1 หรือ 2]",
             )
 
+    def test_en_entry_and_damage_trigger_state_conditions(self):
+        from scripts.servant_info_converter.function_formatter import _fmt_trigger_phrase
+        from scripts.servant_info_converter.utils import TRAIT_ICON_MAP, TRIGGER_INFO
+
+        icon_before = dict(TRAIT_ICON_MAP)
+        TRAIT_ICON_MAP[2997] = "bufficon_901"
+        try:
+            def trig(btype, traits):
+                return _fmt_trigger_phrase({"type": btype, "ckSelfIndv": traits}, TRIGGER_INFO[btype])
+
+            neg = [{"id": 2997, "name": "syntheticNeg", "negative": True}]
+            pos = [{"id": 2997, "name": "synthetic"}]
+
+            with use_locale("en"):
+                en_entry_neg = trig("entryFunction", neg)
+                en_entry_pos = trig("entryFunction", pos)
+                en_entry_none = trig("entryFunction", [])
+                en_damage_pos = trig("damageFunction", pos)
+            with use_locale("th"):
+                th_entry_neg = trig("entryFunction", neg)
+
+            self.assertEqual(en_entry_neg, "when entering the field while not [2997:syntheticNeg] {{icon:bufficon_901}}")
+            self.assertNotIn("Non-", en_entry_neg)
+            self.assertEqual(en_entry_pos, "when entering the field while [2997:synthetic] {{icon:bufficon_901}}")
+            self.assertEqual(en_entry_none, "when entering the field")
+            self.assertEqual(en_damage_pos, "when damaged while [2997:synthetic] {{icon:bufficon_901}}")
+            self.assertEqual(th_entry_neg, "เมื่อลงสนามขณะไม่มีสถานะ [2997:syntheticNeg] {{icon:bufficon_901}}")
+        finally:
+            TRAIT_ICON_MAP.clear()
+            TRAIT_ICON_MAP.update(icon_before)
+
     def test_add_individuality_placeholder_label_from_vals(self):
         from scripts.servant_info_converter.function_formatter import _extract_add_individuality_label
 
@@ -1481,6 +1512,47 @@ class ConverterLocaleTests(unittest.TestCase):
                 fmt_np_function(fn, np_individuality_trait="Used NP").startswith("If [Used NP], Apply Death")
             )
 
+    def test_trigger_prefix_drops_trailing_comma_th(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import fmt_function
+        from scripts.servant_info_converter.locale import get_active_locale
+
+        trig_keys = [
+            "trig_on_field",
+            "trig_on_field_excl_self",
+            "trig_on_field_enemy",
+            "trig_stars_lt",
+            "trig_death_fail",
+            "trig_death_succeed",
+        ]
+        with use_locale("th"):
+            loc = get_active_locale()
+            for key in trig_keys:
+                rendered = loc.phrase(key, traits="[X]", n=50)
+                self.assertTrue(rendered.endswith(" "), rendered)
+                self.assertNotIn(", ", rendered, rendered)
+        with use_locale("en"):
+            loc = get_active_locale()
+            for key in trig_keys:
+                self.assertTrue(loc.phrase(key, traits="[X]", n=50).endswith(", "))
+
+        # End-to-end: TH conditional prefix + effect join with a single space, EN keeps ", ".
+        star_fn = {
+            "funcId": 1,
+            "funcType": "gainStar",
+            "funcTargetType": "self",
+            "svals": [{"Rate": 1000, "TriggeredFuncPosition": -1, "Value": 500}],
+        }
+        star_ref = {"funcId": 2, "funcType": "displayBuffstring", "svals": [{"StarHigher": 50}]}
+        ctx = FetchContext(functions=[star_ref])
+        with use_locale("th"):
+            out = fmt_function(star_fn, ctx=ctx)
+            self.assertTrue(out.startswith("หากมีดาวคริติคอลน้อยกว่า 50 ดวง "), out)
+            self.assertNotIn(", ", out, out)
+        with use_locale("en"):
+            out = fmt_function(star_fn, ctx=ctx)
+            self.assertTrue(out.startswith("If there are less than 50 Critical Stars, "), out)
+
     def test_up_tolerance_special_case(self):
         from scripts.servant_info_converter.function_formatter import fmt_function
 
@@ -1578,16 +1650,52 @@ class ConverterLocaleTests(unittest.TestCase):
             }
 
         with use_locale("th"):
-            self.assertIn("ลบล้างดีบัฟ ของพันธมิตรทั้งหมด 1 อัน", fmt_function(fn("ptAll", 3005)))
+            self.assertIn("ลบล้างดีบัฟของพันธมิตรทั้งหมด 1 อัน", fmt_function(fn("ptAll", 3005)))
             self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 ขั้น", fmt_function(fn("self", 2951)))
-            # Engine buff (tid >= 3000) keeps the อัน counter unit, for skills and NPs alike.
-            self.assertIn("ลบล้างบัฟ ของตนเอง 1 อัน", fmt_function(fn("self", 3004)))
-            self.assertIn("ลบล้างบัฟ ของตนเอง 1 อัน", fmt_np_function(fn("self", 3004)))
-            # Bracketed custom status uses the ขั้น stack unit for NPs too.
+            # Engine buff (tid >= 3000) glues a plain single noun to ของ, for skills and NPs alike.
+            self.assertIn("ลบล้างบัฟของตนเอง 1 อัน", fmt_function(fn("self", 3004)))
+            self.assertIn("ลบล้างบัฟของตนเอง 1 อัน", fmt_np_function(fn("self", 3004)))
+            # Bracketed custom status uses the ขั้น stack unit for NPs too, and keeps its space.
             self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 ขั้น", fmt_np_function(fn("self", 2951)))
         with use_locale("en"):
             self.assertIn("Remove 1 Debuff for all allies", fmt_function(fn("ptAll", 3005)))
             self.assertIn("Remove 1 [Mark of Sin]", fmt_function(fn("self", 2951)))
+
+    def test_th_remove_state_target_spacing(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
+        from scripts.servant_info_converter.utils import TRAIT_ICON_MAP
+
+        def fn(target_type, tids, count=0):
+            return {
+                "funcId": 1, "funcType": "subState", "funcTargetType": target_type,
+                "traitVals": [{"id": t} for t in tids],
+                "svals": [{"Rate": 1000, "Value2": count, "Turn": -1, "Count": -1}],
+            }
+
+        icon_before = dict(TRAIT_ICON_MAP)
+        TRAIT_ICON_MAP[2951] = "bufficon_415"
+        try:
+            with use_locale("th"):
+                # A single plain Thai noun carries no space before ของ (skill and NP).
+                self.assertIn("ลบล้างดีบัฟของตนเอง", fmt_function(fn("self", [3005])))
+                self.assertIn("ลบล้างดีบัฟของตนเอง", fmt_np_function(fn("self", [3005])))
+                self.assertIn("ลบล้างบัฟของศัตรูหนึ่งตัว 1 อัน", fmt_function(fn("enemyOne", [3004], 1)))
+                self.assertIn("ลบล้างบัฟของศัตรูหนึ่งตัว 1 อัน", fmt_np_function(fn("enemyOne", [3004], 1)))
+                # Bracketed status keeps the space, with or without an icon token.
+                self.assertIn(
+                    "ลบล้าง [ตราบาป] {{icon:bufficon_415}} ของตนเอง 1 ขั้น", fmt_function(fn("self", [2951], 1))
+                )
+                self.assertIn("ลบล้าง [บัฟอาโอโกะ (ปกติ)] ของตนเอง", fmt_function(fn("self", [2911])))
+                # Multi-item and inner-spaced labels keep the space too.
+                self.assertIn("ลบล้างพิษ, คำสาป ของศัตรูทั้งหมด", fmt_function(fn("enemyAll", [3011, 3026])))
+                self.assertIn("ลบล้างหลบหลีก หรือ อมตะ ของตนเอง", fmt_function(fn("self", [3018])))
+            with use_locale("en"):
+                self.assertIn("Remove 1 Debuff for yourself", fmt_function(fn("self", [3005], 1)))
+                self.assertIn("Remove 1 [Mark of Sin] {{icon:bufficon_415}} for yourself", fmt_function(fn("self", [2951], 1)))
+        finally:
+            TRAIT_ICON_MAP.clear()
+            TRAIT_ICON_MAP.update(icon_before)
 
     def test_th_status_count_scaling_uses_stack_unit(self):
         from scripts.servant_info_converter.np_formatter import fmt_np_function
@@ -1663,7 +1771,7 @@ class ConverterLocaleTests(unittest.TestCase):
             th = fmt_function(fn)
             self.assertIn("], [", th)
             self.assertNotIn("] [", th)
-            self.assertIn("ลบล้าง [การเติบโต], [การเติบโตไร้ขีดจำกัด], [ต้านทานความเสียหายโฮกุ (การเติบโต)] ของตนเอง", th)
+            self.assertIn("ลบล้าง [การเติบโต], [การเติบโตไร้ขีดจำกัด], [ต้านทานความเสียหายโฮกุ [การเติบโต]] ของตนเอง", th)
         with use_locale("en"):
             self.assertIn("] [", fmt_function(fn))  # EN join logic stays space-separated
 
