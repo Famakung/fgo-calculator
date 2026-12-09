@@ -861,6 +861,66 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertIn("แบบคริติคอล", combo)
             self.assertNotIn("[NP]", trig("attackAfterFunction", [4007]))
 
+    def test_trigger_phrase_th_entry_function_condition(self):
+        from scripts.servant_info_converter.function_formatter import _fmt_trigger_phrase
+        from scripts.servant_info_converter.utils import TRIGGER_INFO
+
+        def trig(btype, ids):
+            return _fmt_trigger_phrase(
+                {"type": btype, "ckSelfIndv": [{"id": i} for i in ids]},
+                TRIGGER_INFO[btype],
+            )
+
+        with use_locale("th"):
+            self.assertEqual(
+                trig("entryFunction", [2875]),
+                "เมื่อลงสนามขณะมีสถานะ [ยกระดับร่างวิญญาณขั้นที่ 1 หรือ 2]",
+            )
+            self.assertEqual(
+                trig("entryFunction", [2876]),
+                "เมื่อลงสนามขณะมีสถานะ [ยกระดับร่างวิญญาณขั้นที่ 3]",
+            )
+            self.assertEqual(trig("entryFunction", []), "เมื่อลงสนาม")
+            self.assertEqual(
+                _fmt_trigger_phrase(
+                    {"type": "entryFunction", "ckSelfIndv": [{"id": 2875, "negative": True}]},
+                    TRIGGER_INFO["entryFunction"],
+                ),
+                "เมื่อลงสนามขณะไม่มีสถานะ [ยกระดับร่างวิญญาณขั้นที่ 1 หรือ 2]",
+            )
+
+    def test_add_individuality_placeholder_label_from_vals(self):
+        from scripts.servant_info_converter.function_formatter import _extract_add_individuality_label
+
+        fn = {
+            "buffs": [
+                {"type": "addIndividuality", "name": "マジックバレット", "vals": [{"id": 2885}]}
+            ],
+            "svals": [{"Value": 9999}, {"Value": 9999}],
+        }
+        with use_locale("en"):
+            self.assertEqual(_extract_add_individuality_label(fn), "Magic Bullets")
+        with use_locale("th"):
+            self.assertEqual(_extract_add_individuality_label(fn), "กระสุนเวท")
+
+    def test_select_n_options_phrase_localized(self):
+        from scripts.servant_info_converter.locale import get_active_locale
+
+        with use_locale("en"):
+            loc = get_active_locale()
+            self.assertEqual(
+                loc.phrase("select_n_options_with_opts", n=2, opts="[A] / [B]"),
+                "Select 2 Options ([A] / [B])",
+            )
+            self.assertEqual(loc.phrase("select_n_options", n=3), "Select 3 Options")
+        with use_locale("th"):
+            loc = get_active_locale()
+            self.assertEqual(
+                loc.phrase("select_n_options_with_opts", n=2, opts="[A] / [B]"),
+                "เลือก 2 ตัวเลือก ([A] / [B])",
+            )
+            self.assertEqual(loc.phrase("select_n_options", n=3), "เลือก 3 ตัวเลือก")
+
     def test_counter_th_phrase(self):
         from scripts.servant_info_converter.locale import get_active_locale
 

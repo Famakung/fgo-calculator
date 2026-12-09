@@ -352,9 +352,9 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
 
         if btn_labels and len(btn_labels) >= 2:
             opt_names = " / ".join(f"[{lbl}]" for lbl in btn_labels)
-            lines.append(f"Select {max_idx + 1} Options ({opt_names})")
+            lines.append(loc.phrase("select_n_options_with_opts", n=max_idx + 1, opts=opt_names))
         else:
-            lines.append(f"Select {max_idx + 1} Options")
+            lines.append(loc.phrase("select_n_options", n=max_idx + 1))
 
         for fn in functions:
             ai = (fn.get("svals") or [{}])[0].get("ActSelectIndex")

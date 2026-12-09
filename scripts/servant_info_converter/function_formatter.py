@@ -452,6 +452,8 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
         is_np = False
         is_extra = False
         other_traits = []
+        state_pos = []
+        state_neg = []
         for t in traits:
             tid = t.get("id")
             if tid == 4008:
@@ -472,7 +474,11 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
             else:
                 lbl = TRAIT_ID_LABELS.get(tid, fmt_trait_name(t))
                 if t.get("negative"):
+                    if lbl not in state_neg:
+                        state_neg.append(str(lbl))
                     lbl = loc.phrase("not_trait", name=lbl)
+                elif lbl not in state_pos:
+                    state_pos.append(str(lbl))
                 if lbl not in other_traits:
                     other_traits.append(str(lbl))
 
@@ -481,6 +487,14 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
                 return loc.phrase("trig_th_damaged_while", traits=_join_or(other_traits))
             return action
         if btype in ("gutsFunction", "entryFunction", "continueFunction", "treasureDeviceAfterFunction", "treasureDeviceBeforeFunction", "deadattackFunction"):
+            if btype == "entryFunction":
+                cond = ""
+                if state_pos:
+                    cond += loc.phrase("trig_th_while_state", traits=_join_or(state_pos))
+                if state_neg:
+                    cond += loc.phrase("trig_th_while_no_state", traits=_join_or(state_neg))
+                if cond:
+                    return action + cond
             return action
         if btype == "npattackPrevBuff":
             if cards:
@@ -637,10 +651,25 @@ def _extract_add_individuality_label(fn: dict) -> str | None:
         return None
     sv0 = (fn.get("svals") or [{}])[0]
     trait_id = sv0.get("Value")
-    valid_vals = [v for v in buffs[0].get("vals", []) if v.get("id") not in (3004, 3005, 3009)]
-    raw_name = buffs[0].get("name")
+    buff = buffs[0]
+    valid_vals = [v for v in buff.get("vals", []) if v.get("id") not in (3004, 3005, 3009)]
+    raw_name = buff.get("name")
+    # Val 9999 (placeholder) carries no label: reuse the first custom trait in vals instead.
+    custom_trait_id = None
+    if not trait_id or trait_id == 9999:
+        custom_trait_id = next(
+            (
+                v.get("id")
+                for v in buff.get("vals", [])
+                if isinstance(v, dict)
+                and is_custom_trait(v.get("id"))
+                and v.get("id") in TRAIT_ID_LABELS
+            ),
+            None,
+        )
     return (
         (TRAIT_ID_LABELS.get(trait_id) if trait_id and trait_id != 9999 else None)
+        or (TRAIT_ID_LABELS.get(custom_trait_id) if custom_trait_id else None)
         or (JP_BUFF_NAME_MAP.get(raw_name, raw_name) if raw_name else None)
         or (fmt_trait_name(valid_vals[0]) if valid_vals else None)
         or (fmt_trait_name(trait_id) if trait_id and trait_id != 9999 else None)

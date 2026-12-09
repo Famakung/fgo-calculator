@@ -26,6 +26,8 @@
     "when_target_self": "[When targeting self]",
     "when_target_other": "[When targeting another Ally]",
     "expend_stars": "Expend {n} Critical Stars",
+    "select_n_options": "Select {n} Options",
+    "select_n_options_with_opts": "Select {n} Options ({opts})",
     "note_oc": "effect increases with Overcharge",
     "note_lv": "effect increases with Level",
     "note_sp_oc": "Special Attack damage increases with Overcharge",

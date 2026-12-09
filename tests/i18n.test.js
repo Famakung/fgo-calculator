@@ -336,6 +336,18 @@ test("Thai Select N Options, form labels, and enemy target Rank Up diffs", async
     );
     assert.equal(parsed.options[0].effects[0], "เปลี่ยนสนามเป็น [สวรรค์] ของตนเอง (5 เทิร์น)");
 
+    const parsedThHeader = parseSkillOptions([
+      "เลือก 2 ตัวเลือก ([สวรรค์ (เสริมพลัง Arts)] / [นรก (เสริมพลัง Buster)])",
+      "[สวรรค์ (เสริมพลัง Arts)] เปลี่ยนสนามเป็น [สวรรค์] ของตนเอง (5 เทิร์น)",
+      "[นรก (เสริมพลัง Buster)] เปลี่ยนสนามเป็น [นรก] ของตนเอง (5 เทิร์น)",
+    ]);
+    assert.equal(parsedThHeader.hasOptions, true);
+    assert.deepEqual(
+      parsedThHeader.options.map((o) => o.label),
+      ["สวรรค์ (เสริมพลัง Arts)", "นรก (เสริมพลัง Buster)"],
+    );
+    assert.equal(parsedThHeader.options[1].effects[0], "เปลี่ยนสนามเป็น [นรก] ของตนเอง (5 เทิร์น)");
+
     assert.equal(
       getFormDisplayLabel({ label: "Form 1", metaLines: ["Buster โจมตีเดี่ยว 8 ฮิต"] }),
       "Buster โจมตีเดี่ยว",

@@ -131,7 +131,7 @@ export function parseSkillOptions(rawEffects) {
   const cleanLines = [];
 
   rawEffects.forEach((line) => {
-    const headerMatch = line.match(/^Select\s+\d+\s+Options(?:\s*\((.+)\))?/i);
+    const headerMatch = line.match(/^(?:Select\s+\d+\s+Options|เลือก\s+\d+\s+ตัวเลือก)(?:\s*\((.+)\))?/i);
     if (headerMatch) {
       hasSelectHeader = true;
       if (headerMatch[1]) {
