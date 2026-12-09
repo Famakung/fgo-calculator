@@ -2513,6 +2513,21 @@ def _guts_activation_str(sv0, sv9) -> str:
     return ""
 
 
+# Priority matters: Kingprotea's addMaxhp carries both 2387 (outer Infinite Growth)
+# and 2386 (inner Growth); prefer 2386 so the Max HP buff displays [Growth] while
+# Buff Removal Resist (which carries only 2387) displays [Infinite Growth].
+_TAGGED_BUFF_TRAIT_PRIORITY = (2911, 2386, 2664, 2874, 2387)
+
+
+def _pick_buff_bracket_tag(buff) -> str | None:
+    """Return the bracket-tag label for the highest-priority tagged trait in the buff, else None."""
+    present = {v.get("id") for v in buff.get("vals", [])}
+    for tid in _TAGGED_BUFF_TRAIT_PRIORITY:
+        if tid in present and tid in TRAIT_ID_LABELS:
+            return TRAIT_ID_LABELS[tid]
+    return None
+
+
 def _render_buff_template(
     core,
     buff,
@@ -2545,18 +2560,15 @@ def _render_buff_template(
         template = apply_card_prefix(
             buff_type_str, template, card_prefix, _buff_icon_token(buff)
         )
-    tag_traits = [
-        TRAIT_ID_LABELS[v["id"]]
-        for v in buff.get("vals", [])
-        if v.get("id") in TRAIT_ID_LABELS and v.get("id") == 2911
-    ]
-    if tag_traits:
-        tag_name = tag_traits[0]
+    tag_name = _pick_buff_bracket_tag(buff)
+    if tag_name and f"[{tag_name}]" not in template:
         tag_phrase = loc.phrase("with_bracket_tag", tag=tag_name).strip()
         if " by {val}" in template:
             template = template.replace(" by {val}", f" {tag_phrase} by {{val}}")
         elif "{val}" in template:
             template = template.replace("{val}", f"{tag_phrase} {{val}}")
+        else:
+            template = f"{template} {tag_phrase}"
     script_indv = (buff.get("script") or {}).get("INDIVIDUALITIE")
     if (
         buff_type_str == "upCommandall"

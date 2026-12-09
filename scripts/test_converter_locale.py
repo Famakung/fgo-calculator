@@ -427,6 +427,73 @@ class ConverterLocaleTests(unittest.TestCase):
                 'มอบสถานะ [การเติบโตไร้ขีดจำกัด] {{icon:bufficon_343}} <มอบสถานะ "เพิ่ม HP สูงสุด {{icon:bufficon_330}} ของตนเอง 2000-3000 หน่วย" เมื่อจบเทิร์น> ให้ตนเอง (10 เทิร์น)',
             )
 
+    def test_tagged_buff_trait_priority_and_new_traits(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def buff_fn(buff_type, vals, icon=None, ck_op=None):
+            buff = {"id": 1, "type": buff_type, "vals": [{"id": v} for v in vals]}
+            if icon:
+                buff["icon"] = icon
+            if ck_op:
+                buff["ckOpIndv"] = [{"id": t} for t in ck_op]
+            return {
+                "funcId": 1, "funcType": "addState", "funcTargetType": "self",
+                "buffs": [buff],
+                "svals": [
+                    {"Rate": 1000, "Turn": -1, "Count": -1, "Value": 2000},
+                    {"Rate": 1000, "Turn": -1, "Count": -1, "Value": 3000},
+                ],
+            }
+
+        # addMaxhp carries both 2387 (Infinite Growth) and 2386 (Growth); 2386 wins.
+        add_maxhp = buff_fn("addMaxhp", [3004, 2387, 2386], icon="https://x/bufficon_330.png")
+        with use_locale("en"):
+            out = fmt_function(add_maxhp)
+            self.assertIn("Increase Max HP with [Growth]", out)
+            self.assertNotIn("[Infinite Growth]", out)
+        with use_locale("th"):
+            out = fmt_function(add_maxhp)
+            self.assertIn("เพิ่ม HP สูงสุด พร้อม [การเติบโต]", out)
+            self.assertNotIn("[การเติบโตไร้ขีดจำกัด]", out)
+
+        # upToleranceSubstate carries only 2387 -> Infinite Growth.
+        tol = buff_fn("upToleranceSubstate", [3004, 2387], icon="https://x/bufficon_348.png")
+        with use_locale("en"):
+            self.assertIn("with [Infinite Growth]", fmt_function(tol))
+        with use_locale("th"):
+            self.assertIn("พร้อม [การเติบโตไร้ขีดจำกัด]", fmt_function(tol))
+
+        # upSpecialdefence carries 2664: keep [NP] / ต่อโฮกุ and add the tagged trait.
+        spec = buff_fn("upSpecialdefence", [3004, 2664], icon="https://x/bufficon_334.png", ck_op=[4007])
+        with use_locale("en"):
+            out = fmt_function(spec)
+            self.assertIn("[NP]", out)
+            self.assertIn("with [NP Damage Resistance [Growth]]", out)
+        with use_locale("th"):
+            out = fmt_function(spec)
+            self.assertIn("ต่อโฮกุ", out)
+            self.assertIn("พร้อม [ต้านทานความเสียหายโฮกุ (การเติบโต)]", out)
+
+        # upCriticaldamage carries 2874 -> Enshrined Deity's Anger.
+        crit = buff_fn("upCriticaldamage", [3004, 2874], icon="https://x/bufficon_324.png")
+        with use_locale("en"):
+            self.assertIn("with [Enshrined Deity's Anger]", fmt_function(crit))
+        with use_locale("th"):
+            self.assertIn("พร้อม [ความพิโรธของเทพผู้สถิต]", fmt_function(crit))
+
+        # Regression: 2911 (regainStar on Aoko) stays unchanged in EN and TH.
+        star = buff_fn("regainStar", [3004, 3081, 2911], icon="https://x/bufficon_320.png")
+        with use_locale("en"):
+            self.assertEqual(
+                fmt_function(star),
+                "Gain Critical Stars each turn with [Normal Aoko Buff] {{icon:bufficon_320}} by 2000-3000 for yourself",
+            )
+        with use_locale("th"):
+            self.assertEqual(
+                fmt_function(star),
+                "ได้รับดาวคริติคอลทุกเทิร์น พร้อม [บัฟ Aoko ปกติ] {{icon:bufficon_320}} ของตนเอง 2000-3000 ดวง",
+            )
+
     def test_profile_gender_labels_and_caenis_filter(self):
         from scripts.servant_info_converter.utils import GENDER_LABELS, fmt_gender_blocks, fmt_trait_by_asc
 
