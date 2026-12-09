@@ -2915,6 +2915,7 @@ def _render_buff_template(
         param_val_str = fmt_val_range(param_val0, param_val9, divisor, is_pct)
         max_count = core.sv0.get("ParamAddMaxCount")
         max_count_str = loc.phrase("max_paren", n=max_count) if max_count else ""
+        max_count_stack_str = loc.phrase("max_paren_stack", n=max_count) if max_count else ""
 
         param_traits = []
         seen_names = set()
@@ -2952,7 +2953,9 @@ def _render_buff_template(
         if target_type_id == 6:
             scaling_desc = loc.phrase("param_based_on_enemies", val=param_val_str, max_str=max_count_str)
         elif trait_str:
-            scaling_desc = loc.phrase("param_based_on_states", val=param_val_str, traits=trait_str, max_str=max_count_str)
+            scaling_desc = loc.phrase(
+                "param_based_on_states", val=param_val_str, traits=trait_str, max_str=max_count_stack_str
+            )
         elif max_count:
             scaling_desc = f"{param_val_str}{max_count_str}"
         else:
@@ -3196,9 +3199,10 @@ def _handle_sub_state(core):
     joined_labels = (", " if loc.target_order == "before_val" else " ").join(labels)
     lbl_arg = f" {joined_labels}" if loc.target_order == "before_val" and joined_labels.startswith("[") else joined_labels
     target = core.target_for("of")
+    all_bracketed_status = bool(labels) and all(lbl.startswith("[") for lbl in labels)
     if has_count:
         return loc.phrase(
-            "remove_state_counted",
+            "remove_state_counted_stack" if all_bracketed_status else "remove_state_counted",
             count=count_str,
             labels=lbl_arg,
             cond_str=core.cond_str,

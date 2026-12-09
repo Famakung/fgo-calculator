@@ -964,10 +964,10 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertNotIn("1 ขั้น", th_binary)
             self.assertIn("ใช้ [2991:synthetic] {{icon:bufficon_901}} 1 ขั้น", th_consume)
             self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}}", th_substate)
-            self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}} ของตนเอง 10 อัน", th_substate_counted)
+            self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}} ของตนเอง 10 ขั้น", th_substate_counted)
             self.assertNotIn("10 อัน", th_substate)
             self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}}", th_np_substate)
-            self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}} ของตนเอง 10 อัน", th_np_substate_counted)
+            self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}} ของตนเอง 10 ขั้น", th_np_substate_counted)
             # Negative trigger traits keep exactly one bracket pair.
             self.assertIn("เมื่อได้รับความเสียหายขณะมีสถานะ [ไม่ใช่ ", th_neg)
             for out in (
@@ -1523,6 +1523,7 @@ class ConverterLocaleTests(unittest.TestCase):
 
     def test_th_remove_state_counted_spacing(self):
         from scripts.servant_info_converter.function_formatter import fmt_function
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
 
         def fn(target_type, tid):
             return {
@@ -1533,9 +1534,34 @@ class ConverterLocaleTests(unittest.TestCase):
 
         with use_locale("th"):
             self.assertIn("ลบล้างดีบัฟ ของพันธมิตรทั้งหมด 1 อัน", fmt_function(fn("ptAll", 3005)))
-            self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 อัน", fmt_function(fn("self", 2951)))
+            self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 ขั้น", fmt_function(fn("self", 2951)))
+            # Engine buff (tid >= 3000) keeps the อัน counter unit, for skills and NPs alike.
+            self.assertIn("ลบล้างบัฟ ของตนเอง 1 อัน", fmt_function(fn("self", 3004)))
+            self.assertIn("ลบล้างบัฟ ของตนเอง 1 อัน", fmt_np_function(fn("self", 3004)))
+            # Bracketed custom status uses the ขั้น stack unit for NPs too.
+            self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 ขั้น", fmt_np_function(fn("self", 2951)))
         with use_locale("en"):
             self.assertIn("Remove 1 Debuff for all allies", fmt_function(fn("ptAll", 3005)))
+            self.assertIn("Remove 1 [Mark of Sin]", fmt_function(fn("self", 2951)))
+
+    def test_th_status_count_scaling_uses_stack_unit(self):
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
+
+        fn = {
+            "funcId": 1,
+            "funcType": "damageNpIndividualSum",
+            "funcTargetType": "enemyOne",
+            "svals": [
+                {"Value": 8000, "Target": 0, "TargetList": [2827], "Correction": 50, "ParamAddMaxCount": 10},
+                {"Value": 12000, "Target": 0, "TargetList": [2827], "Correction": 50, "ParamAddMaxCount": 10},
+            ],
+        }
+        with use_locale("th"):
+            th = fmt_np_function(fn)
+            self.assertIn("(สูงสุด 10 ขั้น)", th)
+            self.assertNotIn("(สูงสุด 10)", th)
+        with use_locale("en"):
+            self.assertIn("(Max 10)", fmt_np_function(fn))
 
     def test_th_cooldown_templates_no_extra_spacing(self):
         from scripts.servant_info_converter.function_formatter import fmt_function

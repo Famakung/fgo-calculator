@@ -30,8 +30,8 @@
     "damageNpStateIndividualFix": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> พร้อมโจมตีพิเศษต่อ [{trait}]{trait_icon} {corr_str}%{oc_tag} {dmg_target}",
     "damageNpAndOrCheckIndividuality": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> พร้อมโจมตีพิเศษต่อ [{trait}]{trait_icon} {corr_str}%{oc_tag} {dmg_target}",
     "damageNpIndividualSum": {
-      "0": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> <ความแรงเพิ่ม {corr_str}% ตามจำนวนสถานะ [{trait}]{trait_icon} (สูงสุด {max_count}) บนตนเอง> {dmg_target}",
-      "1": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> พร้อมโจมตีพิเศษต่อ [{trait}]{trait_icon} <ความแรงเพิ่ม {corr_str}% ตามจำนวนสถานะ [{trait}] (สูงสุด {max_count}) บนเป้าหมาย> {dmg_target}",
+      "0": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> <ความแรงเพิ่ม {corr_str}% ตามจำนวนสถานะ [{trait}]{trait_icon} (สูงสุด {max_count} ขั้น) บนตนเอง> {dmg_target}",
+      "1": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> พร้อมโจมตีพิเศษต่อ [{trait}]{trait_icon} <ความแรงเพิ่ม {corr_str}% ตามจำนวนสถานะ [{trait}] (สูงสุด {max_count} ขั้น) บนเป้าหมาย> {dmg_target}",
       "flat": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> พร้อมโจมตีพิเศษต่อ {trait} {corr_str}%{oc_tag} {dmg_target}"
     },
     "damageNpHpratioLow": "โจมตี{damage_word} {val_str}% <<ผลเพิ่มขึ้นตามเลเวล>> ที่แรงขึ้นเมื่อ HP ต่ำ (สูงสุด +{corr_str}%){oc_tag} {dmg_target}",
