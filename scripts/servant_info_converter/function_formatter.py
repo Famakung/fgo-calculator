@@ -50,6 +50,7 @@ from .utils import (
     fmt_hp_cond,
     fmt_sub_state_label,
     oc_last,
+    sub_state_count,
     trait_icon_token,
 )
 
@@ -3173,11 +3174,11 @@ def _handle_sub_state(core):
     if not traits:
         return None
     loc = get_active_locale()
-    v2_0 = core.sv0.get("Value2")
-    v2_9 = core.sv9.get("Value2")
-    has_count = bool(v2_0 and v2_0 > 0)
-    count_str = fmt_val_range(v2_0, v2_9, 1, False) if has_count else ""
-    is_singular = bool(v2_0 == 1 and (not v2_9 or v2_9 == 1))
+    cnt0 = sub_state_count(core.sv0)
+    cnt9 = sub_state_count(core.sv9)
+    has_count = cnt0 > 0
+    count_str = fmt_val_range(cnt0, cnt9, 1, False) if has_count else ""
+    is_singular = bool(cnt0 == 1 and (cnt9 == 0 or cnt9 == 1))
     labels = []
     for t in traits:
         if t.get("id", 0) >= 10000:

@@ -785,6 +785,7 @@ class ConverterLocaleTests(unittest.TestCase):
     def test_counted_stack_and_status_icon_rendering(self):
         from scripts.servant_info_converter.context import FetchContext
         from scripts.servant_info_converter.function_formatter import _fmt_trigger_phrase, fmt_function
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
         from scripts.servant_info_converter.utils import (
             STACKABLE_TRAITS,
             TRAIT_ICON_MAP,
@@ -891,7 +892,14 @@ class ConverterLocaleTests(unittest.TestCase):
             "funcType": "subState",
             "funcTargetType": "self",
             "traitVals": [{"id": 2991, "name": "synthetic"}],
-            "svals": [{"Rate": 1000, "Count": 1, "Value": 1}],
+            "svals": [{"Rate": 1000, "Count": 1, "Value": 0, "Value2": 0}],
+        }
+        sub_count_fn = {
+            "funcId": 6,
+            "funcType": "subState",
+            "funcTargetType": "self",
+            "traitVals": [{"id": 2991, "name": "synthetic"}],
+            "svals": [{"Rate": 1000, "Count": 1, "Value": 10, "Value2": 0}],
         }
         gain_fn = {
             "funcId": 10,
@@ -916,6 +924,9 @@ class ConverterLocaleTests(unittest.TestCase):
                 binary = fmt_function(indiv("Binary State", "bufficon_903", 2993), ctx=ctx)
                 consume = fmt_function(consume_fn, ctx=ctx)
                 substate = fmt_function(sub_fn, ctx=ctx)
+                substate_counted = fmt_function(sub_count_fn, ctx=ctx)
+                np_substate = fmt_np_function(sub_fn)
+                np_substate_counted = fmt_np_function(sub_count_fn)
                 gain = fmt_function(gain_fn, ctx=ctx)
             self.assertIn("Apply 1 [Synthetic Stack] {{icon:bufficon_901}} (3 turns, Max 5 stacks)", multi)
             self.assertIn("Apply 1 [Synthetic Stack] {{icon:bufficon_901}} (3 turns)", single)
@@ -928,6 +939,11 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertNotIn("Apply 1", binary)
             self.assertIn("consume 1 [2991:synthetic] {{icon:bufficon_901}}", consume)
             self.assertIn("Remove [2991:synthetic] {{icon:bufficon_901}}", substate)
+            self.assertIn("Remove 10 [2991:synthetic] {{icon:bufficon_901}}", substate_counted)
+            self.assertNotIn("Remove 10", substate)
+            # Value2-only (newest-first) and Value-only (oldest-first) NP counts.
+            self.assertIn("Remove [2991:synthetic] {{icon:bufficon_901}}", np_substate)
+            self.assertIn("Remove 10 [2991:synthetic] {{icon:bufficon_901}}", np_substate_counted)
             # EN repeated-stack gain each turn carries the stack cap.
             self.assertIn("Gain 2 [Synthetic Stack] {{icon:bufficon_901}} (Max 20 stacks) each turn", gain)
             with use_locale("th"):
@@ -935,6 +951,9 @@ class ConverterLocaleTests(unittest.TestCase):
                 th_binary = fmt_function(indiv("Binary State", "bufficon_903", 2993), ctx=ctx)
                 th_consume = fmt_function(consume_fn, ctx=ctx)
                 th_substate = fmt_function(sub_fn, ctx=ctx)
+                th_substate_counted = fmt_function(sub_count_fn, ctx=ctx)
+                th_np_substate = fmt_np_function(sub_fn)
+                th_np_substate_counted = fmt_np_function(sub_count_fn)
                 th_neg = _fmt_trigger_phrase(
                     {"type": "damageFunction", "ckSelfIndv": [{"id": 2997, "name": "syntheticNeg", "negative": True}]},
                     TRIGGER_INFO.get("damageFunction"),
@@ -945,9 +964,18 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertNotIn("1 ขั้น", th_binary)
             self.assertIn("ใช้ [2991:synthetic] {{icon:bufficon_901}} 1 ขั้น", th_consume)
             self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}}", th_substate)
+            self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}} ของตนเอง 10 อัน", th_substate_counted)
+            self.assertNotIn("10 อัน", th_substate)
+            self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}}", th_np_substate)
+            self.assertIn("ลบล้าง [2991:synthetic] {{icon:bufficon_901}} ของตนเอง 10 อัน", th_np_substate_counted)
             # Negative trigger traits keep exactly one bracket pair.
             self.assertIn("เมื่อได้รับความเสียหายขณะมีสถานะ [ไม่ใช่ ", th_neg)
-            for out in (multi, single, risky, binary, consume, substate, gain, th_multi, th_binary, th_consume, th_substate, th_neg):
+            for out in (
+                multi, single, risky, binary, consume, substate, gain,
+                substate_counted, np_substate, np_substate_counted,
+                th_multi, th_binary, th_consume, th_substate, th_neg,
+                th_substate_counted, th_np_substate, th_np_substate_counted,
+            ):
                 self.assertNotIn("{{icon:bufficon_901}} {{icon:bufficon_901}}", out)
                 self.assertNotIn("[[", out)
                 self.assertNotIn("]]", out)

@@ -21,6 +21,7 @@ from .utils import (
     fmt_val_range,
     fmt_sub_state_label,
     fmt_trait_tag,
+    sub_state_count,
     trait_icon_token,
 )
 from .context import FetchContext
@@ -144,11 +145,11 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 demerit=demerit,
             ))
     if func_type == "subState" and fn.get("traitVals"):
-        v2_0 = sv0.get("Value2")
-        v2_5 = sv_np5.get("Value2")
-        has_count = bool(v2_0 and v2_0 > 0)
-        count_str = fmt_val_range(v2_0, v2_5, 1, False) if has_count else ""
-        is_singular = bool(v2_0 == 1 and (not v2_5 or v2_5 == 1))
+        cnt0 = sub_state_count(sv0)
+        cnt5 = sub_state_count(sv_np5)
+        has_count = cnt0 > 0
+        count_str = fmt_val_range(cnt0, cnt5, 1, False) if has_count else ""
+        is_singular = bool(cnt0 == 1 and (cnt5 == 0 or cnt5 == 1))
         trait_labels = []
         for t in fn["traitVals"]:
             tid = t.get("id")

@@ -162,6 +162,17 @@ def _first_sval(fn):
     return svals[0] if svals else {}
 
 
+def sub_state_count(sv) -> int:
+    """Removal count of a subState sval; 0 means remove all.
+
+    The count lives in 'Value' (oldest-first) or 'Value2' (newest-first).
+    Only positive values count; both absent/0 means the removal has no limit.
+    """
+    v1 = _sv_int(sv, "Value") or 0
+    v2 = _sv_int(sv, "Value2") or 0
+    return (v1 if v1 > 0 else 0) + (v2 if v2 > 0 else 0)
+
+
 def _resolve_add_individuality_trait_id(fn):
     """Primary trait id granted by an addIndividuality function, or None."""
     buffs = fn.get("buffs") or []
