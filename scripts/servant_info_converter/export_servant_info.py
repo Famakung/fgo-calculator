@@ -21,7 +21,7 @@ from .locale import (
 )
 from .servant_formatter import _make_lookup, build_formatted_servant
 from .skill_formatter import _fmt_passive_skill_list
-from .utils import atomic_write_text, find_transform_svt_id
+from .utils import atomic_write_text, find_transform_svt_id, hydrate_dynamic_registries
 
 try:
     from cli_utils import CliArgumentParser
@@ -765,6 +765,7 @@ def _export_all_servant_info_impl(
     svt_by_id = build_svt_by_id(nice_servants)
     if skill_by_id is None:
         skill_by_id = build_skill_by_id(nice_servants, nice_skills=nice_skills)
+    hydrate_dynamic_registries(nice_servants, skill_by_id.values())
 
     target_set: Optional[Set[str]] = (
         {str(tid) for tid in target_ids} if target_ids is not None else None

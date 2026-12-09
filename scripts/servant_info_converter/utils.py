@@ -1,5 +1,6 @@
 import os
 
+from .constants import TRAIT_PLACEHOLDER, is_custom_trait
 from .effect_map import TRAIT_ID_LABELS, NEGATIVE_TRAIT_LABELS, TRAIT_ICON_MAP
 from .locale import LocaleMap, LocaleTriggerMap, get_active_locale
 
@@ -95,6 +96,59 @@ FIELD_TRAITS = {
     2878,  # Aerial
     2884,  # Darkness
 }
+
+# Atlas's generic "unknown buff" icon. Mapping a trait to it would add a
+# meaningless marker (e.g. "[Good] {{icon:bufficon_520}}"), so dynamic icon
+# hydration only keeps traits whose addIndividuality buff has a specific icon.
+_GENERIC_TRAIT_ICON = "bufficon_520"
+
+# skill containers that carry functions in a servant/skill object.
+_SKILL_GROUP_KEYS = ("skills", "noblePhantasms", "classPassive", "appendPassive")
+
+# Servant-applied custom traits that mark a battle field condition.
+_FIELD_BUFF_TYPES = ("fieldIndividuality", "toFieldChangeField")
+
+
+def _iter_functions(container):
+    """Yield every function dict across a container's skill groups."""
+    for key in _SKILL_GROUP_KEYS:
+        for skill in container.get(key, []) or []:
+            for fn in skill.get("functions", []) or []:
+                yield fn
+
+
+def hydrate_dynamic_registries(servants, inner_skills=None):
+    """Discover field traits and specific trait icons from live Atlas data.
+
+    Adds servant-applied field traits to FIELD_TRAITS and addIndividuality trait
+    icons to TRAIT_ICON_MAP so new servants work with no code edits. Static seed
+    entries always win because additions use setdefault-style insertion.
+    """
+    containers = list(servants or [])
+    skill_iter = inner_skills.values() if isinstance(inner_skills, dict) else (inner_skills or [])
+    for skill in skill_iter:
+        containers.append({"skills": [skill]})
+
+    for container in containers:
+        for fn in _iter_functions(container):
+            for buff in fn.get("buffs", []) or []:
+                btype = buff.get("type")
+                if btype in _FIELD_BUFF_TYPES:
+                    for val in buff.get("vals", []) or []:
+                        tid = val.get("id") if isinstance(val, dict) else None
+                        if is_custom_trait(tid):
+                            FIELD_TRAITS.add(tid)
+                if btype != "addIndividuality":
+                    continue
+                icon = buff.get("icon") or ""
+                stem = icon.rsplit("/", 1)[-1].split(".")[0]
+                # shortcut: 520 is unreadable as an icon, so only specific icons hydrate.
+                if not stem or stem == _GENERIC_TRAIT_ICON:
+                    continue
+                for sv in fn.get("svals", []) or []:
+                    value = sv.get("Value") if isinstance(sv, dict) else None
+                    if isinstance(value, int) and not isinstance(value, bool) and value > 0 and value != TRAIT_PLACEHOLDER:
+                        TRAIT_ICON_MAP.setdefault(value, stem)
 
 CARD_MAP = {
     "1": "A",

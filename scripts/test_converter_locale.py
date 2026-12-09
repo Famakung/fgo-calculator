@@ -428,7 +428,15 @@ class ConverterLocaleTests(unittest.TestCase):
             )
 
     def test_tagged_buff_trait_priority_and_new_traits(self):
+        from scripts.servant_info_converter.context import FetchContext
         from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def ctx_for(referenced, freq=None, **extra):
+            return FetchContext(
+                referenced_traits=set(referenced),
+                buff_trait_freq=freq or {},
+                **extra,
+            )
 
         def buff_fn(buff_type, vals, icon=None, ck_op=None):
             buff = {"id": 1, "type": buff_type, "vals": [{"id": v} for v in vals]}
@@ -445,54 +453,239 @@ class ConverterLocaleTests(unittest.TestCase):
                 ],
             }
 
-        # addMaxhp carries both 2387 (Infinite Growth) and 2386 (Growth); 2386 wins.
+        # addMaxhp carries both 2387 (Infinite Growth) and 2386 (Growth); the most
+        # specific (lowest buff frequency) trait 2386 wins.
         add_maxhp = buff_fn("addMaxhp", [3004, 2387, 2386], icon="https://x/bufficon_330.png")
+        add_maxhp_ctx = ctx_for({2386, 2387}, {2387: 2, 2386: 1})
         with use_locale("en"):
-            out = fmt_function(add_maxhp)
+            out = fmt_function(add_maxhp, ctx=add_maxhp_ctx)
             self.assertIn("Increase Max HP with [Growth]", out)
             self.assertNotIn("[Infinite Growth]", out)
         with use_locale("th"):
-            out = fmt_function(add_maxhp)
+            out = fmt_function(add_maxhp, ctx=add_maxhp_ctx)
             self.assertIn("เพิ่ม HP สูงสุด พร้อม [การเติบโต]", out)
             self.assertNotIn("[การเติบโตไร้ขีดจำกัด]", out)
 
         # upToleranceSubstate carries only 2387 -> Infinite Growth.
         tol = buff_fn("upToleranceSubstate", [3004, 2387], icon="https://x/bufficon_348.png")
+        tol_ctx = ctx_for({2387})
         with use_locale("en"):
-            self.assertIn("with [Infinite Growth]", fmt_function(tol))
+            self.assertIn("with [Infinite Growth]", fmt_function(tol, ctx=tol_ctx))
         with use_locale("th"):
-            self.assertIn("พร้อม [การเติบโตไร้ขีดจำกัด]", fmt_function(tol))
+            self.assertIn("พร้อม [การเติบโตไร้ขีดจำกัด]", fmt_function(tol, ctx=tol_ctx))
 
         # upSpecialdefence carries 2664: keep [NP] / ต่อโฮกุ and add the tagged trait.
         spec = buff_fn("upSpecialdefence", [3004, 2664], icon="https://x/bufficon_334.png", ck_op=[4007])
+        spec_ctx = ctx_for({2664})
         with use_locale("en"):
-            out = fmt_function(spec)
+            out = fmt_function(spec, ctx=spec_ctx)
             self.assertIn("[NP]", out)
             self.assertIn("with [NP Damage Resistance [Growth]]", out)
         with use_locale("th"):
-            out = fmt_function(spec)
+            out = fmt_function(spec, ctx=spec_ctx)
             self.assertIn("ต่อโฮกุ", out)
             self.assertIn("พร้อม [ต้านทานความเสียหายโฮกุ (การเติบโต)]", out)
 
         # upCriticaldamage carries 2874 -> Enshrined Deity's Anger.
         crit = buff_fn("upCriticaldamage", [3004, 2874], icon="https://x/bufficon_324.png")
+        crit_ctx = ctx_for({2874})
         with use_locale("en"):
-            self.assertIn("with [Enshrined Deity's Anger]", fmt_function(crit))
+            self.assertIn("with [Enshrined Deity's Anger]", fmt_function(crit, ctx=crit_ctx))
         with use_locale("th"):
-            self.assertIn("พร้อม [ความพิโรธของเทพผู้สถิต]", fmt_function(crit))
+            self.assertIn("พร้อม [ความพิโรธของเทพผู้สถิต]", fmt_function(crit, ctx=crit_ctx))
 
         # Regression: 2911 (regainStar on Aoko) stays unchanged in EN and TH.
         star = buff_fn("regainStar", [3004, 3081, 2911], icon="https://x/bufficon_320.png")
+        star_ctx = ctx_for({2911})
         with use_locale("en"):
             self.assertEqual(
-                fmt_function(star),
+                fmt_function(star, ctx=star_ctx),
                 "Gain Critical Stars each turn with [Normal Aoko Buff] {{icon:bufficon_320}} by 2000-3000 for yourself",
             )
         with use_locale("th"):
             self.assertEqual(
-                fmt_function(star),
+                fmt_function(star, ctx=star_ctx),
                 "ได้รับดาวคริติคอลทุกเทิร์น พร้อม [บัฟ Aoko ปกติ] {{icon:bufficon_320}} ของตนเอง 2000-3000 ดวง",
             )
+
+    def test_dynamic_trait_graph_excludes_outer_for_unknown_ids(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import (
+            _pick_buff_bracket_tag,
+            build_servant_trait_graph,
+        )
+
+        inner_skill = {
+            "id": 999001,
+            "functions": [
+                {
+                    "funcType": "addState",
+                    "funcTargetType": "self",
+                    "traitVals": [{"id": 2998}, {"id": 10998}],
+                    "buffs": [{"type": "upCriticaldamage", "vals": [{"id": 3004}, {"id": 10998}, {"id": 2998}]}],
+                    "svals": [{"Rate": 1000, "Value": 2000}],
+                }
+            ],
+        }
+        outer_fn = {
+            "funcId": 1,
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "traitVals": [{"id": 10998}],
+            "buffs": [{"type": "gutsFunction", "vals": [{"id": 3004}, {"id": 10998}]}],
+            "svals": [{"Rate": 1000, "Value": 999001}],
+        }
+        svt_data = {"id": 9999999, "skills": [{"id": 9999998, "functions": [outer_fn]}]}
+
+        def fetch_inner(iid):
+            return inner_skill if str(iid) == "999001" else None
+
+        referenced, freq = build_servant_trait_graph(svt_data, fetch_inner)
+        self.assertIn(10998, referenced)
+        self.assertIn(2998, referenced)
+        self.assertEqual(freq.get(2998), 1)
+
+        loc = register_locale_data(
+            "future_traits",
+            {"traits": {"2998": "Future Inner", "10998": "Future Outer"}},
+        )
+        with use_locale(loc):
+            ctx = FetchContext(
+                svt_data=svt_data,
+                fetch_inner_skill=fetch_inner,
+                outer_trait_ids={10998},
+            )
+            tag = _pick_buff_bracket_tag(
+                {"type": "upCriticaldamage", "vals": [{"id": 3004}, {"id": 10998}, {"id": 2998}]},
+                ctx,
+            )
+            self.assertEqual(tag, "Future Inner")
+            # Only the outer trait present -> nothing surfaces inside.
+            self.assertIsNone(
+                _pick_buff_bracket_tag(
+                    {"type": "upCriticaldamage", "vals": [{"id": 3004}, {"id": 10998}]},
+                    ctx,
+                )
+            )
+
+    def test_dynamic_battle_point_max_phase(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        svt_data = {
+            "id": 9999999,
+            "battlePoints": [
+                {"id": 9999999, "phases": [{"phase": p} for p in range(8)]},
+            ],
+        }
+        ctx = FetchContext(svt_data=svt_data)
+
+        def bp_fn(level):
+            return {
+                "funcId": 1,
+                "funcType": "addState",
+                "funcTargetType": "self",
+                "buffs": [{"type": "upAtk", "vals": [{"id": 3004}]}],
+                "svals": [
+                    {
+                        "Rate": 1000,
+                        "Turn": 3,
+                        "Count": -1,
+                        "Value": 300,
+                        "CheckBattlePointPhaseRange": [
+                            {"battlePointId": 9999999, "range": [f"{level}<="]}
+                        ],
+                    },
+                    {
+                        "Rate": 1000,
+                        "Turn": 3,
+                        "Count": -1,
+                        "Value": 500,
+                        "CheckBattlePointPhaseRange": [
+                            {"battlePointId": 9999999, "range": [f"{level}<="]}
+                        ],
+                    },
+                ],
+            }
+
+        with use_locale("en"):
+            top = fmt_function(bp_fn(7), ctx=ctx)
+            mid = fmt_function(bp_fn(5), ctx=ctx)
+        self.assertIn("When Battle Point Level is 7,", top)
+        self.assertIn("When Battle Point Level is 5 or higher,", mid)
+
+    def test_hydrate_dynamic_registries_future_ids(self):
+        from scripts.servant_info_converter.utils import (
+            FIELD_TRAITS,
+            TRAIT_ICON_MAP,
+            hydrate_dynamic_registries,
+        )
+
+        field_before = set(FIELD_TRAITS)
+        icon_before = dict(TRAIT_ICON_MAP)
+        try:
+            servant = {
+                "id": 9999999,
+                "skills": [
+                    {
+                        "id": 1,
+                        "functions": [
+                            {
+                                "funcType": "addState",
+                                "funcTargetType": "fieldOther",
+                                "buffs": [{"type": "fieldIndividuality", "vals": [{"id": 2997}]}],
+                                "svals": [{"Rate": 1000, "Value": 1}],
+                            },
+                            {
+                                "funcType": "addState",
+                                "funcTargetType": "self",
+                                "buffs": [
+                                    {
+                                        "type": "addIndividuality",
+                                        "icon": "https://x/bufficon_999.png",
+                                        "vals": [{"id": 10997}],
+                                    }
+                                ],
+                                "svals": [{"Rate": 1000, "Value": 10997}],
+                            },
+                            {
+                                "funcType": "addState",
+                                "funcTargetType": "self",
+                                "buffs": [
+                                    {
+                                        "type": "addIndividuality",
+                                        "icon": "https://x/bufficon_998.png",
+                                        "vals": [{"id": 9999}],
+                                    }
+                                ],
+                                "svals": [{"Rate": 1000, "Value": 0}],
+                            },
+                            {
+                                "funcType": "addState",
+                                "funcTargetType": "self",
+                                "buffs": [
+                                    {
+                                        "type": "addIndividuality",
+                                        "icon": "https://x/bufficon_997.png",
+                                        "vals": [{"id": 9999}],
+                                    }
+                                ],
+                                "svals": [{"Rate": 1000, "Value": 9999}],
+                            },
+                        ],
+                    }
+                ],
+            }
+            hydrate_dynamic_registries([servant])
+            self.assertIn(2997, FIELD_TRAITS)
+            self.assertEqual(TRAIT_ICON_MAP.get(10997), "bufficon_999")
+            self.assertNotIn(0, TRAIT_ICON_MAP)
+            self.assertNotIn(9999, TRAIT_ICON_MAP)
+        finally:
+            FIELD_TRAITS.clear()
+            FIELD_TRAITS.update(field_before)
+            TRAIT_ICON_MAP.clear()
+            TRAIT_ICON_MAP.update(icon_before)
 
     def test_profile_gender_labels_and_caenis_filter(self):
         from scripts.servant_info_converter.utils import GENDER_LABELS, fmt_gender_blocks, fmt_trait_by_asc

@@ -3160,6 +3160,12 @@ class ServantInfoConverterTests(unittest.TestCase):
             'Apply a state that "Increases Master Affection Gauge by 3 for yourself" when using a skill for yourself',
         )
         # Phase boundaries: Level 1, 4, 10 (10<= collapses to exact Lv. 10 for 3300200)
+        bp_phase_ctx = FetchContext(
+            svt_data={
+                "id": 3300200,
+                "battlePoints": [{"id": 3300200, "phases": [{"phase": p} for p in range(11)]}],
+            }
+        )
         for lvl, expected_cond in (
             (1, "When Master Affection Level is 1 or higher"),
             (4, "When Master Affection Level is 4 or higher"),
@@ -3181,7 +3187,8 @@ class ServantInfoConverterTests(unittest.TestCase):
                             "CheckBattlePointPhaseRange": [{"battlePointId": 3300200, "range": [f"{lvl}<="]}],
                         }
                     ],
-                }
+                },
+                ctx=bp_phase_ctx,
             )
             self.assertEqual(res, f"{expected_cond}, Increase Death Success Rate by 100% (1 turn) for yourself")
         # Exact phase and non-3300200 BattlePoint ID fallback
