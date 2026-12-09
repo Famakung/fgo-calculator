@@ -1529,6 +1529,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         equip_na_names = {}
 
     fetched_new_skills = False
+    attempted_ids: set = set()
     for _pass in range(2):
         missing_ids = collect_missing_inner_skill_ids(
             nice_servants,
@@ -1537,10 +1538,11 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
             target_ids=target_ids,
             equip_by_id=equip_by_id,
         )
-        # Skip IDs already cached as None (known unavailable) unless --force
-        to_fetch = sorted(sid for sid in missing_ids if sid not in inner_skills_cache)
+        # Skip IDs already cached and IDs already attempted in a previous pass.
+        to_fetch = sorted(sid for sid in missing_ids if sid not in inner_skills_cache and sid not in attempted_ids)
         if not to_fetch:
             break
+        attempted_ids.update(to_fetch)
 
         total_skills = len(to_fetch)
         print(f"Fetching {total_skills} missing inner trigger skill(s) from Atlas Academy...", flush=True, file=sys.stderr)
@@ -1579,6 +1581,8 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
                     )
                     last_log = now
         print(f"Inner trigger skills: {ok_skills}/{total_skills} fetched.", flush=True, file=sys.stderr)
+        if ok_skills == 0:
+            break
 
     if fetched_new_skills and not args.dry_run:
         os.makedirs(args.cache_dir, exist_ok=True)

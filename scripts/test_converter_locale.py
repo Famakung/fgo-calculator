@@ -633,6 +633,51 @@ class ConverterLocaleTests(unittest.TestCase):
                 )
             )
 
+    def test_build_servant_trait_graph_ignores_non_trigger_values(self):
+        from scripts.servant_info_converter.function_formatter import build_servant_trait_graph
+
+        svt_data = {
+            "id": 9000001,
+            "skills": [
+                {
+                    "id": 9000000,
+                    "functions": [
+                        {
+                            "funcType": "addState",
+                            "funcTargetType": "self",
+                            "buffs": [{"type": "upCommandatk", "vals": [{"id": 3004}]}],
+                            "svals": [
+                                {"Rate": 1000, "Value": 100},
+                                {"Rate": 1000, "Value": 1000},
+                                {"Rate": 1000, "Value": 2501500},
+                            ],
+                        },
+                        {
+                            "funcType": "addState",
+                            "funcTargetType": "self",
+                            "buffs": [{"type": "selfturnendFunction", "vals": [{"id": 3004}]}],
+                            "svals": [{"Rate": 1000, "Value": 900001}],
+                        },
+                        {
+                            "funcType": "addState",
+                            "funcTargetType": "self",
+                            "buffs": [{"type": "upCommandatk", "vals": [{"id": 3004}]}],
+                            "svals": [{"Rate": 1000, "SkillID": 900002, "Value": 100}],
+                        },
+                    ],
+                }
+            ],
+        }
+
+        calls = []
+
+        def fetch_inner(iid):
+            calls.append(iid)
+            return None
+
+        build_servant_trait_graph(svt_data, fetch_inner)
+        self.assertEqual(sorted(calls), [900001, 900002])
+
     def test_dynamic_battle_point_max_phase(self):
         from scripts.servant_info_converter.context import FetchContext
         from scripts.servant_info_converter.function_formatter import fmt_function
