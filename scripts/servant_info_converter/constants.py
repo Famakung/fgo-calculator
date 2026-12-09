@@ -15,6 +15,11 @@ TRAIT_UNREMOVABLE_FORCED = 3076
 TRAIT_TARGET_ANY = 5000
 TRAIT_PLACEHOLDER = 9999
 
+# Trait group that Atlas uses to mark "animal-characteristic" enemies (the
+# `trait_animal` field-condition marker, e.g. boars/wolves). Shared by the
+# on-field and ParamAddOp individuality-and-check renderers.
+ANIMAL_CHARACTERISTIC_TRAITS = frozenset((2005, 2632, 2821))
+
 
 def is_custom_trait(trait_id) -> bool:
     """True for servant-authored trait IDs (custom traits), false for engine/quest IDs."""

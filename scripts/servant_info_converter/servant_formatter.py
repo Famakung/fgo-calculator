@@ -17,7 +17,8 @@ from .utils import (
     fmt_trait_by_asc,
     fmt,
     find_transform_svt_id,
-    is_mash,
+    has_separate_saint_graph,
+    is_costume_form_servant,
     resolve_costume_forms,
 )
 from .effect_map import TRAIT_ID_LABELS
@@ -34,24 +35,33 @@ from .np_formatter import (
     np_to_markdown,
 )
 
-# Declarative form identity metadata for multi-form transform servants (no external URLs)
-FORM_IDENTITY_OVERRIDES = {
-    505600: {
-        "1": {
-            "changeIcon": True,
-            "changeName": True,
-            "name": "Francesca Prelati",
-            "originalName": "フランチェスカ・プレラーティ",
+def _derive_transform_form_identity(data, transform_data) -> dict:
+    """Per-form identity override for a transform servant, derived from Atlas fields.
+
+    Distinct partner name -> renamed form; same name but different class -> icon-only
+    form that falls back to the base art when the partner has no separate CharaGraph;
+    same name and class -> no override.
+    """
+    if not transform_data:
+        return {}
+    if transform_data.get("name") != data.get("name"):
+        return {
+            "1": {
+                "changeIcon": True,
+                "changeName": True,
+                "name": transform_data.get("name", ""),
+                "originalName": transform_data.get("originalName", ""),
+            }
         }
-    },
-    600700: {
-        "1": {
-            "changeIcon": True,
-            "changeName": False,
-            "fallbackBaseImage": True,
+    if transform_data.get("className") != data.get("className"):
+        return {
+            "1": {
+                "changeIcon": True,
+                "changeName": False,
+                "fallbackBaseImage": not has_separate_saint_graph(data, transform_data),
+            }
         }
-    },
-}
+    return {}
 
 
 def _make_lookup(mapping):
@@ -137,7 +147,7 @@ def format_profile_structured(
             "hits": p_hit_lines,
         }
 
-    if is_mash(data.get("id")):
+    if is_costume_form_servant(data):
         f0 = costume_forms[0]
         f2 = costume_forms[2]
         forms = [
@@ -382,7 +392,7 @@ def build_formatted_servant(
         if same_name:
             form_config["0"]["changeName"] = False
             form_config["1"]["changeName"] = False
-        overrides = FORM_IDENTITY_OVERRIDES.get(data["id"], {})
+        overrides = _derive_transform_form_identity(data, transform_data)
         for f_key, override in overrides.items():
             if f_key in form_config:
                 form_config[f_key].update(override)

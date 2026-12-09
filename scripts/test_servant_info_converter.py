@@ -47,8 +47,11 @@ from servant_info_converter.skill_formatter import (  # noqa: E402
 )
 from servant_info_converter.utils import (  # noqa: E402
     apply_tvals_target,
+    classify_costume_forms,
     fmt_trait_name,
     group_and_label_items,
+    has_separate_saint_graph,
+    is_costume_form_servant,
 )
 import sync_atlas_data  # noqa: E402
 
@@ -588,6 +591,50 @@ def _make_mash():
     }
 
 
+def _make_future_costume_servant():
+    u = "https://static.atlasacademy.io/JP/CharaGraph/%s/%sa@%s.png"
+    costumes = {
+        "990091": (11, "Summer", 1),
+        "990092": (12, "Ortinax", 1),
+        "990093": (13, "Ortinax", 0),
+        "990094": (14, "Paladin", 1),
+        "990095": (15, "Paladin", 0),
+    }
+    return {
+        "id": 9900900,
+        "collectionNo": 9001,
+        "type": "normal",
+        "name": "Future",
+        "originalName": "フューチャー",
+        "className": "shielder",
+        "attribute": "earth",
+        "rarity": 3,
+        "hpBase": 1000,
+        "hpMax": 10000,
+        "atkBase": 1000,
+        "atkMax": 9000,
+        "cards": ["1", "1", "2", "3", "3"],
+        "hitsDistribution": {"1": [33, 67], "2": [100], "3": [50, 50], "4": [25, 25, 50]},
+        "ascensionAdd": {
+            "attribute": {"costume": {"990094": "human"}},
+            "overwriteHpBase": {"costume": {"14": 2100}},
+            "overwriteHpMax": {"costume": {"14": 14500}},
+            "overwriteAtkBase": {"costume": {"14": 1500}},
+            "overwriteAtkMax": {"costume": {"14": 9900}},
+            "overwriteRarity": {"costume": {"14": 5}},
+        },
+        "extraAssets": {
+            "charaGraph": {
+                "ascension": {"1": u % ("9900900", "9900900", "1")},
+                "costume": {k: u % (k, k, k) for k in costumes},
+            }
+        },
+        "profile": {
+            "costume": {k: {"id": i, "shortName": n, "costumeCollectionNo": cc} for k, (i, n, cc) in costumes.items()}
+        },
+    }
+
+
 def _make_sample_skills():
     return [
         {
@@ -1110,20 +1157,29 @@ class ServantInfoConverterTests(unittest.TestCase):
         )
         self.assertEqual(len(urls), 4)
         self.assertNotIn("https://", json.dumps(entries))
-        svt2 = dict(svt, id=600710, relateId={"transform": [100200]})
+        svt2 = dict(svt, id=600710, name="Alt", relateId={"transform": [100200]})
         self.assertNotIn("form", [e["kind"] for e in extract_saint_graphs(svt2, {100200: partner})[0]])
-        svt3 = dict(svt, relateId={"transform": [600710]})
+        svt3 = dict(svt, name="Alt", relateId={"transform": [600710]})
         p710 = dict(partner, id=600710)
         self.assertNotIn("form", [e["kind"] for e in extract_saint_graphs(svt3, {600710: p710})[0]])
 
     def test_saint_graph_special_metadata(self):
         u = "https://static.atlasacademy.io/JP/CharaGraph/%s/%sa.png"
-        mash_costumes = {"800140": (12, "Ortinax"), "800151": (18, "Ortinax"), "800190": (17, "Paladin"), "800200": (19, "Paladin")}
+        mash_costumes = {
+            "800140": (12, "Ortinax", 1),
+            "800151": (18, "Ortinax", 0),
+            "800190": (17, "Paladin", 1),
+            "800200": (19, "Paladin", 0),
+        }
         mash = {
             "id": 800100,
             "name": "Mash",
+            "ascensionAdd": {
+                "overwriteRarity": {"costume": {"800190": 5}},
+                "attribute": {"costume": {"800190": "human"}},
+            },
             "extraAssets": {"charaGraph": {"ascension": {"1": u % (800100, 800100)}, "costume": {k: u % (k, k) for k in mash_costumes}}},
-            "profile": {"costume": {k: {"id": i, "shortName": n} for k, (i, n) in mash_costumes.items()}},
+            "profile": {"costume": {k: {"id": i, "shortName": n, "costumeCollectionNo": cc} for k, (i, n, cc) in mash_costumes.items()}},
         }
         entries, _ = extract_saint_graphs(mash)
         self.assertEqual([e["key"] for e in entries], ["1", "800140", "800190"])
@@ -1252,6 +1308,130 @@ class ServantInfoConverterTests(unittest.TestCase):
         self.assertFalse(fc["0"]["changeName"])
         self.assertFalse(fc["1"]["changeName"])
         self.assertEqual([f["label"] for f in payload["formatted"]["profile"]["forms"]], ["Form 1", "Form 2"])
+
+    def test_future_transform_form_identity_derivation(self):
+        base = {
+            "id": 9900100,
+            "collectionNo": 9000,
+            "type": "normal",
+            "name": "Alpha",
+            "originalName": "アルファ",
+            "className": "saber",
+            "attribute": "human",
+            "rarity": 4,
+            "cost": 12,
+            "hpBase": 1000,
+            "hpMax": 10000,
+            "atkBase": 1000,
+            "atkMax": 9000,
+            "cards": ["1", "2", "2", "3", "3"],
+            "hitsDistribution": {"1": [33, 67], "2": [100], "3": [50, 50], "4": [25, 25, 50]},
+            "traits": [],
+            "relateId": {"transform": [9900200]},
+            "skills": [],
+            "noblePhantasms": [],
+            "classPassive": [],
+            "script": {},
+        }
+
+        # Distinct partner name -> renamed form + separate art on the CDN.
+        renamed = dict(base, name="Alpha")
+        partner_renamed = dict(base, id=9900200, collectionNo=0, name="Beta", originalName="ベータ", relateId={})
+        self.assertTrue(has_separate_saint_graph(renamed, partner_renamed))
+        payload = build_servant_info_payload(renamed, svt_by_id=build_svt_by_id([renamed, partner_renamed]), skill_by_id={})
+        fc = payload["formatted"]["formConfig"]
+        self.assertTrue(fc["1"]["changeName"])
+        self.assertTrue(fc["1"]["changeIcon"])
+        self.assertEqual(fc["1"]["name"], "Beta")
+        self.assertEqual(fc["1"]["originalName"], "ベータ")
+
+        # Same name + different class + no collection number -> icon-only, base art fallback.
+        same_name_diff_class = dict(base, name="Gamma", className="saber")
+        partner_diff_class = dict(base, id=9900200, collectionNo=0, name="Gamma", className="archer", relateId={})
+        self.assertFalse(has_separate_saint_graph(same_name_diff_class, partner_diff_class))
+        payload2 = build_servant_info_payload(
+            same_name_diff_class, svt_by_id=build_svt_by_id([same_name_diff_class, partner_diff_class]), skill_by_id={}
+        )
+        fc2 = payload2["formatted"]["formConfig"]
+        self.assertFalse(fc2["1"]["changeName"])
+        self.assertTrue(fc2["1"]["changeIcon"])
+        self.assertTrue(fc2["1"]["fallbackBaseImage"])
+
+        # Same name + same class -> no identity override at all.
+        same_all = dict(base, name="Delta", className="caster")
+        partner_same_all = dict(base, id=9900200, collectionNo=0, name="Delta", className="caster", relateId={})
+        self.assertFalse(has_separate_saint_graph(same_all, partner_same_all))
+        payload3 = build_servant_info_payload(
+            same_all, svt_by_id=build_svt_by_id([same_all, partner_same_all]), skill_by_id={}
+        )
+        fc3 = payload3["formatted"]["formConfig"]
+        self.assertFalse(fc3["1"]["changeName"])
+        self.assertNotIn("fallbackBaseImage", fc3["1"])
+
+    def test_future_costume_form_classification(self):
+        svt = _make_future_costume_servant()
+        self.assertTrue(is_costume_form_servant(svt))
+        info = classify_costume_forms(svt)
+        self.assertIsNotNone(info)
+        self.assertEqual(info["skipped_keys"], {"990093", "990095"})
+        self.assertEqual(info["skipped_ids"], {13, 15})
+        self.assertEqual(info["index_by_costume_id"][12], 1)
+        self.assertEqual(info["index_by_costume_id"][14], 2)
+        self.assertEqual(info["label_by_index"][1], "Spiritron Dress: Ortinax")
+        self.assertEqual(info["label_by_index"][2], "Spiritron Dress: Paladin")
+        self.assertEqual(sorted(info["forms"]), [0, 1, 2])
+        self.assertEqual(info["forms"][2]["rarity"], 5)
+        self.assertEqual(info["forms"][2]["hpBase"], 2100)
+        self.assertEqual(info["forms"][2]["attribute"], "Human")
+        self.assertFalse(is_costume_form_servant({"id": 9900999, "ascensionAdd": {}}))
+
+    def _future_np(self, np_id, name, conds, script=None):
+        np = {
+            "id": np_id,
+            "num": 1,
+            "name": name,
+            "card": "1",
+            "strengthStatus": 0,
+            "effectFlags": [],
+            "npDistribution": [],
+            "npGain": {"arts": [84]},
+            "functions": [
+                {
+                    "funcId": 720,
+                    "funcType": "addState",
+                    "funcTargetType": "ptAll",
+                    "funcTargetTeam": "player",
+                    "buffs": [{"id": 80, "type": "upDefence", "name": "DEF Up", "vals": []}],
+                    "svals": [{"Value": 300, "Turn": 3}],
+                }
+            ],
+            "releaseConditions": conds,
+        }
+        if script:
+            np["script"] = script
+        return np
+
+    def test_future_costume_form_np_grouping(self):
+        svt = _make_future_costume_servant()
+        ctx = FetchContext(svt_data=svt)
+        nps = [
+            self._future_np(9900901, "Base NP", []),
+            self._future_np(9900902, "Ortinax NP", [{"condType": "equipWithTargetCostume", "condNum": 12}]),
+            self._future_np(
+                9900903,
+                "Paladin NP",
+                [{"condType": "equipWithTargetCostume", "condNum": 14}],
+                {"tdTypeChangeIDs": [9900903, 9900904]},
+            ),
+            self._future_np(9900904, "Rayproof", [], {"tdTypeChangeIDs": [9900903, 9900904]}),
+        ]
+        slots = format_np_structured(nps, 9900900, ctx=ctx)
+        self.assertEqual(len(slots), 1)
+        forms_t0 = {f["formIndex"]: f for f in slots[0]["variantsByTier"][0]["forms"]}
+        self.assertEqual(sorted(forms_t0), [0, 1, 2])
+        self.assertEqual(forms_t0[1]["label"], "Spiritron Dress: Ortinax")
+        self.assertEqual(forms_t0[2]["label"], "Spiritron Dress: Paladin")
+        self.assertEqual(len(forms_t0[2]["options"]), 2)
 
     def test_face_urls_and_hyde_form_config_faces(self):
         main_svt, trans_svt = _make_transform_pair()

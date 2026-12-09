@@ -16,8 +16,10 @@ from .effect_map import (
     get_func_target_role,
 )
 from .constants import (
+    ANIMAL_CHARACTERISTIC_TRAITS,
     GENERIC_BUFF_CATEGORY_TRAITS,
     NON_TAGGABLE_BUFF_TYPES,
+    TRAIT_PLACEHOLDER,
     is_custom_trait,
 )
 from .context import FetchContext
@@ -656,7 +658,7 @@ def _extract_add_individuality_label(fn: dict) -> str | None:
     raw_name = buff.get("name")
     # Val 9999 (placeholder) carries no label: reuse the first custom trait in vals instead.
     custom_trait_id = None
-    if not trait_id or trait_id == 9999:
+    if not trait_id or trait_id == TRAIT_PLACEHOLDER:
         custom_trait_id = next(
             (
                 v.get("id")
@@ -668,11 +670,11 @@ def _extract_add_individuality_label(fn: dict) -> str | None:
             None,
         )
     return (
-        (TRAIT_ID_LABELS.get(trait_id) if trait_id and trait_id != 9999 else None)
+        (TRAIT_ID_LABELS.get(trait_id) if trait_id and trait_id != TRAIT_PLACEHOLDER else None)
         or (TRAIT_ID_LABELS.get(custom_trait_id) if custom_trait_id else None)
         or (JP_BUFF_NAME_MAP.get(raw_name, raw_name) if raw_name else None)
         or (fmt_trait_name(valid_vals[0]) if valid_vals else None)
-        or (fmt_trait_name(trait_id) if trait_id and trait_id != 9999 else None)
+        or (fmt_trait_name(trait_id) if trait_id and trait_id != TRAIT_PLACEHOLDER else None)
     )
 
 
@@ -1112,9 +1114,6 @@ def fmt_delay_fn(fn, ctx=None) -> str | None:
 # ---------------------------------------------------------------------------
 
 
-_ANIMAL_TRAIT_IDS = {2005, 2632, 2821}
-
-
 def _is_solo_enemy_down_crit(fn, buff_type, target_type, ctx) -> bool:
     """Allow enemy-team downCriticalrate only when no downCriticalpoint or lossStar companion exists."""
     if buff_type != "downCriticalrate" or target_type not in ("enemy", "enemyOne", "enemyAll"):
@@ -1212,7 +1211,7 @@ def _resolve_buff_script_indv(buff, target, target_type, ctx) -> tuple[str, str]
         elif tid is not None and tid not in resolved_ids:
             resolved_ids.append(tid)
 
-    if _ANIMAL_TRAIT_IDS.issubset(set(resolved_ids)):
+    if ANIMAL_CHARACTERISTIC_TRAITS.issubset(set(resolved_ids)):
         animal_lbl = loc.phrase("trait_animal")
         return ("only_when_on_field", f"[{animal_lbl}]")
 
@@ -2361,7 +2360,7 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
         valid_vals = [
             v for v in buff.get("vals", []) if v.get("id") not in (3004, 3005)
         ]
-        if tid and tid != 9999 and tid in TRAIT_ID_LABELS:
+        if tid and tid != TRAIT_PLACEHOLDER and tid in TRAIT_ID_LABELS:
             traits_raw = [{"id": tid}]
         elif not tid and core.sv0.get("AddIndividualityEx") and buff.get("name"):
             raw_bname = buff["name"]
@@ -2371,7 +2370,7 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
         elif buff.get("name"):
             raw_bname = buff["name"]
             traits_raw = [{"name": JP_BUFF_NAME_MAP.get(raw_bname, raw_bname)}]
-        elif tid and tid != 9999:
+        elif tid and tid != TRAIT_PLACEHOLDER:
             traits_raw = [{"id": tid}]
     elif source == "vals_field":
         field_indiv = core.sv0.get("FieldIndividuality") or core.sv0.get("TargetList")
@@ -2908,11 +2907,11 @@ def _render_buff_template(
             for tid in grp
             if tid > 0 and tid != 5000 and tid not in INDIVIDUALITIE_IGNORE
         ]
-        if _ANIMAL_TRAIT_IDS.issubset(set(and_check_ids)):
+        if ANIMAL_CHARACTERISTIC_TRAITS.issubset(set(and_check_ids)):
             animal_lbl = loc.phrase("trait_animal")
             if animal_lbl not in param_traits:
                 param_traits.append(animal_lbl)
-            and_check_ids = [tid for tid in and_check_ids if tid not in _ANIMAL_TRAIT_IDS]
+            and_check_ids = [tid for tid in and_check_ids if tid not in ANIMAL_CHARACTERISTIC_TRAITS]
         for tid in and_check_ids:
             tname = TRAIT_ID_LABELS.get(tid, str(tid))
             if tname not in param_traits:

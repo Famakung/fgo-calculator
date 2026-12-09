@@ -14,8 +14,8 @@ from .utils import (
     fmt_quest_field_prefix,
     is_demerit,
     apply_tvals_target,
+    classify_costume_forms,
     group_items_with_meta,
-    is_mash,
     fold_chained_functions,
     append_chained_roll_tag,
     fmt_val_range,
@@ -607,114 +607,121 @@ def _resolve_np_variant_labels(np_list: list) -> list:
     return labels
 
 
-def _fmt_mash_noble_phantasms_structured(nps, svt_id, ctx=None) -> list:
-    np_map = {np["id"]: np for np in nps}
+def _fmt_costume_form_nps_structured(nps, forms_info, ctx=None) -> list:
+    """Group costume-form NPs into Classic / alternate / upgraded tiers from Atlas data.
 
-    paladin_np_ids = [800107, 800108]
+    Classic NPs carry no costume condition; alternate NPs are gated by the alternate
+    (Ortinax-style) costume ids; the upgraded form is the multi-variant tdTypeChange
+    group. Placeholder and NPC-only-costume NPs are dropped, and each form's NPs order
+    by priority (lowest -> Tier 0).
+    """
+    np_map = {np["id"]: np for np in nps}
+    label_by_index = forms_info["label_by_index"]
+    index_by_cid = forms_info["index_by_costume_id"]
+    skipped_ids = forms_info["skipped_ids"]
+
+    def _costume_conds(np_data):
+        return [
+            c.get("condNum")
+            for c in (np_data.get("releaseConditions") or [])
+            if c.get("condType") == "equipWithTargetCostume"
+        ]
+
+    def _form_label(idx):
+        return label_by_index.get(idx, f"Form {idx + 1}")
+
+    td_group = None
     for np in nps:
-        td_ids = np.get("script", {}).get("tdTypeChangeIDs", [])
-        if len(td_ids) > 1 and any(nid in (800107, 800108) for nid in td_ids):
-            paladin_np_ids = td_ids
+        td_ids = (np.get("script") or {}).get("tdTypeChangeIDs") or []
+        if len(td_ids) > 1:
+            td_group = list(td_ids)
             break
 
-    paladin_nps = [np_map[nid] for nid in paladin_np_ids if nid in np_map]
-    paladin_labels = _resolve_np_variant_labels(paladin_nps)
+    form_nps = {}
+    for np in nps:
+        name = (np.get("name") or "").strip()
+        if not name or name == "???" or not np.get("functions"):
+            continue
+        conds = _costume_conds(np)
+        if conds and all(c in skipped_ids for c in conds):
+            continue
+        if td_group and np["id"] in td_group:
+            continue
+        idx = index_by_cid.get(conds[0]) if conds else 0
+        if idx is None:
+            idx = 0
+        form_nps.setdefault(idx, []).append(np)
 
-    tier0_forms = []
-    np0_data = np_map.get(800101)
-    if np0_data:
-        info0 = _extract_single_np_data(np0_data, ctx=ctx)
-        tier0_forms.append({
-            "formIndex": 0,
-            "label": "All Ascensions",
-            "name": info0["name"],
-            "metaLines": info0["metaLines"],
-            "effects": info0["effects"],
-        })
+    tiers_by_form = {}
+    for idx, group in form_nps.items():
+        group = sorted(group, key=lambda x: x.get("priority", 0))
+        for tier, np_data in enumerate(group):
+            info = _extract_single_np_data(np_data, ctx=ctx)
+            tiers_by_form.setdefault(tier, {})[idx] = {
+                "formIndex": idx,
+                "label": _form_label(idx),
+                "name": info["name"],
+                "metaLines": info["metaLines"],
+                "effects": info["effects"],
+            }
 
-    np1_data = np_map.get(800105)
-    if np1_data:
-        info1 = _extract_single_np_data(np1_data, ctx=ctx)
-        tier0_forms.append({
-            "formIndex": 1,
-            "label": "Spiritron Dress: Ortinax",
-            "name": info1["name"],
-            "metaLines": info1["metaLines"],
-            "effects": info1["effects"],
-        })
+    if td_group:
+        upgraded_nps = [np_map[nid] for nid in td_group if nid in np_map and np_map[nid].get("functions")]
+        if upgraded_nps:
+            idx = None
+            for np_data in upgraded_nps:
+                conds = _costume_conds(np_data)
+                if conds:
+                    idx = index_by_cid.get(conds[0])
+                    if idx is not None:
+                        break
+            if idx is None:
+                idx = max(label_by_index)
+            options = []
+            for p_idx, (p_np, p_lbl) in enumerate(
+                zip(upgraded_nps, _resolve_np_variant_labels(upgraded_nps))
+            ):
+                p_info = _extract_single_np_data(p_np, ctx=ctx)
+                options.append({
+                    "idx": p_idx,
+                    "label": p_lbl,
+                    "name": p_info["name"],
+                    "metaLines": p_info["metaLines"],
+                    "effects": p_info["effects"],
+                })
+            tiers_by_form.setdefault(0, {})[idx] = {
+                "formIndex": idx,
+                "label": _form_label(idx),
+                "name": options[0]["name"],
+                "metaLines": options[0]["metaLines"],
+                "effects": options[0]["effects"],
+                "options": options,
+            }
 
-    paladin_options = []
-    for p_idx, (p_np, p_lbl) in enumerate(zip(paladin_nps, paladin_labels)):
-        p_info = _extract_single_np_data(p_np, ctx=ctx)
-        paladin_options.append({
-            "idx": p_idx,
-            "label": p_lbl,
-            "name": p_info["name"],
-            "metaLines": p_info["metaLines"],
-            "effects": p_info["effects"],
-        })
-
-    if paladin_options:
-        tier0_forms.append({
-            "formIndex": 2,
-            "label": "Spiritron Dress: Paladin",
-            "name": paladin_options[0]["name"],
-            "metaLines": paladin_options[0]["metaLines"],
-            "effects": paladin_options[0]["effects"],
-            "options": paladin_options,
-        })
-
-    var0 = {
-        "tier": 0,
-        "type": "np",
-        "rawTitle": "Noble Phantasm",
-        "cleanTitle": "Noble Phantasm",
-        "metaLines": tier0_forms[0]["metaLines"] if tier0_forms else [],
-        "effects": [],
-        "forms": tier0_forms,
-    }
-
-    tier1_forms = []
-    np_st0 = np_map.get(800104)
-    if np_st0:
-        info_st0 = _extract_single_np_data(np_st0, ctx=ctx)
-        tier1_forms.append({
-            "formIndex": 0,
-            "label": "All Ascensions",
-            "name": info_st0["name"],
-            "metaLines": info_st0["metaLines"],
-            "effects": info_st0["effects"],
-        })
-    np_st1 = np_map.get(800106)
-    if np_st1:
-        info_st1 = _extract_single_np_data(np_st1, ctx=ctx)
-        tier1_forms.append({
-            "formIndex": 1,
-            "label": "Spiritron Dress: Ortinax",
-            "name": info_st1["name"],
-            "metaLines": info_st1["metaLines"],
-            "effects": info_st1["effects"],
-        })
-
-    var1 = {
-        "tier": 1,
-        "type": "np",
-        "rawTitle": "Noble Phantasm [Strengthen]",
-        "cleanTitle": "Noble Phantasm",
-        "metaLines": tier1_forms[0]["metaLines"] if tier1_forms else [],
-        "effects": [],
-        "forms": tier1_forms,
-    }
-
-    slot_obj = {
-        "slotKey": "np_1",
-        "type": "np",
-        "variantsByTier": {0: var0, 1: var1},
-        "tiers": [0, 1],
-        "maxTier": 1,
-        "activeTier": 1,
-    }
-    return [slot_obj]
+    tiers = sorted(tiers_by_form)
+    variants = {}
+    for tier in tiers:
+        forms = [tiers_by_form[tier][idx] for idx in sorted(tiers_by_form[tier])]
+        variants[tier] = {
+            "tier": tier,
+            "type": "np",
+            "rawTitle": "Noble Phantasm" if tier == 0 else "Noble Phantasm [Strengthen]",
+            "cleanTitle": "Noble Phantasm",
+            "metaLines": forms[0]["metaLines"] if forms else [],
+            "effects": [],
+            "forms": forms,
+        }
+    max_tier = max(tiers) if tiers else 0
+    return [
+        {
+            "slotKey": "np_1",
+            "type": "np",
+            "variantsByTier": variants,
+            "tiers": tiers,
+            "maxTier": max_tier,
+            "activeTier": max_tier,
+        }
+    ]
 
 
 def _pick_preferred_np(candidates):
@@ -737,8 +744,9 @@ def format_np_structured(
 ) -> list:
     if not nps:
         return []
-    if is_mash(svt_id):
-        return _fmt_mash_noble_phantasms_structured(nps, svt_id, ctx=ctx)
+    forms_info = classify_costume_forms(ctx.svt_data if ctx else None)
+    if forms_info:
+        return _fmt_costume_form_nps_structured(nps, forms_info, ctx=ctx)
 
     nps = _normalize_noble_phantasms(nps)
     items = group_items_with_meta(nps, svt_id, "Noble Phantasm", include_num=False)
@@ -971,11 +979,6 @@ def np_to_markdown(structured_nps: list) -> list:
                 lines.extend(var.get("metaLines", []))
                 lines.extend(var.get("effects", []))
     return lines
-
-
-def _fmt_mash_noble_phantasms(nps, svt_id, ctx=None) -> list:
-    structured = _fmt_mash_noble_phantasms_structured(nps, svt_id, ctx=ctx)
-    return np_to_markdown(structured)
 
 
 def fmt_np(
