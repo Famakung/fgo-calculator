@@ -20,6 +20,7 @@ from .utils import (
     append_chained_roll_tag,
     fmt_val_range,
     fmt_sub_state_label,
+    fmt_trait_tag,
     trait_icon_token,
 )
 from .context import FetchContext
@@ -155,7 +156,10 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 TRAIT_ID_LABELS.get(tid, fmt_trait_name(t)),
                 is_singular,
             )
-            trait_labels.append(label)
+            if tid is not None and tid < 3000 and label not in ("Debuff", "Debuffs"):
+                trait_labels.append(fmt_trait_tag(tid, label))
+            else:
+                trait_labels.append(label)
         joined = ", ".join(trait_labels)
         lbl_arg = f" {joined}" if loc.target_order == "before_val" and joined.startswith("[") else joined
         if has_count:
