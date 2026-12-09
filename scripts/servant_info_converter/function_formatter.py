@@ -2941,7 +2941,7 @@ def _handle_sub_state(core):
             labels.append(f"[{label}]")
     if not labels:
         return None
-    joined_labels = " ".join(labels)
+    joined_labels = (", " if loc.target_order == "before_val" else " ").join(labels)
     lbl_arg = f" {joined_labels}" if loc.target_order == "before_val" and joined_labels.startswith("[") else joined_labels
     target = core.target_for("of")
     if has_count:

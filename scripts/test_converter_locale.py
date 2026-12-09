@@ -824,6 +824,65 @@ class ConverterLocaleTests(unittest.TestCase):
         with use_locale("en"):
             self.assertIn("Remove 1 Debuff for all allies", fmt_function(fn("ptAll", 3005)))
 
+    def test_th_cooldown_templates_no_extra_spacing(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        def shorten(target_type, slot=None):
+            sv = {"Rate": 1000, "Turn": -1, "Count": -1, "Value": 1}
+            if slot:
+                sv["Value2"] = slot
+            return {"funcId": 1, "funcType": "shortenSkill", "funcTargetType": target_type, "svals": [sv]}
+
+        with use_locale("th"):
+            self.assertEqual(fmt_function(shorten("self")), "ลดคูลดาวน์สกิลของตนเองลง 1 เทิร์น")
+            self.assertEqual(fmt_function(shorten("self", 3)), "ลดคูลดาวน์สกิล 3 ของตนเองลง 1 เทิร์น")
+            self.assertEqual(
+                fmt_function(shorten("ptAll")), "ลดคูลดาวน์สกิลของพันธมิตรทั้งหมดลง 1 เทิร์น"
+            )
+            for target in ("self", "ptAll"):
+                self.assertNotIn("  ", fmt_function(shorten(target)))
+        with use_locale("en"):
+            self.assertIn("Reduce Skill Cooldown by 1 for Skill 3", fmt_function(shorten("self", 3)))
+
+    def test_th_append5_reload_no_extra_spacing(self):
+        import types
+
+        from scripts.servant_info_converter.function_formatter import _handle_shorten_skill_after_use
+
+        core = types.SimpleNamespace(
+            val0=1,
+            val9=1,
+            sv0={"Count": 1, "ShortenMaxCountEachSkill": [1, 1, 1]},
+            sv9={"Count": 3, "ShortenMaxCountEachSkill": [1, 1, 1]},
+            cond_str="",
+            invert=False,
+            target_for=lambda role: "ของตนเอง",
+        )
+        with use_locale("th"):
+            out = _handle_shorten_skill_after_use(core, {})
+        self.assertEqual(
+            out,
+            "ลดคูลดาวน์ของสกิลที่ใช้ของตนเองลง 1 เทิร์นหลังใช้สกิล (1-3 ครั้ง, สูงสุด 1 ครั้งต่อสกิล)",
+        )
+
+    def test_th_multi_trait_state_removal_joins_with_comma(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+
+        fn = {
+            "funcId": 1,
+            "funcType": "subState",
+            "funcTargetType": "self",
+            "traitVals": [{"id": 2386}, {"id": 2387}, {"id": 2664}],
+            "svals": [{"Rate": 1000, "Value2": 0, "Turn": -1, "Count": -1}],
+        }
+        with use_locale("th"):
+            th = fmt_function(fn)
+            self.assertIn("], [", th)
+            self.assertNotIn("] [", th)
+            self.assertIn("ลบล้าง [การเติบโต], [การเติบโตไร้ขีดจำกัด], [ต้านทานความเสียหายโฮกุ (การเติบโต)] ของตนเอง", th)
+        with use_locale("en"):
+            self.assertIn("] [", fmt_function(fn))  # EN join logic stays space-separated
+
     def test_th_negative_trait_polish(self):
         from scripts.servant_info_converter.function_formatter import fmt_function
 
@@ -1082,6 +1141,9 @@ class ConverterLocaleTests(unittest.TestCase):
             "awkward_neg_trait": re.compile(r"\[ไม่ใช่ [^\]]+\]"),
             "unmatched_bracket_tag": re.compile(r"\[[^\]]*$|^[^\[]*\]"),
             "double_wrapped_state": re.compile(r"\[([^\]]+)\] <[^<\"]*?\[\1\] \{\{icon:"),
+            "remove_space_joined_traits": re.compile(r"ลบล้าง \[[^\]]+\] \[[^\]]+\]"),
+            "cooldown_space_before_target": re.compile(r"ลดคูลดาวน์(?:สกิล|ของสกิลที่ใช้)\s+ของ"),
+            "cooldown_space_before_down": re.compile(r"ลดคูลดาวน์[^\n\"]*?\s+ลง\s+\d"),
         }
 
         failures = []
