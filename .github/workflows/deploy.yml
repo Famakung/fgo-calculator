@@ -58,11 +58,16 @@ jobs:
       - name: Check Atlas data version
         id: data_version
         env:
+          EVENT: ${{ github.event_name }}
           FORCE_SYNC: ${{ github.event.inputs.force_sync }}
         run: |
-          FORCE_FLAG=""
-          if [ "$FORCE_SYNC" = "true" ]; then FORCE_FLAG="--force"; fi
-          python3 scripts/check_data_version.py --check-shop $FORCE_FLAG
+          EXTRA_FLAGS=""
+          if [ "$FORCE_SYNC" = "true" ]; then
+            EXTRA_FLAGS="--force"
+          elif [ "$EVENT" = "workflow_dispatch" ]; then
+            EXTRA_FLAGS="--wait-exports 180"
+          fi
+          python3 scripts/check_data_version.py --check-shop $EXTRA_FLAGS
 
       # Decide once whether to run the SYNC. (The post-sync build/deploy decision
       # is DEPLOY, computed separately in the data-change step.)
@@ -113,10 +118,11 @@ jobs:
           restore-keys: |
             fgo-atlas-raw-v1-${{ runner.os }}-
 
-      # Dedicated static image cache: keyed on game data version so Python edits never re-download icons.
-      # actions/cache never re-saves an exact-key hit, so bump the `vN` suffix whenever a code change adds
-      # image files (e.g. bond CE faces): the primary key misses once, sync tops up the blob, and it re-saves.
-      # The previous version stays in restore-keys so only the newly added files download.
+      # Dedicated static image BASE cache: fixed key, so after the first run it is an
+      # exact-key hit and actions/cache never re-saves the (large) blob. Bump the `vN`
+      # suffix whenever a code change adds image files; restore-keys fall back to the
+      # older data_version-keyed blobs so only newly added files download. Files a sync
+      # adds land in the Delta cache below instead of re-saving the whole base.
       # actions/cache hashes `path:` into its internal version, so give future asset dirs their own cache step instead of editing this list.
       - name: Restore Static Image Cache
         id: static_img_cache
@@ -128,33 +134,64 @@ jobs:
             public/craft_essences/
             public/skill_icons/
             public/event_shop/
-          key: fgo-static-images-v3-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          key: fgo-static-images-base-v3-${{ runner.os }}
           restore-keys: |
             fgo-static-images-v3-${{ runner.os }}-
             fgo-static-images-v2-${{ runner.os }}-
 
-      # Dedicated Saint Graph cache: keyed only on game data version so Python edits never re-download images.
+      # Delta for the static image base: keyed on the game data version, holds only the
+      # files a sync added since the base was saved (staged by ci_cache_delta.py). The
+      # version comes from .ci-baselines/data_version.txt, written by the baseline save.
+      - name: Restore Static Image Delta Cache
+        id: static_img_delta_cache
+        if: steps.do_work.outputs.DO_WORK == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .cache/delta/static_images/
+          key: fgo-static-images-delta-v3-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          restore-keys: fgo-static-images-delta-v3-${{ runner.os }}-
+
+      # Dedicated Saint Graph BASE cache: fixed key (an exact-key hit freezes the blob);
+      # bump `vN` when a code change adds images.
       - name: Restore Saint Graph Cache
         id: saint_graph_cache
         if: steps.do_work.outputs.DO_WORK == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: public/saint_graphs/
-          key: fgo-saint-graphs-v1-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          key: fgo-saint-graphs-base-v1-${{ runner.os }}
           restore-keys: fgo-saint-graphs-v1-${{ runner.os }}-
 
-      # Dedicated Buff Icon cache: keyed on game data version; bump `vN` when a code change adds icons
-      # (bond CE effect icons), same exact-key-hit freeze rule as the static image cache.
+      - name: Restore Saint Graph Delta Cache
+        id: saint_graph_delta_cache
+        if: steps.do_work.outputs.DO_WORK == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .cache/delta/saint_graphs/
+          key: fgo-saint-graphs-delta-v1-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          restore-keys: fgo-saint-graphs-delta-v1-${{ runner.os }}-
+
+      # Dedicated Buff Icon BASE cache: fixed key; bump `vN` when a code change adds icons
+      # (bond CE effect icons), same exact-key-hit freeze rule as the static image base.
       - name: Restore Buff Icon Cache
         id: buff_icon_cache
         if: steps.do_work.outputs.DO_WORK == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: public/buff_icons/
-          key: fgo-buff-icons-v2-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          key: fgo-buff-icons-base-v2-${{ runner.os }}
           restore-keys: |
             fgo-buff-icons-v2-${{ runner.os }}-
             fgo-buff-icons-v1-${{ runner.os }}-
+
+      - name: Restore Buff Icon Delta Cache
+        id: buff_icon_delta_cache
+        if: steps.do_work.outputs.DO_WORK == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .cache/delta/buff_icons/
+          key: fgo-buff-icons-delta-v2-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          restore-keys: fgo-buff-icons-delta-v2-${{ runner.os }}-
 
       # Every step below is skipped when DO_WORK=false (idle poll / no-force dispatch)
       - name: Set up Python
@@ -166,6 +203,16 @@ jobs:
       - name: Install Python dependencies
         if: steps.do_work.outputs.DO_WORK == 'true'
         run: "pip install --only-binary=:all: Pillow==13.0.0"
+
+      # Overlay the restored image deltas onto the working tree before the sync: the
+      # delta holds the files added after each base was saved, so the sync only fetches
+      # genuinely new files instead of re-downloading everything the base already has.
+      - name: Prepare image delta overlay
+        if: steps.do_work.outputs.DO_WORK == 'true'
+        run: |
+          python3 scripts/ci_cache_delta.py prepare --manifest /tmp/delta-base-static.txt --delta-dir .cache/delta/static_images --dirs public/servants public/craft_essences public/skill_icons public/event_shop
+          python3 scripts/ci_cache_delta.py prepare --manifest /tmp/delta-base-sg.txt --delta-dir .cache/delta/saint_graphs --dirs public/saint_graphs
+          python3 scripts/ci_cache_delta.py prepare --manifest /tmp/delta-base-buff.txt --delta-dir .cache/delta/buff_icons --dirs public/buff_icons
 
       # Run sync: regenerates game data from Atlas API (using cached images & raw JSON).
       # The generated JS is NOT wiped here: it survives in the cache, so the
@@ -181,14 +228,29 @@ jobs:
           if [ "$CHECK" = "UNCHANGED" ] \
              && [ "${{ steps.atlas_cache.outputs.cache-hit }}" = "true" ] \
              && [ "${{ steps.static_img_cache.outputs.cache-hit }}" = "true" ] \
+             && [ "${{ steps.static_img_delta_cache.outputs.cache-hit }}" = "true" ] \
              && [ "${{ steps.saint_graph_cache.outputs.cache-hit }}" = "true" ] \
-             && [ "${{ steps.buff_icon_cache.outputs.cache-hit }}" = "true" ]; then
+             && [ "${{ steps.saint_graph_delta_cache.outputs.cache-hit }}" = "true" ] \
+             && [ "${{ steps.buff_icon_cache.outputs.cache-hit }}" = "true" ] \
+             && [ "${{ steps.buff_icon_delta_cache.outputs.cache-hit }}" = "true" ]; then
             echo "Atlas data unchanged and all data/image caches hit — skipping sync_atlas_data.py."
             exit 0
           fi
           FORCE_FLAG=""
           if [ "$FORCE_SYNC" = "true" ]; then FORCE_FLAG="--force"; fi
           python3 -u scripts/sync_atlas_data.py $FORCE_FLAG
+
+      # Stage the files the sync added (or, on a forced run, overwrote) into the delta
+      # staging dirs so the delta cache steps save just those, not the whole base.
+      - name: Collect image deltas
+        if: steps.do_work.outputs.DO_WORK == 'true'
+        env:
+          FORCE_SYNC: ${{ github.event.inputs.force_sync }}
+        run: |
+          FORCE_VAL="${FORCE_SYNC:-false}"
+          python3 scripts/ci_cache_delta.py collect --manifest /tmp/delta-base-static.txt --delta-dir .cache/delta/static_images --base-hit "${{ steps.static_img_cache.outputs.cache-hit }}" --force "$FORCE_VAL" --dirs public/servants public/craft_essences public/skill_icons public/event_shop
+          python3 scripts/ci_cache_delta.py collect --manifest /tmp/delta-base-sg.txt --delta-dir .cache/delta/saint_graphs --base-hit "${{ steps.saint_graph_cache.outputs.cache-hit }}" --force "$FORCE_VAL" --dirs public/saint_graphs
+          python3 scripts/ci_cache_delta.py collect --manifest /tmp/delta-base-buff.txt --delta-dir .cache/delta/buff_icons --base-hit "${{ steps.buff_icon_cache.outputs.cache-hit }}" --force "$FORCE_VAL" --dirs public/buff_icons
 
       # Compare generated data hash vs last run; gate the build on it
       - name: Check if generated data changed
@@ -334,6 +396,7 @@ jobs:
         run: |
           python3 scripts/test_check_data_version.py
           python3 scripts/test_deploy_workflow.py
+          python3 scripts/test_ci_cache_delta.py
           python3 scripts/test_drift.py
           python3 scripts/test_sync_event_shop.py
           python3 scripts/test_sync_event_shop_adversarial.py
@@ -346,6 +409,8 @@ jobs:
           python3 scripts/test_converter_locale.py
           node --test scripts/test_node_cli.js
       - name: Run JS lint and format check
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
         run: |
           npm ci
           npm run lint

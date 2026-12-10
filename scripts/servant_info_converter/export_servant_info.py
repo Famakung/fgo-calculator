@@ -4,6 +4,7 @@ Consumes already-downloaded nice_servant_lore_lang_en.json (and optionally
 nice_skill_lang_en.json) purely in memory with zero per-servant HTTP calls.
 """
 
+import hashlib
 import json
 import os
 import sys
@@ -563,6 +564,47 @@ def build_bond_ces(
     return cards
 
 
+def compute_converter_fingerprint() -> str:
+    """16-hex SHA-256 prefix over converter *.py and locales/**/*.json (sorted relative paths)."""
+    base = Path(__file__).resolve().parent
+    files = list(base.glob("*.py"))
+    locales = base / "locales"
+    if locales.is_dir():
+        files.extend(locales.rglob("*.json"))
+    hasher = hashlib.sha256()
+    for path in sorted(files, key=lambda p: p.relative_to(base).as_posix()):
+        rel = path.relative_to(base).as_posix()
+        hasher.update(rel.encode("utf-8") + b"\0")
+        hasher.update(path.read_bytes() + b"\0")
+    return hasher.hexdigest()[:16]
+
+
+def compute_servant_input_fingerprint(
+    svt: dict,
+    svt_by_id: Optional[Dict[int, dict]] = None,
+    equip_by_id: Optional[Dict[int, dict]] = None,
+    equip_na_names: Optional[Dict[str, str]] = None,
+) -> str:
+    """16-hex SHA-256 prefix over the servant inputs that shape its exported payload."""
+    partner_id = find_transform_svt_id(svt)
+    partner = (svt_by_id or {}).get(partner_id) if partner_id else None
+    na_names = equip_na_names or {}
+    bond_equips: List[dict] = []
+    for equip in _lookup_bond_equips(svt, equip_by_id):
+        cno = equip.get("collectionNo", 0)
+        na_name = (
+            na_names.get(str(equip.get("id")))
+            or (na_names.get(f"{cno:04d}") if cno else None)
+            or equip.get("name")
+            or equip.get("originalName", "")
+        )
+        bond_equips.append({"equip": equip, "naName": na_name})
+    canonical = json.dumps(
+        [svt, partner, bond_equips], sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
+
+
 def build_servant_info_payload(
     data: dict,
     svt_by_id: Optional[Dict[int, dict]] = None,
@@ -601,6 +643,7 @@ def _build_servant_info_payload_impl(
     name_overrides: Optional[Dict[str, str]] = None,
     equip_by_id: Optional[Dict[int, dict]] = None,
     equip_na_names: Optional[Dict[str, str]] = None,
+    _precomputed_sg=None,
 ) -> dict:
     svt_id = data["id"]
     cno = data.get("collectionNo", 0)
@@ -619,9 +662,12 @@ def _build_servant_info_payload_impl(
     if formatted_data.get("profile"):
         formatted_data["profile"]["name"] = name
 
-    saint_graphs, _, _, partner_faces = extract_saint_graphs(
-        data, svt_by_id, include_faces=True
-    )
+    if _precomputed_sg is not None:
+        saint_graphs, _, _, partner_faces = _precomputed_sg
+    else:
+        saint_graphs, _, _, partner_faces = extract_saint_graphs(
+            data, svt_by_id, include_faces=True
+        )
     if (
         partner_faces
         and isinstance(formatted_data.get("formConfig"), dict)
@@ -792,17 +838,17 @@ def _export_all_servant_info_impl(
             continue
 
         try:
-            payload = build_servant_info_payload(
+            sg_tuple = extract_saint_graphs(svt, svt_by_id, include_faces=True)
+            payload = _build_servant_info_payload_impl(
                 svt,
                 svt_by_id=svt_by_id,
                 skill_by_id=skill_by_id,
                 name_overrides=name_overrides,
                 equip_by_id=equip_by_id,
                 equip_na_names=equip_na_names,
+                _precomputed_sg=sg_tuple,
             )
-            _, sg_urls, svt_face_urls, _ = extract_saint_graphs(
-                svt, svt_by_id, include_faces=True
-            )
+            _, sg_urls, svt_face_urls, _ = sg_tuple
             saint_graph_urls.update(sg_urls)
             face_urls.update(svt_face_urls)
             skill_icon_urls.update(extract_skill_icons(svt, svt_by_id))

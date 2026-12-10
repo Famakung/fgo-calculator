@@ -179,14 +179,20 @@ def main():
     for static_img_dir in ("public/servants/", "public/craft_essences/", "public/skill_icons/", "public/event_shop/"):
         assert static_img_dir in img_cache_path, f"{static_img_dir} missing from static image cache"
     assert img_cache_step.get("if") == "steps.do_work.outputs.DO_WORK == 'true'", "static image cache restore must skip on idle runs"
-    assert img_cache_key.startswith("fgo-static-images-v3-"), "static image cache key must use v3 prefix"
-    assert "data_version.txt" in img_cache_key, "static image cache key must hash .ci-baselines/data_version.txt"
-    assert "sync_atlas_data.py" not in img_cache_key, "static image cache key must not hash sync_atlas_data.py"
-    assert "fetch_bordered_ces.py" not in img_cache_key, "static image cache key must not hash fetch_bordered_ces.py"
-    assert "fgo-static-images-v3-${{ runner.os }}-" in img_restore_keys, "static image restore-keys must include v3 prefix"
+    assert img_cache_key.startswith("fgo-static-images-base-v3-"), "static image BASE cache key must use the fixed base-v3 prefix"
+    assert "data_version.txt" not in img_cache_key, "static image BASE cache key must be fixed (no data_version.txt)"
+    assert "sync_atlas_data.py" not in img_cache_key, "static image BASE cache key must not hash sync_atlas_data.py"
+    assert "fetch_bordered_ces.py" not in img_cache_key, "static image BASE cache key must not hash fetch_bordered_ces.py"
+    assert "fgo-static-images-v3-${{ runner.os }}-" in img_restore_keys, "static image restore-keys must include the v3 legacy prefix"
     assert "fgo-static-images-v2-${{ runner.os }}-" in img_restore_keys, "static image restore-keys must fall back to v2"
     assert "fgo-static-images-v1-" not in img_restore_keys, "v1 restore-key cannot match v2 path-version hash"
     sg_cache_step = next(s for s in steps if s.get("name") == "Restore Saint Graph Cache")
+    sg_cache_key = sg_cache_step["with"]["key"]
+    sg_restore_keys = sg_cache_step["with"].get("restore-keys") or ""
+    assert sg_cache_step.get("if") == "steps.do_work.outputs.DO_WORK == 'true'", "saint graph cache restore must skip on idle runs"
+    assert sg_cache_key.startswith("fgo-saint-graphs-base-v1-"), "saint graph BASE cache key must use the fixed base-v1 prefix"
+    assert "data_version.txt" not in sg_cache_key, "saint graph BASE cache key must be fixed (no data_version.txt)"
+    assert "fgo-saint-graphs-v1-${{ runner.os }}-" in sg_restore_keys, "saint graph restore-keys must include the legacy v1 prefix"
     buff_cache_step = next(s for s in steps if s.get("name") == "Restore Buff Icon Cache")
     assert cache_step.get("id") == "atlas_cache", "Restore Atlas Data & Asset Cache must set id: atlas_cache"
     assert img_cache_step.get("id") == "static_img_cache", "Restore Static Image Cache must set id: static_img_cache"
@@ -195,15 +201,33 @@ def main():
     assert "public/buff_icons/" in buff_cache_step["with"]["path"], "public/buff_icons/ missing from buff icon cache"
     buff_key = buff_cache_step["with"]["key"]
     buff_restore_keys = buff_cache_step["with"].get("restore-keys") or ""
-    assert buff_key.startswith("fgo-buff-icons-v2-"), "buff icon cache key must use v2 prefix"
-    assert "fgo-buff-icons-v2-${{ runner.os }}-" in buff_restore_keys, "buff icon restore-keys must include v2 prefix"
+    assert buff_key.startswith("fgo-buff-icons-base-v2-"), "buff icon BASE cache key must use the fixed base-v2 prefix"
+    assert "data_version.txt" not in buff_key, "buff icon BASE cache key must be fixed (no data_version.txt)"
+    assert "fgo-buff-icons-v2-${{ runner.os }}-" in buff_restore_keys, "buff icon restore-keys must include the v2 legacy prefix"
     assert "fgo-buff-icons-v1-${{ runner.os }}-" in buff_restore_keys, "buff icon restore-keys must fall back to v1"
+
+    # Delta caches: data_version-keyed, hold only the files added since the base was saved.
+    for delta_name, delta_prefix, delta_path in (
+        ("Restore Static Image Delta Cache", "fgo-static-images-delta-v3-", ".cache/delta/static_images/"),
+        ("Restore Saint Graph Delta Cache", "fgo-saint-graphs-delta-v1-", ".cache/delta/saint_graphs/"),
+        ("Restore Buff Icon Delta Cache", "fgo-buff-icons-delta-v2-", ".cache/delta/buff_icons/"),
+    ):
+        delta_step = next(s for s in steps if s.get("name") == delta_name)
+        assert delta_step.get("if") == "steps.do_work.outputs.DO_WORK == 'true'", f"{delta_name} must skip on idle runs"
+        assert delta_step["with"]["path"] == delta_path, f"{delta_name} path drifted: {delta_step['with']['path']!r}"
+        assert delta_step["with"]["key"].startswith(delta_prefix), f"{delta_name} key must use the {delta_prefix} prefix"
+        assert "data_version.txt" in delta_step["with"]["key"], f"{delta_name} key must hash .ci-baselines/data_version.txt"
+        assert (delta_step["with"].get("restore-keys") or "").startswith(delta_prefix), f"{delta_name} restore-keys must use the {delta_prefix} prefix"
+
     for guard in (
         "steps.data_version.outputs.CHECK",
         "steps.atlas_cache.outputs.cache-hit",
         "steps.static_img_cache.outputs.cache-hit",
+        "steps.static_img_delta_cache.outputs.cache-hit",
         "steps.saint_graph_cache.outputs.cache-hit",
+        "steps.saint_graph_delta_cache.outputs.cache-hit",
         "steps.buff_icon_cache.outputs.cache-hit",
+        "steps.buff_icon_delta_cache.outputs.cache-hit",
     ):
         assert guard in sync_run or guard in sync_env, f"sync skip guard missing {guard}"
     assert "rm -f" not in sync_run, "sync still wipes generated data"
@@ -212,6 +236,16 @@ def main():
     assert "fetch_bordered_ces.py" in cache_key, "cache key must hash fetch_bordered_ces.py"
     assert "locales/**/*.json" in cache_key, "cache key must hash converter locale JSONs"
     assert "data_version.txt" in cache_key, "cache key must hash .ci-baselines/data_version.txt"
+    step_names = [s.get("name") for s in steps]
+    assert step_names.index("Prepare image delta overlay") < step_names.index(
+        "Sync latest game data from Atlas Academy"
+    ), "delta overlay must run before the sync"
+    assert step_names.index("Sync latest game data from Atlas Academy") < step_names.index(
+        "Collect image deltas"
+    ), "delta collect must run after the sync"
+    assert step_names.index("Collect image deltas") < step_names.index(
+        "Check if generated data changed"
+    ), "delta collect must run before the data-change check"
     check_run = next(s for s in steps if s.get("name") == "Check Atlas data version")["run"]
     assert "--check-shop" in check_run, "Check Atlas data version must pass --check-shop"
     cat_run = next(s for s in steps if s.get("name") == "Check if generated data changed")["run"]
@@ -229,6 +263,7 @@ def main():
     for script in (
         "test_check_data_version.py",
         "test_deploy_workflow.py",
+        "test_ci_cache_delta.py",
         "test_drift.py",
         "test_sync_event_shop.py",
         "test_sync_event_shop_adversarial.py",

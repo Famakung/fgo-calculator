@@ -59,7 +59,7 @@ def start_server():
     return server, f"{base}/info", base
 
 
-def run_cli(url, version_file, force=False, check_shop=False, shop_probe_file=None, api_base=None):
+def run_cli(url, version_file, force=False, check_shop=False, shop_probe_file=None, api_base=None, wait_exports=None, wait_interval=None):
     """Run main() in-process, capture stdout, return (returncode, stdout)."""
     env = dict(os.environ)
     env["ATLAS_INFO_URL"] = url
@@ -73,6 +73,10 @@ def run_cli(url, version_file, force=False, check_shop=False, shop_probe_file=No
         argv.append("--check-shop")
     if shop_probe_file:
         argv.extend(["--shop-probe-file", shop_probe_file])
+    if wait_exports is not None:
+        argv.extend(["--wait-exports", str(wait_exports)])
+    if wait_interval is not None:
+        argv.extend(["--wait-interval", str(wait_interval)])
     real_environ, real_stdout = os.environ, sys.stdout
     import io
     captured = io.StringIO()
@@ -342,7 +346,7 @@ def main():
             "/export/JP/basic_event.json": 2050,
         }
         rc, out = run_cli(url, vf, api_base=api_base)
-        assert rc == 0 and "CHECK=CHANGED" in out, out
+        assert rc == 0 and "CHECK=UNCHANGED" in out, out
         assert open(vf).read() == "JP old999\nNA def456\n", "stale export must keep previous JP baseline"
 
         Handler.export_last_modified["/export/JP/nice_equip_lang_en.json"] = 2050
@@ -367,7 +371,7 @@ def main():
         with open(vf, "w") as f:
             f.write("JP old999\nNA def456\n")
         rc, out = run_cli(url, vf, api_base="http://127.0.0.1:9")
-        assert rc == 0 and "CHECK=CHANGED" in out, out
+        assert rc == 0 and "CHECK=UNCHANGED" in out, out
         assert open(vf).read() == "JP old999\nNA def456\n", "failed HEAD probe must keep previous JP baseline"
 
         # A 200 with no Last-Modified is not a failure: it must still advance, never deadlock CI.
@@ -377,6 +381,52 @@ def main():
         rc, out = run_cli(url, vf, api_base=api_base)
         assert rc == 0 and "CHECK=CHANGED" in out, out
         assert open(vf).read() == "JP abc123\nNA def456\n", "missing Last-Modified on a 200 must advance"
+        Handler.body = b'{"JP": {"hash": "abc123"}, "NA": {"hash": "def456"}}'
+        n += 1
+
+        # --- --wait-exports: polls until exports become ready, then advances ---
+        Handler.body = b'{"JP": {"hash": "abc123", "timestamp": 2000}, "NA": {"hash": "def456", "timestamp": 2000}}'
+        vf = os.path.join(tmpdir, "wait_ready.txt")
+        with open(vf, "w") as f:
+            f.write("JP old999\nNA def456\n")
+        calls = {"n": 0}
+        real_ready = m.exports_ready
+
+        def flaky_ready(region, region_ts, api_base=None):
+            calls["n"] += 1
+            return calls["n"] > 1
+
+        m.exports_ready = flaky_ready
+        try:
+            rc, out = run_cli(url, vf, api_base=api_base, wait_exports=5, wait_interval=1)
+        finally:
+            m.exports_ready = real_ready
+        assert rc == 0 and "CHECK=CHANGED" in out, out
+        assert calls["n"] > 1, "wait-exports must retry after the first not-ready probe"
+        assert open(vf).read() == "JP abc123\nNA def456\n", "polled-ready export must advance JP baseline"
+
+        # --- --wait-exports: timeout keeps the old baseline and reports UNCHANGED ---
+        vf = os.path.join(tmpdir, "wait_timeout.txt")
+        with open(vf, "w") as f:
+            f.write("JP old999\nNA def456\n")
+        m.exports_ready = lambda region, region_ts, api_base=None: False
+        try:
+            rc, out = run_cli(url, vf, api_base=api_base, wait_exports=1, wait_interval=1)
+        finally:
+            m.exports_ready = real_ready
+        assert rc == 0 and "CHECK=UNCHANGED" in out, out
+        assert open(vf).read() == "JP old999\nNA def456\n", "timeout must keep previous baseline"
+
+        # --- --wait-exports: cold baseline stays CHANGED even when exports are not ready ---
+        vf = os.path.join(tmpdir, "wait_cold.txt")
+        if os.path.exists(vf):
+            os.remove(vf)
+        m.exports_ready = lambda region, region_ts, api_base=None: False
+        try:
+            rc, out = run_cli(url, vf, api_base=api_base, wait_exports=1, wait_interval=1)
+        finally:
+            m.exports_ready = real_ready
+        assert rc == 0 and "CHECK=CHANGED" in out, out
         Handler.body = b'{"JP": {"hash": "abc123"}, "NA": {"hash": "def456"}}'
         n += 1
 

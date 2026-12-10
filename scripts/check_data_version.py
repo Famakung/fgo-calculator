@@ -110,6 +110,19 @@ def exports_ready(region, region_ts, api_base=DEFAULT_API_BASE):
     return not any(lm is not None and lm < region_ts for lm in lms)
 
 
+def _wait_until_exports_ready(region, region_ts, api_base, wait_seconds, interval):
+    """Poll exports_ready until ready or wait_seconds elapse; zero sleeps when wait_seconds <= 0."""
+    ready = exports_ready(region, region_ts, api_base=api_base)
+    if ready or wait_seconds <= 0:
+        return ready
+    deadline = time.monotonic() + wait_seconds
+    while time.monotonic() < deadline:
+        time.sleep(min(interval, max(0.0, deadline - time.monotonic())))
+        if exports_ready(region, region_ts, api_base=api_base):
+            return True
+    return False
+
+
 def decide(latest, stored, force):
     """Pure decision on (jp, na) pairs. UNKNOWN when either latest is None (force cannot invent
     a hash); CHANGED when forced, either stored is missing, or either differs; else UNCHANGED."""
@@ -315,6 +328,8 @@ def main(argv=None):
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--check-shop", action="store_true")
     parser.add_argument("--shop-probe-file", default=DEFAULT_SHOP_PROBE_FILE)
+    parser.add_argument("--wait-exports", type=int, default=0)
+    parser.add_argument("--wait-interval", type=int, default=15)
     parser.add_argument("--data-hash", action="store_true")
     parser.add_argument("--data-dir", default=DEFAULT_DATA_DIR)
     parser.add_argument("--servant-info-dir", default=DEFAULT_SERVANT_INFO_DIR)
@@ -339,13 +354,21 @@ def main(argv=None):
     if status == "CHANGED":
         write_jp, write_na = latest[0], latest[1]
         if not args.force:
-            if latest[0] != stored[0] and jp_ts is not None and not exports_ready("JP", jp_ts, api_base=api_base):
+            if latest[0] != stored[0] and jp_ts is not None and not _wait_until_exports_ready(
+                "JP", jp_ts, api_base, args.wait_exports, max(1, args.wait_interval)
+            ):
                 write_jp = stored[0]
                 print("JP exports still rebuilding (Last-Modified < /info timestamp); keeping previous JP baseline.", file=sys.stderr)
-            if latest[1] != stored[1] and na_ts is not None and not exports_ready("NA", na_ts, api_base=api_base):
+            if latest[1] != stored[1] and na_ts is not None and not _wait_until_exports_ready(
+                "NA", na_ts, api_base, args.wait_exports, max(1, args.wait_interval)
+            ):
                 write_na = stored[1]
                 print("NA exports still rebuilding (Last-Modified < /info timestamp); keeping previous NA baseline.", file=sys.stderr)
-        if write_jp is not None and write_na is not None:
+            if stored[0] is not None and stored[1] is not None and write_jp == stored[0] and write_na == stored[1]:
+                # Every changed region is still rebuilding: keep the old baseline and skip the wasteful sync.
+                status = check_shop_probe(args.shop_probe_file, api_base=api_base) if args.check_shop else "UNCHANGED"
+                write_jp = write_na = None
+        if status == "CHANGED" and write_jp is not None and write_na is not None:
             _write_version(args.version_file, write_jp, write_na)
     elif status == "UNCHANGED" and args.check_shop:
         status = check_shop_probe(args.shop_probe_file, api_base=api_base)

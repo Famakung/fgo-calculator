@@ -216,6 +216,45 @@ def _save_etag(cache_dir: str, filename: str, etag: Optional[str]):
             f.write(etag)
 
 
+def _stored_sha256(cache_dir: str, filename: str) -> Optional[str]:
+    try:
+        with open(os.path.join(cache_dir, filename + ".sha256"), "r", encoding="utf-8") as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def _save_sha256(cache_dir: str, filename: str, digest: str) -> None:
+    with open(os.path.join(cache_dir, filename + ".sha256"), "w", encoding="utf-8") as f:
+        f.write(digest)
+
+
+def _file_sha256(path: str) -> Optional[str]:
+    """Stream a file through SHA-256 without parsing it (multi-MB exports stay cheap)."""
+    try:
+        hasher = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1024 * 1024), b""):
+                hasher.update(chunk)
+        return hasher.hexdigest()
+    except OSError:
+        return None
+
+
+def _atomic_write_bytes(path: str, payload: bytes) -> None:
+    tmp = f"{path}.tmp.{os.getpid()}.{threading.get_ident()}"
+    try:
+        with open(tmp, "wb") as f:
+            f.write(payload)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
 _json_mem_cache: Dict[Tuple[str, str], dict] = {}
 _json_mem_lock = threading.Lock()
 _json_unchanged_keys: Set[Tuple[str, str]] = set()
@@ -253,7 +292,11 @@ def _read_settled_cache(
 
 
 def get_cached_json(cache_dir: str, filename: str, url: str, force: bool = False) -> dict:
-    """Retrieve JSON payload, reading from cache with a conditional-GET revalidation."""
+    """Retrieve JSON payload, reading from cache with a conditional-GET revalidation.
+
+    Compares raw response bytes against the cached file's SHA-256 so an identical
+    body never re-parses or re-serializes a multi-MB export.
+    """
     mem_key = (os.path.abspath(cache_dir), filename)
     if not force:
         with _json_mem_lock:
@@ -263,42 +306,49 @@ def get_cached_json(cache_dir: str, filename: str, url: str, force: bool = False
     os.makedirs(cache_dir, exist_ok=True)
     cache_path = os.path.join(cache_dir, filename)
 
-    if not force:
-        cached = _load_cached(cache_path)
-        if cached is not None:
-            try:
-                raw_bytes, etag = fetch_url(url, if_none_match=_stored_etag(cache_dir, filename))
-                if raw_bytes is None:
+    if not force and os.path.isfile(cache_path):
+        try:
+            raw_bytes, etag = fetch_url(url, if_none_match=_stored_etag(cache_dir, filename))
+            if raw_bytes is None:
+                cached = _load_cached(cache_path)
+                if cached is not None:
                     with _json_mem_lock:
                         _json_unchanged_keys.add(mem_key)
                         _json_mem_cache[mem_key] = cached
                     return cached  # 304: server data unchanged
+                # Corrupt cache file: fall through to a full fetch.
+            else:
                 data = json.loads(raw_bytes.decode("utf-8"))
-                if data == cached:
-                    # Body differs (e.g. encoding) but payload is identical.
+                new_digest = hashlib.sha256(raw_bytes).hexdigest()
+                old_digest = _stored_sha256(cache_dir, filename) or _file_sha256(cache_path)
+                if old_digest == new_digest:
                     _save_etag(cache_dir, filename, etag)
+                    _save_sha256(cache_dir, filename, new_digest)
                     with _json_mem_lock:
                         _json_unchanged_keys.add(mem_key)
                         _json_mem_cache[mem_key] = data
                     return data
-                with open(cache_path, "w", encoding="utf-8") as f:
-                    json.dump(data, f, ensure_ascii=False)
+                _atomic_write_bytes(cache_path, raw_bytes)
                 _save_etag(cache_dir, filename, etag)
+                _save_sha256(cache_dir, filename, new_digest)
                 with _json_mem_lock:
                     _json_unchanged_keys.discard(mem_key)
                     _json_mem_cache[mem_key] = data
                 return data
-            except Exception as e:
+        except Exception as e:
+            cached = _load_cached(cache_path)
+            if cached is not None:
                 print(f"  [INFO] Offline/network error ({e}), using cached {filename}.", file=sys.stderr)
                 with _json_mem_lock:
                     _json_mem_cache[mem_key] = cached
                 return cached
+            raise
 
     raw_bytes, etag = fetch_url(url)
     data = json.loads(raw_bytes.decode("utf-8"))
-    with open(cache_path, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False)
+    _atomic_write_bytes(cache_path, raw_bytes)
     _save_etag(cache_dir, filename, etag)
+    _save_sha256(cache_dir, filename, hashlib.sha256(raw_bytes).hexdigest())
     with _json_mem_lock:
         _json_unchanged_keys.discard(mem_key)
         _json_mem_cache[mem_key] = data
@@ -1447,6 +1497,47 @@ def sync_buff_icons(url_by_filename: Dict[str, str], force: bool = False, dry_ru
     return _sync_webp_icons(url_by_filename, PUBLIC_BUFF_ICONS_DIR, "Buff icons", force=force, dry_run=dry_run)
 
 
+def _collect_servant_asset_urls(
+    nice_servants: List[dict],
+    svt_by_id: Dict[int, dict],
+    skill_by_id: Optional[Dict[int, dict]],
+    equip_by_id: Optional[Dict[int, dict]],
+    *,
+    skip_buff_icons: bool = False,
+) -> Tuple[Dict[str, str], Dict[str, str], Dict[str, str], Dict[str, str]]:
+    """Lightweight asset URL maps across all playable servants (never formats a payload)."""
+    try:
+        from servant_info_converter.export_servant_info import (
+            extract_buff_icons,
+            extract_saint_graphs,
+            extract_skill_icons,
+            is_playable_servant,
+        )
+    except ImportError:
+        from scripts.servant_info_converter.export_servant_info import (
+            extract_buff_icons,
+            extract_saint_graphs,
+            extract_skill_icons,
+            is_playable_servant,
+        )
+    sg_urls: Dict[str, str] = {}
+    face_urls: Dict[str, str] = {}
+    skill_icon_urls: Dict[str, str] = {}
+    buff_icon_urls: Dict[str, str] = {}
+    if not skip_buff_icons and skill_by_id:
+        buff_icon_urls.update(extract_buff_icons({}, None, skill_by_id))
+    for s in nice_servants:
+        if not is_playable_servant(s):
+            continue
+        _, s_sg, s_faces, _ = extract_saint_graphs(s, svt_by_id, include_faces=True)
+        sg_urls.update(s_sg)
+        face_urls.update(s_faces)
+        skill_icon_urls.update(extract_skill_icons(s, svt_by_id))
+        if not skip_buff_icons:
+            buff_icon_urls.update(extract_buff_icons(s, svt_by_id, equip_by_id=equip_by_id))
+    return sg_urls, face_urls, skill_icon_urls, buff_icon_urls
+
+
 def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
     """Export per-servant formatted JSON files into public/servant_info/<id>.json."""
     try:
@@ -1455,7 +1546,10 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
             build_skill_by_id,
             build_svt_by_id,
             collect_missing_inner_skill_ids,
+            compute_converter_fingerprint,
+            compute_servant_input_fingerprint,
             export_all_servant_info,
+            is_playable_servant,
         )
     except ImportError:
         from scripts.servant_info_converter.export_servant_info import (
@@ -1463,7 +1557,10 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
             build_skill_by_id,
             build_svt_by_id,
             collect_missing_inner_skill_ids,
+            compute_converter_fingerprint,
+            compute_servant_input_fingerprint,
             export_all_servant_info,
+            is_playable_servant,
         )
 
     lore_mem_key = (os.path.abspath(args.cache_dir), "nice_servant_lore_lang_en.json")
@@ -1528,14 +1625,58 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         equip_by_id = {}
         equip_na_names = {}
 
+    # Incremental mode: when nothing is forced and no explicit --ids, re-export only the
+    # servants whose inputs (or converter code) changed instead of all ~400 every run.
+    incremental = (
+        not args.force
+        and not target_ids
+        and not getattr(args, "servant_info_only", False)
+        and os.path.isdir(PUBLIC_SERVANT_INFO_DIR)
+        and os.path.isdir(PUBLIC_SERVANT_INFO_TH_DIR)
+    )
+    fp_path = os.path.join(args.cache_dir, "servant_info_fingerprints.json")
+    # A cold or --force run has no incremental diff, but it still recomputes and writes the
+    # fingerprints so the *next* run diffs instead of re-exporting all ~475 servants again.
+    seed_fingerprints = not args.dry_run and target_ids is None
+    cur_converter_hash: Optional[str] = None
+    cur_servants_fp: Dict[str, str] = {}
+    effective_target_ids = target_ids
+    if incremental or seed_fingerprints:
+        cur_converter_hash = compute_converter_fingerprint()
+        cur_servants_fp = {
+            str(s["id"]): compute_servant_input_fingerprint(s, svt_by_id, equip_by_id, equip_na_names)
+            for s in nice_servants
+            if is_playable_servant(s)
+        }
+    if incremental:
+        stored_servants: Dict[str, str] = {}
+        try:
+            with open(fp_path, "r", encoding="utf-8") as f:
+                stored_fp = json.load(f)
+            if isinstance(stored_fp, dict) and stored_fp.get("converterHash") == cur_converter_hash:
+                stored_servants = stored_fp.get("servants") or {}
+        except Exception:
+            stored_servants = {}
+        effective_target_ids = {
+            sid
+            for sid, fp in cur_servants_fp.items()
+            if stored_servants.get(sid) != fp
+            or not _nonempty_file(os.path.join(PUBLIC_SERVANT_INFO_DIR, f"{sid}.json"))
+            or not _nonempty_file(os.path.join(PUBLIC_SERVANT_INFO_TH_DIR, f"{sid}.json"))
+        }
+
+    # Incremental mode with an empty changed set: every on-disk export is current, so skip
+    # inner-skill discovery and both export passes (assets are still self-healed below).
+    skip_exports = incremental and not effective_target_ids
+
     fetched_new_skills = False
     attempted_ids: set = set()
-    for _pass in range(2):
+    for _pass in range(0 if skip_exports else 2):
         missing_ids = collect_missing_inner_skill_ids(
             nice_servants,
             svt_by_id=svt_by_id,
             skill_by_id=skill_by_id,
-            target_ids=target_ids,
+            target_ids=effective_target_ids,
             equip_by_id=equip_by_id,
         )
         # Skip IDs already cached and IDs already attempted in a previous pass.
@@ -1592,12 +1733,32 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
     with _json_mem_lock:
         lore_unchanged = lore_mem_key in _json_unchanged_keys
 
+    def _write_fingerprints(errors: List[str]) -> None:
+        """Atomically persist the converter hash plus per-servant input fingerprints."""
+        errored = {err.split(" ", 2)[1] for err in errors if err.startswith("Servant ")}
+        next_servants_fp = {sid: fp for sid, fp in cur_servants_fp.items() if sid not in errored}
+        os.makedirs(args.cache_dir, exist_ok=True)
+        atomic_write_text(
+            fp_path,
+            json.dumps(
+                {"converterHash": cur_converter_hash, "servants": next_servants_fp},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ),
+        )
+
+    def _seed_fingerprints_if_missing() -> None:
+        if seed_fingerprints and not os.path.exists(fp_path):
+            _write_fingerprints([])
+
     if (
         not args.force
         and not target_ids
         and not getattr(args, "servant_info_only", False)
         and lore_unchanged
         and not fetched_new_skills
+        # A 304 on the lore JSON must not skip a changed bond CE / converter fingerprint.
+        and (not incremental or skip_exports)
         and os.path.isdir(PUBLIC_SERVANT_INFO_DIR)
         and os.path.isdir(PUBLIC_SERVANT_INFO_TH_DIR)
     ):
@@ -1617,6 +1778,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
             skip_buff_icons = getattr(args, "skip_buff_icons", False)
             if skip_sg and skip_faces and skip_skill_icons and skip_buff_icons:
                 print(f"Servant info JSONs ({len(expected_ids)} files) are already up-to-date.", file=sys.stderr)
+                _seed_fingerprints_if_missing()
                 return
             try:
                 from servant_info_converter.export_servant_info import (
@@ -1654,49 +1816,70 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
             )
             if sg_ok and faces_ok and skill_icons_ok and buff_icons_ok:
                 print(f"Servant info JSONs ({len(expected_ids)} files) are already up-to-date.", file=sys.stderr)
+                _seed_fingerprints_if_missing()
                 return
 
-    playable_count = (
-        len(target_ids)
-        if target_ids is not None
-        else sum(1 for s in nice_servants if s.get("type") in ("normal", "heroine") and s.get("collectionNo", 0) > 0)
-    )
-    print(f"Exporting {playable_count} servant info JSON file(s)...", flush=True, file=sys.stderr)
-    res = export_all_servant_info(
-        nice_servants,
-        output_dir=PUBLIC_SERVANT_INFO_DIR,
-        skill_by_id=skill_by_id,
-        target_ids=target_ids,
-        equip_by_id=equip_by_id,
-        equip_na_names=equip_na_names,
-        dry_run=args.dry_run,
-    )
-    print(f"Exported {res['exported']} servant info JSON file(s) to {PUBLIC_SERVANT_INFO_DIR}.", file=sys.stderr)
-    if res["errors"]:
-        for err in res["errors"]:
-            print(f"  [WARN] {err}", file=sys.stderr)
-    res_th = export_all_servant_info(
-        nice_servants,
-        output_dir=PUBLIC_SERVANT_INFO_TH_DIR,
-        skill_by_id=skill_by_id,
-        target_ids=target_ids,
-        equip_by_id=equip_by_id,
-        equip_na_names=equip_na_names,
-        lang="th",
-        dry_run=args.dry_run,
-    )
-    print(f"Exported {res_th['exported']} TH servant info JSON file(s) to {PUBLIC_SERVANT_INFO_TH_DIR}.", file=sys.stderr)
-    if res_th["errors"]:
-        for err in res_th["errors"]:
-            print(f"  [WARN][th] {err}", file=sys.stderr)
+    if not skip_exports:
+        playable_count = (
+            len(effective_target_ids)
+            if effective_target_ids is not None
+            else sum(1 for s in nice_servants if s.get("type") in ("normal", "heroine") and s.get("collectionNo", 0) > 0)
+        )
+        print(f"Exporting {playable_count} servant info JSON file(s)...", flush=True, file=sys.stderr)
+        res = export_all_servant_info(
+            nice_servants,
+            output_dir=PUBLIC_SERVANT_INFO_DIR,
+            skill_by_id=skill_by_id,
+            target_ids=effective_target_ids,
+            equip_by_id=equip_by_id,
+            equip_na_names=equip_na_names,
+            dry_run=args.dry_run,
+        )
+        print(f"Exported {res['exported']} servant info JSON file(s) to {PUBLIC_SERVANT_INFO_DIR}.", file=sys.stderr)
+        if res["errors"]:
+            for err in res["errors"]:
+                print(f"  [WARN] {err}", file=sys.stderr)
+        res_th = export_all_servant_info(
+            nice_servants,
+            output_dir=PUBLIC_SERVANT_INFO_TH_DIR,
+            skill_by_id=skill_by_id,
+            target_ids=effective_target_ids,
+            equip_by_id=equip_by_id,
+            equip_na_names=equip_na_names,
+            lang="th",
+            dry_run=args.dry_run,
+        )
+        print(f"Exported {res_th['exported']} TH servant info JSON file(s) to {PUBLIC_SERVANT_INFO_TH_DIR}.", file=sys.stderr)
+        if res_th["errors"]:
+            for err in res_th["errors"]:
+                print(f"  [WARN][th] {err}", file=sys.stderr)
+        res_errors = list(res["errors"]) + list(res_th["errors"])
+        sg_urls = res.get("saint_graph_urls", {})
+        face_urls = res.get("face_urls", {})
+        skill_icon_urls = res.get("skill_icon_urls", {})
+        buff_icon_urls = res.get("buff_icon_urls", {})
+    else:
+        res_errors = []
+        sg_urls, face_urls, skill_icon_urls, buff_icon_urls = {}, {}, {}, {}
+
+    if incremental:
+        # Self-heal assets across every playable servant so a file missing from an earlier
+        # partial run is re-downloaded even when no payload changed.
+        sg_urls, face_urls, skill_icon_urls, buff_icon_urls = _collect_servant_asset_urls(
+            nice_servants, svt_by_id, skill_by_id, equip_by_id
+        )
+
+    if seed_fingerprints:
+        _write_fingerprints(res_errors)
+
     if not getattr(args, "skip_saint_graphs", False):
-        sync_saint_graphs(res.get("saint_graph_urls", {}), force=args.force, dry_run=args.dry_run)
+        sync_saint_graphs(sg_urls, force=args.force, dry_run=args.dry_run)
     if not getattr(args, "skip_faces", False):
-        sync_servant_faces(res.get("face_urls", {}), force=args.force, dry_run=args.dry_run)
+        sync_servant_faces(face_urls, force=args.force, dry_run=args.dry_run)
     if not getattr(args, "skip_skill_icons", False):
-        sync_skill_icons(res.get("skill_icon_urls", {}), force=args.force, dry_run=args.dry_run)
+        sync_skill_icons(skill_icon_urls, force=args.force, dry_run=args.dry_run)
     if not getattr(args, "skip_buff_icons", False):
-        sync_buff_icons(res.get("buff_icon_urls", {}), force=args.force, dry_run=args.dry_run)
+        sync_buff_icons(buff_icon_urls, force=args.force, dry_run=args.dry_run)
 
 
 def sync_bond_growth(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas"), force: bool = False, dry_run: bool = False):
@@ -1988,6 +2171,9 @@ def extract_special_traits_from_ce_skills(cache_dir: str, equips: List[dict], fo
     print(f"Scanning {total_ces} NA Craft Essence skill detail(s) for special traits...", flush=True, file=sys.stderr)
 
     def _fetch_na_ce(eid: int) -> Optional[dict]:
+        cached = _read_settled_cache(equip_cache_dir, f"{eid}.json", force=force, trust_cache=True)
+        if cached is not None:
+            return cached
         try:
             na_ce_url = f"{API_BASE}/nice/NA/equip/{eid}"
             return get_cached_json(equip_cache_dir, f"{eid}.json", na_ce_url, force=force)
@@ -3474,6 +3660,49 @@ def cleanup_cache_dir(cache_dir: str):
         print("Local cache cleaned.", file=sys.stderr)
 
 
+def _prefetch_bulk_exports(args) -> None:
+    """Warm the JSON cache for every independent bulk export in parallel.
+
+    Individual failures are swallowed: each stage re-calls get_cached_json() and
+    keeps its own outage policy (stub vs. cached file).
+    """
+    targets: List[Tuple[str, str]] = []
+    if not args.skip_servants:
+        targets.append(("basic_servant.json", BASIC_SERVANT_URL))
+        if not args.dry_run:
+            targets.append(("nice_servant_lore_lang_en.json", NICE_SERVANT_URL))
+        targets.append(("nice_equip_lang_en.json", EQUIP_EXPORT_URL))
+        targets.append(("na_basic_equip.json", NA_BASIC_EQUIP_EXPORT_URL))
+    if not args.skip_ces or not args.skip_traits:
+        targets.append(("nice_equip_lang_en.json", EQUIP_EXPORT_URL))
+        targets.append(("na_basic_equip.json", NA_BASIC_EQUIP_EXPORT_URL))
+        targets.append(("na_nice_trait.json", NA_NICE_TRAIT_URL))
+    if not args.skip_event_shop:
+        targets.append(("basic_event.json", BASIC_EVENT_URL))
+        targets.append(("nice_item.json", NICE_ITEM_EXPORT_URL))
+        targets.append(("na_nice_item.json", NA_NICE_ITEM_EXPORT_URL))
+        targets.append(("nice_item_lang_en.json", JP_ITEM_LANG_EN_EXPORT_URL))
+
+    unique: List[Tuple[str, str]] = []
+    seen: Set[str] = set()
+    for filename, url in targets:
+        if filename not in seen:
+            seen.add(filename)
+            unique.append((filename, url))
+    if not unique:
+        return
+
+    def _warm(target: Tuple[str, str]) -> None:
+        filename, url = target
+        try:
+            get_cached_json(args.cache_dir, filename, url, force=args.force)
+        except Exception:
+            pass
+
+    with ThreadPoolExecutor(max_workers=min(DEFAULT_WORKERS, len(unique))) as executor:
+        list(executor.map(_warm, unique))
+
+
 def run_sync(args) -> None:
     """Execute the sync stages selected by a parsed argument namespace."""
     # Configure global rate limiter delay
@@ -3487,6 +3716,8 @@ def run_sync(args) -> None:
             cleanup_cache_dir(args.cache_dir)
         print("Sync process completed.", file=sys.stderr)
         return
+
+    _prefetch_bulk_exports(args)
 
     # 1. Sync Servants
     if not args.skip_servants:
