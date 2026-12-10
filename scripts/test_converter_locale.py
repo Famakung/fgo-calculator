@@ -1148,7 +1148,7 @@ class ConverterLocaleTests(unittest.TestCase):
             )
         with use_locale("th"):
             self.assertEqual(fmt_trait_name({"id": 2501300}), "Wandjina")
-            self.assertEqual(fmt_trait_name({"id": 2615}), "Caenis")
+            self.assertEqual(fmt_trait_name({"id": 2615}), "ไคนิส")
             self.assertEqual(fmt_trait_name({"id": 2835}), "ภูมิคุ้มกันกลายเป็นหมู")
             self.assertEqual(
                 apply_tvals_target("for one enemy", [{"id": 2835, "negative": True}]),
@@ -2325,6 +2325,138 @@ class EnBuiltQualityGateTests(unittest.TestCase):
             walk(json.loads(Path(f).read_text(encoding="utf-8")), "")
 
         self.assertEqual(failures, [], f"{len(failures)} EN leak(s) across {len(files)} files:\n" + "\n".join(failures[:40]))
+
+
+class ProfileTraitsTests(unittest.TestCase):
+    """fmt_profile_traits: localized profile trait badges, single source of truth = TRAIT_ID_LABELS."""
+
+    @staticmethod
+    def _svt(traits, ascension=None, costume=None):
+        indv = {}
+        if ascension is not None:
+            indv["ascension"] = {k: [{"id": t} for t in v] for k, v in ascension.items()}
+        if costume is not None:
+            indv["costume"] = {k: [{"id": t} for t in v] for k, v in costume.items()}
+        return {"traits": [{"id": t} for t in traits], "ascensionAdd": {"individuality": indv}}
+
+    def test_standard_base_traits_filter_and_localize(self):
+        from scripts.servant_info_converter.effect_map import TRAIT_ID_LABELS
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        # gender/class/attribute/alignment/rarity (< 1000), redundant 1000/2011,
+        # internal gates 2875/2876, no-label 5000, out-of-range id, servant own id.
+        svt = self._svt([2, 100, 201, 405, 1000, 2001, 2002, 2011, 2875, 2876, 5000, 10009, 800999999])
+        with use_locale("en"):
+            out = fmt_profile_traits(svt)
+            self.assertEqual(out, [TRAIT_ID_LABELS[t] for t in (2001, 2002, 10009)])
+            self.assertIn("Humanoid", out)
+            self.assertIn("Shinsengumi", out)
+            self.assertNotIn("Servants", out)
+            self.assertNotIn("Servant", out)
+            self.assertNotIn("1st or 2nd Ascension", out)
+            self.assertNotIn("3rd Ascension", out)
+        with use_locale("th"):
+            out = fmt_profile_traits(svt)
+            self.assertEqual(out, [TRAIT_ID_LABELS[t] for t in (2001, 2002, 10009)])
+            self.assertIn("ชินเซ็นกุมิ", out)
+        for label in out:
+            self.assertNotRegex(label, r"^\d+:")
+
+    def test_ascension_conditional_stage_suffix(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        # Kama-like: base lacks childServant; only ascension key "0" adds it (1st stage).
+        svt = self._svt([2000, 2001], ascension={"0": [2000, 2001, 2667], "1": [], "2": []})
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine", "Humanoid", "Child Servant (1st)"])
+        with use_locale("th"):
+            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "ร่างมนุษย์", "เซอร์แวนต์เด็ก (ขั้น 1)"])
+
+    def test_base_trait_removed_in_first_stage(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        # Dragon present in battle stages 2 and 3 only (keys 1 and 3).
+        svt = self._svt([2000, 2002], ascension={"0": [2000], "1": [2000, 2002], "3": [2000, 2002]})
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine", "Dragon (2nd-3rd)"])
+        with use_locale("th"):
+            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "มังกร (ขั้น 2-3)"])
+
+    def test_costume_only_trait_and_bound_costume(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        # Mash-like: summer costume adds 2838, absent from every battle stage.
+        svt = self._svt([2000], costume={"800130": [2000, 2838]})
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine", "Summer Mode Servant (Spiritron Dress)"])
+            self.assertEqual(fmt_profile_traits(svt, costume_id="800130"), ["Divine", "Summer Mode Servant"])
+        with use_locale("th"):
+            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "เซอร์แวนต์โหมดฤดูร้อน (อาภรณ์วิญญาณ)"])
+            self.assertEqual(fmt_profile_traits(svt, costume_id="800130"), ["เทพเจ้า", "เซอร์แวนต์โหมดฤดูร้อน"])
+
+    def test_stage_and_costume_qualifiers_combine(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        svt = self._svt([2000], ascension={"0": [2000], "1": [2000], "3": [2000, 2002]}, costume={"800130": [2000, 2002]})
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine", "Dragon (3rd, Spiritron Dress)"])
+        with use_locale("th"):
+            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "มังกร (ขั้น 3, อาภรณ์วิญญาณ)"])
+
+    def test_each_form_gets_its_own_traits(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        form1 = self._svt([2000])
+        form2 = self._svt([2000, 2667])
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(form1), ["Divine"])
+            self.assertEqual(fmt_profile_traits(form2), ["Divine", "Child Servant"])
+
+    def test_newly_excluded_ids_never_render(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        svt = self._svt([2000, 2008, 2018, 2037, 2040, 2075, 2858])
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine"])
+
+    def test_non_contiguous_stages_join_with_comma(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        svt = self._svt([2000, 2002], ascension={"0": [2000, 2002], "1": [2000], "3": [2000, 2002]})
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine", "Dragon (1st, 3rd)"])
+        with use_locale("th"):
+            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "มังกร (ขั้น 1, 3)"])
+
+    def test_bound_costume_ignores_ascension_overrides(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        svt = self._svt([2000], ascension={"0": [2000, 2667]}, costume={"800130": [2000]})
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine", "Child Servant (1st)"])
+            self.assertEqual(fmt_profile_traits(svt, costume_id="800130"), ["Divine"])
+
+    def test_newly_translated_profile_traits_render_thai(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        svt = self._svt([2883, 2925, 2355, 2837, 10049])
+        with use_locale("th"):
+            self.assertEqual(
+                fmt_profile_traits(svt),
+                ["อิลิยา", "วาลคีรี", "เซอร์แวนต์ Fate/stay night", "ซีรีส์ซากุระ", "ฌาน"],
+            )
+
+    def test_proper_noun_traits_match_servant_name_spellings(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits, fmt_trait_name
+
+        svt = self._svt([2010, 2355, 2721, 2734, 2833, 2837])
+        with use_locale("th"):
+            self.assertEqual(
+                fmt_profile_traits(svt),
+                ["อาร์เธอร์", "อิลิยา", "โนบุนากะ", "ชูเท็น โดจิ", "อวี๋เหม่ยเหริน", "วาลคีรี"],
+            )
+            self.assertEqual(fmt_trait_name({"id": 304400}), "อวี๋เหม่ยเหริน")
+            self.assertEqual(fmt_trait_name({"id": 603500}), "อวี๋เหม่ยเหริน")
 
 
 if __name__ == "__main__":

@@ -78,6 +78,11 @@
     "3": "3rd Ascension",
     "4": "Final Ascension"
   },
+  "trait_stage_labels": {
+    "1": "1st",
+    "2": "2nd",
+    "3": "3rd"
+  },
   "class_display_names": {
     "saber": "Saber",
     "archer": "Archer",

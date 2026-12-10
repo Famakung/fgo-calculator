@@ -149,6 +149,7 @@ export const EN_MESSAGES = {
   "servantInfo.modal.hpHeader": "HP (Base \u2022 Max)",
   "servantInfo.modal.atkHeader": "ATK (Base \u2022 Max)",
   "servantInfo.modal.commandCard": "Command Card",
+  "servantInfo.modal.traits": "Traits",
   "servantInfo.modal.bondCeTitle": "Bond Craft Essence ({names})",
   "servantInfo.modal.bondCeAlt": "{name} Bond Craft Essence card",
   "servantInfo.modal.skillN": "Skill {n}",

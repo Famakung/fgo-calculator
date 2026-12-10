@@ -895,6 +895,114 @@ def fmt_trait_by_asc(data, trait_prefix, label_map):
     return ", ".join(parts)
 
 
+_PROFILE_TRAIT_ID_MIN = 1000
+_PROFILE_TRAIT_ID_MAX = 100000
+# Universally redundant or internal-only traits never shown as profile badges.
+_PROFILE_TRAIT_EXCLUDED = frozenset(
+    {
+        1000,  # Servants (universal)
+        2008,  # weakToEnumaElish (broad; overlaps Star Attribute)
+        2011,  # skyOrEarthServant (generic "Servant")
+        2018,  # Undead or Demon (composite duplicate)
+        2037,  # skyOrEarthExceptPseudoAndDemiServant (broad; overlaps Sub-Attribute)
+        2040,  # Divine, Demon, or Undead (composite duplicate)
+        2075,  # Saber-class Servant (redundant with Class)
+        2858,  # Seven Knights Servant (redundant with Class)
+        2875,  # internal ascension gate
+        2876,  # internal ascension gate
+        5000,  # canBeInBattle (internal)
+    }
+)
+_PROFILE_TRAIT_STAGES = (1, 2, 3)
+
+
+def _asc_stage(asc_key):
+    """Battle sprite stage (1-3) for an ascensionAdd individuality key, or None."""
+    key = str(asc_key)
+    return _ASC_DISPLAY.get(int(key)) if key.lstrip("-").isdigit() else None
+
+
+def _profile_trait_id_set(traits):
+    """Labeled, profile-relevant trait IDs from one Atlas trait list."""
+    ids = set()
+    for trait in traits or []:
+        tid = trait.get("id") if isinstance(trait, dict) else None
+        if tid is None or tid in _PROFILE_TRAIT_EXCLUDED:
+            continue
+        if not (_PROFILE_TRAIT_ID_MIN <= tid < _PROFILE_TRAIT_ID_MAX):
+            continue
+        if not TRAIT_ID_LABELS.get(tid):
+            continue
+        ids.add(tid)
+    return ids
+
+
+def _fmt_trait_stages(stages, stage_prefix, stage_labels):
+    """Render ascending stages as a range (``1st-2nd``) or a list (``1st, 3rd``)."""
+    names = [str(stage_labels.get(str(s), s)) for s in stages]
+    is_contiguous = len(stages) > 1 and stages[-1] - stages[0] == len(stages) - 1
+    if is_contiguous:
+        return f"{stage_prefix}{names[0]}-{names[-1]}"
+    return f"{stage_prefix}{', '.join(names)}"
+
+
+def fmt_profile_traits(svt_obj, costume_id=None):
+    """Localized trait badges for one servant form.
+
+    Resolves the effective traits of every battle stage from base ``traits`` plus
+    ``ascensionAdd.individuality.ascension`` (empty list inherits base, non-empty
+    replaces it) and adds Spiritron Dress traits from
+    ``ascensionAdd.individuality.costume``. Always-present traits render bare; a
+    stage-gated or dress-only trait carries a localized parenthetical qualifier.
+    Labels come from TRAIT_ID_LABELS and qualifier wording from the active locale.
+    """
+    data = svt_obj or {}
+    indv = (data.get("ascensionAdd") or {}).get("individuality") or {}
+    base_traits = data.get("traits") or []
+    if costume_id is not None:
+        bound = (indv.get("costume") or {}).get(str(costume_id))
+        effective = bound if bound else base_traits
+        # A Spiritron Dress form shows only its own bound traits, never ascension overrides.
+        return [TRAIT_ID_LABELS[tid] for tid in sorted(_profile_trait_id_set(effective))]
+
+    base_ids = _profile_trait_id_set(base_traits)
+    asc_map = indv.get("ascension") or {}
+    stage_ids = {}
+    for stage in _PROFILE_TRAIT_STAGES:
+        ids = set()
+        overridden = False
+        for asc_key, traits in asc_map.items():
+            if _asc_stage(asc_key) != stage:
+                continue
+            overridden = True
+            ids |= _profile_trait_id_set(traits) if traits else base_ids
+        stage_ids[stage] = ids if overridden else base_ids
+
+    universe = stage_ids[1] | stage_ids[2] | stage_ids[3]
+    always = universe & stage_ids[1] & stage_ids[2] & stage_ids[3]
+
+    costume_ids = set()
+    if costume_id is None:
+        for traits in (indv.get("costume") or {}).values():
+            costume_ids |= _profile_trait_id_set(traits)
+
+    loc = get_active_locale()
+    stage_prefix = loc.phrase("profile_trait_stage_prefix")
+    stage_labels = loc.section("trait_stage_labels")
+    costume_qualifier = loc.phrase("profile_trait_costume_qualifier")
+
+    out = [TRAIT_ID_LABELS[tid] for tid in sorted(always)]
+    for tid in sorted(universe - always):
+        stages = [s for s in _PROFILE_TRAIT_STAGES if tid in stage_ids[s]]
+        qualifiers = [_fmt_trait_stages(stages, stage_prefix, stage_labels)]
+        if tid in costume_ids:
+            qualifiers.append(costume_qualifier)
+        out.append(f"{TRAIT_ID_LABELS[tid]} ({', '.join(qualifiers)})")
+    for tid in sorted(costume_ids - universe):
+        out.append(f"{TRAIT_ID_LABELS[tid]} ({costume_qualifier})")
+    return out
+
+
 def _join_trait_labels(traits, label_map):
     """Join trait labels with '-' for multi-value traits (e.g. alignment)."""
     labels = [
