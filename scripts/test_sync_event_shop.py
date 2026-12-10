@@ -20,6 +20,7 @@ import json
 import os
 import sys
 import tempfile
+import threading
 import types
 from unittest.mock import patch
 
@@ -1329,6 +1330,147 @@ def check_settled_ended_event_cache():
     return 4
 
 
+def check_bulk_exports_answer_from_memory():
+    """Amendment J efficiency: a bulk export the run already parsed answers a shop row with no disk
+    read and no per-id request — the JP equip export for a CE, the lore export for a servant row."""
+    with Sandbox() as s:
+        s.spy_json()
+        equip_key = (os.path.abspath(s.tmp), "nice_equip_lang_en.json")
+        lore_key = (os.path.abspath(s.tmp), m.LORE_EXPORT_FILENAME)
+        saved_lore, saved_index = m._servant_lore, m._equip_export_index
+        try:
+            with m._json_mem_lock:
+                m._json_mem_cache[equip_key] = NICE_EQUIP_EXPORT
+            m._equip_export_index = None
+            # 9409680 ships in the bulk export with no per-id fixture: a fallback request would raise.
+            ce = m._equip_detail(9409680, s.tmp)
+            assert ce["name"] == "秘湯の来訪者", "the parsed equip export answers the CE"
+            assert m._equip_face_asset_path(ce) == "JP/Faces/f_94096800.png"
+
+            m._servant_lore = None
+            crystal = {"id": 9570400, "name": "No Name", "extraAssets": {"faces": {"ascension": {"0": "JP/Faces/f_95704000.png"}}}}
+            with m._json_mem_lock:
+                m._json_mem_cache[lore_key] = LORE_FIXTURE + [crystal]
+            assert m._equip_detail(9570400, s.tmp)["name"] == "No Name", "a servant row resolves through the lore export"
+        finally:
+            with m._json_mem_lock:
+                m._json_mem_cache.pop(equip_key, None)
+                m._json_mem_cache.pop(lore_key, None)
+            m._servant_lore, m._equip_export_index = saved_lore, saved_index
+        assert not [f for f in s.fetched if f.startswith("nice_equip_")], "an in-memory export costs no per-id request"
+    return 1
+
+
+def check_costume_from_memory_lore():
+    """A lore export the run already parsed answers a costume face without any /nice/JP/servant/{id}."""
+    with Sandbox() as s:
+        s.spy_json()
+        lore_key = (os.path.abspath(s.tmp), m.LORE_EXPORT_FILENAME)
+        saved_lore = m._servant_lore
+        try:
+            with m._json_mem_lock:
+                m._json_mem_cache[lore_key] = LORE_FIXTURE
+            m._servant_lore = None
+            assert m._costume_detail_id(10280012, s.tmp) == "102840", "profile.costume names the limit the shop sold"
+            assert m._costume_asset_path(10280011, s.tmp) == "JP/Faces/f_1028300.png"
+        finally:
+            with m._json_mem_lock:
+                m._json_mem_cache.pop(lore_key, None)
+            m._servant_lore = saved_lore
+        assert not [f for f in s.fetched if f.startswith("nice_servant_")], "costume faces cost no per-servant request"
+        assert m.LORE_EXPORT_FILENAME not in s.fetched, "and no 195 MB re-read either"
+    return 1
+
+
+def check_lore_map_reuses_memory_cache():
+    """_servant_lore_map answers out of the parsed bulk export: no disk read, no request."""
+    with Sandbox() as s:
+        s.spy_json()
+        lore_key = (os.path.abspath(s.tmp), m.LORE_EXPORT_FILENAME)
+        saved_lore = m._servant_lore
+        try:
+            with m._json_mem_lock:
+                m._json_mem_cache[lore_key] = LORE_FIXTURE
+            m._servant_lore = None
+            with patch.object(m, "_load_cached", side_effect=AssertionError("lore re-read from disk")):
+                assert m._servant_lore_map(s.tmp) == {102800: LORE_FIXTURE[0]}
+        finally:
+            with m._json_mem_lock:
+                m._json_mem_cache.pop(lore_key, None)
+            m._servant_lore = saved_lore
+        assert m.LORE_EXPORT_FILENAME not in s.fetched, "an in-memory export is never re-requested"
+    return 1
+
+
+def check_aborted_shop_sync_publishes_nothing():
+    """The overlap's abort flag stops stage 3 before any fetch, icon download or write."""
+    with Sandbox() as s:
+        s.spy_json()
+        abort = threading.Event()
+        abort.set()
+        m.sync_event_shop(cache_dir=s.tmp, abort_event=abort)
+        assert s.fetched == [], f"an aborted shop sync must not read the API (got {s.fetched})"
+        assert s.icon_calls == [], "an aborted shop sync downloads no icons"
+        assert not os.path.exists(m.EVENT_SHOP_JS), "an aborted shop sync writes no event_shop.js"
+
+        # Collection reaches the probe mid-run, where the flag can be set after the stage started, so
+        # the probe write carries its own guard.
+        probe = os.path.join(s.tmp, "shop_probe.json")
+        m._write_shop_probe(
+            s.tmp,
+            [{"id": 1, "type": "eventQuest", "startedAt": 1, "finishedAt": 2}],
+            probe_path=probe,
+            abort_event=abort,
+        )
+        assert not os.path.exists(probe), "an aborted run leaves shop_probe.json untouched"
+    return 1
+
+
+def check_run_sync_aborts_overlapped_shop_on_fatal_stage():
+    """A fatal stage 1/2 sets the overlap's abort flag, so the shop thread can never publish."""
+    with Sandbox() as s:
+        s.spy_json()
+        thread_done = threading.Event()
+        seen = {}
+
+        def fake_shop(**kwargs):
+            seen["abort"] = kwargs.get("abort_event")
+            try:
+                abort = kwargs.get("abort_event")
+                if abort is not None:
+                    abort.wait(5)
+            finally:
+                thread_done.set()
+
+        args = types.SimpleNamespace(
+            cache_dir=s.tmp,
+            delay=0.0,
+            force=False,
+            dry_run=False,
+            ids=None,
+            servant_info_only=False,
+            event_id=None,
+            clean_cache=False,
+            skip_servants=False,
+            skip_ces=False,
+            skip_traits=False,
+            skip_event_shop=False,
+        )
+        with patch.object(m, "_prefetch_bulk_exports"), patch.object(
+            m, "sync_event_shop", side_effect=fake_shop
+        ), patch.object(m, "sync_servants", side_effect=RuntimeError("boom")):
+            try:
+                m.run_sync(args)
+            except RuntimeError as e:
+                assert str(e) == "boom", f"the fatal error must propagate unchanged (got {e!r})"
+            else:
+                raise AssertionError("run_sync must propagate a fatal stage 1 error")
+        assert thread_done.wait(5), "the overlapped shop stage should stop once aborted"
+        assert seen.get("abort") is not None and seen["abort"].is_set(), "the overlapped stage gets a set flag"
+        assert not os.path.exists(m.EVENT_SHOP_JS), "the aborted run publishes no event_shop.js"
+    return 1
+
+
 def main():
     n = 0
     for check in (
@@ -1355,6 +1497,11 @@ def main():
         check_qp_only_currencies_excluded,
         check_farm_404_and_region_filter,
         check_settled_ended_event_cache,
+        check_bulk_exports_answer_from_memory,
+        check_costume_from_memory_lore,
+        check_lore_map_reuses_memory_cache,
+        check_aborted_shop_sync_publishes_nothing,
+        check_run_sync_aborts_overlapped_shop_on_fatal_stage,
     ):
         n += check()
     print(f"{n} tests passed")

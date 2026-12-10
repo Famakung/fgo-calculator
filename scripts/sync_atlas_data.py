@@ -1644,7 +1644,9 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
     if incremental or seed_fingerprints:
         cur_converter_hash = compute_converter_fingerprint()
         cur_servants_fp = {
-            str(s["id"]): compute_servant_input_fingerprint(s, svt_by_id, equip_by_id, equip_na_names)
+            str(s["id"]): compute_servant_input_fingerprint(
+                s, svt_by_id, equip_by_id, equip_na_names, skill_by_id
+            )
             for s in nice_servants
             if is_playable_servant(s)
         }
@@ -2430,10 +2432,21 @@ _event_icon_inflight: Dict[str, threading.Event] = {}
 _event_icon_lock = threading.Lock()
 # servant id -> lore entry, built only when a costume detail has to be named; None means "not read"
 _servant_lore: Optional[Dict[int, dict]] = None
+_servant_lore_lock = threading.Lock()
+# nice_equip_lang_en.json keyed by equip id, built from _json_mem_cache on the first in-memory lookup
+_equip_export_index: Optional[Dict[int, dict]] = None
+_equip_export_lock = threading.Lock()
 # Event details and farmable quests already read this run (Amendment J): the farm-event test runs
 # before the snapshot and --force re-downloads uncached reads, so both share one fetch per file.
+# The open events are tested concurrently, so each memo also carries an inflight event: a second
+# thread asking for the same key waits for the first read instead of duplicating it. A failed read
+# caches nothing and wakes the waiters.
 _event_detail_results: Dict[int, dict] = {}
+_event_detail_inflight: Dict[int, threading.Event] = {}
+_event_detail_lock = threading.Lock()
 _farm_quests_results: Dict[tuple, List[dict]] = {}
+_farm_quests_inflight: Dict[tuple, threading.Event] = {}
+_farm_quests_lock = threading.Lock()
 
 
 def _atlas_asset_url(path: str) -> str:
@@ -2484,14 +2497,22 @@ def _select_farm_events(
     nothing farmable exists, and writing the stub would replace a good previous file on one hiccup.
     With at least one active farm event shipping, a past-scan hiccup only loses the history entry."""
     moment = int(time.time()) if now is None else now
-    passing = []
-    for event in select_events(basic_events, now=moment):
+    active_events = select_events(basic_events, now=moment)
+
+    def _test(event: dict) -> bool:
         try:
             jp_event = (jp_by_id or {}).get(event.get("id"))
-            if _farm_event_passes(cache_dir, event, force=force, jp_event=jp_event, now=moment):
-                passing.append(event)
+            return _farm_event_passes(cache_dir, event, force=force, jp_event=jp_event, now=moment)
         except Exception as e:
             print(f"  [WARN] Event {event.get('id')} farm test fetch failed, skipped: {e}", file=sys.stderr)
+            return False
+
+    if len(active_events) > 1:
+        with ThreadPoolExecutor(max_workers=min(DEFAULT_WORKERS, len(active_events))) as executor:
+            outcomes = list(executor.map(_test, active_events))
+    else:
+        outcomes = [_test(event) for event in active_events]
+    passing = [event for event, passed in zip(active_events, outcomes) if passed]
     live_ids = {event.get("id") for event in passing}
     past = None
     try:
@@ -2747,9 +2768,21 @@ def _collect_farm_quests(
     gets the same list from the memo instead of a second download of every war and quest.
     strict marks the test path: a war or quest that cannot be read raises rather than contributing
     an empty list, so an outage is never mistaken for "not a farm event" and pruned. The snapshot
-    stays lenient (an empty quest list), and a raise leaves this memo untouched."""
+    stays lenient (an empty quest list), and a raise leaves this memo untouched. The open events are
+    tested concurrently, so a second thread asking for the same key waits for the first read."""
     key = tuple(war_ids or [])
-    if key not in _farm_quests_results:
+    while True:
+        with _farm_quests_lock:
+            if key in _farm_quests_results:
+                return _farm_quests_results[key]
+            inflight = _farm_quests_inflight.get(key)
+            if inflight is None:
+                inflight = threading.Event()
+                _farm_quests_inflight[key] = inflight
+                break
+        inflight.wait()
+
+    try:
         war_pairs: List[Tuple[dict, dict]] = []
         if len(key) <= 1:
             for war_id in key:
@@ -2787,8 +2820,16 @@ def _collect_farm_quests(
                             file=sys.stderr,
                         )
                         last_log = now
+    except BaseException:
+        with _farm_quests_lock:
+            _farm_quests_inflight.pop(key, None)
+            inflight.set()
+        raise
+    with _farm_quests_lock:
         _farm_quests_results[key] = quests
-    return _farm_quests_results[key]
+        _farm_quests_inflight.pop(key, None)
+        inflight.set()
+    return quests
 
 
 def _drop_rows(quests: List[dict], currency_id: int) -> List[dict]:
@@ -2961,14 +3002,21 @@ def _collect_farm(cache_dir: str, war_ids: List[int], currency_ids: List[int], f
 def _servant_lore_map(cache_dir: str) -> Dict[int, dict]:
     """servant id -> lore entry, read from the cache when it is there and fetched only when it is
     not. The export is 195 MB and is never re-downloaded on --force: the servants step of a full
-    sync keeps it current, and this is only reached for a servant with more than one costume."""
+    sync keeps it current, and this is only reached for a servant with more than one costume.
+    A bulk export the run already parsed is reused from memory, so the costume lookup neither
+    re-reads nor re-parses it."""
     global _servant_lore
-    if _servant_lore is not None:
+    with _servant_lore_lock:
+        if _servant_lore is not None:
+            return _servant_lore
+        mem_key = (os.path.abspath(cache_dir), LORE_EXPORT_FILENAME)
+        with _json_mem_lock:
+            data = _json_mem_cache.get(mem_key)
+        if data is None:
+            cached = _load_cached(os.path.join(cache_dir, LORE_EXPORT_FILENAME))
+            data = cached if cached is not None else get_cached_json(cache_dir, LORE_EXPORT_FILENAME, NICE_SERVANT_URL)
+        _servant_lore = {s.get("id"): s for s in (data if isinstance(data, list) else []) if s.get("id")}
         return _servant_lore
-    cached = _load_cached(os.path.join(cache_dir, LORE_EXPORT_FILENAME))
-    data = cached if cached is not None else get_cached_json(cache_dir, LORE_EXPORT_FILENAME, NICE_SERVANT_URL)
-    _servant_lore = {s.get("id"): s for s in (data if isinstance(data, list) else []) if s.get("id")}
-    return _servant_lore
 
 
 def _costume_material_keys(servant_id: int, cache_dir: str, force: bool = False) -> List[str]:
@@ -2994,10 +3042,24 @@ def _costume_detail_from_lore(servant_id: int, costume_limit: int, cache_dir: st
     return None
 
 
+def _lore_ready(cache_dir: str) -> bool:
+    """True when the lore map can be answered without a 195 MB disk read: it was built this run, or
+    the bulk prefetch already parsed it into the memory cache."""
+    if _servant_lore is not None:
+        return True
+    with _json_mem_lock:
+        return (os.path.abspath(cache_dir), LORE_EXPORT_FILENAME) in _json_mem_cache
+
+
 def _costume_detail_id(target: int, cache_dir: str, force: bool = False) -> Optional[str]:
     """Which costume face this release target buys: one material key is unambiguous, several need the
-    lore export to name the limit the shop sold."""
+    lore export to name the limit the shop sold. Lore already in memory answers first, so a costume
+    row of a full sync costs no per-servant request."""
     servant_id = target // 100
+    if not force and _lore_ready(cache_dir):
+        detail_id = _costume_detail_from_lore(servant_id, target % 100, cache_dir)
+        if detail_id is not None:
+            return detail_id
     keys = _costume_material_keys(servant_id, cache_dir, force=force)
     if len(keys) == 1:
         return str(keys[0])
@@ -3017,9 +3079,40 @@ def _costume_asset_path(target: int, cache_dir: str, force: bool = False) -> str
     return f"JP/Faces/f_{detail_id}0.png"
 
 
+def _lookup_in_memory_equip(equip_id: int, cache_dir: str) -> Optional[dict]:
+    """The equip detail for this id out of a bulk export the run already parsed, or None when only
+    disk or HTTP can answer. The JP equip export carries the CEs; a servant row (purchaseType
+    "servant") buys the servant itself, so that id is looked up in the lore export instead."""
+    global _equip_export_index
+    export_key = (os.path.abspath(cache_dir), "nice_equip_lang_en.json")
+    with _json_mem_lock:
+        export = _json_mem_cache.get(export_key)
+    if export is not None:
+        with _equip_export_lock:
+            if _equip_export_index is None:
+                entries = export.values() if isinstance(export, dict) else export
+                _equip_export_index = {
+                    e.get("id"): e for e in (entries or []) if isinstance(e, dict) and e.get("id")
+                }
+            found = _equip_export_index.get(equip_id)
+        if found is not None:
+            return found
+    if not _lore_ready(cache_dir):
+        return None
+    entry = _servant_lore_map(cache_dir).get(equip_id)
+    if entry and entry.get("name") and _equip_face_asset_path(entry):
+        return entry
+    return None
+
+
 def _equip_detail(equip_id: int, cache_dir: str, force: bool = False) -> dict:
     """Per-id equip detail (cached): faces for the icon, name for the chain. An event CE is not in
-    the NA export, so this is where its readable name comes from."""
+    the NA export, so this is where its readable name comes from. A bulk JP export the run already
+    parsed answers the CE and the servant-coin rows without a per-id request."""
+    if not force:
+        in_mem = _lookup_in_memory_equip(equip_id, cache_dir)
+        if in_mem is not None:
+            return in_mem
     try:
         filename = f"nice_equip_{equip_id}.json"
         cached = _read_settled_cache(cache_dir, filename, force=force, trust_cache=True)
@@ -3258,23 +3351,50 @@ def _map_shop_entries(cache_dir: str, entries: List[dict], item_map: Dict[int, d
 
 def _event_detail(cache_dir: str, event: dict, force: bool = False, trust_cache: bool = False) -> dict:
     """One event's nice detail, fetched once per run (Amendment J): the farm-event test reads the
-    shop rows and war ids first, and the snapshot step reuses the same result."""
+    shop rows and war ids first, and the snapshot step reuses the same result. The open events are
+    tested concurrently, so a second thread asking for the same event waits for the first read; a
+    404 is a settled empty detail and is cached like any other, while any other failure caches
+    nothing and the waiters retry it themselves."""
     event_id = event["id"]
-    if event_id not in _event_detail_results:
-        try:
-            filename = f"nice_event_{event_id}.json"
-            cached = _read_settled_cache(cache_dir, filename, force=force, trust_cache=trust_cache)
-            _event_detail_results[event_id] = (
-                cached
-                if cached is not None
-                else get_cached_json(cache_dir, filename, f"{API_BASE}/nice/JP/event/{event_id}?lang=en", force=force)
-            )
-        except Exception as e:
-            if _is_http_404(e):
-                _event_detail_results[event_id] = {}
-            else:
-                raise
-    return _event_detail_results[event_id]
+    while True:
+        with _event_detail_lock:
+            if event_id in _event_detail_results:
+                return _event_detail_results[event_id]
+            inflight = _event_detail_inflight.get(event_id)
+            if inflight is None:
+                inflight = threading.Event()
+                _event_detail_inflight[event_id] = inflight
+                break
+        inflight.wait()
+
+    try:
+        filename = f"nice_event_{event_id}.json"
+        cached = _read_settled_cache(cache_dir, filename, force=force, trust_cache=trust_cache)
+        detail = (
+            cached
+            if cached is not None
+            else get_cached_json(cache_dir, filename, f"{API_BASE}/nice/JP/event/{event_id}?lang=en", force=force)
+        )
+    except Exception as e:
+        if not _is_http_404(e):
+            with _event_detail_lock:
+                _event_detail_inflight.pop(event_id, None)
+                inflight.set()
+            raise
+        # A 404 is a settled "no shop": fall through so it is cached under the same lock that wakes
+        # the waiters — waking them first would let one re-register and fetch it again.
+        detail = {}
+    except BaseException:
+        # KeyboardInterrupt/SystemExit must not strand the waiters on an inflight event.
+        with _event_detail_lock:
+            _event_detail_inflight.pop(event_id, None)
+            inflight.set()
+        raise
+    with _event_detail_lock:
+        _event_detail_results[event_id] = detail
+        _event_detail_inflight.pop(event_id, None)
+        inflight.set()
+    return detail
 
 
 def _shop_entries(detail: dict) -> List[dict]:
@@ -3458,9 +3578,12 @@ def _write_shop_probe(
     now: Optional[int] = None,
     probe_path: Optional[str] = None,
     force: bool = False,
+    abort_event: Optional[threading.Event] = None,
 ):
     """Persist active event-shop window and repeatable quest drop digests into .ci-baselines/shop_probe.json
     when the parent directory (.ci-baselines) exists."""
+    if abort_event is not None and abort_event.is_set():
+        return
     if probe_path is None:
         probe_path = DEFAULT_SHOP_PROBE_FILE
     parent = os.path.dirname(probe_path)
@@ -3510,7 +3633,13 @@ def _write_shop_probe(
         json.dump(probe, f, ensure_ascii=False, indent=2)
 
 
-def _collect_event_shops(cache_dir: str, event_id: Optional[int] = None, force: bool = False, dry_run: bool = False) -> dict:
+def _collect_event_shops(
+    cache_dir: str,
+    event_id: Optional[int] = None,
+    force: bool = False,
+    dry_run: bool = False,
+    abort_event: Optional[threading.Event] = None,
+) -> dict:
     """Build the full EVENT_SHOP_DATA payload from the live API (all fetches ETag-cached).
 
     --event-id snapshots exactly that event with every Amendment J filter skipped; otherwise the
@@ -3519,9 +3648,12 @@ def _collect_event_shops(cache_dir: str, event_id: Optional[int] = None, force: 
     When every open event failed, the caller's outage policy keeps the previous file instead."""
     _event_icon_results.clear()
     _event_detail_results.clear()
+    _event_detail_inflight.clear()
     _farm_quests_results.clear()
-    global _servant_lore
+    _farm_quests_inflight.clear()
+    global _servant_lore, _equip_export_index
     _servant_lore = None
+    _equip_export_index = None
     basic = get_cached_json(cache_dir, "basic_event.json", BASIC_EVENT_URL, force=force)
     region_selected: Dict[str, List[dict]] = {}
     if event_id is not None:
@@ -3573,7 +3705,7 @@ def _collect_event_shops(cache_dir: str, event_id: Optional[int] = None, force: 
         )
     if not events:
         if event_id is None and not dry_run:
-            _write_shop_probe(cache_dir, basic, force=force)
+            _write_shop_probe(cache_dir, basic, force=force, abort_event=abort_event)
         print("  [WARN] No farmable event shop found; writing an empty event shop list.", file=sys.stderr)
         return json.loads(json.dumps(EVENT_SHOP_STUB))
 
@@ -3601,7 +3733,7 @@ def _collect_event_shops(cache_dir: str, event_id: Optional[int] = None, force: 
     if failures and not snapshots:
         raise RuntimeError(f"all {failures} open event shop fetch(es) failed")
     if event_id is None and not dry_run:
-        _write_shop_probe(cache_dir, basic, force=force)
+        _write_shop_probe(cache_dir, basic, force=force, abort_event=abort_event)
     result = {"events": snapshots}
     if event_id is None:
         snapshot_ids = {snap["event"]["id"] for snap in snapshots if isinstance(snap.get("event"), dict)}
@@ -3630,20 +3762,33 @@ def _write_event_shop_js(data: dict, dry_run: bool = False):
     print(f"Successfully synchronized {len(snapshots)} event shop(s) [{listed}] / {item_count} items into {EVENT_SHOP_JS}", file=sys.stderr)
 
 
-def sync_event_shop(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas"), event_id: Optional[int] = None, force: bool = False, dry_run: bool = False):
+def sync_event_shop(
+    cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas"),
+    event_id: Optional[int] = None,
+    force: bool = False,
+    dry_run: bool = False,
+    abort_event: Optional[threading.Event] = None,
+):
     """Generate src/scripts/data/event_shop.js + public/event_shop/ icons for every farmable event shop.
 
     Outage policy: a fetch failure keeps the previously generated file; with none, an empty stub is
-    written so `ensure_data.js` sees the file as present and the build never dies on an API hiccup."""
+    written so `ensure_data.js` sees the file as present and the build never dies on an API hiccup.
+
+    abort_event, when set, stops the stage before it downloads any icon or writes either output so an
+    overlapped run whose other stages failed cannot publish a partial shop."""
+    if abort_event is not None and abort_event.is_set():
+        return
     print("Checking Atlas Academy API for the open event shops...", file=sys.stderr)
     try:
-        data = _collect_event_shops(cache_dir, event_id, force=force, dry_run=dry_run)
+        data = _collect_event_shops(cache_dir, event_id, force=force, dry_run=dry_run, abort_event=abort_event)
     except Exception as e:
         print(f"  [WARN] Event shop sync failed: {e}", file=sys.stderr)
         if os.path.exists(EVENT_SHOP_JS):
             print("  [INFO] Keeping the existing event_shop.js.", file=sys.stderr)
             return
         data = json.loads(json.dumps(EVENT_SHOP_STUB))
+    if abort_event is not None and abort_event.is_set():
+        return
     _write_event_shop_js(data, dry_run=dry_run)
 
 
@@ -3682,6 +3827,10 @@ def _prefetch_bulk_exports(args) -> None:
         targets.append(("nice_item.json", NICE_ITEM_EXPORT_URL))
         targets.append(("na_nice_item.json", NA_NICE_ITEM_EXPORT_URL))
         targets.append(("nice_item_lang_en.json", JP_ITEM_LANG_EN_EXPORT_URL))
+        # _collect_event_shops reads these same four files per region to line up each region's event
+        # list with JP's, so warming them here removes a serial round trip from the shop stage.
+        for region in EVENT_SERVERS[1:]:
+            targets.append((f"{region.lower()}_basic_event.json", f"{API_BASE}/export/{region}/basic_event.json"))
 
     unique: List[Tuple[str, str]] = []
     seen: Set[str] = set()
@@ -3719,21 +3868,64 @@ def run_sync(args) -> None:
 
     _prefetch_bulk_exports(args)
 
-    # 1. Sync Servants
-    if not args.skip_servants:
-        sync_servants(args)
-        sync_bond_growth(cache_dir=args.cache_dir, force=args.force, dry_run=args.dry_run)
-        sync_servant_info(args)
+    # The event shop shares no output path with the servant/CE stages, so it runs alongside them:
+    # one thread owns stage 3 from here on and the main thread does stages 1 and 2. The thread is a
+    # daemon on purpose — a fatal error in those stages must abort the run, not wait out a sync that
+    # was only started to save time. Dry runs, --ids runs and a run with every other stage skipped
+    # stay sequential, so the log order never changes.
+    overlap_event_shop = (
+        not args.skip_event_shop
+        and (not args.skip_servants or not args.skip_ces or not args.skip_traits)
+        and not args.dry_run
+        and not getattr(args, "ids", None)
+    )
+    event_shop_thread: Optional[threading.Thread] = None
+    event_shop_errors: List[BaseException] = []
+    # Stage 3 must never outlive a failed stage 1/2 into a publish: the flag stops the overlapped
+    # shop sync before its icons, its js and its probe file, so an aborted run writes nothing.
+    abort_event: Optional[threading.Event] = threading.Event() if overlap_event_shop else None
 
-    # 2. Sync Craft Essences & Traits
-    if not args.skip_ces:
-        sync_craft_essences(cache_dir=args.cache_dir, force=args.force, dry_run=args.dry_run)
-    elif not args.skip_traits:
-        sync_traits_js(cache_dir=args.cache_dir, force=args.force, dry_run=args.dry_run)
+    def _sync_event_shop_stage() -> None:
+        try:
+            sync_event_shop(
+                cache_dir=args.cache_dir,
+                event_id=args.event_id,
+                force=args.force,
+                dry_run=args.dry_run,
+                abort_event=abort_event,
+            )
+        except BaseException as e:  # carried to the main thread so stage 3 still fails the run
+            event_shop_errors.append(e)
+
+    if overlap_event_shop:
+        event_shop_thread = threading.Thread(target=_sync_event_shop_stage, name="event-shop-sync", daemon=True)
+        event_shop_thread.start()
+
+    try:
+        # 1. Sync Servants
+        if not args.skip_servants:
+            sync_servants(args)
+            sync_bond_growth(cache_dir=args.cache_dir, force=args.force, dry_run=args.dry_run)
+            sync_servant_info(args)
+
+        # 2. Sync Craft Essences & Traits
+        if not args.skip_ces:
+            sync_craft_essences(cache_dir=args.cache_dir, force=args.force, dry_run=args.dry_run)
+        elif not args.skip_traits:
+            sync_traits_js(cache_dir=args.cache_dir, force=args.force, dry_run=args.dry_run)
+    except BaseException:
+        if abort_event is not None:
+            abort_event.set()
+        raise
 
     # 3. Sync Event Shop (current JP event + icons)
     if not args.skip_event_shop:
-        sync_event_shop(cache_dir=args.cache_dir, event_id=args.event_id, force=args.force, dry_run=args.dry_run)
+        if event_shop_thread is not None:
+            event_shop_thread.join()
+            if event_shop_errors:
+                raise event_shop_errors[0]
+        else:
+            sync_event_shop(cache_dir=args.cache_dir, event_id=args.event_id, force=args.force, dry_run=args.dry_run)
 
     if args.clean_cache:
         cleanup_cache_dir(args.cache_dir)

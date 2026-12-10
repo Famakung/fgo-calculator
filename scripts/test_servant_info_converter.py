@@ -27,6 +27,7 @@ from servant_info_converter.export_servant_info import (  # noqa: E402
     build_svt_by_id,
     collect_bond_equip_ids,
     collect_missing_inner_skill_ids,
+    compute_servant_input_fingerprint,
     export_all_servant_info,
 )
 from servant_info_converter import export_servant_info as export_mod  # noqa: E402
@@ -1050,6 +1051,45 @@ class ServantInfoConverterTests(unittest.TestCase):
         self.assertIn("when defeated", joined)
         self.assertIn("Restore HP by 5000", joined)
         self.assertIn("Remove Debuffs", joined)
+
+    def test_servant_fingerprint_tracks_referenced_inner_skill_changes(self):
+        svt = _make_standard_servant()
+        svt["bondEquip"] = 9309200
+        equip = self._make_dead_function_equip()
+        inner_skill = {
+            "id": 990364,
+            "functions": [
+                {
+                    "funcId": 100,
+                    "funcType": "gainHp",
+                    "funcTargetType": "ptOther",
+                    "svals": [{"Rate": 1000, "Turn": -1, "Count": -1, "Value": 5000}],
+                },
+            ],
+        }
+        svt_by_id = {100100: svt}
+        equip_by_id = {9309200: equip}
+        base = compute_servant_input_fingerprint(svt, svt_by_id, equip_by_id, {}, {990364: inner_skill})
+
+        # Editing an inner skill the payload expands must move the fingerprint, or incremental sync
+        # would skip re-exporting the servant that renders it.
+        edited = json.loads(json.dumps(inner_skill))
+        edited["functions"][0]["svals"][0]["Value"] = 6000
+        self.assertNotEqual(
+            base,
+            compute_servant_input_fingerprint(svt, svt_by_id, equip_by_id, {}, {990364: edited}),
+        )
+
+        # An inner skill this servant never resolves must not.
+        self.assertEqual(
+            base,
+            compute_servant_input_fingerprint(
+                svt, svt_by_id, equip_by_id, {}, {990364: inner_skill, 555: {"id": 555, "functions": []}}
+            ),
+        )
+
+        # With no skill map there is nothing to reference: the legacy payload-only hash.
+        self.assertNotEqual(base, compute_servant_input_fingerprint(svt, svt_by_id, equip_by_id, {}))
 
     def test_class_display_name_covers_nonstandard_beasts(self):
         self.assertEqual(export_mod._class_display_name("beastEresh"), "Beast")
