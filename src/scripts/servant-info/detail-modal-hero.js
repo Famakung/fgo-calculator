@@ -632,6 +632,27 @@ export const detailModalHeroMethods = {
     paintDeck(activeForm.cardDeck, activeForm.hits);
     card.appendChild(deckBar);
 
+    const traitsBar = DOMFactory.el("div", "f-traits-bar");
+    const traitsLabel = DOMFactory.el("span", "f-table-label");
+    traitsLabel.textContent = t("servantInfo.modal.traits");
+    const traitsContainer = DOMFactory.el("div", "f-profile-traits-container");
+    traitsBar.append(traitsLabel, traitsContainer);
+
+    const paintTraits = (traitsArr) => {
+      const traits = traitsArr || [];
+      traitsBar.hidden = traits.length === 0;
+      traitsBar.style.display = traits.length ? "" : "none";
+      const tFrag = document.createDocumentFragment();
+      traits.forEach((tr) => {
+        const badge = DOMFactory.el("span", "f-trait-badge");
+        badge.textContent = tr;
+        tFrag.appendChild(badge);
+      });
+      traitsContainer.replaceChildren(tFrag);
+    };
+    paintTraits(activeForm.traits);
+    card.appendChild(traitsBar);
+
     const applyFormProfile = (f) => {
       if (f.className) {
         classVal.textContent = f.className;
@@ -649,6 +670,7 @@ export const detailModalHeroMethods = {
       paintStat(hpVal, f.hpBase, f.hpMax);
       paintStat(atkVal, f.atkBase, f.atkMax);
       paintDeck(f.cardDeck, f.hits);
+      paintTraits(f.traits);
     };
 
     card._applyFormIdx = (idx) => {

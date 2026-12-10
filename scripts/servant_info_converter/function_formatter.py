@@ -49,6 +49,7 @@ from .utils import (
     fmt_condition,
     fmt_hp_cond,
     fmt_sub_state_label,
+    fmt_sub_state_target_arg,
     oc_last,
     sub_state_count,
     trait_icon_token,
@@ -597,6 +598,26 @@ def _fmt_trigger_phrase(buff: dict, info: tuple | None) -> str:
         np_tail = " with NP" if is_np else ""
         normal_prefix = "Normal " if is_normal else ""
         return f"when {card_str}{crit_prefix}{normal_prefix}{action}{np_tail}{state_str}{timing_str}"
+
+    if btype in ("entryFunction", "damageFunction"):
+        state_pos = []
+        state_neg = []
+        for t in traits:
+            tid = t.get("id")
+            if tid == 4008:
+                continue
+            tag = fmt_trait_tag(tid, TRAIT_ID_LABELS.get(tid, fmt_trait_name(t)))
+            bucket = state_neg if t.get("negative") else state_pos
+            if tag not in bucket:
+                bucket.append(tag)
+
+        cond = ""
+        if state_pos:
+            cond += loc.phrase("buff_cond_self_trait", traits=_join_or(state_pos))
+        if state_neg:
+            cond += loc.phrase("buff_cond_self_not_trait", traits=_join_or(state_neg))
+        if cond:
+            return f"when {action}{cond}"
 
     trait_labels = []
     for t in traits:
@@ -3204,7 +3225,7 @@ def _handle_sub_state(core):
         return None
     joined_labels = (", " if loc.target_order == "before_val" else " ").join(labels)
     lbl_arg = f" {joined_labels}" if loc.target_order == "before_val" and joined_labels.startswith("[") else joined_labels
-    target = core.target_for("of")
+    target = fmt_sub_state_target_arg(labels, joined_labels, core.target_for("of"), loc)
     all_bracketed_status = bool(labels) and all(lbl.startswith("[") for lbl in labels)
     if has_count:
         return loc.phrase(

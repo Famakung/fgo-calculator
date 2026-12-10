@@ -20,6 +20,7 @@ from .utils import (
     append_chained_roll_tag,
     fmt_val_range,
     fmt_sub_state_label,
+    fmt_sub_state_target_arg,
     fmt_trait_tag,
     sub_state_count,
     trait_icon_token,
@@ -163,6 +164,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 trait_labels.append(label)
         joined = ", ".join(trait_labels)
         lbl_arg = f" {joined}" if loc.target_order == "before_val" and joined.startswith("[") else joined
+        target_arg = fmt_sub_state_target_arg(trait_labels, joined, target_of, loc)
         all_bracketed_status = bool(trait_labels) and all(lbl.startswith("[") for lbl in trait_labels)
         if has_count:
             return _with_qf(loc.phrase(
@@ -170,13 +172,13 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 count=count_str,
                 labels=lbl_arg,
                 cond_str="",
-                target=target_of,
+                target=target_arg,
             ))
         return _with_qf(loc.phrase(
             "np_remove_state",
             count_prefix="",
             labels=lbl_arg,
-            target=target_of,
+            target=target_arg,
         ))
     if func_type in DAMAGE_FUNC_TYPES:
         val_np1, val_np5 = sv0.get("Value", 0) // 10, sv_np5.get("Value", 0) // 10

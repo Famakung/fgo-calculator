@@ -318,6 +318,7 @@ export function normalizeProfileForms(svt, profile) {
       atkMax: f.atkMax !== undefined ? f.atkMax : svt.atkMax || "",
       cardDeck: f.cardDeck || "",
       hits: Array.isArray(f.hits) ? f.hits : [],
+      traits: Array.isArray(f.traits) ? f.traits : [],
     }));
     const hasBracketedBlock =
       normalized.length === 1 &&
@@ -357,6 +358,7 @@ export function normalizeProfileForms(svt, profile) {
       atkMax: svt.atkMax || "",
       cardDeck: "",
       hits: [],
+      traits: [],
     },
   ];
 }

@@ -14,6 +14,7 @@ from .utils import (
     fmt_attribute_blocks,
     fmt_alignment_blocks,
     fmt_gender_blocks,
+    fmt_profile_traits,
     fmt_trait_by_asc,
     fmt,
     find_transform_svt_id,
@@ -105,6 +106,7 @@ def format_profile_structured(
         atk_base=None,
         atk_max=None,
         rarity_override=None,
+        costume_id=None,
     ):
         p_cls = svt_obj.get("className", "").capitalize()
         p_attr = attr_override or fmt_attribute(svt_obj)
@@ -145,6 +147,7 @@ def format_profile_structured(
             "atkMax": curr_atk_max,
             "cardDeck": p_cards,
             "hits": p_hit_lines,
+            "traits": fmt_profile_traits(svt_obj, costume_id=costume_id),
         }
 
     if is_costume_form_servant(data):
@@ -172,6 +175,7 @@ def format_profile_structured(
                 atk_base=f2.get("atkBase"),
                 atk_max=f2.get("atkMax"),
                 rarity_override=f2.get("rarity"),
+                costume_id=(f2.get("costume_ids") or [None])[0],
             ),
         ]
         return {
@@ -198,6 +202,7 @@ def format_profile_structured(
                     atk_base=f_info.get("atkBase"),
                     atk_max=f_info.get("atkMax"),
                     rarity_override=f_info.get("rarity"),
+                    costume_id=(f_info.get("costume_ids") or [None])[0],
                 )
             )
         return {

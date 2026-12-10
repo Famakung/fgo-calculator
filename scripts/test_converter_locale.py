@@ -549,7 +549,7 @@ class ConverterLocaleTests(unittest.TestCase):
         with use_locale("th"):
             out = fmt_function(spec, ctx=spec_ctx)
             self.assertIn("ต่อโฮกุ", out)
-            self.assertIn("พร้อม [ต้านทานความเสียหายโฮกุ (การเติบโต)]", out)
+            self.assertIn("พร้อม [ต้านทานความเสียหายโฮกุ [การเติบโต]]", out)
 
         # upCriticaldamage carries 2874 -> Enshrined Deity's Anger.
         crit = buff_fn("upCriticaldamage", [3004, 2874], icon="https://x/bufficon_324.png")
@@ -559,7 +559,7 @@ class ConverterLocaleTests(unittest.TestCase):
         with use_locale("th"):
             self.assertIn("พร้อม [ความพิโรธของเทพผู้สถิต]", fmt_function(crit, ctx=crit_ctx))
 
-        # Regression: 2911 (regainStar on Aoko) stays unchanged in EN and TH.
+        # Regression: 2911 (regainStar on Aoko) stays EN "Normal Aoko Buff" and TH "บัฟอาโอโกะ (ปกติ)".
         star = buff_fn("regainStar", [3004, 3081, 2911], icon="https://x/bufficon_320.png")
         star_ctx = ctx_for({2911})
         with use_locale("en"):
@@ -570,7 +570,7 @@ class ConverterLocaleTests(unittest.TestCase):
         with use_locale("th"):
             self.assertEqual(
                 fmt_function(star, ctx=star_ctx),
-                "ได้รับดาวคริติคอลทุกเทิร์น พร้อม [บัฟ Aoko ปกติ] {{icon:bufficon_320}} ของตนเอง 2000-3000 ดวง",
+                "ได้รับดาวคริติคอลทุกเทิร์น พร้อม [บัฟอาโอโกะ (ปกติ)] {{icon:bufficon_320}} ของตนเอง 2000-3000 ดวง",
             )
 
     def test_dynamic_trait_graph_excludes_outer_for_unknown_ids(self):
@@ -1148,7 +1148,7 @@ class ConverterLocaleTests(unittest.TestCase):
             )
         with use_locale("th"):
             self.assertEqual(fmt_trait_name({"id": 2501300}), "Wandjina")
-            self.assertEqual(fmt_trait_name({"id": 2615}), "Caenis")
+            self.assertEqual(fmt_trait_name({"id": 2615}), "ไคนิส")
             self.assertEqual(fmt_trait_name({"id": 2835}), "ภูมิคุ้มกันกลายเป็นหมู")
             self.assertEqual(
                 apply_tvals_target("for one enemy", [{"id": 2835, "negative": True}]),
@@ -1327,6 +1327,37 @@ class ConverterLocaleTests(unittest.TestCase):
                 "เมื่อลงสนามขณะไม่มีสถานะ [ยกระดับร่างวิญญาณขั้นที่ 1 หรือ 2]",
             )
 
+    def test_en_entry_and_damage_trigger_state_conditions(self):
+        from scripts.servant_info_converter.function_formatter import _fmt_trigger_phrase
+        from scripts.servant_info_converter.utils import TRAIT_ICON_MAP, TRIGGER_INFO
+
+        icon_before = dict(TRAIT_ICON_MAP)
+        TRAIT_ICON_MAP[2997] = "bufficon_901"
+        try:
+            def trig(btype, traits):
+                return _fmt_trigger_phrase({"type": btype, "ckSelfIndv": traits}, TRIGGER_INFO[btype])
+
+            neg = [{"id": 2997, "name": "syntheticNeg", "negative": True}]
+            pos = [{"id": 2997, "name": "synthetic"}]
+
+            with use_locale("en"):
+                en_entry_neg = trig("entryFunction", neg)
+                en_entry_pos = trig("entryFunction", pos)
+                en_entry_none = trig("entryFunction", [])
+                en_damage_pos = trig("damageFunction", pos)
+            with use_locale("th"):
+                th_entry_neg = trig("entryFunction", neg)
+
+            self.assertEqual(en_entry_neg, "when entering the field while not [2997:syntheticNeg] {{icon:bufficon_901}}")
+            self.assertNotIn("Non-", en_entry_neg)
+            self.assertEqual(en_entry_pos, "when entering the field while [2997:synthetic] {{icon:bufficon_901}}")
+            self.assertEqual(en_entry_none, "when entering the field")
+            self.assertEqual(en_damage_pos, "when damaged while [2997:synthetic] {{icon:bufficon_901}}")
+            self.assertEqual(th_entry_neg, "เมื่อลงสนามขณะไม่มีสถานะ [2997:syntheticNeg] {{icon:bufficon_901}}")
+        finally:
+            TRAIT_ICON_MAP.clear()
+            TRAIT_ICON_MAP.update(icon_before)
+
     def test_add_individuality_placeholder_label_from_vals(self):
         from scripts.servant_info_converter.function_formatter import _extract_add_individuality_label
 
@@ -1481,6 +1512,47 @@ class ConverterLocaleTests(unittest.TestCase):
                 fmt_np_function(fn, np_individuality_trait="Used NP").startswith("If [Used NP], Apply Death")
             )
 
+    def test_trigger_prefix_drops_trailing_comma_th(self):
+        from scripts.servant_info_converter.context import FetchContext
+        from scripts.servant_info_converter.function_formatter import fmt_function
+        from scripts.servant_info_converter.locale import get_active_locale
+
+        trig_keys = [
+            "trig_on_field",
+            "trig_on_field_excl_self",
+            "trig_on_field_enemy",
+            "trig_stars_lt",
+            "trig_death_fail",
+            "trig_death_succeed",
+        ]
+        with use_locale("th"):
+            loc = get_active_locale()
+            for key in trig_keys:
+                rendered = loc.phrase(key, traits="[X]", n=50)
+                self.assertTrue(rendered.endswith(" "), rendered)
+                self.assertNotIn(", ", rendered, rendered)
+        with use_locale("en"):
+            loc = get_active_locale()
+            for key in trig_keys:
+                self.assertTrue(loc.phrase(key, traits="[X]", n=50).endswith(", "))
+
+        # End-to-end: TH conditional prefix + effect join with a single space, EN keeps ", ".
+        star_fn = {
+            "funcId": 1,
+            "funcType": "gainStar",
+            "funcTargetType": "self",
+            "svals": [{"Rate": 1000, "TriggeredFuncPosition": -1, "Value": 500}],
+        }
+        star_ref = {"funcId": 2, "funcType": "displayBuffstring", "svals": [{"StarHigher": 50}]}
+        ctx = FetchContext(functions=[star_ref])
+        with use_locale("th"):
+            out = fmt_function(star_fn, ctx=ctx)
+            self.assertTrue(out.startswith("หากมีดาวคริติคอลน้อยกว่า 50 ดวง "), out)
+            self.assertNotIn(", ", out, out)
+        with use_locale("en"):
+            out = fmt_function(star_fn, ctx=ctx)
+            self.assertTrue(out.startswith("If there are less than 50 Critical Stars, "), out)
+
     def test_up_tolerance_special_case(self):
         from scripts.servant_info_converter.function_formatter import fmt_function
 
@@ -1578,16 +1650,52 @@ class ConverterLocaleTests(unittest.TestCase):
             }
 
         with use_locale("th"):
-            self.assertIn("ลบล้างดีบัฟ ของพันธมิตรทั้งหมด 1 อัน", fmt_function(fn("ptAll", 3005)))
+            self.assertIn("ลบล้างดีบัฟของพันธมิตรทั้งหมด 1 อัน", fmt_function(fn("ptAll", 3005)))
             self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 ขั้น", fmt_function(fn("self", 2951)))
-            # Engine buff (tid >= 3000) keeps the อัน counter unit, for skills and NPs alike.
-            self.assertIn("ลบล้างบัฟ ของตนเอง 1 อัน", fmt_function(fn("self", 3004)))
-            self.assertIn("ลบล้างบัฟ ของตนเอง 1 อัน", fmt_np_function(fn("self", 3004)))
-            # Bracketed custom status uses the ขั้น stack unit for NPs too.
+            # Engine buff (tid >= 3000) glues a plain single noun to ของ, for skills and NPs alike.
+            self.assertIn("ลบล้างบัฟของตนเอง 1 อัน", fmt_function(fn("self", 3004)))
+            self.assertIn("ลบล้างบัฟของตนเอง 1 อัน", fmt_np_function(fn("self", 3004)))
+            # Bracketed custom status uses the ขั้น stack unit for NPs too, and keeps its space.
             self.assertIn("ลบล้าง [ตราบาป] ของตนเอง 1 ขั้น", fmt_np_function(fn("self", 2951)))
         with use_locale("en"):
             self.assertIn("Remove 1 Debuff for all allies", fmt_function(fn("ptAll", 3005)))
             self.assertIn("Remove 1 [Mark of Sin]", fmt_function(fn("self", 2951)))
+
+    def test_th_remove_state_target_spacing(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
+        from scripts.servant_info_converter.utils import TRAIT_ICON_MAP
+
+        def fn(target_type, tids, count=0):
+            return {
+                "funcId": 1, "funcType": "subState", "funcTargetType": target_type,
+                "traitVals": [{"id": t} for t in tids],
+                "svals": [{"Rate": 1000, "Value2": count, "Turn": -1, "Count": -1}],
+            }
+
+        icon_before = dict(TRAIT_ICON_MAP)
+        TRAIT_ICON_MAP[2951] = "bufficon_415"
+        try:
+            with use_locale("th"):
+                # A single plain Thai noun carries no space before ของ (skill and NP).
+                self.assertIn("ลบล้างดีบัฟของตนเอง", fmt_function(fn("self", [3005])))
+                self.assertIn("ลบล้างดีบัฟของตนเอง", fmt_np_function(fn("self", [3005])))
+                self.assertIn("ลบล้างบัฟของศัตรูหนึ่งตัว 1 อัน", fmt_function(fn("enemyOne", [3004], 1)))
+                self.assertIn("ลบล้างบัฟของศัตรูหนึ่งตัว 1 อัน", fmt_np_function(fn("enemyOne", [3004], 1)))
+                # Bracketed status keeps the space, with or without an icon token.
+                self.assertIn(
+                    "ลบล้าง [ตราบาป] {{icon:bufficon_415}} ของตนเอง 1 ขั้น", fmt_function(fn("self", [2951], 1))
+                )
+                self.assertIn("ลบล้าง [บัฟอาโอโกะ (ปกติ)] ของตนเอง", fmt_function(fn("self", [2911])))
+                # Multi-item and inner-spaced labels keep the space too.
+                self.assertIn("ลบล้างพิษ, คำสาป ของศัตรูทั้งหมด", fmt_function(fn("enemyAll", [3011, 3026])))
+                self.assertIn("ลบล้างหลบหลีก หรือ อมตะ ของตนเอง", fmt_function(fn("self", [3018])))
+            with use_locale("en"):
+                self.assertIn("Remove 1 Debuff for yourself", fmt_function(fn("self", [3005], 1)))
+                self.assertIn("Remove 1 [Mark of Sin] {{icon:bufficon_415}} for yourself", fmt_function(fn("self", [2951], 1)))
+        finally:
+            TRAIT_ICON_MAP.clear()
+            TRAIT_ICON_MAP.update(icon_before)
 
     def test_th_status_count_scaling_uses_stack_unit(self):
         from scripts.servant_info_converter.np_formatter import fmt_np_function
@@ -1663,7 +1771,7 @@ class ConverterLocaleTests(unittest.TestCase):
             th = fmt_function(fn)
             self.assertIn("], [", th)
             self.assertNotIn("] [", th)
-            self.assertIn("ลบล้าง [การเติบโต], [การเติบโตไร้ขีดจำกัด], [ต้านทานความเสียหายโฮกุ (การเติบโต)] ของตนเอง", th)
+            self.assertIn("ลบล้าง [การเติบโต], [การเติบโตไร้ขีดจำกัด], [ต้านทานความเสียหายโฮกุ [การเติบโต]] ของตนเอง", th)
         with use_locale("en"):
             self.assertIn("] [", fmt_function(fn))  # EN join logic stays space-separated
 
@@ -2217,6 +2325,138 @@ class EnBuiltQualityGateTests(unittest.TestCase):
             walk(json.loads(Path(f).read_text(encoding="utf-8")), "")
 
         self.assertEqual(failures, [], f"{len(failures)} EN leak(s) across {len(files)} files:\n" + "\n".join(failures[:40]))
+
+
+class ProfileTraitsTests(unittest.TestCase):
+    """fmt_profile_traits: localized profile trait badges, single source of truth = TRAIT_ID_LABELS."""
+
+    @staticmethod
+    def _svt(traits, ascension=None, costume=None):
+        indv = {}
+        if ascension is not None:
+            indv["ascension"] = {k: [{"id": t} for t in v] for k, v in ascension.items()}
+        if costume is not None:
+            indv["costume"] = {k: [{"id": t} for t in v] for k, v in costume.items()}
+        return {"traits": [{"id": t} for t in traits], "ascensionAdd": {"individuality": indv}}
+
+    def test_standard_base_traits_filter_and_localize(self):
+        from scripts.servant_info_converter.effect_map import TRAIT_ID_LABELS
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        # gender/class/attribute/alignment/rarity (< 1000), redundant 1000/2011,
+        # internal gates 2875/2876, no-label 5000, out-of-range id, servant own id.
+        svt = self._svt([2, 100, 201, 405, 1000, 2001, 2002, 2011, 2875, 2876, 5000, 10009, 800999999])
+        with use_locale("en"):
+            out = fmt_profile_traits(svt)
+            self.assertEqual(out, [TRAIT_ID_LABELS[t] for t in (2001, 2002, 10009)])
+            self.assertIn("Humanoid", out)
+            self.assertIn("Shinsengumi", out)
+            self.assertNotIn("Servants", out)
+            self.assertNotIn("Servant", out)
+            self.assertNotIn("1st or 2nd Ascension", out)
+            self.assertNotIn("3rd Ascension", out)
+        with use_locale("th"):
+            out = fmt_profile_traits(svt)
+            self.assertEqual(out, [TRAIT_ID_LABELS[t] for t in (2001, 2002, 10009)])
+            self.assertIn("ชินเซ็นกุมิ", out)
+        for label in out:
+            self.assertNotRegex(label, r"^\d+:")
+
+    def test_ascension_conditional_stage_suffix(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        # Kama-like: base lacks childServant; only ascension key "0" adds it (1st stage).
+        svt = self._svt([2000, 2001], ascension={"0": [2000, 2001, 2667], "1": [], "2": []})
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine", "Humanoid", "Child Servant (1st)"])
+        with use_locale("th"):
+            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "ร่างมนุษย์", "เซอร์แวนต์เด็ก (ขั้น 1)"])
+
+    def test_base_trait_removed_in_first_stage(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        # Dragon present in battle stages 2 and 3 only (keys 1 and 3).
+        svt = self._svt([2000, 2002], ascension={"0": [2000], "1": [2000, 2002], "3": [2000, 2002]})
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine", "Dragon (2nd-3rd)"])
+        with use_locale("th"):
+            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "มังกร (ขั้น 2-3)"])
+
+    def test_costume_only_trait_and_bound_costume(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        # Mash-like: summer costume adds 2838, absent from every battle stage.
+        svt = self._svt([2000], costume={"800130": [2000, 2838]})
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine", "Summer Mode Servant (Spiritron Dress)"])
+            self.assertEqual(fmt_profile_traits(svt, costume_id="800130"), ["Divine", "Summer Mode Servant"])
+        with use_locale("th"):
+            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "เซอร์แวนต์โหมดฤดูร้อน (อาภรณ์วิญญาณ)"])
+            self.assertEqual(fmt_profile_traits(svt, costume_id="800130"), ["เทพเจ้า", "เซอร์แวนต์โหมดฤดูร้อน"])
+
+    def test_stage_and_costume_qualifiers_combine(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        svt = self._svt([2000], ascension={"0": [2000], "1": [2000], "3": [2000, 2002]}, costume={"800130": [2000, 2002]})
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine", "Dragon (3rd, Spiritron Dress)"])
+        with use_locale("th"):
+            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "มังกร (ขั้น 3, อาภรณ์วิญญาณ)"])
+
+    def test_each_form_gets_its_own_traits(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        form1 = self._svt([2000])
+        form2 = self._svt([2000, 2667])
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(form1), ["Divine"])
+            self.assertEqual(fmt_profile_traits(form2), ["Divine", "Child Servant"])
+
+    def test_newly_excluded_ids_never_render(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        svt = self._svt([2000, 2008, 2018, 2037, 2040, 2075, 2858])
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine"])
+
+    def test_non_contiguous_stages_join_with_comma(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        svt = self._svt([2000, 2002], ascension={"0": [2000, 2002], "1": [2000], "3": [2000, 2002]})
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine", "Dragon (1st, 3rd)"])
+        with use_locale("th"):
+            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "มังกร (ขั้น 1, 3)"])
+
+    def test_bound_costume_ignores_ascension_overrides(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        svt = self._svt([2000], ascension={"0": [2000, 2667]}, costume={"800130": [2000]})
+        with use_locale("en"):
+            self.assertEqual(fmt_profile_traits(svt), ["Divine", "Child Servant (1st)"])
+            self.assertEqual(fmt_profile_traits(svt, costume_id="800130"), ["Divine"])
+
+    def test_newly_translated_profile_traits_render_thai(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits
+
+        svt = self._svt([2883, 2925, 2355, 2837, 10049])
+        with use_locale("th"):
+            self.assertEqual(
+                fmt_profile_traits(svt),
+                ["อิลิยา", "วาลคีรี", "เซอร์แวนต์ Fate/stay night", "ซีรีส์ซากุระ", "ฌาน"],
+            )
+
+    def test_proper_noun_traits_match_servant_name_spellings(self):
+        from scripts.servant_info_converter.utils import fmt_profile_traits, fmt_trait_name
+
+        svt = self._svt([2010, 2355, 2721, 2734, 2833, 2837])
+        with use_locale("th"):
+            self.assertEqual(
+                fmt_profile_traits(svt),
+                ["อาร์เธอร์", "อิลิยา", "โนบุนากะ", "ชูเท็น โดจิ", "อวี๋เหม่ยเหริน", "วาลคีรี"],
+            )
+            self.assertEqual(fmt_trait_name({"id": 304400}), "อวี๋เหม่ยเหริน")
+            self.assertEqual(fmt_trait_name({"id": 603500}), "อวี๋เหม่ยเหริน")
 
 
 if __name__ == "__main__":
