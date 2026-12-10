@@ -62,7 +62,11 @@ class SyncAtlasCliTests(unittest.TestCase):
         self.assertIn("Sync process completed.", err)
 
     def test_fatal_sync_failure_returns_1(self):
-        with patch.object(m, "sync_servants", side_effect=RuntimeError("boom")):
+        # Stub every stage the run would reach: the contract under test is main()'s return code, so
+        # it must never touch the network or rewrite the gitignored event_shop.js.
+        with patch.object(m, "_prefetch_bulk_exports"), patch.object(
+            m, "sync_event_shop"
+        ), patch.object(m, "sync_servants", side_effect=RuntimeError("boom")):
             code, out, err = self._run([])
         self.assertEqual(code, 1)
         self.assertEqual(out, "")

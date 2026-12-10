@@ -579,11 +579,68 @@ def compute_converter_fingerprint() -> str:
     return hasher.hexdigest()[:16]
 
 
+class _RecordingSkillLookup(dict):
+    """skill_by_id view for the payload build that records every entry it resolves.
+
+    The mirror of ``_TrackingSkills`` in ``collect_missing_inner_skill_ids`` (which records the ids
+    the build cannot resolve): both wrap the real lookup so the recording follows the build instead
+    of re-deriving where inner skills are referenced."""
+
+    def __init__(self, mapping: Dict, resolved: Dict[str, dict]):
+        super().__init__(mapping)
+        self._resolved = resolved
+
+    def __contains__(self, key):
+        hit = super().__contains__(key)
+        if hit:
+            entry = super().__getitem__(key)
+            if isinstance(entry, dict) and entry.get("id") is not None:
+                self._resolved[str(entry["id"])] = entry
+        return hit
+
+    def get(self, key, default=None):
+        if key in self:
+            return self[key]
+        if isinstance(key, str) and key.isdigit() and int(key) in self:
+            return self[int(key)]
+        if str(key) in self:
+            return self[str(key)]
+        return default
+
+
+def collect_referenced_inner_skills(
+    svt: dict,
+    svt_by_id: Optional[Dict[int, dict]] = None,
+    skill_by_id: Optional[Dict] = None,
+    equip_by_id: Optional[Dict[int, dict]] = None,
+) -> List[dict]:
+    """Inner-skill entries the servant's exported payload resolves, deduped by skill id and sorted.
+
+    Formats the servant's own skills and each bond equip's passives through the very lookup the
+    export uses, so a change to any inner skill that shapes the payload changes the fingerprint
+    rather than being missed as "not the servant's own data"."""
+    if not skill_by_id:
+        return []
+    resolved: Dict[str, dict] = {}
+    tracked = _RecordingSkillLookup(skill_by_id, resolved)
+    try:
+        build_formatted_servant(svt, svt_by_id=svt_by_id, skill_by_id=tracked)
+    except Exception:
+        pass
+    for equip in _lookup_bond_equips(svt, equip_by_id):
+        try:
+            _fmt_passive_skill_list(equip.get("skills") or [], ctx=FetchContext(fetch_inner_skill=tracked.get))
+        except Exception:
+            pass
+    return [resolved[k] for k in sorted(resolved)]
+
+
 def compute_servant_input_fingerprint(
     svt: dict,
     svt_by_id: Optional[Dict[int, dict]] = None,
     equip_by_id: Optional[Dict[int, dict]] = None,
     equip_na_names: Optional[Dict[str, str]] = None,
+    skill_by_id: Optional[Dict[int, dict]] = None,
 ) -> str:
     """16-hex SHA-256 prefix over the servant inputs that shape its exported payload."""
     partner_id = find_transform_svt_id(svt)
@@ -599,8 +656,14 @@ def compute_servant_input_fingerprint(
             or equip.get("originalName", "")
         )
         bond_equips.append({"equip": equip, "naName": na_name})
+    referenced_skills = collect_referenced_inner_skills(
+        svt, svt_by_id=svt_by_id, skill_by_id=skill_by_id, equip_by_id=equip_by_id
+    )
     canonical = json.dumps(
-        [svt, partner, bond_equips], sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        [svt, partner, bond_equips, referenced_skills],
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
