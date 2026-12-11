@@ -7,6 +7,7 @@ Pins scenarios of the build job (DO_WORK/DEPLOY gates):
   3. dispatch, no force, CHECK=CHANGED, data clean  -> sync + hash check run, build/upload skip
   4. push (any CHECK)                               -> no step after the check may be blocked
   5. workflow_dispatch, force_sync (CHECK=CHANGED)  -> every step after the check runs
+  5b. workflow_dispatch, force_deploy (CHECK=UNCHANGED, cached data) -> build/upload still run, sync NOT forced
   6. generated data dir is cached and not wiped; asset-cache key hashes sync_atlas_data.py (structural)
   7. self-test job runs all suites unconditionally (structural)
   8. baselines persist across asset-cache hits via a run-scoped
@@ -14,6 +15,7 @@ Pins scenarios of the build job (DO_WORK/DEPLOY gates):
   9. trigger pin (structural): triggers are push [main] and workflow_dispatch
      (no schedule), with force_sync boolean-default-false intact
   10. deploy job needs both build and self-test and never uses always() (structural)
+  11. force_deploy boolean-default-false input and cancel-in-progress: false (structural)
 """
 
 import os
@@ -52,10 +54,10 @@ def steps_after_check():
     return [(s.get("name") or s.get("uses", "?"), s.get("if")) for s in steps[idx + 1 :]]
 
 
-def scenario_values(G, C, F, D):
+def scenario_values(G, C, F, D, FD="false"):
     """Derive W (DO_WORK) and P (DEPLOY) exactly as the workflow's bash computes them."""
-    W = "true" if (G == "push" or C != "UNCHANGED") else "false"
-    P = "true" if (G == "push" or F == "true" or D == "true") else "false"
+    W = "true" if (G == "push" or C != "UNCHANGED" or FD == "true") else "false"
+    P = "true" if (G == "push" or F == "true" or FD == "true" or D == "true") else "false"
     return W, P
 
 
@@ -75,6 +77,10 @@ def trigger_pin(spec):
     assert force is not None, "force_sync input removed"
     assert force.get("type") == "boolean", f"force_sync type drifted: {force!r}"
     assert force.get("default") is False, f"force_sync default drifted: {force!r}"
+    force_deploy = inputs.get("force_deploy")
+    assert force_deploy is not None, "force_deploy input removed"
+    assert force_deploy.get("type") == "boolean", f"force_deploy type drifted: {force_deploy!r}"
+    assert force_deploy.get("default") is False, f"force_deploy default drifted: {force_deploy!r}"
     run_label = inputs.get("run_label")
     assert run_label is not None, "run_label input removed"
     assert run_label.get("type") == "string", f"run_label type drifted: {run_label!r}"
@@ -144,6 +150,23 @@ def main():
         if name == MARKER:
             continue
         assert would_run(cond, "workflow_dispatch", "CHANGED", "false", W, P), f"step {name!r} is blocked on a forced dispatch: if={cond!r}"
+    n += 1
+
+    # 5b. manual dispatch with force_deploy: cached Atlas data is reused (the sync
+    #     is NOT forced), yet the build → upload path must run end to end.
+    W, P = scenario_values("workflow_dispatch", "UNCHANGED", "false", "false", FD="true")
+    for name in (
+        "Sync latest game data from Atlas Academy",
+        "Check if generated data changed",
+        "Split static data chunks",
+        "Validate data integrity",
+        "Build",
+        "Check build output",
+        "Verify build outputs",
+        "Upload Pages artifact",
+    ):
+        cond = next(c for nm, c in steps_after_check() if nm == name)
+        assert would_run(cond, "workflow_dispatch", "UNCHANGED", "false", W, P), f"step {name!r} is blocked on a force_deploy dispatch: if={cond!r}"
     n += 1
 
     # 7. generated data dir is cached and NOT wiped, so the targeted drift path
@@ -250,6 +273,10 @@ def main():
     assert "--check-shop" in check_run, "Check Atlas data version must pass --check-shop"
     cat_run = next(s for s in steps if s.get("name") == "Check if generated data changed")["run"]
     assert "check_data_version.py --data-hash" in cat_run, "data-hash step must invoke check_data_version.py --data-hash"
+    # force_deploy must not force a re-sync: the sync step's `--force` flag stays
+    # gated on force_sync only (FORCE_SYNC), never on force_deploy.
+    assert "force_sync" in sync_env, "sync step must still read force_sync for --force"
+    assert "force_deploy" not in sync_env, "sync step must not read force_deploy (it would force a full re-sync)"
     n += 1
 
     # 7. self-test job runs all suites unconditionally
@@ -317,6 +344,16 @@ def main():
 
     # 9. trigger pin: push [main] and workflow_dispatch (no schedule), force_sync intact
     trigger_pin(spec)
+    n += 1
+
+    # 11. concurrency pin: cancelling an in-flight run mid actions/deploy-pages can
+    #     orphan an in_progress Pages deployment, so cancel-in-progress stays false
+    #     (manual redeploys are the force_deploy input instead).
+    concurrency = spec.get("concurrency") or {}
+    assert concurrency.get("group") == "pages", f"concurrency group drifted: {concurrency!r}"
+    assert concurrency.get("cancel-in-progress") is False, (
+        "cancel-in-progress must be false (a mid-deploy cancel orphans Pages deployments)"
+    )
     n += 1
 
     print(f"{n} tests passed")

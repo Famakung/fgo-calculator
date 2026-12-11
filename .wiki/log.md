@@ -11,3 +11,4 @@
 ## [2026-11-24] update | Added Key Files/Symbols/Tests tables to Bond Calculator, Bond Gain CE, Event Shop, Zero-Commit Pipeline, and Architecture articles; updated deploy.yml schedule removal and .claude/CLAUDE.md routing
 ## [2026-11-24] update | Finished Key Files tables in security-and-dom-safety and code-style-and-conventions; synced Nov 24 era into project-history-and-decisions
 ## [2026-11-24] update | Added mandatory Finish Gate to AGENTS.md/.claude/CLAUDE.md and enforced .wiki/wiki/ sync check in tools/merge_code_only.sh (--no-wiki escape)
+## [2026-12-11] update | deploy.yml: cancel-in-progress false (mid-deploy cancel orphaned Pages deployments), new force_deploy dispatch input forcing DO_WORK+DEPLOY from cached data without --force; pinned in test_deploy_workflow.py and zero-commit-data-pipeline.md
