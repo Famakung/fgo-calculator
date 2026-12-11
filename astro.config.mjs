@@ -5,6 +5,16 @@ import { defineConfig } from "astro/config";
 import { IMAGE_VERSION } from "./src/scripts/constants.js";
 import { injectCspMeta } from "./scripts/csp_meta.js";
 
+// JSON.stringify alone is unsafe in an inline <script>: a serialized value holding
+// "</script>" would close the tag early. Escaping <, >, & and the JS line separators
+// as \uXXXX leaves the parsed value identical for every value holding none of them.
+function jsonForInlineScript(value) {
+  return JSON.stringify(value).replace(
+    /[<>&\u2028\u2029]/g,
+    (c) => `\\u${c.codePointAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
 function modulepreloadIntegration() {
   let resolvedBase = "/fgo-calculator/";
   return {
@@ -49,7 +59,7 @@ function modulepreloadIntegration() {
             .map((f) => `${base}${f}`),
           event: [findChunk("event-lazy"), findChunk("domain-chunk")].filter(Boolean).map((f) => `${base}${f}`),
         };
-        const tabScript = `<script>(function(){var t=document.documentElement.getAttribute("data-tab")||"servantinfo",m=${JSON.stringify(byTab)};(m[t]||[]).forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.href=h;document.head.appendChild(l);});})();</script>`;
+        const tabScript = `<script>(function(){var t=document.documentElement.getAttribute("data-tab")||"servantinfo",m=${jsonForInlineScript(byTab)};(m[t]||[]).forEach(function(h){var l=document.createElement("link");l.rel="modulepreload";l.href=h;document.head.appendChild(l);});})();</script>`;
         const html = fs.readFileSync(indexPath, "utf8");
         if (html.includes("</head>")) {
           // CSP last: the tab script above is an inline <script> that must be hashed too.

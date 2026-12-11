@@ -29,8 +29,9 @@ const EXECUTABLE_SCRIPT_TYPES = new Set([
   "application/x-javascript",
 ]);
 
-const SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
-const STYLE_RE = /<style\b[^>]*>([\s\S]*?)<\/style\s*>/gi;
+// Closing tags exclude a plain `\s*`: `</script foo="bar">` / `</style >` must match too.
+const SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
+const STYLE_RE = /<style\b[^>]*>([\s\S]*?)<\/style\b[^>]*>/gi;
 const CHARSET_META_RE = /<meta\s+charset\s*=\s*["']?utf-8["']?\s*\/?>/i;
 const CSP_META_RE = /<meta\s+http-equiv\s*=\s*["']?content-security-policy["']?[^>]*>/i;
 

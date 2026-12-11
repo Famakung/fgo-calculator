@@ -91,16 +91,30 @@ function chunkBase(file) {
   return file.replace(/[-.][A-Za-z0-9_-]{8}\.js$/, "");
 }
 
+// Drop comments and script/style bodies in a loop: one pass can reassemble the
+// sequence it just removed (`<<script>script>` -> `<script>`, `<!--<!---->` -> `<!--`),
+// so repeat until the text stops changing. Closing tags exclude a plain `\s*` so
+// `</script foo="bar">` is removed too.
+function stripCodeAndComments(html) {
+  let s = html;
+  let prev;
+  do {
+    prev = s;
+    s = s
+      .replace(/<!--[\s\S]*?-->/g, "")
+      .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, "")
+      .replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, "");
+  } while (s !== prev);
+  return s;
+}
+
 // Visible text of the page: script/style/comment bodies removed, each tag replaced
 // by a newline, so every surviving line is one text node with its original
 // whitespace. A whitespace-only line IS the space between two adjacent inline
 // elements, so the raw signature must keep it — trimming here is what made the
 // gate blind to the ~390 spaces Astro 7 removed on the 5 -> 7 jump.
 function visibleTextLines(html) {
-  const withoutCode = html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "");
+  const withoutCode = stripCodeAndComments(html);
   return withoutCode.replace(/<[^>]*>/g, "\n").split("\n");
 }
 
@@ -123,10 +137,7 @@ function styleBodies(html) {
 // quoted values are blanked before the style= test so text inside an unrelated
 // attribute (title="foo style=bar") is not read as an attribute.
 export function styleAttributeHits(html) {
-  const markup = html
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "");
+  const markup = stripCodeAndComments(html);
   const hits = [];
   for (const match of markup.matchAll(/<[a-z](?:"[^"]*"|'[^']*'|[^>"'])*>/gi)) {
     if (/[\s/]style\s*=/i.test(match[0].replace(/=\s*(?:"[^"]*"|'[^']*')/g, '=""'))) hits.push(match[0]);
