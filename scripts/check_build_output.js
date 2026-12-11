@@ -95,15 +95,15 @@ function chunkBase(file) {
 // sequence it just removed (`<<script>script>` -> `<script>`, `<!--<!---->` -> `<!--`),
 // so repeat until the text stops changing. Closing tags exclude a plain `\s*` so
 // `</script foo="bar">` is removed too.
+const CODE_AND_COMMENTS_RE =
+  /<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>|<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi;
+
 function stripCodeAndComments(html) {
   let s = html;
   let prev;
   do {
     prev = s;
-    s = s
-      .replace(/<!--[\s\S]*?-->/g, "")
-      .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, "")
-      .replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, "");
+    s = s.replace(CODE_AND_COMMENTS_RE, "");
   } while (s !== prev);
   return s;
 }
