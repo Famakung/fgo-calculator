@@ -390,14 +390,9 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      # The Pages artifact (~789 MB of WebP/service data) can exceed deploy-pages'
-      # 10-minute (600000 ms) default while the platform reports `syncing_files`,
-      # so raise the action's own poll/cancel window to 20 minutes.
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
-        with:
-          timeout: 1200000
 
   # Runs the self-check suites (data-version gate, workflow gate model, servant
   # drift detection, and the scripts/ CLI + converter suites) plus JS lint and
