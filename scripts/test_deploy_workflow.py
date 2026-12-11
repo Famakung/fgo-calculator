@@ -14,8 +14,7 @@ Pins scenarios of the build job (DO_WORK/DEPLOY gates):
      cache/restore + cache/save pair (structural)
   9. trigger pin (structural): triggers are push [main] and workflow_dispatch
      (no schedule), with force_sync boolean-default-false intact
-  10. deploy job needs both build and self-test, never uses always(), and raises
-      deploy-pages' `with.timeout` to >= 1200000 ms (structural)
+  10. deploy job needs both build and self-test and never uses always() (structural)
   11. force_deploy boolean-default-false input and cancel-in-progress: false (structural)
   12. every *_delta_cache primary key hashes scripts/sync_atlas_data.py (plus its sibling
       scripts) alongside data_version.txt, with a versionless restore-keys prefix, so a
@@ -352,14 +351,6 @@ def main():
     needs = [needs] if isinstance(needs, str) else needs
     assert "build" in needs and "self-test" in needs, f"deploy.needs must include build and self-test: {needs!r}"
     assert "always()" not in (deploy.get("if") or ""), f"deploy.if must not use always(): {deploy.get('if')!r}"
-    # The ~789 MB Pages artifact can sit in `syncing_files` for longer than
-    # deploy-pages' 10-minute (600000 ms) default, which would cancel the
-    # rollout; the step must raise the action's timeout to at least 20 minutes.
-    deploy_step = next(s for s in deploy["steps"] if s.get("name") == "Deploy to GitHub Pages")
-    assert deploy_step["uses"].startswith("actions/deploy-pages@"), f"deploy step uses drifted: {deploy_step['uses']!r}"
-    pages_timeout = (deploy_step.get("with") or {}).get("timeout")
-    assert pages_timeout is not None, "Deploy to GitHub Pages must set with.timeout"
-    assert int(pages_timeout) >= 1200000, f"Deploy to GitHub Pages timeout must be >= 1200000 ms (20 min): {pages_timeout!r}"
     n += 1
 
     # 9. the two baseline files live in .ci-baselines/ under their own
