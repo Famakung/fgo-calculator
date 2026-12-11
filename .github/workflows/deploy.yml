@@ -405,6 +405,7 @@ jobs:
           python3 scripts/test_path_containment.py
           python3 scripts/test_cli_utils.py
           python3 scripts/test_sync_atlas_data_cli.py
+          python3 scripts/test_atlas_http.py
           python3 scripts/test_servant_info_converter.py
           python3 scripts/test_converter_locale.py
           node --test scripts/test_node_cli.js
