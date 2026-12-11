@@ -163,30 +163,40 @@ html[data-theme="dark"] .theme-toggle-icon--moon {
 .lang-toggle {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 36px;
   height: 36px;
-  padding: 0;
+  padding: 3px;
+  gap: 2px;
   flex-shrink: 0;
-  background: transparent;
   border: 2px solid var(--border);
   border-radius: var(--radius-sm);
-  color: var(--text);
+}
+.lang-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 100%;
+  padding: 0 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
   font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  /* Concentric with the pill: outer radius minus its 2px border and 3px padding. */
+  border-radius: calc(var(--radius-sm) - 5px);
   cursor: pointer;
   transition:
     background-color 0.2s ease,
-    border-color 0.2s ease,
     color 0.2s ease;
 }
-.lang-toggle:focus {
-  outline: none;
-}
-.lang-toggle:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-light);
+/* The active segment is driven by <html lang>, which the <head> bootstrap sets before first
+   paint, so the right side is highlighted on frame 1 with no JS and no flash. */
+html:not([lang="th"]) .lang-toggle-btn[data-lang-btn="en"],
+html[lang="th"] .lang-toggle-btn[data-lang-btn="th"] {
+  background: var(--accent);
+  color: #fff;
 }
 .navbar-tabs {
   display: none;
@@ -322,6 +332,18 @@ html[data-tab="event"] #panel-event {
 }
 html[data-tab-css-pending="1"] #main-content {
   visibility: hidden;
+}
+/* Zero-flash language hydration: while a saved non-EN locale loads, hide the text
+   applyI18n() is about to replace so the server-rendered English never paints.
+   visibility (not display) keeps every box's geometry, so CLS stays 0. */
+html[data-i18n-pending] [data-i18n] {
+  visibility: hidden;
+}
+html[data-i18n-pending] select:has(> option[data-i18n]) {
+  visibility: hidden;
+}
+html[data-i18n-pending] [data-i18n-placeholder]::placeholder {
+  color: transparent;
 }
 .select-field {
   flex: 1;
@@ -905,6 +927,18 @@ img:not([src]) {
   .container {
     padding: 24px 10px;
   }
+  .navbar {
+    gap: 6px;
+  }
+  .lang-toggle {
+    padding: 2px;
+    gap: 1px;
+  }
+  .lang-toggle-btn {
+    min-width: 22px;
+    padding: 0 3px;
+    font-size: 0.7rem;
+  }
 }
 .bond-level-select {
   text-align: center;
@@ -1040,6 +1074,9 @@ img:not([src]) {
   }
   .theme-toggle:hover {
     background: var(--border);
+  }
+  .lang-toggle-btn:hover {
+    color: var(--text);
   }
   .navbar-hamburger:hover {
     background: var(--border);
@@ -1427,6 +1464,7 @@ input.input-field:disabled {
   color: #fff;
 }
 .tab-btn:focus-visible,
+.lang-toggle-btn:focus-visible,
 .navbar-hamburger:focus-visible,
 .navbar-dropdown-item:focus-visible,
 .ce-chip:focus-visible,

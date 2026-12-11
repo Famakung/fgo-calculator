@@ -1,5 +1,5 @@
-import { ACTIVE_TAB_KEY, LANG_STORAGE_KEY, VALID_TABS } from "./constants.js";
-import { applyI18n, onLanguageChange, switchLanguage } from "./i18n.js";
+import { ACTIVE_TAB_KEY, VALID_TABS } from "./constants.js";
+import { applyI18n, onLanguageChange, readSavedLanguage, switchLanguage } from "./i18n.js";
 import { ServantData } from "./data.js";
 import { TabNavigator } from "./tab-navigator.js";
 import { assetUrl } from "./asset-url.js";
@@ -94,6 +94,18 @@ if (typeof window !== "undefined") {
   });
 }
 
+// Keep servant names/labels in step with the locale. Registered before the initial
+// switchLanguage() below so the first load corrects data the index already fetched.
+onLanguageChange(() => ServantData.refreshLocale());
+
+// Start the saved non-EN locale as early as possible: the <head> bootstrap has already
+// cloaked the translated nodes, and the active tab waits on this promise so its first
+// paint (servant names, filter labels) is localized too. EN keeps the default path.
+const initialLangReady =
+  readSavedLanguage() === "th"
+    ? switchLanguage("th").catch((e) => console.warn("Failed to load Thai locale:", e))
+    : null;
+
 // Kick off active tab module fetch + lightweight servant index immediately so it overlaps with DOMContentLoaded
 let _indexPromise = null;
 const ensureIndex = () =>
@@ -118,14 +130,6 @@ if (initialActiveTab === "servantinfo") {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  onLanguageChange(() => ServantData.refreshLocale());
-  try {
-    if (localStorage.getItem(LANG_STORAGE_KEY) === "th") {
-      void switchLanguage("th");
-    }
-  } catch (_e) {
-    /* ignore */
-  }
   // Determine active tab before initializing apps
   const activeTab = getSavedActiveTab();
 
@@ -265,15 +269,23 @@ document.addEventListener("DOMContentLoaded", () => {
     },
   });
 
-  // Eagerly init ONLY the active tab
-  if (activeTab === "servantinfo") {
-    initServantInfo();
-  } else if (activeTab === "event") {
-    initEvent();
-  } else if (activeTab === "bond") {
-    initBond();
+  // Eagerly init ONLY the active tab — after the saved locale is in place, so its
+  // first render (servant names, filter labels) is not English.
+  const startActiveTab = () => {
+    if (activeTab === "servantinfo") {
+      initServantInfo();
+    } else if (activeTab === "event") {
+      initEvent();
+    } else if (activeTab === "bond") {
+      initBond();
+    } else {
+      initCEFilter();
+    }
+  };
+  if (initialLangReady) {
+    void initialLangReady.finally(startActiveTab);
   } else {
-    initCEFilter();
+    startActiveTab();
   }
 
   // Warm inactive tab stylesheets on idle so first tab switches are instant
