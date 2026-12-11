@@ -72,7 +72,7 @@ Instead, the shipped site retains the 1120px content rail and scales wide deskto
 - `astro.config.mjs` — Rolldown `codeSplitting.groups` and `vite.worker.format: "es"`
 - `src/layouts/BaseLayout.astro` — inline `<style is:inline>`, Trusted Types, pre-paint `<head>` scripts, CSS `zoom`
 - `src/scripts/main.js` — `DOMContentLoaded` default-tab boot and dynamic `import()` tab loaders
-- `scripts/check_build_output.js` & `scripts/build_baseline.json` — `npm run check:build` bundle/HTML assertions
+- `scripts/check_build_output.js` & `scripts/build_baseline.json` — `npm run check:build` bundle/HTML assertions. `stripCodeAndComments()` removes comments, `<script>` and `<style>` bodies with one combined `CODE_AND_COMMENTS_RE` replace inside the `do { prev = s; s = s.replace(...) } while (s !== prev)` loop: a single replace call keeps the loop variable the same for CodeQL's `js/incomplete-multi-character-sanitization`, and the loop still catches reassembled sequences (`<<script>script>` → `<script>`, `<!--<!---->` → `<!--`)
 - `tools/verify_render.js` — local Chromium render gate; `tools/merge_code_only.sh` & `tests/merge-code-only.test.js` — `main` shipping gate
 
 ## See Also
