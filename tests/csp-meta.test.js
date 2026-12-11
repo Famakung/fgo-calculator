@@ -44,6 +44,14 @@ test("dedupes identical inline scripts", () => {
   assert.equal(hashes.size, 1);
 });
 
+test("matches script/style end tags carrying whitespace or attributes", () => {
+  const html = `<script>var s=1;</script ><script>var t=2;</script foo="bar"><style>a{color:red}</style foo="bar" >`;
+  const scripts = collectScriptHashes(html);
+  assert.ok(scripts.has(sha("var s=1;")));
+  assert.ok(scripts.has(sha("var t=2;")));
+  assert.ok(collectStyleHashes(html).has(sha("a{color:red}")));
+});
+
 test("collects inline style text", () => {
   const hashes = collectStyleHashes(`<style>:root{--a:1}</style><style>:root{--a:1}</style>`);
   assert.equal(hashes.size, 1);
