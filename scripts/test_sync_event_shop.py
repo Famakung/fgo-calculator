@@ -53,6 +53,8 @@ EARLIER_LIVE_EVENT = {"id": 80630, "name": "100M DL campaign", "shortName": "100
 SECOND_FARM_EVENT = {"id": 80642, "name": "Second farm event", "shortName": "Second", "type": "eventQuest", "startedAt": 1794200000, "finishedAt": 1796788799, "warIds": [9208]}
 MEMORIAL_EVENT = {"id": 80379, "name": "Memorial battle", "shortName": "Memorial", "type": "eventQuest", "startedAt": 1794300000, "finishedAt": 1796788799, "warIds": [9999]}
 ENDED_FARM_EVENT = {"id": 70001, "name": "Ended farm event", "shortName": "Ended", "type": "eventQuest", "startedAt": 1789556400, "finishedAt": 1791000000, "warIds": [9208]}
+# Started far before the 90-day window: only the "nothing farmable in the window" fallback may pick it.
+OUT_OF_WINDOW_FARM_EVENT = {"id": 70003, "name": "Pre-window farm event", "shortName": "PreWindow", "type": "eventQuest", "startedAt": NOW - 400 * 86400, "finishedAt": NOW - 399 * 86400, "warIds": [9208]}
 # An eventQuest whose window never closes is live; a story quest is never a shop.
 OPEN_ENDED_EVENT = {"id": 80640, "name": "Still running", "shortName": "Still", "type": "eventQuest", "startedAt": 1790000000, "finishedAt": 1893423600}
 STORY = {"id": 100, "name": "Main story", "type": "storyQuest", "startedAt": 1700000000, "finishedAt": 1893423600}
@@ -276,8 +278,8 @@ def fixture_json(cache_dir, filename, url, force=False):
         return {"id": 80642, "shop": SECOND_SHOP, "warIds": [9208]}
     if filename == "nice_event_80379.json":
         return {"id": 80379, "shop": SHOP_ENTRIES, "warIds": [9999]}
-    if filename == "nice_event_70001.json":
-        return {"id": 70001, "shop": SHOP_ENTRIES, "warIds": [9208]}
+    if filename in ("nice_event_70001.json", "nice_event_70002.json", "nice_event_70003.json"):
+        return {"id": int(filename.split("_")[-1].split(".")[0]), "shop": SHOP_ENTRIES, "warIds": [9208]}
     if filename == "nice_event_70000.json" or filename == "nice_event_100.json" or filename == "nice_event_80641.json":
         return {"id": 1, "shop": []}
     if filename.startswith("nice_event_9"):
@@ -609,25 +611,50 @@ def check_farm_test_read_outage():
 
 
 def check_past_farm_selection():
-    """Amendment L1: the list is the ACTIVE farm events PLUS the LATEST 1 past farm event — the
-    newest ENDED eventQuest passing the farm test in a capped newest-first scan."""
+    """Amendment L1 + the 90-day window: every ACTIVE farm event PLUS every ENDED farm event whose own
+    START falls in the last EVENT_SHOP_LOOKBACK_SECONDS, so each 90-day Changelog row resolves. With
+    nothing farmable in the window at all, the single latest past farm event is kept (the pre-window
+    fallback, capped at FARM_FALLBACK_SCAN_CAP) so a region's dropdown is never empty."""
+    assert m.EVENT_SHOP_LOOKBACK_SECONDS == 90 * 86400, "the event lookback is the changelog's 90-day window"
     with Sandbox() as s:
         picked = [e["id"] for e in m._select_farm_events(s.tmp, [MEMORIAL_EVENT, EARLIER_LIVE_EVENT, ENDED_FARM_EVENT], now=NOW)]
-        assert picked == [70001], "no active farm event: the past entry ships alone"
+        assert picked == [70001], "no active farm event: the in-window ended entry ships alone"
 
         both = [e["id"] for e in m._select_farm_events(s.tmp, [LIVE_EVENT, SECOND_FARM_EVENT, ENDED_FARM_EVENT, MEMORIAL_EVENT], now=NOW)]
-        assert both == [80639, 80642, 70001], "actives newest-first, then the latest past event — appended, never replacing"
+        assert both == [80639, 80642, 70001], "actives newest-first, then the in-window ended event — appended, never replacing"
 
         only_past = [e["id"] for e in m._select_farm_events(s.tmp, [ENDED_FARM_EVENT, OLD_EVENT], now=NOW)]
-        assert only_past == [70001], "OLD_EVENT has no shop; the closed farm event is the first ended one that passes"
+        assert only_past == [70001], "OLD_EVENT started before the window and has no shop, so it stays out"
 
-        fillers = [dict(ENDED_FARM_EVENT, id=90000 + i, startedAt=1792000000 + i) for i in range(1, 30)]
-        assert [e["id"] for e in m._select_farm_events(s.tmp, fillers + [ENDED_FARM_EVENT], now=NOW)] == [70001], (
-            "the 30th ended candidate is still inside the cap"
-        )
-        fillers.append(dict(ENDED_FARM_EVENT, id=90030, startedAt=1792030000))
-        assert m._select_farm_events(s.tmp, fillers + [ENDED_FARM_EVENT], now=NOW) == [], (
-            "the 31st candidate is outside the cap: the scan stops at 30"
+        two_past = [
+            e["id"]
+            for e in m._select_farm_events(
+                s.tmp,
+                [
+                    ENDED_FARM_EVENT,
+                    dict(ENDED_FARM_EVENT, id=70002, startedAt=NOW - 10 * 86400, finishedAt=NOW - 9 * 86400),
+                ],
+                now=NOW,
+            )
+        ]
+        assert two_past == [70002, 70001], "every ended farm event started inside the window ships, newest first"
+
+        in_window = [e["id"] for e in m._select_farm_events(s.tmp, [ENDED_FARM_EVENT, OUT_OF_WINDOW_FARM_EVENT], now=NOW)]
+        assert in_window == [70001], "an ended farm event older than 90 days is not an update while the window has one"
+
+        fallback = [e["id"] for e in m._select_farm_events(s.tmp, [OUT_OF_WINDOW_FARM_EVENT], now=NOW)]
+        assert fallback == [70003], "with nothing farmable in the window, the latest past farm event still ships"
+
+        stale_fillers = [
+            dict(ENDED_FARM_EVENT, id=90000 + i, startedAt=NOW - 200 * 86400 + i, finishedAt=NOW - 199 * 86400 + i)
+            for i in range(1, 30)
+        ]
+        assert [
+            e["id"] for e in m._select_farm_events(s.tmp, stale_fillers + [OUT_OF_WINDOW_FARM_EVENT], now=NOW)
+        ] == [70003], "the 30th ended candidate is still inside the fallback cap"
+        stale_fillers.append(dict(ENDED_FARM_EVENT, id=90030, startedAt=NOW - 200 * 86400 + 30, finishedAt=NOW - 199 * 86400 + 30))
+        assert m._select_farm_events(s.tmp, stale_fillers + [OUT_OF_WINDOW_FARM_EVENT], now=NOW) == [], (
+            "the 31st candidate is outside the fallback cap: the scan stops at 30"
         )
 
     with Sandbox() as s:

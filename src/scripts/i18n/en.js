@@ -14,6 +14,22 @@ export const EN_MESSAGES = {
   "nav.tab.cefilter": "Bond Gain CE",
   "nav.tab.bond": "Bond Calculator",
   "nav.tab.event": "Event Shop",
+  "nav.changelog": "Game Updates",
+
+  // === Game Updates Changelog ===
+  "changelog.title": "Game Updates",
+  "changelog.last90Days": "Last 90 Days",
+  "changelog.empty": "No game updates in the last 90 days.",
+  "changelog.loadError": "Failed to load update history.",
+  "changelog.badge.new": "New",
+  "changelog.badge.rankup": "Rank Up",
+  "changelog.badge.event": "Event",
+  "changelog.badge.dress": "Dress",
+  "changelog.sub.skillUpgrade": "Skill {slot} Rank Up",
+  "changelog.sub.npUpgrade": "NP Rank Up",
+  "changelog.sub.newCostume": "New Spiritron Dress",
+  "changelog.sub.newCe": "New Bond Gain CE",
+  "changelog.sub.newEvent": "Event Shop Open",
 
   // === Filter Modal ===
   "filter.title": "Filter Settings",

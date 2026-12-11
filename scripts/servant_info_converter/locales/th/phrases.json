@@ -6,7 +6,7 @@
     "inline_clause_sep": " และ",
     "stage_fallback": "ขั้นที่ {k}",
     "profile_trait_stage_prefix": "ขั้น ",
-    "profile_trait_costume_qualifier": "อาภรณ์วิญญาณ",
+    "profile_trait_costume_qualifier": "ชุดวิญญาณ",
     "equip_line": "เฉพาะเมื่อสวมใส่ให้ {servant_name} ({class_name})",
     "time_singular": "{n} ครั้ง",
     "time_plural": "{n} ครั้ง",

@@ -75,6 +75,15 @@ export const ServantInfoGrid = {
     this.render();
   },
 
+  /* Changelog jump: a row carries only an svtId, so resolve it against the loaded index and reuse
+     the card's own open path (which also loads the modal stylesheet and binds the close button). */
+  async openById(svtId) {
+    const servant = ServantData.getServant(String(svtId));
+    if (!servant) return false;
+    await this._openDetailModal(servant, document.getElementById("tab-servantinfo"));
+    return true;
+  },
+
   _bindControls() {
     const searchInput = document.getElementById("servantInfoSearchInput");
     const sortSelect = document.getElementById("servantInfoSortSelect");

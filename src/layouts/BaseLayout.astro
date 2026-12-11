@@ -67,10 +67,22 @@ try {
   /* manifest not generated yet — no cache-buster */
 }
 const baseUrl = import.meta.env.BASE_URL.endsWith("/") ? import.meta.env.BASE_URL : `${import.meta.env.BASE_URL}/`;
+
+// Newest changelog timestamp for the unread badge. Read at build time so the page decides whether
+// to show the dot with no network fetch; stays "0" on a checkout before the first sync.
+let latestChangelogTs = "0";
+try {
+  const changelog = JSON.parse(fs.readFileSync("public/data/changelog.json", "utf8"));
+  if (Number.isInteger(changelog.latestTs) && changelog.latestTs > 0) {
+    latestChangelogTs = String(changelog.latestTs);
+  }
+} catch {
+  /* changelog not generated yet — no badge */
+}
 const { title = t("app.title"), description = t("app.description") } = Astro.props;
 ---
 <!doctype html>
-<html lang="en" data-build-id={buildId} data-data-version={dataVersion}>
+<html lang="en" data-build-id={buildId} data-data-version={dataVersion} data-changelog-ts={latestChangelogTs}>
   <head>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href={`${baseUrl}favicon.svg`} />

@@ -2391,7 +2391,7 @@ class ProfileTraitsTests(unittest.TestCase):
             self.assertEqual(fmt_profile_traits(svt), ["Divine", "Summer Mode Servant (Spiritron Dress)"])
             self.assertEqual(fmt_profile_traits(svt, costume_id="800130"), ["Divine", "Summer Mode Servant"])
         with use_locale("th"):
-            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "เซอร์แวนต์โหมดฤดูร้อน (อาภรณ์วิญญาณ)"])
+            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "เซอร์แวนต์โหมดฤดูร้อน (ชุดวิญญาณ)"])
             self.assertEqual(fmt_profile_traits(svt, costume_id="800130"), ["เทพเจ้า", "เซอร์แวนต์โหมดฤดูร้อน"])
 
     def test_stage_and_costume_qualifiers_combine(self):
@@ -2401,7 +2401,7 @@ class ProfileTraitsTests(unittest.TestCase):
         with use_locale("en"):
             self.assertEqual(fmt_profile_traits(svt), ["Divine", "Dragon (3rd, Spiritron Dress)"])
         with use_locale("th"):
-            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "มังกร (ขั้น 3, อาภรณ์วิญญาณ)"])
+            self.assertEqual(fmt_profile_traits(svt), ["เทพเจ้า", "มังกร (ขั้น 3, ชุดวิญญาณ)"])
 
     def test_each_form_gets_its_own_traits(self):
         from scripts.servant_info_converter.utils import fmt_profile_traits

@@ -123,6 +123,26 @@ test("split_data_chunks.js --out-dir writes there and keeps stdout empty", { ski
   assert.ok(fs.existsSync(path.join(outDir, "manifest.json")));
 });
 
+test("restoreChangelogBaselines seeds a missing changelog but never overwrites one", () => {
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "fgo-changelog-out-"));
+  const baseDir = fs.mkdtempSync(path.join(os.tmpdir(), "fgo-changelog-base-"));
+  fs.writeFileSync(path.join(baseDir, "changelog.json"), '{"entries":[]}');
+  fs.writeFileSync(path.join(baseDir, "changelog_state.json"), '{"servants":{}}');
+  fs.writeFileSync(path.join(outDir, "changelog.json"), '{"entries":[{"id":"fresh"}]}');
+
+  const probe =
+    "const fs = await import('node:fs');\n" +
+    `m.restoreChangelogBaselines(${JSON.stringify(outDir)}, ${JSON.stringify(baseDir)});\n` +
+    `process.stdout.write(fs.readFileSync(${JSON.stringify(path.join(outDir, "changelog.json"))}, "utf8"));\n` +
+    "process.stdout.write('\\n');\n" +
+    `process.stdout.write(fs.readFileSync(${JSON.stringify(path.join(outDir, "changelog-state.json"))}, "utf8"));`;
+  const r = runSnippet("split_data_chunks.js", probe);
+  assert.equal(r.status, 0, r.stderr);
+  const [log, state] = r.stdout.split("\n");
+  assert.equal(log, '{"entries":[{"id":"fresh"}]}'); // the freshly built log wins
+  assert.equal(state, '{"servants":{}}'); // the missing snapshot is seeded from the baseline
+});
+
 test("validateData returns a structured report", { skip: !DATA_READY }, () => {
   const r = runSnippet(
     "validate_data.js",
