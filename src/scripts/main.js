@@ -335,9 +335,31 @@ document.addEventListener("DOMContentLoaded", () => {
 
 if (typeof window !== "undefined" && !import.meta.env?.DEV && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    navigator.serviceWorker.register(assetUrl("sw.js"), { scope: assetUrl("") }).catch((err) => {
-      console.warn("Service worker registration failed:", err);
-    });
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    // updateViaCache: "none" keeps GitHub Pages' 10-minute max-age=600 off sw.js, so a new
+    // worker is fetched on every load instead of being pinned by the browser HTTP cache.
+    navigator.serviceWorker
+      .register(assetUrl("sw.js"), { scope: assetUrl(""), updateViaCache: "none" })
+      .catch((err) => {
+        console.warn("Service worker registration failed:", err);
+      });
+    navigator.serviceWorker.addEventListener(
+      "controllerchange",
+      () => {
+        // Only an upgrade reloads: a first-ever install has no controller, and the sessionStorage
+        // stamp stops a SW update and the build-id checker from double-reloading.
+        if (!hadController) return;
+        try {
+          const last = Number(window.sessionStorage.getItem("fgo_sw_reload_ts") || 0);
+          if (Date.now() - last < 10000) return;
+          window.sessionStorage.setItem("fgo_sw_reload_ts", String(Date.now()));
+        } catch (_e) {
+          /* ignore */
+        }
+        window.location.reload();
+      },
+      { once: true },
+    );
     navigator.serviceWorker.addEventListener("message", (event) => {
       if (event.data?.type === "FGO_STALE_CHUNK") {
         recoverFromStaleChunk();

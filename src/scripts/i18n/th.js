@@ -4,9 +4,6 @@ export const TH_MESSAGES = {
   "app.title": "",
   "app.description":
     "FGO Calculator — เครื่องมือคำนวณร้านค้าอีเวนต์, คำนวณแต้มบอนด์, CE เพิ่มบอนด์ และข้อมูลเซอร์แวนท์สำหรับ Fate/Grand Order",
-  "version.available": "มีเวอร์ชันใหม่พร้อมใช้งาน",
-  "version.reload": "โหลดใหม่",
-  "version.dismiss": "ปิด",
   "nav.title": "",
   "nav.toggleDarkMode": "สลับโหมดมืด",
   "nav.switchLang": "สลับภาษา",

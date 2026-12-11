@@ -1,11 +1,8 @@
 export const EN_MESSAGES = {
-  // === App & Version Banner ===
+  // === App ===
   "app.title": "FGO Calculator",
   "app.description":
     "FGO Calculator — Event Shop optimizer, Bond Point calculator, and Bond Gain CE for Fate/Grand Order farming.",
-  "version.available": "A new version is available.",
-  "version.reload": "Reload",
-  "version.dismiss": "Dismiss",
 
   // === Navbar ===
   "nav.title": "FGO Calculator",

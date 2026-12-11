@@ -4,7 +4,7 @@
  *
  * Build-output gate for the Astro 5 -> 7 migration and every upgrade after it.
  * Asserts that `dist/` still contains the chunk layout the lazy tabs and the CE
- * Filter worker depend on, that the critical CSS and the stale-version poller are
+ * Filter worker depend on, that the critical CSS and the build-refresh checker are
  * still emitted into <head> in the same order, that the sub-tab restore's display
  * rules still match across the shipped page and both hand-maintained stylesheet
  * copies, and that the page's visible text — including the whitespace between
@@ -61,9 +61,8 @@ const REQUIRED_CHUNKS = [
 ];
 
 // Must appear inside <head>, in this order. Critical CSS first, then the inline
-// scripts (the last one polls the build ETag and drives the "A new version is available"
-// banner).
-const REQUIRED_HEAD_MARKERS = ["<style>", "--bg:", "<script>", "fgo_build_etag"];
+// scripts (the last one checks for a newer build and force-refreshes the page).
+const REQUIRED_HEAD_MARKERS = ["<style>", "--bg:", "<script>", "fgo_reloaded_build"];
 
 // The sub-tab restore hides Craft Essence Select from the first paint using CSS keyed on
 // <html data-subtab>, so those rules must be present in the page that ships AND in
