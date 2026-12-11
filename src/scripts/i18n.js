@@ -33,6 +33,14 @@ export function getLanguage() {
   return _lang;
 }
 
+export function readSavedLanguage() {
+  try {
+    return localStorage.getItem(LANG_STORAGE_KEY) === "th" ? "th" : "en";
+  } catch (_e) {
+    return "en";
+  }
+}
+
 export function setLanguage(lang) {
   _lang = lang && _locales[lang] ? lang : "en";
   return _lang;
@@ -53,30 +61,46 @@ export function onLanguageChange(fn) {
   return () => _langListeners.delete(fn);
 }
 
+// Reveal the <head> bootstrap's zero-flash cloak. The hook owns the fail-safe timer,
+// so the head script stays the single place that can hide the page.
+function _clearI18nPending() {
+  if (typeof window !== "undefined" && typeof window.__fgoClearI18nPending === "function") {
+    window.__fgoClearI18nPending();
+  }
+}
+
 export async function switchLanguage(lang) {
   const next = lang === "th" ? "th" : "en";
-  await loadLocale(next);
-  setLanguage(next);
   try {
-    localStorage.setItem(LANG_STORAGE_KEY, next);
-  } catch (_e) {
-    /* ignore */
-  }
-  if (typeof document !== "undefined" && document.documentElement) {
-    document.documentElement.lang = next;
-    if (document.documentElement.dataset) {
-      document.documentElement.dataset.lang = next;
-    }
-  }
-  applyI18n();
-  for (const fn of _langListeners) {
+    await loadLocale(next);
+    setLanguage(next);
     try {
-      fn(next);
-    } catch (e) {
-      console.warn("Language change listener failed:", e);
+      localStorage.setItem(LANG_STORAGE_KEY, next);
+    } catch (_e) {
+      /* ignore */
     }
+    if (typeof document !== "undefined" && document.documentElement) {
+      document.documentElement.lang = next;
+      if (document.documentElement.dataset) {
+        document.documentElement.dataset.lang = next;
+      }
+    }
+    applyI18n();
+    for (const fn of _langListeners) {
+      try {
+        fn(next);
+      } catch (e) {
+        console.warn("Language change listener failed:", e);
+      }
+    }
+    return next;
+  } finally {
+    // Always reveal, and never let the bootstrap's lang outlive a locale that failed to load.
+    if (typeof document !== "undefined" && document.documentElement && getLanguage() !== next) {
+      document.documentElement.lang = getLanguage();
+    }
+    _clearI18nPending();
   }
-  return next;
 }
 
 export function registerLocale(lang, bundle) {

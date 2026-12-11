@@ -37,14 +37,24 @@ export const TabNavigator = {
 
     const langToggle = navbar.querySelector(".lang-toggle");
     if (langToggle) {
-      const syncLangBtn = (lang) => {
-        langToggle.textContent = (lang || getLanguage()).toUpperCase();
+      const langBtns = Array.from(langToggle.querySelectorAll("[data-lang-btn]"));
+      // <html lang> is the source of truth: the <head> bootstrap sets it before first paint and
+      // switchLanguage() restores it when a locale fails, so aria-pressed always matches the
+      // CSS-driven highlight (and stays right even if the th chunk never loads).
+      const syncLangBtns = () => {
+        const active = document.documentElement.lang === "th" ? "th" : "en";
+        langBtns.forEach((btn) => btn.setAttribute("aria-pressed", String(btn.dataset.langBtn === active)));
       };
-      syncLangBtn(getLanguage());
-      onLanguageChange(syncLangBtn);
-      langToggle.addEventListener("click", () => {
-        const nextLang = getLanguage() === "th" ? "en" : "th";
-        void switchLanguage(nextLang);
+      syncLangBtns();
+      onLanguageChange(syncLangBtns);
+      langBtns.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const next = btn.dataset.langBtn;
+          if (next === getLanguage()) return;
+          void switchLanguage(next)
+            .catch((e) => console.warn("Failed to switch language:", e))
+            .finally(syncLangBtns);
+        });
       });
     }
 

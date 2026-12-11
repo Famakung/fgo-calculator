@@ -10,6 +10,7 @@ import {
   hasOptionLabel,
   loadLocale,
   onLanguageChange,
+  readSavedLanguage,
   registerLocale,
   resolveAscensionName,
   resolveCeName,
@@ -65,6 +66,90 @@ test("loadLocale('th') and switchLanguage() notify listeners and restore EN", as
     off();
     setLanguage("en");
   }
+});
+
+test("readSavedLanguage() returns the saved fgo_lang and defaults to 'en' when storage is unavailable", () => {
+  const prev = globalThis.localStorage;
+  try {
+    delete globalThis.localStorage;
+    assert.equal(readSavedLanguage(), "en");
+    globalThis.localStorage = { getItem: () => "th" };
+    assert.equal(readSavedLanguage(), "th");
+    globalThis.localStorage = { getItem: () => "en" };
+    assert.equal(readSavedLanguage(), "en");
+  } finally {
+    if (prev === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prev;
+  }
+});
+
+test("switchLanguage() reveals the <head> i18n cloak on both success and failure", async () => {
+  const prevWindow = globalThis.window;
+  const prevDocument = globalThis.document;
+  const clears = [];
+  try {
+    globalThis.window = { __fgoClearI18nPending: () => clears.push("cleared") };
+
+    await switchLanguage("th");
+    assert.equal(clears.length, 1, "success path must reveal the page");
+
+    // applyI18n() walks `document`; a throwing querySelectorAll stands in for any failure
+    // after the locale resolves, which must still reveal the page instead of leaving it cloaked.
+    globalThis.document = {
+      documentElement: { lang: "", dataset: {} },
+      querySelectorAll() {
+        throw new Error("applyI18n failed");
+      },
+    };
+    await assert.rejects(() => switchLanguage("th"), /applyI18n failed/);
+    assert.equal(clears.length, 2, "failure path must still reveal the page");
+  } finally {
+    setLanguage("en");
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+    if (prevDocument === undefined) delete globalThis.document;
+    else globalThis.document = prevDocument;
+  }
+});
+
+test("BaseLayout cloaks translated nodes for a saved non-EN locale and i18n.js reveals them", () => {
+  const layout = fs.readFileSync(path.join(process.cwd(), "src", "layouts", "BaseLayout.astro"), "utf8");
+  const coreCss = fs.readFileSync(path.join(process.cwd(), "src", "styles", "00-core.css"), "utf8");
+  const i18nSrc = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "i18n.js"), "utf8");
+  const mainSrc = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "main.js"), "utf8");
+
+  // <head> bootstrap: cloak only for a saved "th", with a fail-safe reveal and an exposed hook.
+  assert.ok(layout.includes('lg=localStorage.getItem("fgo_lang")||"en"'), "must read the saved language");
+  assert.ok(layout.includes('if(lg==="th"){document.documentElement.lang="th";'), "must cloak only non-EN");
+  assert.ok(layout.includes('setAttribute("data-i18n-pending","")'), "must set the pending marker");
+  assert.ok(layout.includes("i18nT=setTimeout(clearI18n,1500)"), "must ship a fail-safe reveal timer");
+  assert.ok(layout.includes("window.__fgoClearI18nPending=clearI18n"), "must expose the reveal hook");
+
+  // Zero-CLS cloak: visibility keeps geometry, placeholder text goes transparent.
+  assert.match(coreCss, /html\[data-i18n-pending\]\s*\[data-i18n\]\s*\{\s*visibility:\s*hidden;/);
+  assert.match(
+    coreCss,
+    /html\[data-i18n-pending\]\s*\[data-i18n-placeholder\]::placeholder\s*\{\s*color:\s*transparent;/,
+  );
+
+  // i18n.js clears the cloak in a finally; main.js waits for the locale before the first tab render.
+  assert.match(i18nSrc, /\}\s*finally\s*\{[\s\S]*?_clearI18nPending\(\);/, "clear must live in a finally");
+  assert.ok(mainSrc.includes("initialLangReady.finally(startActiveTab)"), "active tab must wait for the locale");
+});
+
+test("Navbar ships a paired EN/TH toggle highlighted from <html lang>, not a hardcoded class", () => {
+  const navbar = fs.readFileSync(path.join(process.cwd(), "src", "components", "layout", "Navbar.astro"), "utf8");
+  const coreCss = fs.readFileSync(path.join(process.cwd(), "src", "styles", "00-core.css"), "utf8");
+
+  assert.ok(navbar.includes('role="group"'), "the pair must be a labelled group");
+  assert.ok(navbar.includes('data-lang-btn="en"'), "must render the EN segment");
+  assert.ok(navbar.includes('data-lang-btn="th"'), "must render the TH segment");
+  // No `.active` in the markup: the highlight has to come from CSS so frame 1 is correct.
+  assert.ok(!/\blang-toggle\b[^>]*\bactive\b/.test(navbar), "must not hardcode an active segment");
+
+  // Highlight is driven by <html lang>, which the <head> bootstrap sets before first paint.
+  assert.match(coreCss, /html:not\(\[lang="th"\]\)\s*\.lang-toggle-btn\[data-lang-btn="en"\]/);
+  assert.match(coreCss, /html\[lang="th"\]\s*\.lang-toggle-btn\[data-lang-btn="th"\]/);
 });
 
 test("ServantData.refreshLocale() updates servant names and _search on language switch", () => {
