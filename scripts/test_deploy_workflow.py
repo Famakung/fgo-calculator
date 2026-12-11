@@ -272,6 +272,7 @@ def main():
         "test_path_containment.py",
         "test_cli_utils.py",
         "test_sync_atlas_data_cli.py",
+        "test_atlas_http.py",
         "test_servant_info_converter.py",
         "test_converter_locale.py",
     ):
