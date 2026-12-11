@@ -150,16 +150,19 @@ jobs:
             fgo-static-images-v3-${{ runner.os }}-
             fgo-static-images-v2-${{ runner.os }}-
 
-      # Delta for the static image base: keyed on the game data version, holds only the
-      # files a sync added since the base was saved (staged by ci_cache_delta.py). The
-      # version comes from .ci-baselines/data_version.txt, written by the baseline save.
+      # Delta for the static image base: holds only the files a sync added since the base
+      # was saved (staged by ci_cache_delta.py). Keyed on the game data version AND the sync
+      # scripts: a sync-script edit that adds images without bumping the version must MISS the
+      # exact key, else the delta (just topped up by collect) is never re-saved and the new
+      # icons are lost while atlas_cache, which does hash the scripts, saves their JS. The
+      # restore-keys prefix still carries every prior delta file forward.
       - name: Restore Static Image Delta Cache
         id: static_img_delta_cache
         if: steps.do_work.outputs.DO_WORK == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .cache/delta/static_images/
-          key: fgo-static-images-delta-v3-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          key: fgo-static-images-delta-v3-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/fetch_bordered_ces.py') }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
           restore-keys: fgo-static-images-delta-v3-${{ runner.os }}-
 
       # Dedicated Saint Graph BASE cache: fixed key (an exact-key hit freezes the blob);
@@ -173,13 +176,15 @@ jobs:
           key: fgo-saint-graphs-base-v1-${{ runner.os }}
           restore-keys: fgo-saint-graphs-v1-${{ runner.os }}-
 
+      # Delta for the saint graph base: sync-script hash + data version, same reasoning as the
+      # static image delta above (a script edit that adds images must miss so the delta re-saves).
       - name: Restore Saint Graph Delta Cache
         id: saint_graph_delta_cache
         if: steps.do_work.outputs.DO_WORK == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .cache/delta/saint_graphs/
-          key: fgo-saint-graphs-delta-v1-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          key: fgo-saint-graphs-delta-v1-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py') }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
           restore-keys: fgo-saint-graphs-delta-v1-${{ runner.os }}-
 
       # Dedicated Buff Icon BASE cache: fixed key; bump `vN` when a code change adds icons
@@ -195,13 +200,15 @@ jobs:
             fgo-buff-icons-v2-${{ runner.os }}-
             fgo-buff-icons-v1-${{ runner.os }}-
 
+      # Delta for the buff icon base: sync + converter script hashes + data version, same
+      # reasoning as the static image delta (converter edits can add icons).
       - name: Restore Buff Icon Delta Cache
         id: buff_icon_delta_cache
         if: steps.do_work.outputs.DO_WORK == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: .cache/delta/buff_icons/
-          key: fgo-buff-icons-delta-v2-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          key: fgo-buff-icons-delta-v2-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/servant_info_converter/*.py') }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
           restore-keys: fgo-buff-icons-delta-v2-${{ runner.os }}-
 
       # Every step below is skipped when DO_WORK=false (idle poll / no-force dispatch)

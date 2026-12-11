@@ -16,6 +16,10 @@ Pins scenarios of the build job (DO_WORK/DEPLOY gates):
      (no schedule), with force_sync boolean-default-false intact
   10. deploy job needs both build and self-test and never uses always() (structural)
   11. force_deploy boolean-default-false input and cancel-in-progress: false (structural)
+  12. every *_delta_cache primary key hashes scripts/sync_atlas_data.py (plus its sibling
+      scripts) alongside data_version.txt, with a versionless restore-keys prefix, so a
+      sync-script edit that adds images without a version bump still rotates the delta key
+      instead of desyncing from atlas_cache (structural)
 """
 
 import os
@@ -229,18 +233,52 @@ def main():
     assert "fgo-buff-icons-v2-${{ runner.os }}-" in buff_restore_keys, "buff icon restore-keys must include the v2 legacy prefix"
     assert "fgo-buff-icons-v1-${{ runner.os }}-" in buff_restore_keys, "buff icon restore-keys must fall back to v1"
 
-    # Delta caches: data_version-keyed, hold only the files added since the base was saved.
-    for delta_name, delta_prefix, delta_path in (
-        ("Restore Static Image Delta Cache", "fgo-static-images-delta-v3-", ".cache/delta/static_images/"),
-        ("Restore Saint Graph Delta Cache", "fgo-saint-graphs-delta-v1-", ".cache/delta/saint_graphs/"),
-        ("Restore Buff Icon Delta Cache", "fgo-buff-icons-delta-v2-", ".cache/delta/buff_icons/"),
+    # Delta caches: hold only the files added since the base was saved. Keyed on the sync
+    # scripts AND the data version -- a script edit that adds images without a version bump
+    # must miss the exact key, or actions/cache drops the freshly collected delta while the
+    # script-keyed atlas_cache saves the matching JS, so the next code-only push (sync
+    # skipped) fails validate_data.js on the missing images. restore-keys stay a bare
+    # versionless prefix so every prior delta file keeps carrying forward.
+    for delta_name, delta_prefix, delta_path, delta_scripts in (
+        (
+            "Restore Static Image Delta Cache",
+            "fgo-static-images-delta-v3-",
+            ".cache/delta/static_images/",
+            ("scripts/sync_atlas_data.py", "scripts/fetch_bordered_ces.py"),
+        ),
+        (
+            "Restore Saint Graph Delta Cache",
+            "fgo-saint-graphs-delta-v1-",
+            ".cache/delta/saint_graphs/",
+            ("scripts/sync_atlas_data.py",),
+        ),
+        (
+            "Restore Buff Icon Delta Cache",
+            "fgo-buff-icons-delta-v2-",
+            ".cache/delta/buff_icons/",
+            ("scripts/sync_atlas_data.py", "scripts/servant_info_converter/*.py"),
+        ),
     ):
         delta_step = next(s for s in steps if s.get("name") == delta_name)
         assert delta_step.get("if") == "steps.do_work.outputs.DO_WORK == 'true'", f"{delta_name} must skip on idle runs"
         assert delta_step["with"]["path"] == delta_path, f"{delta_name} path drifted: {delta_step['with']['path']!r}"
-        assert delta_step["with"]["key"].startswith(delta_prefix), f"{delta_name} key must use the {delta_prefix} prefix"
-        assert "data_version.txt" in delta_step["with"]["key"], f"{delta_name} key must hash .ci-baselines/data_version.txt"
-        assert (delta_step["with"].get("restore-keys") or "").startswith(delta_prefix), f"{delta_name} restore-keys must use the {delta_prefix} prefix"
+        delta_key = delta_step["with"]["key"]
+        assert delta_key.startswith(delta_prefix), f"{delta_name} key must use the {delta_prefix} prefix"
+        assert "data_version.txt" in delta_key, f"{delta_name} key must hash .ci-baselines/data_version.txt"
+        assert "scripts/sync_atlas_data.py" in delta_key, f"{delta_name} key must hash scripts/sync_atlas_data.py"
+        for script in delta_scripts:
+            assert script in delta_key, f"{delta_name} key must hash {script}"
+        # Script hashes precede the version hash, so a script edit rotates the primary key
+        # even when data_version.txt is byte-identical.
+        assert delta_key.index("scripts/") < delta_key.index("data_version.txt"), (
+            f"{delta_name} key must hash the sync scripts before the data version"
+        )
+        assert "data_version.txt" not in (delta_step["with"].get("restore-keys") or ""), (
+            f"{delta_name} restore-keys must stay a versionless prefix (always carries forward)"
+        )
+        assert (delta_step["with"].get("restore-keys") or "") == f"{delta_prefix}${{{{ runner.os }}}}-", (
+            f"{delta_name} restore-keys drifted: {delta_step['with'].get('restore-keys')!r}"
+        )
 
     for guard in (
         "steps.data_version.outputs.CHECK",

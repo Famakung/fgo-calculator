@@ -11,7 +11,7 @@ sources:
   - raw/notes/archive/2026-10-21-atlas-baseline-cache-fix.md
   - raw/notes/plans/2026-11-11-atlas-cron-slots.md
 created: 2026-11-24
-updated: 2026-12-11
+updated: 2026-12-12
 tags: [zero-commit, atlas-academy, github-actions, etag-caching, ci-pipeline, webp]
 aliases: [Atlas Sync Pipeline, CI Version Gate, Zero-Commit Architecture]
 confidence: high
@@ -59,10 +59,11 @@ In October 2026 (CI runs #58–#61), storing `data_version.txt` inside the `.cac
   - `fgo-static-images-base-v3-*` (`public/servants/`, `public/craft_essences/`, `public/skill_icons/`, `public/event_shop/`)
   - `fgo-saint-graphs-base-v1-*` (`public/saint_graphs/`, fixed key on `runner.os` alone so Python edits never re-download portraits)
   - `fgo-buff-icons-base-v2-*` (`public/buff_icons/`)
-- **Base + delta image caches**: each of the three image caches above is a fixed-key BASE blob (the bulk, saved once) plus a `data_version.txt`-hashed DELTA blob (`fgo-static-images-delta-v3-*`, `fgo-saint-graphs-delta-v1-*`, `fgo-buff-icons-delta-v2-*`, stored under `.cache/delta/`) holding only the files a sync added since its base was saved. `scripts/ci_cache_delta.py prepare` records the restored base file set and then hardlinks the restored delta over the working tree; `collect` stages the files added since the base (or, under `--force`, files newer than the manifest) back into the delta dir so the delta cache steps save just those, and the base blob is not re-saved on an exact-key hit at the Post step.
+- **Base + delta image caches**: each of the three image caches above is a fixed-key BASE blob (the bulk, saved once) plus a DELTA blob (`fgo-static-images-delta-v3-*`, `fgo-saint-graphs-delta-v1-*`, `fgo-buff-icons-delta-v2-*`, stored under `.cache/delta/`) keyed on the **sync scripts plus `data_version.txt`** and holding only the files a sync added since its base was saved. `scripts/ci_cache_delta.py prepare` records the restored base file set and then hardlinks the restored delta over the working tree; `collect` stages the files added since the base (or, under `--force`, files newer than the manifest) back into the delta dir so the delta cache steps save just those, and the base blob is not re-saved on an exact-key hit at the Post step.
+- **Delta key must hash the sync scripts too (`2026-12-12`)**: keying a delta on `data_version.txt` alone desynced it from the script-keyed `atlas_cache`. A `sync_atlas_data.py` edit that added images on an unchanged game version (90-day event icons) missed `atlas_cache` — which re-saved the new `event_shop.js` — but still hit the delta's exact key, so `actions/cache` never re-saved the freshly collected icons; the next code-only push skipped the sync and failed `validate_data.js`. Hashing the same sync/converter scripts (`scripts/sync_atlas_data.py`; `+ scripts/fetch_bordered_ces.py` for static images, `+ scripts/servant_info_converter/*.py` for buff icons) into the primary key rotates it on a script edit, so the delta misses, falls back through its unchanged versionless `restore-keys:` prefix (every prior delta file still carries forward) and re-saves under the new key.
 - **Version-suffix bump for code-added images**: an exact-key cache hit is never re-saved, so when a *code* change adds image files that the data version alone does not signal (the bond CE feature added 475 `public/craft_essences/*.webp` faces and 2 `public/buff_icons/*.webp` stems without an Atlas version bump), the `-vN-` suffix must be incremented. That makes the primary key miss once so the sync runs and re-saves the topped-up blob; the previous version stays in `restore-keys` so only the new files download. Without the bump the stale blob still reports `cache-hit: true`, the next run's `CHECK == 'UNCHANGED'` skip fires, and the new images 404 on the deployed site.
 
-When `CHECK=UNCHANGED` and the sync-skip guard's seven cache hits all report a hit — the atlas data cache plus the static-images, saint-graphs, and buff-icons base **and** delta caches (`deploy.yml:228-235`) — `sync_atlas_data.py` is skipped entirely.
+When `CHECK=UNCHANGED` and the sync-skip guard's seven cache hits all report a hit — the atlas data cache plus the static-images, saint-graphs, and buff-icons base **and** delta caches (`deploy.yml:246-253`) — `sync_atlas_data.py` is skipped entirely.
 
 ## Cron History & Schedule Removal
 
