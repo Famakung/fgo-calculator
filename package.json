@@ -30,5 +30,8 @@
     "eslint": "^10.2.0",
     "prettier": "^3.8.3",
     "puppeteer": "^26.0.0"
+  },
+  "overrides": {
+    "css-what": ">=8.1.0"
   }
 }
