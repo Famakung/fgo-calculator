@@ -58,6 +58,10 @@ const REQUIRED_CHUNKS = [
   "event-shop-worker",
   "combo-worker",
   "index.astro_astro_type_script_index_0_lang",
+  // The auto-split Thai bundle (i18n/th.js + the generated i18n/th-servants.js name overrides): it
+  // is not in the codeSplitting groups, so it must be listed here or the floor/ceiling drift check
+  // below never sees it — how a stale baseline hid 37 KB of Thai names for a week (2026-12-11).
+  "th",
 ];
 
 // Must appear inside <head>, in this order. Critical CSS first, then the inline

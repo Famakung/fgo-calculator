@@ -858,6 +858,24 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
         errors.push("public/data/event-shop-index.json servers must be an object");
     }
 
+    // The changelog is written by the sync's changelog stage, so it is optional on a checkout that
+    // has not synced yet; validate its shape only when present.
+    if (fs.existsSync(path.join(splitDataDir, "changelog.json"))) {
+      const changelog = readChunkJson("changelog.json");
+      if (!isPlainObject(changelog)) {
+        errors.push("public/data/changelog.json must be a JSON object");
+      } else {
+        if (!Number.isInteger(changelog.latestTs)) {
+          errors.push(
+            `public/data/changelog.json latestTs must be an integer (got ${JSON.stringify(changelog.latestTs)})`,
+          );
+        }
+        if (!Array.isArray(changelog.entries)) {
+          errors.push("public/data/changelog.json entries must be an array");
+        }
+      }
+    }
+
     const eventsDir = path.join(splitDataDir, "events");
     if (fs.existsSync(eventsDir)) {
       for (const fname of fs.readdirSync(eventsDir)) {

@@ -114,9 +114,9 @@ jobs:
             public/servant_info/
             public/servant_info_th/
             src/scripts/data/
-          key: fgo-atlas-cache-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/fetch_bordered_ces.py', 'scripts/servant_info_converter/*.py', 'scripts/servant_info_converter/locales/**/*.json') }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          key: fgo-atlas-cache-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/changelog_builder.py', 'scripts/fetch_bordered_ces.py', 'scripts/servant_info_converter/*.py', 'scripts/servant_info_converter/locales/**/*.json') }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
           restore-keys: |
-            fgo-atlas-cache-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/fetch_bordered_ces.py', 'scripts/servant_info_converter/*.py', 'scripts/servant_info_converter/locales/**/*.json') }}-
+            fgo-atlas-cache-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/changelog_builder.py', 'scripts/fetch_bordered_ces.py', 'scripts/servant_info_converter/*.py', 'scripts/servant_info_converter/locales/**/*.json') }}-
 
       # Dedicated raw Atlas API cache: keyed only on game data version so Python edits reuse ETag-validated JSONs
       # while game updates (rank ups, new costumes, new traits) still revalidate via If-None-Match (304/200).
@@ -422,6 +422,7 @@ jobs:
           python3 scripts/test_atlas_http.py
           python3 scripts/test_servant_info_converter.py
           python3 scripts/test_converter_locale.py
+          python3 scripts/test_changelog_builder.py
           node --test scripts/test_node_cli.js
       - name: Run JS lint and format check
         env:

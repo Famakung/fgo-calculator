@@ -5,6 +5,8 @@ import { TabNavigator } from "./tab-navigator.js";
 import { assetUrl } from "./asset-url.js";
 import { prefetchTabStylesheet } from "./tab-styles.js";
 
+const CHANGELOG_SEEN_KEY = "fgo_changelog_seen";
+
 function getSavedActiveTab() {
   try {
     const saved = localStorage.getItem(ACTIVE_TAB_KEY);
@@ -234,12 +236,17 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
+  /* One init shared by the tab switch, the active-tab boot and the changelog jump: event-lazy's own
+     `_initialized` guard would let a second caller return before its awaits fill the selector. */
+  let _eventInitPromise = null;
+  const initEventOnce = () => (_eventInitPromise ||= initEvent());
+
   const isConstrainedConnection = () => {
     const conn = typeof navigator !== "undefined" ? navigator.connection : null;
     return Boolean(conn?.saveData || conn?.effectiveType === "slow-2g" || conn?.effectiveType === "2g");
   };
 
-  TabNavigator.init(initCEFilter, initBond, initEvent, initServantInfo, {
+  TabNavigator.init(initCEFilter, initBond, initEventOnce, initServantInfo, {
     servantinfo: (intent) => {
       if (intent === "hover" && isConstrainedConnection()) return false;
       if (intent === "hover") prefetchTabStylesheet("servantinfo", { allowPreload: true });
@@ -269,13 +276,66 @@ document.addEventListener("DOMContentLoaded", () => {
     },
   });
 
+  /* Flag icon: zero network at boot. The newest changelog ts is baked into <html
+     data-changelog-ts> at build time and compared with the last open, kept in localStorage. */
+  const latestChangelogTs = Number(document.documentElement.dataset.changelogTs || 0);
+  const changelogDot = document.getElementById("changelogDot");
+  if (changelogDot) {
+    let seenChangelogTs = 0;
+    try {
+      seenChangelogTs = Number(localStorage.getItem(CHANGELOG_SEEN_KEY) || 0);
+    } catch (_e) {
+      /* ignore */
+    }
+    if (latestChangelogTs > seenChangelogTs) changelogDot.hidden = false;
+  }
+
+  const switchToTab = (tab) => {
+    const btn = document.getElementById(`tab-${tab}`);
+    if (btn && !btn.classList.contains("active")) btn.click();
+  };
+
+  /* Changelog row click. Servant rows open the Servant Info detail modal; an event row selects the
+     synced event in the Event Shop picker (its `change` handler re-hydrates the whole tab). */
+  const navigateFromChangelog = async (entry) => {
+    if (entry.type === "new_ce") {
+      switchToTab("cefilter");
+      return;
+    }
+    if (entry.type === "new_event") {
+      switchToTab("event");
+      await initEventOnce();
+      /* The row is scoped to its own region, so hand the server + event to the Event Shop, which
+         switches the server picker first and then selects the event in the repopulated list. */
+      const mod = await loadEvent();
+      await mod.selectEventByServer(entry.server, entry.eventId);
+      return;
+    }
+    switchToTab("servantinfo");
+    await initServantInfo();
+    const mod = await loadServantInfo();
+    await mod.openServantDetailById(entry.svtId);
+  };
+
+  document.getElementById("changelogToggle")?.addEventListener("click", () => {
+    if (changelogDot) changelogDot.hidden = true;
+    try {
+      localStorage.setItem(CHANGELOG_SEEN_KEY, String(latestChangelogTs));
+    } catch (_e) {
+      /* ignore */
+    }
+    import("./changelog-modal.js")
+      .then((mod) => mod.openChangelogModal({ onNavigate: navigateFromChangelog }))
+      .catch((e) => console.warn("Failed to open changelog:", e));
+  });
+
   // Eagerly init ONLY the active tab — after the saved locale is in place, so its
   // first render (servant names, filter labels) is not English.
   const startActiveTab = () => {
     if (activeTab === "servantinfo") {
       initServantInfo();
     } else if (activeTab === "event") {
-      initEvent();
+      initEventOnce();
     } else if (activeTab === "bond") {
       initBond();
     } else {

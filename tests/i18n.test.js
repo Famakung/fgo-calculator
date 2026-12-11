@@ -305,7 +305,7 @@ test("th locale translates Mash (800100) overrides and annotates Thai Rank Up di
     assert.equal(resolveCostumeLabel("800150", "Ortinax (Refurbished)"), "Ortinax (รุ่นปรับปรุง)");
     assert.equal(resolveCostumeLabel("800190", "Paladin"), "Paladin");
     assert.equal(resolveOptionLabel("All Ascensions"), "ยกระดับร่างวิญญาณทุกขั้น");
-    assert.equal(resolveOptionLabel("Spiritron Dress: Paladin"), "อาภรณ์วิญญาณ: Paladin");
+    assert.equal(resolveOptionLabel("Spiritron Dress: Paladin"), "ชุดวิญญาณ: Paladin");
     assert.equal(resolveOptionLabel("When loaded with the Holy Sword"), "ขณะบรรจุดาบศักดิ์สิทธิ์");
     assert.equal(t("servantInfo.modal.bondCeTitle", { names: "A" }), "บอนด์คราฟต์เอสเซนส์ (A)");
     assert.equal(t("servantInfo.modal.appendSkills"), "แอพเพนด์สกิล");
@@ -533,8 +533,8 @@ test("getFormDisplayLabel dynamically localizes Form N, Spiritron Dress, transfo
     assert.equal(getFormDisplayLabel({ label: "Form 1" }, opts), "ร่าง 1");
     assert.equal(getFormDisplayLabel({ label: "Form 3" }, opts), "ร่าง 3");
     assert.equal(getFormDisplayLabel({ label: "Form 1" }), "[ ร่าง 1 ]");
-    assert.equal(getFormDisplayLabel({ label: "Spiritron Dress: Ortinax" }, opts), "อาภรณ์วิญญาณ: Ortinax");
-    assert.equal(getFormDisplayLabel({ label: "Spiritron Dress: Astral" }, opts), "อาภรณ์วิญญาณ: Astral");
+    assert.equal(getFormDisplayLabel({ label: "Spiritron Dress: Ortinax" }, opts), "ชุดวิญญาณ: Ortinax");
+    assert.equal(getFormDisplayLabel({ label: "Spiritron Dress: Astral" }, opts), "ชุดวิญญาณ: Astral");
 
     // Transform-only form nicknames: the leading "If " is stripped before lookup.
     assert.equal(getFormDisplayLabel({ label: "If Jekyll" }, opts), "เจคิลล์");

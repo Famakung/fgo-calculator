@@ -35,18 +35,41 @@ function bindServerSelect() {
   if (!select) return;
   select.value = EventPlanner.server();
   select.addEventListener("change", async () => {
-    App.flushPlanBoxes();
-    if (!(await EventPlanner.setServerAsync(select.value))) {
+    if (!(await switchServer(select.value))) {
       select.value = EventPlanner.server();
-      return;
     }
-    const eventSelect = document.getElementById("eventSelect");
-    if (eventSelect) {
-      populateEventOptions(eventSelect, EventPlanner.events(), EventPlanner.state.selectedEventId);
-    }
-    syncQuestTypeSelect();
-    App.rehydrate();
   });
+}
+
+/* Switch the active server and repopulate the event picker. Returns false when the switch failed,
+   so the caller can restore the picker to the active server. */
+async function switchServer(server) {
+  App.flushPlanBoxes();
+  if (!(await EventPlanner.setServerAsync(server))) return false;
+  const eventSelect = document.getElementById("eventSelect");
+  if (eventSelect) {
+    populateEventOptions(eventSelect, EventPlanner.events(), EventPlanner.state.selectedEventId);
+  }
+  syncQuestTypeSelect();
+  App.rehydrate();
+  return true;
+}
+
+/* Changelog navigation: a new-event row can belong to another region, so switch the server picker
+   first (repopulating the event list) and only then select the row's event. */
+export async function selectEventByServer(server, eventId) {
+  const target = String(server || "JP").toUpperCase();
+  const serverSelect = document.getElementById("eventServerSelect");
+  if (serverSelect && target !== EventPlanner.server()) {
+    serverSelect.value = target;
+    if (!(await switchServer(target))) serverSelect.value = EventPlanner.server();
+  }
+  const eventSelect = document.getElementById("eventSelect");
+  if (!eventSelect) return;
+  const value = String(eventId);
+  if (!eventSelect.querySelector(`option[value="${value}"]`)) return;
+  eventSelect.value = value;
+  eventSelect.dispatchEvent(new Event("change"));
 }
 
 /* Event Select card (Amendment G): the options are the snapshot list, and the change handler runs a

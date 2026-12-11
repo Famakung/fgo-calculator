@@ -121,7 +121,8 @@ select {
   color: var(--text);
   white-space: nowrap;
 }
-.theme-toggle {
+.theme-toggle,
+.changelog-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -139,12 +140,36 @@ select {
     border-color 0.2s ease,
     color 0.2s ease;
 }
-.theme-toggle:focus {
+/* Anchors the unread dot to the button corner. */
+.changelog-toggle {
+  position: relative;
+}
+.theme-toggle:focus,
+.changelog-toggle:focus {
   outline: none;
 }
-.theme-toggle:focus-visible {
+.theme-toggle:focus-visible,
+.changelog-toggle:focus-visible {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-light);
+}
+.changelog-toggle-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+.changelog-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  border: 2px solid var(--card);
+}
+.changelog-dot[hidden] {
+  display: none;
 }
 .theme-toggle-icon {
   display: block;
@@ -1075,6 +1100,9 @@ img:not([src]) {
   .theme-toggle:hover {
     background: var(--border);
   }
+  .changelog-toggle:hover {
+    background: var(--border);
+  }
   .lang-toggle-btn:hover {
     color: var(--text);
   }
@@ -1145,6 +1173,9 @@ img:not([src]) {
   background: var(--bg);
 }
 .theme-toggle:active {
+  background: var(--bg);
+}
+.changelog-toggle:active {
   background: var(--bg);
 }
 .navbar-hamburger:active {

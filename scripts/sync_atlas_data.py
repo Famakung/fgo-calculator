@@ -2410,8 +2410,9 @@ def sync_craft_essences(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas
 # shop currencies. Amendment L replaces the per-currency best-only farm map with the full quest
 # list (every repeatable quest that pays a shop currency on REPEAT runs, first-time-only challenge
 # rewards excluded), the per-currency best quest id, and the shop's upgrade trades (bronze -> silver
-# -> gold exchanges read straight from the shop rows); the Event Select also carries the LATEST 1
-# past farm event (capped newest-first scan) so players can plan high-level quests after a rerun.
+# -> gold exchanges read straight from the shop rows); the Event Select also carries EVERY ended farm
+# event whose start falls inside EVENT_SHOP_LOOKBACK_SECONDS (so each 90-day changelog row resolves),
+# falling back to the single latest past farm event when that window holds none.
 
 EVENT_SHOP_STUB = {"events": []}
 EVENT_SERVERS = ("JP", "NA", "CN", "TW", "KR")
@@ -2421,6 +2422,10 @@ REPEATABLE_AFTER_CLEAR = ("repeatLast", "repeat")
 
 # Amendment L1 past-event scan: how many ended events the newest-first scan reads before giving up.
 FARM_FALLBACK_SCAN_CAP = 30
+
+# The changelog spans 90 days, so the Event Select carries every farm event whose own START is inside
+# that same window — plus the single latest past farm event as the never-empty fallback.
+EVENT_SHOP_LOOKBACK_SECONDS = 90 * 86400
 
 # The lore export is the only source naming a servant's costume details and it is 195 MB, so it is
 # read at most once per run, and only when a servant ships more than one costume.
@@ -2490,40 +2495,65 @@ def _select_farm_events(
     force: bool = False,
     jp_by_id: Optional[Dict[int, dict]] = None,
 ) -> List[dict]:
-    """Amendment L1 selection: every ACTIVE farm event plus the LATEST 1 past farm event.
-
-    A farm-event fetch that raises skips only that event on the active pass — its open siblings
-    still ship. The past scan raises when nothing active passed: there the caller could not prove
-    nothing farmable exists, and writing the stub would replace a good previous file on one hiccup.
-    With at least one active farm event shipping, a past-scan hiccup only loses the history entry."""
+    """Amendment L1 + the 90-day window: every ACTIVE farm event plus every ENDED farm event whose own
+    START falls inside ``EVENT_SHOP_LOOKBACK_SECONDS``, so each Changelog row in the same window opens
+    its matching shop. A farm-event fetch that raises skips only that event on the pass. When the window
+    holds no farmable event at all, the single latest past farm event is kept (the capped fallback) so a
+    region's dropdown is never empty; that fallback raises when nothing active shipped, because one
+    hiccup must not stub a good previous file."""
     moment = int(time.time()) if now is None else now
+    cutoff = moment - EVENT_SHOP_LOOKBACK_SECONDS
     active_events = select_events(basic_events, now=moment)
 
-    def _test(event: dict) -> bool:
+    def _test(event: dict) -> Tuple[bool, Optional[Exception]]:
         try:
             jp_event = (jp_by_id or {}).get(event.get("id"))
-            return _farm_event_passes(cache_dir, event, force=force, jp_event=jp_event, now=moment)
+            return _farm_event_passes(cache_dir, event, force=force, jp_event=jp_event, now=moment), None
         except Exception as e:
             print(f"  [WARN] Event {event.get('id')} farm test fetch failed, skipped: {e}", file=sys.stderr)
-            return False
+            return False, e
 
-    if len(active_events) > 1:
-        with ThreadPoolExecutor(max_workers=min(DEFAULT_WORKERS, len(active_events))) as executor:
-            outcomes = list(executor.map(_test, active_events))
-    else:
-        outcomes = [_test(event) for event in active_events]
-    passing = [event for event, passed in zip(active_events, outcomes) if passed]
+    def _scan(candidates: List[dict]) -> Tuple[List[dict], List[Exception]]:
+        if len(candidates) > 1:
+            with ThreadPoolExecutor(max_workers=min(DEFAULT_WORKERS, len(candidates))) as executor:
+                outcomes = list(executor.map(_test, candidates))
+        else:
+            outcomes = [_test(event) for event in candidates]
+        passing = [event for event, (ok, _err) in zip(candidates, outcomes) if ok]
+        errors = [err for _event, (_ok, err) in zip(candidates, outcomes) if err is not None]
+        return passing, errors
+
+    passing, _unused = _scan(active_events)
     live_ids = {event.get("id") for event in passing}
-    past = None
-    try:
-        past = _latest_past_farm_event(cache_dir, basic_events, moment, live_ids, force=force, jp_by_id=jp_by_id)
-    except Exception as e:
-        if not passing:
-            raise
-        print(f"  [WARN] Past farm event scan failed, history entry skipped: {e}", file=sys.stderr)
-    if past:
-        passing.append(past)
-    return sorted(passing, key=lambda e: -(e.get("startedAt") or 0))
+
+    listed = basic_events if isinstance(basic_events, list) else []
+    ended_in_window = sorted(
+        (
+            event
+            for event in listed
+            if isinstance(event, dict)
+            and event.get("type") == "eventQuest"
+            and event.get("id") not in live_ids
+            and (event.get("finishedAt") or 0)
+            and (event.get("finishedAt") or 0) <= moment
+            and cutoff <= (event.get("startedAt") or 0) <= moment
+        ),
+        key=lambda event: -(event.get("startedAt") or 0),
+    )
+    window_passing, window_errors = _scan(ended_in_window)
+    if not passing and not window_passing and window_errors:
+        raise window_errors[0]
+
+    selected = passing + window_passing
+    if not selected:
+        try:
+            past = _latest_past_farm_event(cache_dir, basic_events, moment, live_ids, force=force, jp_by_id=jp_by_id)
+        except Exception as e:
+            print(f"  [WARN] Past farm event scan failed, history entry skipped: {e}", file=sys.stderr)
+            past = None
+        if past:
+            selected.append(past)
+    return sorted(selected, key=lambda event: -(event.get("startedAt") or 0))
 
 
 def _latest_past_farm_event(
@@ -3926,6 +3956,23 @@ def run_sync(args) -> None:
                 raise event_shop_errors[0]
         else:
             sync_event_shop(cache_dir=args.cache_dir, event_id=args.event_id, force=args.force, dry_run=args.dry_run)
+
+    # 4. Game Updates changelog (snapshot diff, or the 90-day backfill on a first run). Never fatal:
+    # a changelog failure must not abort the data publish, and it reads the cache the cleanup below deletes.
+    if not args.dry_run and not args.ids and not args.skip_servants:
+        try:
+            try:
+                from changelog_builder import update_changelog
+            except ImportError:
+                from scripts.changelog_builder import update_changelog
+            changelog = update_changelog(cache_dir=args.cache_dir)
+            if changelog is not None:
+                print(
+                    f"Changelog: {len(changelog['entries'])} entries (latest ts {changelog['latestTs']}).",
+                    file=sys.stderr,
+                )
+        except Exception as e:
+            print(f"  [WARN] Changelog update skipped: {e}", file=sys.stderr)
 
     if args.clean_cache:
         cleanup_cache_dir(args.cache_dir)

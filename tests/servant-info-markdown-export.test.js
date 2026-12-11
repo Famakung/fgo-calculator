@@ -492,8 +492,8 @@ test("B1-3a TH: 800100 form labels are localized", async () => {
   try {
     const markdown = buildServantMarkdown(svt);
     assert.ok(markdown.includes("ร่าง: ยกระดับร่างวิญญาณทุกขั้น"));
-    assert.ok(markdown.includes("ร่าง: อาภรณ์วิญญาณ: Ortinax"));
-    assert.ok(markdown.includes("ร่าง: อาภรณ์วิญญาณ: Paladin"));
+    assert.ok(markdown.includes("ร่าง: ชุดวิญญาณ: Ortinax"));
+    assert.ok(markdown.includes("ร่าง: ชุดวิญญาณ: Paladin"));
     assert.ok(!markdown.includes("All Ascensions"));
     assert.ok(!markdown.includes("Spiritron Dress:"));
   } finally {

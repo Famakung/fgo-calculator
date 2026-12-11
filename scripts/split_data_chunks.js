@@ -122,6 +122,25 @@ function removeStrayTempFiles(dir) {
   }
 }
 
+const DEFAULT_BASELINES_DIR = path.join(ROOT_DIR, ".ci-baselines");
+
+/* The changelog builder only runs when the sync runs, so a CI code-only push (Atlas data
+   unchanged) would ship a site with no changelog and data-changelog-ts=0. The run-scoped
+   .ci-baselines cache still holds the last log + snapshot, so seed public/data from them.
+   Never overwrites a freshly built file. */
+export function restoreChangelogBaselines(outDir, baselinesDir = DEFAULT_BASELINES_DIR) {
+  const copies = [
+    ["changelog.json", "changelog.json"],
+    ["changelog_state.json", "changelog-state.json"],
+  ];
+  for (const [srcName, destName] of copies) {
+    const src = path.join(baselinesDir, srcName);
+    const dest = path.join(outDir, destName);
+    if (fs.existsSync(dest) || !fs.existsSync(src)) continue;
+    atomicWriteFileSync(dest, fs.readFileSync(src));
+  }
+}
+
 export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
   const OUT_DIR = outDir;
   const EVENTS_DIR = path.join(OUT_DIR, "events");
@@ -216,6 +235,8 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
 
   removeStrayTempFiles(OUT_DIR);
   removeStrayTempFiles(EVENTS_DIR);
+
+  restoreChangelogBaselines(OUT_DIR);
 
   const manifest = {
     version: computeManifestVersion({

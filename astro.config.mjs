@@ -122,6 +122,7 @@ export default defineConfig({
               },
               { name: "combo-card-chunk", test: /\/(?:combo-card-renderer|workers\/combo-client)\.js$/, priority: 3 },
               { name: "selectors-chunk", test: /\/selectors(?:\/.*)?\.js$/, priority: 2 },
+              { name: "changelog-modal-chunk", test: /\/changelog-modal\.js$/, priority: 2 },
               { name: "event-shop-modal-chunk", test: /\/(?:event-shop-modal|event-planner-parts)\.js$/, priority: 2 },
               {
                 name: "servant-info-detail-chunk",
