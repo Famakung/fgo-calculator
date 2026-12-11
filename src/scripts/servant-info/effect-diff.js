@@ -125,6 +125,38 @@ const VALUE_TOKEN_REGEX =
 const TURN_TOKEN_REGEX = /\b\d+(?:-\d+)?\s+turns?\b/gi;
 const TIME_TOKEN_REGEX = /\b\d+(?:-\d+)?\s+times?\b/gi;
 
+// EN NP Special Attack clause: `Special Attack [Trait]( or [Trait])* [by N%] [damage] [<scaling note>]`
+// immediately followed by the base-damage `by N%`. Kept non-global by consumers so `.exec()` stays stateless.
+const SPECIAL_ATTACK_CLAUSE_REGEX =
+  /\bSpecial Attack(?:\s+(?:or\s+)?\[[^\]]+\](?:\s*\{\{icon:[^}]+\}\})?)+(?:\s+by\s+\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?%?)?(?:\s+damage)?(?:\s*<[^<>]*>)?(?=\s+by\s+\d)/gi;
+// The clause replaces the base-damage keyword in the EN signature ("Deal heavy damage by..." == "Deal heavy Special Attack ... by...").
+const SPECIAL_ATTACK_CLAUSE_REPLACEMENT = "damage";
+
+function getSpecialAttackPattern() {
+  const custom = getEffectDiffPatterns();
+  const base = (custom && custom.specialAttackClause) || SPECIAL_ATTACK_CLAUSE_REGEX;
+  const replacement =
+    custom && custom.specialAttackReplacement !== undefined
+      ? custom.specialAttackReplacement
+      : SPECIAL_ATTACK_CLAUSE_REPLACEMENT;
+  return { regex: new RegExp(base.source, base.flags.replace(/g/g, "")), replacement };
+}
+
+/** Span of the Special Attack clause in `text`, or null when the line has none. */
+function getSpecialAttackSpan(text) {
+  const match = getSpecialAttackPattern().regex.exec(String(text || ""));
+  return match ? [match.index, match.index + match[0].length] : null;
+}
+
+function specialAttackClauseChanged(prevText, currText) {
+  const { regex } = getSpecialAttackPattern();
+  const prev = regex.exec(String(prevText || ""));
+  const curr = regex.exec(String(currText || ""));
+  if (!prev || !curr) return false;
+  const maskValues = (s) => s.replace(/\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?%?/g, "#N");
+  return maskValues(prev[0]) !== maskValues(curr[0]);
+}
+
 /**
  * Compute non-nested top-level character spans (outside `<...>` and `"..."`).
  * Prevents inner state descriptions or scaling notes from being misidentified as outer stat tokens.
@@ -236,9 +268,11 @@ export function normalizeEffectSignature(line) {
   const custom = getEffectDiffPatterns();
   const durationRe = (custom && custom.duration) || /\([^)]*(?:turn|time)[^)]*\)/gi;
   const targetRe = (custom && custom.target) || TARGET_PHRASE_REGEX;
+  const { regex: specialAttackRe, replacement: specialAttackReplacement } = getSpecialAttackPattern();
   return maskQuotedInner(line)
     .replace(/\{\{icon:[A-Za-z0-9_-]+\}\}/g, "")
     .replace(/\[Demerit\]/gi, "")
+    .replace(specialAttackRe, specialAttackReplacement)
     .replace(durationRe, "(#D)")
     .replace(/\b\d+(?:\.\d+)?(?:-\d+(?:\.\d+)?)?%?/g, "#N")
     .replace(targetRe, "#T")
@@ -264,23 +298,86 @@ function diffInlineTokens(prevText, currText, entry, tierIdx) {
 
   let changedAnyInline = false;
 
-  if (prevValues.length === currValues.length) {
-    for (let i = 0; i < currValues.length; i++) {
-      if (prevValues[i].value !== currValues[i].value) {
-        if (!entry.valueTiers[i]) entry.valueTiers[i] = [];
-        entry.valueTiers[i].push(tierIdx);
-        changedAnyInline = true;
-      }
-    }
-  } else if (
-    currValues.length > 0 &&
-    prevValues.map((v) => v.value).join("|") !== currValues.map((v) => v.value).join("|")
-  ) {
-    const idx = currValues.length - 1;
+  const prevSpecialAttack = getSpecialAttackSpan(prevText);
+  const currSpecialAttack = getSpecialAttackSpan(currText);
+  const splitValuesBySpan = (matches, span) => {
+    if (!span) return { base: matches.map((_, i) => i), specialAttack: [] };
+    const base = [];
+    const specialAttack = [];
+    matches.forEach((m, i) => {
+      if (m.start >= span[0] && m.end <= span[1]) specialAttack.push(i);
+      else base.push(i);
+    });
+    return { base, specialAttack };
+  };
+  const markValueTier = (idx) => {
     if (!entry.valueTiers[idx]) entry.valueTiers[idx] = [];
     entry.valueTiers[idx].push(tierIdx);
-    changedAnyInline = true;
+  };
+  const diffValueBucket = (prevIdx, currIdx) => {
+    let changed = false;
+    if (prevIdx.length === currIdx.length) {
+      for (let i = 0; i < currIdx.length; i++) {
+        if (prevValues[prevIdx[i]].value !== currValues[currIdx[i]].value) {
+          markValueTier(currIdx[i]);
+          changed = true;
+        }
+      }
+    } else if (
+      currIdx.length > 0 &&
+      prevIdx.map((i) => prevValues[i].value).join("|") !== currIdx.map((i) => currValues[i].value).join("|")
+    ) {
+      markValueTier(currIdx[currIdx.length - 1]);
+      changed = true;
+    }
+    return changed;
+  };
+
+  const prevBuckets = splitValuesBySpan(prevValues, prevSpecialAttack);
+  const currBuckets = splitValuesBySpan(currValues, currSpecialAttack);
+
+  // An inserted Special Attack clause shifts every later value token one position to the right, so
+  // remap the marks cloned from the previous tier before comparing bucket-by-bucket.
+  if (prevValues.length !== currValues.length) {
+    const pairs = [];
+    if (prevBuckets.base.length === currBuckets.base.length) {
+      prevBuckets.base.forEach((p, i) => pairs.push([p, currBuckets.base[i]]));
+    }
+    if (prevBuckets.specialAttack.length === currBuckets.specialAttack.length) {
+      prevBuckets.specialAttack.forEach((p, i) => pairs.push([p, currBuckets.specialAttack[i]]));
+    }
+    const remapped = {};
+    for (const [from, to] of pairs) {
+      if (entry.valueTiers[from]) remapped[to] = entry.valueTiers[from];
+    }
+    entry.valueTiers = remapped;
   }
+
+  let valueChanged = diffValueBucket(prevBuckets.base, currBuckets.base);
+
+  // Special Attack is diffed independently from the base damage: a base line without the clause
+  // still matches its upgraded line once the clause is stripped from the signature.
+  if (currBuckets.specialAttack.length > 0) {
+    if (prevBuckets.specialAttack.length === 0) {
+      for (const idx of currBuckets.specialAttack) {
+        markValueTier(idx);
+        valueChanged = true;
+      }
+    } else if (diffValueBucket(prevBuckets.specialAttack, currBuckets.specialAttack)) {
+      valueChanged = true;
+    } else if (specialAttackClauseChanged(prevText, currText)) {
+      for (const idx of currBuckets.specialAttack) {
+        markValueTier(idx);
+        valueChanged = true;
+      }
+    }
+  } else if (currSpecialAttack && (!prevSpecialAttack || specialAttackClauseChanged(prevText, currText))) {
+    // A value-less Special Attack clause (no numeric token inside it) still gets its own mark.
+    entry.specialAttackEndTiers.push(tierIdx);
+    valueChanged = true;
+  }
+
+  if (valueChanged) changedAnyInline = true;
 
   let turnChanged = false;
   if (prevTurns.length === currTurns.length) {
@@ -442,6 +539,16 @@ function formatAnnotatedEffectLine(entry) {
   pushMarks(collectTopLevelMatches(text, (custom && custom.time) || TIME_TOKEN_REGEX), entry.timeTiers);
   pushMarks(collectTopLevelMatches(text, (custom && custom.target) || TARGET_PHRASE_REGEX), entry.targetTiers);
 
+  if (entry.specialAttackEndTiers?.length > 0) {
+    const currSa = getSpecialAttackSpan(text);
+    if (currSa) {
+      insertions.push({
+        pos: advancePastEffectNote(text, currSa[1]),
+        mark: ` ${formatTierMarks(entry.specialAttackEndTiers)}`,
+      });
+    }
+  }
+
   if (insertions.length === 0) {
     if (entry.innerChanged) return text;
     const fallback = entry.fallbackTiers.length > 0 ? entry.fallbackTiers : upgradeTiers;
@@ -488,6 +595,7 @@ export function annotateRankUpEffects(tierEffectLists) {
       timeTiers: {},
       targetTiers: {},
       fallbackTiers: [],
+      specialAttackEndTiers: [],
       innerHistory: span ? [{ tierIdx: 0, clauses: splitInnerClauses(span.inner) }] : null,
       innerChanged: false,
     };
@@ -543,6 +651,7 @@ export function annotateRankUpEffects(tierEffectLists) {
             timeTiers: cloneTierMap(prev.timeTiers),
             targetTiers: cloneTierMap(prev.targetTiers),
             fallbackTiers: [...prev.fallbackTiers],
+            specialAttackEndTiers: [...prev.specialAttackEndTiers],
             innerHistory: nextHistory,
             innerChanged: prev.innerChanged || innerChangedStep,
           };
@@ -564,6 +673,7 @@ export function annotateRankUpEffects(tierEffectLists) {
           timeTiers: {},
           targetTiers: {},
           fallbackTiers: [],
+          specialAttackEndTiers: [],
           innerHistory: null,
           innerChanged: false,
         };

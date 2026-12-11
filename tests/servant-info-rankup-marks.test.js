@@ -1,5 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 
 globalThis.window = globalThis.window || { innerWidth: 1280 };
 globalThis.document = globalThis.document || {
@@ -426,3 +428,163 @@ test("TH quoted inner-clause upgrades split on ' และ' and mark each clause
     setLanguage("en");
   }
 });
+
+test("#216 Jeanne d'Arc (Archer) NP newly-added Special Attack marks Base Damage and Special Attack independently (EN)", () => {
+  const t0 = ["Deal heavy damage by 450-750% <effect increases with Level> to all enemies"];
+  const t1 = [
+    "Deal heavy Special Attack [Chaotic] by 150-200% damage <Special Attack damage increases with Overcharge> by 600-900% <effect increases with Level> to all enemies",
+    "Increase NP Gauge by 10% for all allies",
+  ];
+  assert.deepEqual(annotateRankUpEffects([t0, t1]), [
+    "Deal heavy Special Attack [Chaotic] by 150-200% damage <Special Attack damage increases with Overcharge> [\u25b21] by 600-900% <effect increases with Level> [\u25b21] to all enemies",
+    "Increase NP Gauge by 10% for all allies [\u25b21]",
+  ]);
+});
+
+test("TH newly-added Special Attack marks Base Damage and Special Attack after their own scaling notes", () => {
+  registerLocale("th", TH_LOCALE);
+  setLanguage("th");
+  try {
+    const t0 = ["โจมตีอย่างรุนแรง 450-750% <<ผลเพิ่มขึ้นตามเลเวล>> ใส่ศัตรูทั้งหมด"];
+    const t1 = [
+      "โจมตีอย่างรุนแรง 600-900% <<ผลเพิ่มขึ้นตามเลเวล>> พร้อมโจมตีพิเศษต่อ [โกลาหล] 150-200% <<ความแรงโจมตีพิเศษเพิ่มขึ้นตาม Overcharge>> ใส่ศัตรูทั้งหมด",
+      "เพิ่ม NP ของพันธมิตรทั้งหมด 10%",
+    ];
+    assert.deepEqual(annotateRankUpEffects([t0, t1]), [
+      "โจมตีอย่างรุนแรง 600-900% <<ผลเพิ่มขึ้นตามเลเวล>> [\u25b21] พร้อมโจมตีพิเศษต่อ [โกลาหล] 150-200% <<ความแรงโจมตีพิเศษเพิ่มขึ้นตาม Overcharge>> [\u25b21] ใส่ศัตรูทั้งหมด",
+      "เพิ่ม NP ของพันธมิตรทั้งหมด 10% [\u25b21]",
+    ]);
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("newly-added Special Attack with unchanged Base Damage marks only the Special Attack", () => {
+  const t0 = ["Deal significant damage by 600-1000% <effect increases with Level> to a single enemy"];
+  const t1 = [
+    "Deal significant Special Attack [Dragon] by 150-200% damage <Special Attack damage increases with Overcharge> by 600-1000% <effect increases with Level> to a single enemy",
+  ];
+  assert.deepEqual(annotateRankUpEffects([t0, t1]), [
+    "Deal significant Special Attack [Dragon] by 150-200% damage <Special Attack damage increases with Overcharge> [\u25b21] by 600-1000% <effect increases with Level> to a single enemy",
+  ]);
+});
+
+test("existing Special Attack with a newly added trait marks only the changed Special Attack clause", () => {
+  const t0 = [
+    "Deal significant Special Attack [Female] by 150-200% damage <Special Attack damage increases with Overcharge> by 600-1000% <effect increases with Level> to a single enemy",
+  ];
+  const t1 = [
+    "Deal significant Special Attack [Female] or [Male] by 150-200% damage <Special Attack damage increases with Overcharge> by 600-1000% <effect increases with Level> to a single enemy",
+  ];
+  assert.deepEqual(annotateRankUpEffects([t0, t1]), [
+    "Deal significant Special Attack [Female] or [Male] by 150-200% damage <Special Attack damage increases with Overcharge> [\u25b21] by 600-1000% <effect increases with Level> to a single enemy",
+  ]);
+});
+
+test("2-tier Rank Up marks Base Damage [▲1][▲2] and the newly added Special Attack [▲1]", () => {
+  const t0 = ["Deal heavy damage by 450-750% <effect increases with Level> to all enemies"];
+  const t1 = [
+    "Deal heavy Special Attack [Chaotic] by 150-200% damage <Special Attack damage increases with Overcharge> by 600-900% <effect increases with Level> to all enemies",
+  ];
+  const t2 = [
+    "Deal heavy Special Attack [Chaotic] by 150-200% damage <Special Attack damage increases with Overcharge> by 900-1200% <effect increases with Level> to all enemies",
+  ];
+  assert.deepEqual(annotateRankUpEffects([t0, t1, t2]), [
+    "Deal heavy Special Attack [Chaotic] by 150-200% damage <Special Attack damage increases with Overcharge> [\u25b21] by 900-1200% <effect increases with Level> [\u25b21][\u25b22] to all enemies",
+  ]);
+});
+
+test("#204300 value-less Special Attack added by Rank Up is marked at the end of its own clause (EN)", () => {
+  const t0 = ["Deal significant damage by 1200-2000% <effect increases with Level> to a single enemy"];
+  const t1 = [
+    "Deal significant Special Attack [Curse] {{icon:bufficon_521}} damage <Special Attack damage increases by 10% with each [Curse] status (Maximum 10) on the target> by 1600-2400% <effect increases with Level> to a single enemy",
+  ];
+  assert.deepEqual(annotateRankUpEffects([t0, t1]), [
+    "Deal significant Special Attack [Curse] {{icon:bufficon_521}} damage <Special Attack damage increases by 10% with each [Curse] status (Maximum 10) on the target> [\u25b21] by 1600-2400% <effect increases with Level> [\u25b21] to a single enemy",
+  ]);
+});
+
+test("#204300 value-less Special Attack added by Rank Up is marked at the end of its own clause (TH)", () => {
+  registerLocale("th", TH_LOCALE);
+  setLanguage("th");
+  try {
+    const t0 = [
+      "\u0e42\u0e08\u0e21\u0e15\u0e35\u0e2d\u0e22\u0e48\u0e32\u0e07\u0e23\u0e38\u0e19\u0e41\u0e23\u0e07\u0e21\u0e32\u0e01 1200-2000% <<\u0e1c\u0e25\u0e40\u0e1e\u0e34\u0e48\u0e21\u0e02\u0e36\u0e49\u0e19\u0e15\u0e32\u0e21\u0e40\u0e25\u0e40\u0e27\u0e25>> \u0e43\u0e2a\u0e48\u0e28\u0e31\u0e15\u0e23\u0e39\u0e2b\u0e19\u0e36\u0e48\u0e07\u0e15\u0e31\u0e27",
+    ];
+    const t1 = [
+      "\u0e42\u0e08\u0e21\u0e15\u0e35\u0e2d\u0e22\u0e48\u0e32\u0e07\u0e23\u0e38\u0e19\u0e41\u0e23\u0e07\u0e21\u0e32\u0e01 1600-2400% <<\u0e1c\u0e25\u0e40\u0e1e\u0e34\u0e48\u0e21\u0e02\u0e36\u0e49\u0e19\u0e15\u0e32\u0e21\u0e40\u0e25\u0e40\u0e27\u0e25>> \u0e1e\u0e23\u0e49\u0e2d\u0e21\u0e42\u0e08\u0e21\u0e15\u0e35\u0e1e\u0e34\u0e40\u0e28\u0e29\u0e15\u0e48\u0e2d [\u0e04\u0e33\u0e2a\u0e32\u0e1b] {{icon:bufficon_521}} <\u0e04\u0e27\u0e32\u0e21\u0e41\u0e23\u0e07\u0e40\u0e1e\u0e34\u0e48\u0e21 10% \u0e15\u0e32\u0e21\u0e08\u0e33\u0e19\u0e27\u0e19\u0e2a\u0e16\u0e32\u0e19\u0e30 [\u0e04\u0e33\u0e2a\u0e32\u0e1b] (\u0e2a\u0e39\u0e07\u0e2a\u0e38\u0e14 10 \u0e02\u0e31\u0e49\u0e19) \u0e1a\u0e19\u0e40\u0e1b\u0e49\u0e32\u0e2b\u0e21\u0e32\u0e22> \u0e43\u0e2a\u0e48\u0e28\u0e31\u0e15\u0e23\u0e39\u0e2b\u0e19\u0e36\u0e48\u0e07\u0e15\u0e31\u0e27",
+    ];
+    assert.deepEqual(annotateRankUpEffects([t0, t1]), [
+      "\u0e42\u0e08\u0e21\u0e15\u0e35\u0e2d\u0e22\u0e48\u0e32\u0e07\u0e23\u0e38\u0e19\u0e41\u0e23\u0e07\u0e21\u0e32\u0e01 1600-2400% <<\u0e1c\u0e25\u0e40\u0e1e\u0e34\u0e48\u0e21\u0e02\u0e36\u0e49\u0e19\u0e15\u0e32\u0e21\u0e40\u0e25\u0e40\u0e27\u0e25>> [\u25b21] \u0e1e\u0e23\u0e49\u0e2d\u0e21\u0e42\u0e08\u0e21\u0e15\u0e35\u0e1e\u0e34\u0e40\u0e28\u0e29\u0e15\u0e48\u0e2d [\u0e04\u0e33\u0e2a\u0e32\u0e1b] {{icon:bufficon_521}} <\u0e04\u0e27\u0e32\u0e21\u0e41\u0e23\u0e07\u0e40\u0e1e\u0e34\u0e48\u0e21 10% \u0e15\u0e32\u0e21\u0e08\u0e33\u0e19\u0e27\u0e19\u0e2a\u0e16\u0e32\u0e19\u0e30 [\u0e04\u0e33\u0e2a\u0e32\u0e1b] (\u0e2a\u0e39\u0e07\u0e2a\u0e38\u0e14 10 \u0e02\u0e31\u0e49\u0e19) \u0e1a\u0e19\u0e40\u0e1b\u0e49\u0e32\u0e2b\u0e21\u0e32\u0e22> [\u25b21] \u0e43\u0e2a\u0e48\u0e28\u0e31\u0e15\u0e23\u0e39\u0e2b\u0e19\u0e36\u0e48\u0e07\u0e15\u0e31\u0e27",
+    ]);
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("inserting a Special Attack clause shifts Base Damage marks instead of moving them onto the Special Attack", () => {
+  const t0 = ["Deal heavy damage by 400-600% <effect increases with Level> to all enemies"];
+  const t1 = ["Deal heavy damage by 600-900% <effect increases with Level> to all enemies"];
+  const t2 = [
+    "Deal heavy Special Attack [Chaotic] by 150-200% damage <Special Attack damage increases with Overcharge> by 600-900% <effect increases with Level> to all enemies",
+  ];
+  assert.deepEqual(annotateRankUpEffects([t0, t1, t2]), [
+    "Deal heavy Special Attack [Chaotic] by 150-200% damage <Special Attack damage increases with Overcharge> [\u25b22] by 600-900% <effect increases with Level> [\u25b21] to all enemies",
+  ]);
+});
+
+test("inserting a value-less Special Attack clause keeps the Base Damage [\u25b21] and marks the new Special Attack [\u25b22]", () => {
+  const t0 = ["Deal significant damage by 1200-2000% <effect increases with Level> to a single enemy"];
+  const t1 = ["Deal significant damage by 1600-2400% <effect increases with Level> to a single enemy"];
+  const t2 = [
+    "Deal significant Special Attack [Curse] {{icon:bufficon_521}} damage <Special Attack damage increases by 10% with each [Curse] status (Maximum 10) on the target> by 1600-2400% <effect increases with Level> to a single enemy",
+  ];
+  assert.deepEqual(annotateRankUpEffects([t0, t1, t2]), [
+    "Deal significant Special Attack [Curse] {{icon:bufficon_521}} damage <Special Attack damage increases by 10% with each [Curse] status (Maximum 10) on the target> [\u25b22] by 1600-2400% <effect increases with Level> [\u25b21] to a single enemy",
+  ]);
+});
+
+const EN_SERVANT_INFO_DIR = fileURLToPath(new URL("../public/servant_info/", import.meta.url));
+const TH_SERVANT_INFO_DIR = fileURLToPath(new URL("../public/servant_info_th/", import.meta.url));
+
+function countRankUpMarks(dataDir) {
+  const counts = new Map();
+  for (const file of fs.readdirSync(dataDir)) {
+    if (!file.endsWith(".json")) continue;
+    const servant = JSON.parse(fs.readFileSync(`${dataDir}${file}`, "utf8"));
+    let count = 0;
+    for (const slot of servant.formatted.slots) {
+      const tiers = Object.keys(slot.variantsByTier)
+        .map(Number)
+        .sort((a, b) => a - b);
+      if (tiers.length < 2) continue;
+      for (const line of annotateRankUpEffects(tiers.map((tier) => slot.variantsByTier[String(tier)].effects))) {
+        count += (line.match(/\[\u25b2[12]\]/g) || []).length;
+      }
+    }
+    counts.set(servant.id, count);
+  }
+  return counts;
+}
+
+test(
+  "Rank Up marks keep 100% EN/TH parity across all generated Servant Info",
+  { skip: !fs.existsSync(EN_SERVANT_INFO_DIR) || !fs.existsSync(TH_SERVANT_INFO_DIR) },
+  () => {
+    setLanguage("en");
+    const enCounts = countRankUpMarks(EN_SERVANT_INFO_DIR);
+    registerLocale("th", TH_LOCALE);
+    setLanguage("th");
+    const thCounts = countRankUpMarks(TH_SERVANT_INFO_DIR);
+    setLanguage("en");
+
+    assert.ok(enCounts.size > 0, "no generated EN servant data found");
+    assert.equal(thCounts.size, enCounts.size);
+    const mismatched = [];
+    for (const [id, count] of enCounts) {
+      const thCount = thCounts.get(id);
+      if (thCount !== count) mismatched.push(`${id}: EN=${count} TH=${thCount}`);
+    }
+    assert.deepEqual(mismatched, []);
+  },
+);
