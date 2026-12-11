@@ -14,10 +14,13 @@ const MEDIA_PREFIXES = ["icons/", "buff_icons/", "skill_icons/", "event_shop/", 
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(APP_CACHE)
-      .then((cache) => cache.add(new Request(self.registration.scope, { cache: "reload" })))
-      .catch(() => {}),
+    Promise.all([
+      caches
+        .open(APP_CACHE)
+        .then((cache) => cache.add(new Request(self.registration.scope, { cache: "reload" })))
+        .catch(() => {}),
+      self.skipWaiting(),
+    ]),
   );
 });
 

@@ -10,7 +10,7 @@ tags: [security, trusted-types, dom-safety, xss-prevention, github-pages, conten
 aliases: [DOM Safety, Trusted Types Policy, Zero External Resources]
 confidence: high
 volatility: cold
-summary: "Establishes FGO Calculator's non-negotiable DOM construction rules, inline Trusted Types passthrough policy, and zero-external-resource posture. Explains how client-side enforcement compensates for GitHub Pages' lack of custom security headers, the production-only auto-hash meta CSP, and the removal of the legacy Service Worker."
+summary: "Establishes FGO Calculator's non-negotiable DOM construction rules, inline Trusted Types passthrough policy, and zero-external-resource posture. Explains how client-side enforcement compensates for GitHub Pages' lack of custom security headers, the production-only auto-hash meta CSP, and the versioned Service Worker with immediate `skipWaiting` activation."
 updated: 2026-12-04
 ---
 
@@ -43,15 +43,15 @@ if (window.trustedTypes && trustedTypes.createPolicy) {
 
 The policy is a passthrough: each callback returns its input unchanged, so the policy itself blocks nothing, and GitHub Pages cannot emit a CSP, so no `require-trusted-types-for 'script'` directive is ever sent to make an unsanitized sink throw. DOM safety is enforced by the code itself — zero HTML sinks plus the ESLint/audit rules — not by this runtime policy.
 
-## GitHub Pages Constraints and Service Worker Removal
+## GitHub Pages Constraints and Service Worker Caching
 
 GitHub Pages serves static files over HTTPS with HSTS (`strict-transport-security: max-age=31556952`) and HTTP-to-HTTPS 301 redirects, but **cannot emit custom HTTP response headers** (`Content-Security-Policy`, `X-Frame-Options`, `Permissions-Policy`, `Referrer-Policy`). Referrer hardening therefore ships in-page as `<meta name="referrer" content="no-referrer" />` in `BaseLayout.astro`'s `<head>`.
 
-During the Astro migration, the legacy Service Worker (which previously injected security headers and managed offline caching) was permanently removed:
+During the Astro migration, the legacy Service Worker (which previously injected security headers) was replaced by a same-origin caching worker:
 
-- **Inline cleanup**: A `<head>` script in `BaseLayout.astro` iterates `navigator.serviceWorker.getRegistrations()` to unregister stale registrations and calls `caches.delete()` across all legacy `CacheStorage` buckets.
-- **Kill-switch worker**: `public/sw.js` ships as a self-unregistering, cache-purging kill-switch for returning visitors whose browsers still run background byte-for-byte Service Worker update checks.
-- **No offline support**: If a Service Worker were ever re-introduced, it would be restricted to caching same-origin assets only and injecting `CSP`, `X-Frame-Options`, and `COOP` headers.
+- **Immediate activation**: `public/sw.js` calls `self.skipWaiting()` in `install` and `clients.claim()` in `activate`, so a newly deployed worker takes over without parking in `waiting`; `activate` prunes older same-prefix caches.
+- **Versioned caches**: it splits `fgo-app-*` (HTML + `_astro/`), `fgo-data-*`, `fgo-media-*`, and `fgo-sg-*`; `main.js` registers it with `updateViaCache: "none"` so GitHub Pages' 10-minute `max-age=600` never pins `sw.js`.
+- **Build refresh**: the inline `fgo_reloaded_build` checker fetches its own URL with `cache: "no-store"`, and on a strictly newer `data-build-id` drops `fgo-app-*`/`fgo-data-*` (keeping `fgo-media-*`/`fgo-sg-*`), `skipWaiting`s the SW, and reloads once behind a `sessionStorage` loop guard.
 
 Without a CSP response header from the host, security rests on four pillars: self-contained same-origin resources, the in-page meta CSP below, zero-HTML-sink DOM construction (`DOMFactory` + `textContent` + `setAttribute`), and storage/input validation.
 
@@ -86,8 +86,8 @@ GitHub Pages cannot send a CSP response header, so `npm run build` writes one in
 
 ## Key Files & Tests
 
-- `src/layouts/BaseLayout.astro` — inline Trusted Types `'default'` policy and legacy SW/`CacheStorage` cleanup
-- `public/sw.js` — self-unregistering kill-switch Service Worker
+- `src/layouts/BaseLayout.astro` — inline Trusted Types `'default'` policy and the `fgo_reloaded_build` build-refresh checker
+- `public/sw.js` — versioned caching Service Worker (immediate `skipWaiting` activation)
 - `src/scripts/presentation.js` (`DOMFactory`), `src/scripts/domain.js` (`Validator`, `Schema`) — safe DOM creation and storage/bounds sanitization
 - `tests/validate-picks.test.js`, `tests/shell-state-a11y.test.js`, `tests/csp-meta.test.js`, `tools/verify_render.js` — pick validation, a11y/state, auto-hash CSP hashing/injection, and zero-external-URL render + CSP-violation checks
 - `scripts/csp_meta.js` (`injectCspMeta`) and the `astro:build:done` call in `astro.config.mjs` — production-only meta CSP generation

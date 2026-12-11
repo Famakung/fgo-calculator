@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 
 import { createWorkerClient } from "../src/scripts/workers/worker-client.js";
 import { computeFarmPlan } from "../src/scripts/workers/event-shop-client.js";
@@ -140,7 +141,7 @@ test("public/sw.js: contains Cache-First, SWR, split media/SG caches, scoped evi
   assert.ok(sw.includes("SKIP_WAITING"));
   assert.ok(sw.includes("FGO_STALE_CHUNK"));
   const installBlock = sw.slice(sw.indexOf('addEventListener("install"'), sw.indexOf('addEventListener("message"'));
-  assert.ok(!installBlock.includes("skipWaiting"), "install should not call skipWaiting unconditionally");
+  assert.ok(installBlock.includes("self.skipWaiting()"), "install must activate a new SW immediately via skipWaiting");
 });
 
 test("createVirtualGrid: handles 0-height -> visible transition, filter scroll reset, and destroy", () => {
@@ -530,16 +531,114 @@ test("ServantInfoGrid.render() marks only first cols*2 portraits eager and lazy-
   }
 });
 
-test("BaseLayout version poller skips boot fetch, throttles, and uses cache: no-cache", () => {
+function versionCheckerScript() {
   const layout = fs.readFileSync(path.join(process.cwd(), "src", "layouts", "BaseLayout.astro"), "utf8");
-  assert.ok(layout.includes("fgo_build_etag"), "must preserve fgo_build_etag cleanup marker");
-  assert.ok(layout.includes("data-build-id"), "must preserve data-build-id check");
-  assert.ok(layout.includes('fetch(url, { cache: "no-cache" })'), "must use cache: no-cache for ETag revalidation");
-  assert.ok(!layout.includes('cache: "no-store"'), "must not use cache: no-store");
-  assert.ok(!layout.includes('"If-None-Match"'), "must not send manual If-None-Match header");
-  assert.ok(!/^\s*check\(\);\s*$/m.test(layout), "must not fire immediate check() on boot");
-  assert.ok(layout.includes("CHECK_INTERVAL_MS = 300000"), "must throttle checks to >= 5 minutes");
-  assert.ok(layout.includes('"visibilitychange"'), "must check on visibilitychange");
+  const scripts = [...layout.matchAll(/<script is:inline[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  const script = scripts.find((s) => s.includes("fgo_reloaded_build"));
+  assert.ok(script, "BaseLayout must ship the inline build-refresh checker");
+  return script;
+}
+
+// Runs the real inline checker in a vm sandbox: fetch resolves to `html`, the page's own
+// data-build-id is `currentBuild`, and reload/cache/SW stubs record what the script does.
+function runVersionChecker({ html, currentBuild = "111", reloadedBuild = null }) {
+  const reloads = [];
+  const deleted = [];
+  const fetchCalls = [];
+  const timers = [];
+  const storage = reloadedBuild ? { fgo_reloaded_build: String(reloadedBuild) } : {};
+  const cacheStore = {
+    keys: async () => ["fgo-app-1", "fgo-data-1", "fgo-media-1", "fgo-sg-1"],
+    delete: async (key) => {
+      deleted.push(key);
+      return true;
+    },
+  };
+  const sandbox = {
+    location: { hostname: "example.com", pathname: "/fgo-calculator/", search: "", reload: () => reloads.push(1) },
+    document: {
+      documentElement: { getAttribute: () => currentBuild },
+      visibilityState: "visible",
+      addEventListener: () => {},
+    },
+    window: { addEventListener: () => {}, caches: cacheStore },
+    navigator: {
+      serviceWorker: { getRegistration: async () => ({ update: async () => {}, waiting: { postMessage: () => {} } }) },
+    },
+    sessionStorage: {
+      getItem: (k) => (k in storage ? storage[k] : null),
+      setItem: (k, v) => {
+        storage[k] = String(v);
+      },
+      removeItem: (k) => {
+        delete storage[k];
+      },
+    },
+    caches: cacheStore,
+    fetch: async (fetchUrl, options) => {
+      fetchCalls.push({ fetchUrl, options });
+      return { ok: true, text: async () => html };
+    },
+    setTimeout: (fn) => {
+      timers.push(fn);
+      return timers.length;
+    },
+    clearTimeout: () => {},
+    setInterval: () => 0,
+    Promise,
+    Number,
+    String,
+    Date,
+    RegExp,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(versionCheckerScript(), sandbox);
+  return {
+    reloads,
+    deleted,
+    storage,
+    fetchCalls,
+    flush: () => {
+      while (timers.length) timers.shift()();
+    },
+  };
+}
+
+test("build-refresh checker force-refreshes once on a strictly newer build", async () => {
+  const run = runVersionChecker({ html: '<html data-build-id="222">', currentBuild: "111" });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  run.flush();
+  assert.equal(run.reloads.length, 1, "a newer remote build must reload the page once");
+  assert.equal(run.storage.fgo_reloaded_build, "222", "the reloaded build id must be remembered for the loop guard");
+  assert.ok(run.storage.fgo_sw_reload_ts, "forceRefresh must stamp main.js's SW controllerchange cooldown");
+  assert.equal(run.fetchCalls[0].options.cache, "no-store", "own-URL fetch must bypass browser and SW caches");
+  assert.deepEqual(run.deleted, ["fgo-app-1", "fgo-data-1"], "only app/data caches are dropped; media and SG survive");
+});
+
+test("build-refresh checker skips the reload for a build id it already reloaded", async () => {
+  const run = runVersionChecker({ html: '<html data-build-id="222">', currentBuild: "111", reloadedBuild: 222 });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  run.flush();
+  assert.equal(run.reloads.length, 0, "the sessionStorage loop guard must stop a repeated reload");
+});
+
+test("build-refresh checker ignores an equal or older remote build", async () => {
+  for (const remote of [111, 110]) {
+    const run = runVersionChecker({ html: `<html data-build-id="${remote}">`, currentBuild: "111" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    run.flush();
+    assert.equal(run.reloads.length, 0, `remote build ${remote} must not trigger a downgrade reload`);
+  }
+});
+
+test("main.js registers sw.js with updateViaCache none and reloads once on controllerchange", () => {
+  const mainSrc = fs.readFileSync(path.join(process.cwd(), "src", "scripts", "main.js"), "utf8");
+  assert.ok(
+    mainSrc.includes('assetUrl("sw.js"), { scope: assetUrl(""), updateViaCache: "none" }'),
+    "sw.js must bypass GitHub Pages' max-age=600 with updateViaCache: none",
+  );
+  assert.ok(mainSrc.includes("hadController"), "controllerchange reload must be gated on a pre-existing controller");
+  assert.ok(mainSrc.includes('"controllerchange"'), "must listen for controllerchange");
 });
 
 test("DOMFactory.createLazyImg sets loading and decoding before src", async () => {

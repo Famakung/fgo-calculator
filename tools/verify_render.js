@@ -87,10 +87,10 @@ try {
   const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   if (bodyBg === "rgba(0, 0, 0, 0)") errors.push("body background is transparent: critical CSS did not apply");
 
-  const hasPoller = await page.evaluate(() =>
-    Array.from(document.scripts).some((s) => (s.textContent || "").includes("fgo_build_etag")),
+  const hasRefreshChecker = await page.evaluate(() =>
+    Array.from(document.scripts).some((s) => (s.textContent || "").includes("fgo_reloaded_build")),
   );
-  if (!hasPoller) errors.push("no inline script contains fgo_build_etag: stale-version prompt is gone");
+  if (!hasRefreshChecker) errors.push("no inline script contains fgo_reloaded_build: build-refresh checker is gone");
 
   // Servant Info tab is default: its lazy module loads on initial page load, renders servant cards, and opens/closes the detail modal.
   await page.click('.tab-btn[data-tab="servantinfo"]');
