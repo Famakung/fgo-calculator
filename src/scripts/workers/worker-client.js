@@ -2,12 +2,33 @@
  * Shared Web Worker client with latest-request-wins cancellation and synchronous fallback.
  *
  * @param {{ createWorker: () => Worker, fallback: (type: string, payload: any) => any, terminateOnSupersede?: boolean }} options
+ * @param {number} [options.idleTimeoutMs] Terminate the worker after this many idle ms (0 disables).
  */
-export function createWorkerClient({ createWorker, fallback, terminateOnSupersede = false }) {
+export function createWorkerClient({ createWorker, fallback, terminateOnSupersede = false, idleTimeoutMs = 0 }) {
   let worker = null;
   let latestReqId = 0;
   let pending = null;
   let inFlight = false;
+  let idleTimer = null;
+
+  const clearIdleTimer = () => {
+    if (idleTimer !== null) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  };
+
+  /* Free the worker isolate once nothing is queued or running, so a burst of one-off computations does
+     not keep a whole isolate resident for the page's lifetime. The next run() respawns it. */
+  const armIdleTimer = () => {
+    if (idleTimeoutMs <= 0 || !worker || pending || inFlight) return;
+    clearIdleTimer();
+    idleTimer = setTimeout(() => {
+      idleTimer = null;
+      if (!pending && !inFlight) terminateWorker();
+    }, idleTimeoutMs);
+    idleTimer.unref?.();
+  };
 
   const resolvePending = (value) => {
     if (!pending) return;
@@ -15,9 +36,11 @@ export function createWorkerClient({ createWorker, fallback, terminateOnSupersed
     pending = null;
     inFlight = false;
     resolve(value);
+    armIdleTimer();
   };
 
   const terminateWorker = () => {
+    clearIdleTimer();
     if (worker) {
       try {
         worker.terminate();
@@ -104,6 +127,7 @@ export function createWorkerClient({ createWorker, fallback, terminateOnSupersed
   return {
     run(type, payload) {
       const reqId = ++latestReqId;
+      clearIdleTimer();
       const wasInFlight = inFlight;
       if (pending) {
         resolvePending({ stale: true, result: null });
@@ -128,6 +152,7 @@ export function createWorkerClient({ createWorker, fallback, terminateOnSupersed
       return new Promise((resolve) => {
         pending = { reqId, type, payload, resolve };
         inFlight = true;
+        clearIdleTimer();
         try {
           activeWorker.postMessage({ type, reqId, payload });
         } catch (e) {
@@ -147,6 +172,7 @@ export function createWorkerClient({ createWorker, fallback, terminateOnSupersed
       if (terminateOnSupersede && worker && wasInFlight) {
         terminateWorker();
       }
+      armIdleTimer();
     },
   };
 }

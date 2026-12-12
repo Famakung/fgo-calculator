@@ -42,6 +42,8 @@ export const CEFilterPicker = {
     const searchInput = document.getElementById("ceFilterPickerSearch");
     if (searchInput) {
       const debouncedSearch = debounce((q) => {
+        /* A keystroke's debounce can outlive close(); drop it rather than repopulate a hidden grid. */
+        if (modal && !modal.classList.contains("open")) return;
         this._searchQuery = q;
         this.filter();
       }, DEBOUNCE_MS);
@@ -86,7 +88,11 @@ export const CEFilterPicker = {
       modal.classList.remove("open");
       ModalFocus.close(modal);
     }
+    /* Release the ~40 rendered portrait cards and the CE->entry index while hidden; open() rebuilds both. */
+    const grid = document.getElementById("ceFilterPickerGrid");
+    if (grid) grid.replaceChildren();
     this.tempSelected = new Set();
+    this._ceMatchEntries = null;
   },
 
   cancel() {

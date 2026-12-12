@@ -24,6 +24,7 @@ const client = createWorkerClient({
     return null;
   },
   terminateOnSupersede: true,
+  idleTimeoutMs: 45000,
 });
 
 export async function computeSharedCEGroups(entries, pickedIds) {

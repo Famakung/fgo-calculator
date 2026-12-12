@@ -53,6 +53,80 @@ test("createWorkerClient: latest-request-wins cancels superseded request", async
   }
 });
 
+test("createWorkerClient: idleTimeoutMs terminates the idle worker and respawns on the next run", async () => {
+  const prevWorker = globalThis.Worker;
+  let spawned = 0;
+  let terminated = 0;
+  class FakeWorker {
+    constructor() {
+      spawned++;
+      this.onmessage = null;
+      this.onerror = null;
+    }
+    postMessage({ reqId, payload }) {
+      queueMicrotask(() => this.onmessage?.({ data: { type: "result", reqId, result: payload * 2 } }));
+    }
+    terminate() {
+      terminated++;
+    }
+  }
+  globalThis.Worker = FakeWorker;
+  try {
+    const client = createWorkerClient({
+      createWorker: () => new FakeWorker(),
+      fallback: (_t, p) => p * 2,
+      idleTimeoutMs: 15,
+    });
+    assert.equal((await client.run("double", 4)).result, 8);
+    assert.equal(spawned, 1);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    assert.equal(terminated, 1, "the idle window terminates the worker");
+    assert.equal((await client.run("double", 5)).result, 10, "the next run respawns transparently");
+    assert.equal(spawned, 2);
+  } finally {
+    globalThis.Worker = prevWorker;
+  }
+});
+
+test("createWorkerClient: cancel() leaves no idle timer armed once the worker is gone", async () => {
+  const prevWorker = globalThis.Worker;
+  const prevSetTimeout = globalThis.setTimeout;
+  const prevClearTimeout = globalThis.clearTimeout;
+  const armed = new Set();
+  globalThis.setTimeout = (fn, ms) => {
+    const id = { fn, ms };
+    armed.add(id);
+    return id;
+  };
+  globalThis.clearTimeout = (id) => {
+    armed.delete(id);
+  };
+  class FakeWorker {
+    constructor() {
+      this.onmessage = null;
+      this.onerror = null;
+    }
+    postMessage() {}
+    terminate() {}
+  }
+  globalThis.Worker = FakeWorker;
+  try {
+    const client = createWorkerClient({
+      createWorker: () => new FakeWorker(),
+      fallback: () => null,
+      terminateOnSupersede: true,
+      idleTimeoutMs: 45000,
+    });
+    client.run("calc", 1); // spawns the worker and marks it in flight
+    client.cancel(); // terminates the worker; nothing should stay armed
+    assert.equal(armed.size, 0, "no idle timer stays armed once cancel() terminates the worker");
+  } finally {
+    globalThis.Worker = prevWorker;
+    globalThis.setTimeout = prevSetTimeout;
+    globalThis.clearTimeout = prevClearTimeout;
+  }
+});
+
 test("Worker clients: sync fallback matches domain parity", async () => {
   const shopSnap = EVENT_SHOP_DATA.events[0];
   const totals = EventShop.totals(shopSnap.items, EventShop.clearRequires(shopSnap.items));
@@ -140,6 +214,7 @@ test("public/sw.js: contains Cache-First, SWR, split media/SG caches, scoped evi
   assert.ok(sw.includes("CACHE_PREFIXES"));
   assert.ok(sw.includes("SKIP_WAITING"));
   assert.ok(sw.includes("FGO_STALE_CHUNK"));
+  assert.ok(sw.includes("_swrLastFetched.size > 128"), "the SWR dedup map is bounded");
   const installBlock = sw.slice(sw.indexOf('addEventListener("install"'), sw.indexOf('addEventListener("message"'));
   assert.ok(installBlock.includes("self.skipWaiting()"), "install must activate a new SW immediately via skipWaiting");
 });
@@ -277,6 +352,7 @@ test("createVirtualGrid: handles 0-height -> visible transition, filter scroll r
     grid.destroy();
     assert.equal(roDisconnected, true);
     assert.equal(listeners.has("scroll"), false);
+    assert.equal(children.length, 0, "destroy releases the rendered nodes from the container");
   } finally {
     globalThis.window = prevWindow;
     globalThis.ResizeObserver = prevRO;

@@ -11,6 +11,10 @@ import {
   clampCurrencyBox,
 } from "./event-planner-state.js";
 
+/* Full event snapshots are megabytes of shop payload, so only the last few stay resident; the rest
+   fall back to their thin index stub until the player selects them again. */
+const SNAPSHOT_CACHE_MAX = 8;
+
 /* Application layer for the Event Shop planner: owns the selected event and that event's plan
    (requires + held + bonus + farmQuest + currencyQuest) and persists everything under EVENT_SHOP_STORAGE_KEY.
    Amendment G made
@@ -34,6 +38,7 @@ export const EventPlanner = {
   _revision: 0,
   _snapshotCache: new Map(),
   _snapshotPromises: new Map(),
+  _thinSnapshots: new Map(),
   _selectReqId: 0,
 
   revision() {
@@ -75,11 +80,17 @@ export const EventPlanner = {
 
   _prefetchSnapshotJson(eventId) {
     const key = String(eventId);
-    if (this._snapshotCache.has(key)) return Promise.resolve(this._snapshotCache.get(key));
+    if (this._snapshotCache.has(key)) {
+      const cached = this._snapshotCache.get(key);
+      this._snapshotCache.delete(key);
+      this._snapshotCache.set(key, cached);
+      return Promise.resolve(cached);
+    }
     if (this._snapshotPromises.has(key)) return this._snapshotPromises.get(key);
     const p = fetchJsonWithRetry(dataUrl(`data/events/${encodeURIComponent(key)}.json`))
       .then((snap) => {
         this._snapshotCache.set(key, snap);
+        this._evictSnapshotCache();
         return snap;
       })
       .finally(() => {
@@ -87,6 +98,54 @@ export const EventPlanner = {
       });
     this._snapshotPromises.set(key, p);
     return p;
+  },
+
+  /* Keep the pre-fetch index stub of every event with no full payload, so an eviction can put it back
+     into _events/_servers and let the full snapshot be collected. */
+  _recordThinSnapshots() {
+    this._thinSnapshots = new Map();
+    for (const snap of this._events) {
+      const id = snap?.event?.id;
+      if (id != null && !Array.isArray(snap.currencies)) {
+        this._thinSnapshots.set(String(id), { events: snap, servers: {} });
+      }
+    }
+    for (const [server, list] of Object.entries(this._servers)) {
+      for (const snap of list || []) {
+        const record = snap?.event?.id == null ? null : this._thinSnapshots.get(String(snap.event.id));
+        if (record && !Array.isArray(snap.currencies)) record.servers[server] = snap;
+      }
+    }
+  },
+
+  /* LRU eviction: the active event is never dropped, and the oldest other entry is replaced by its thin
+     stub so its full payload becomes garbage. */
+  _evictSnapshotCache() {
+    const activeKey = this.state.selectedEventId === null ? null : String(this.state.selectedEventId);
+    while (this._snapshotCache.size > SNAPSHOT_CACHE_MAX) {
+      let evictKey = null;
+      for (const key of this._snapshotCache.keys()) {
+        if (key !== activeKey) {
+          evictKey = key;
+          break;
+        }
+      }
+      if (evictKey === null) return;
+      this._snapshotCache.delete(evictKey);
+      this._restoreThinStub(evictKey);
+    }
+  },
+
+  _restoreThinStub(key) {
+    const record = this._thinSnapshots.get(key);
+    if (!record) return;
+    const id = Number(key);
+    const eIdx = this._events.findIndex((snap) => snap?.event?.id === id);
+    if (eIdx >= 0) this._events[eIdx] = record.events;
+    for (const [server, list] of Object.entries(this._servers)) {
+      const sIdx = (list || []).findIndex((snap) => snap?.event?.id === id);
+      if (sIdx >= 0) list[sIdx] = record.servers[server] || record.events;
+    }
   },
 
   async _fetchSnapshot(eventId) {
@@ -142,6 +201,7 @@ export const EventPlanner = {
     this._events = snapshotEvents(data);
     this._servers = snapshotServers(data, this._events);
     this._retired = retiredPlans(saved, this._events);
+    this._recordThinSnapshots();
     const server = sanitizeEventServer(saved && saved.selectedServer);
     const sanitized = EventShop.sanitizePlans(saved, this._events);
     const serverEvents = this._servers[server] || [];

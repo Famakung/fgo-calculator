@@ -288,6 +288,8 @@ export function createVirtualGrid({
       renderedCols = -1;
       cachedCols = -1;
       renderedNodes.clear();
+      items = [];
+      container?.replaceChildren?.();
     },
   };
 }

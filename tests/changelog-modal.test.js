@@ -110,6 +110,7 @@ const docListeners = new Map();
 globalThis.document = {
   documentElement: { dataset: { dataVersion: "1" }, lang: "" },
   body: new MockElement("body"),
+  head: new MockElement("head"),
   activeElement: null,
   getElementById: (id) => getMock(id),
   createElement: (tag) => new MockElement(tag),
@@ -373,5 +374,63 @@ describe("empty state", () => {
     assert.equal(body.children[0].className, "changelog-empty");
     assert.equal(body.children[0].textContent, "No game updates in the last 90 days.");
     fresh._unsubscribeChangelogForTest();
+  });
+});
+
+describe("hidden modal releases its rows", () => {
+  test("close() clears the body, a language change while closed rebuilds nothing, and reopening repopulates", async () => {
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => CHANGELOG });
+    const { switchLanguage } = await import("../src/scripts/i18n.js");
+    const fresh = await import("../src/scripts/changelog-modal.js?release=1");
+    await fresh.openChangelogModal({});
+    const modal = document.body.children.at(-1);
+    const [header] = modal.children[0].children;
+    const body = modal.children[0].children[1];
+    assert.ok(body.children.length > 0, "open renders rows");
+
+    header.children[1].click();
+    assert.equal(modal.classList.contains("open"), false);
+    assert.equal(body.children.length, 0, "close releases the rows");
+
+    await switchLanguage("th");
+    assert.equal(body.children.length, 0, "a language change while closed must not rebuild rows");
+    await switchLanguage("en");
+
+    await fresh.openChangelogModal({});
+    assert.equal(modal.classList.contains("open"), true);
+    assert.ok(body.children.length > 0, "reopening repopulates the rows");
+    fresh._unsubscribeChangelogForTest();
+  });
+});
+
+describe("cold-cache reveal race", () => {
+  test("data arriving before the lazy modals stylesheet reveal still renders once the modal opens", async () => {
+    globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => CHANGELOG });
+    const { _resetTabStylesForTest } = await import("../src/scripts/tab-styles.js");
+    _resetTabStylesForTest();
+    const prevWindow = globalThis.window;
+    globalThis.window = { __FGO_TAB_CSS__: { modals: "modals.css" } };
+    try {
+      const fresh = await import("../src/scripts/changelog-modal.js?coldrace=1");
+      const opened = fresh.openChangelogModal({});
+      const modal = document.body.children.at(-1);
+
+      // The log resolves while the stylesheet link is still loading, so the modal is not open yet.
+      await opened;
+      assert.equal(modal.classList.contains("open"), false, "the stylesheet reveal is still pending");
+      const body = modal.children[0].children[1];
+      assert.equal(body.children.length, 0, "nothing renders before the modal opens");
+
+      // Finish the deferred stylesheet load: the reveal callback must render the rows now.
+      document.head.children.at(-1).dispatch("load");
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      assert.equal(modal.classList.contains("open"), true, "the reveal opens the modal");
+      assert.ok(body.children.length > 0, "the rows render once the modal opens");
+      fresh._unsubscribeChangelogForTest();
+    } finally {
+      globalThis.window = prevWindow;
+      _resetTabStylesForTest();
+    }
   });
 });

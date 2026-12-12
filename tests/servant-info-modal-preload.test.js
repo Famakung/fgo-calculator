@@ -229,6 +229,7 @@ test("_openDetailModal: awaits only JSON, loads only visible images on-demand, a
     assert.equal(fetchCalls, 1, "Warm _infoCache must not re-fetch JSON");
     assert.equal(bodyEl.children[0].classList.contains("servant-info-hero"), true);
     ServantInfoApp._closeDetailModal();
+    assert.equal(bodyEl.children.length, 0, "_closeDetailModal releases the rendered body for GC");
 
     // Stale render guard: closing modal while JSON fetch is in flight prevents detail render
     ServantInfoApp._infoCache.clear();
@@ -245,9 +246,9 @@ test("_openDetailModal: awaits only JSON, loads only visible images on-demand, a
     await staleOpen;
     assert.equal(modal.classList.contains("open"), false);
     assert.equal(
-      bodyEl.children[0].classList.contains("servant-info-loading"),
-      true,
-      "Closed modal must not render detail content after stale JSON fetch finishes",
+      bodyEl.children.length,
+      0,
+      "A closed modal drops its body and the stale JSON fetch must not render into it",
     );
   } finally {
     globalThis.fetch = origFetch;

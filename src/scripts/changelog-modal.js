@@ -3,7 +3,7 @@ import { getLanguage, onLanguageChange, resolveCeName, t } from "./i18n.js";
 import { ServantData, fetchJsonWithRetry } from "./data.js";
 import { assetUrl, dataUrl } from "./asset-url.js";
 import { DOMFactory } from "./presentation.js";
-import { ModalFocus, bindModalScrollLock, revealModalWithStyles } from "./selectors/modal-a11y.js";
+import { ModalFocus, bindModalScrollLock, cancelModalReveal, revealModalWithStyles } from "./selectors/modal-a11y.js";
 
 /* ============================================
    GAME UPDATES CHANGELOG MODAL (lazy)
@@ -34,6 +34,7 @@ let _refs = null;
 let _unsubscribeLang = null;
 let _onNavigate = null;
 let _log = null;
+let _loadFailed = false;
 let _ceData = null;
 let _dataPromise = null;
 let _dateFormat = null;
@@ -145,8 +146,12 @@ function buildServerBadge(server) {
 
 function close() {
   if (!_refs) return;
+  /* Drop a pending stylesheet reveal, so a close during the lazy 05-modals.css load cannot reopen it. */
+  cancelModalReveal(_refs.modal);
   _refs.modal.classList.remove("open");
   ModalFocus.close(_refs.modal);
+  /* Release the rows and their thumbnails while hidden; openChangelogModal re-renders on open. */
+  _refs.body.replaceChildren();
 }
 
 function buildModal() {
@@ -297,30 +302,33 @@ function loadData() {
 
 export function openChangelogModal({ onNavigate } = {}) {
   _onNavigate = typeof onNavigate === "function" ? onNavigate : null;
+  _loadFailed = false;
   if (!_refs) {
     _refs = buildModal();
     _unsubscribeLang = onLanguageChange(() => {
       syncLabels();
-      renderBody();
+      if (_refs.modal.classList.contains("open")) renderBody();
     });
   }
   syncLabels();
   revealModalWithStyles(_refs.modal, () => {
     _refs.modal.classList.add("open");
+    /* Cold cache: the log can arrive before the lazy stylesheet reveal lands, so render here too —
+       otherwise the modal would open blank. Cached reopen renders only here. */
+    if (_log) renderBody();
+    else if (_loadFailed) renderStatus(t("changelog.loadError"));
     ModalFocus.open(_refs.modal);
   });
 
-  if (_log) {
-    renderBody();
-    return Promise.resolve();
-  }
+  if (_log) return Promise.resolve();
   return loadData()
     .then((log) => {
       _log = log;
-      renderBody();
+      if (_refs?.modal.classList.contains("open")) renderBody();
     })
     .catch(() => {
-      if (_refs) renderStatus(t("changelog.loadError"));
+      _loadFailed = true;
+      if (_refs?.modal.classList.contains("open")) renderStatus(t("changelog.loadError"));
     });
 }
 

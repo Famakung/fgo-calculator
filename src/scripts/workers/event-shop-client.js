@@ -14,6 +14,7 @@ const client = createWorkerClient({
     return null;
   },
   terminateOnSupersede: true,
+  idleTimeoutMs: 45000,
 });
 
 export function computeFarmPlan(params) {

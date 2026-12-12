@@ -111,6 +111,13 @@ function staleWhileRevalidate(event, request, cacheName) {
         .then((response) => {
           if (response && response.ok) {
             _swrLastFetched.set(url, Date.now());
+            /* Bound the dedup map: a long-lived SW must not grow one timestamp per URL forever. */
+            if (_swrLastFetched.size > 128) {
+              const now = Date.now();
+              for (const [key, ts] of _swrLastFetched) {
+                if (now - ts >= SWR_DEDUP_MS) _swrLastFetched.delete(key);
+              }
+            }
             cache.put(request, response.clone()).catch(() => {});
           }
           return response;

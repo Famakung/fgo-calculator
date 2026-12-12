@@ -33,6 +33,8 @@ let BOND_TABLES_MAP = null;
 let BOND_TABLE_BY_SVT_MAP = null;
 
 const RETRY_BACKOFF_MS = [300, 800];
+/* Shared immutable empty Set for the trait/NP lookups' miss paths: callers only read the result. */
+const EMPTY_SET = new Set();
 
 /* Fetch a JSON endpoint, retrying transient failures (network error, timeout, 5xx, 429)
    with a short backoff. A 4xx other than 429 is final: a missing file never appears
@@ -351,7 +353,7 @@ export const ServantData = {
 
   getNpTagSet(id) {
     const servant = this.getServant(id);
-    return servant && servant.npSet ? servant.npSet : new Set();
+    return servant && servant.npSet ? servant.npSet : EMPTY_SET;
   },
 
   /* Bond point cost per level: index i is the cost of Lv.i -> Lv.i+1 for this servant.
@@ -379,7 +381,7 @@ export const ServantData = {
 
   getTraitSetForAscension(id, ascension) {
     const servant = this.getServant(id);
-    if (!servant) return new Set();
+    if (!servant) return EMPTY_SET;
     if (!servant.hasAscensions) return servant.traitSet;
     if (servant._ascTraitSets) {
       if (!ascension || !servant._ascTraitSets[ascension]) return servant.traitSet;
@@ -406,7 +408,7 @@ export const ServantData = {
 
   getAllTraitSet(id) {
     const servant = this.getServant(id);
-    if (!servant) return new Set();
+    if (!servant) return EMPTY_SET;
     if (!servant.hasAscensions) return servant.traitSet;
     if (!servant._allTraitSet) {
       servant._allTraitSet = new Set(this.getAllTraits(id));
@@ -415,7 +417,7 @@ export const ServantData = {
   },
 
   getEntryTraitSet(entry) {
-    if (!entry) return new Set();
+    if (!entry) return EMPTY_SET;
     const servantId = entry.servant ? entry.servant.id : entry.id;
     return entry.primaryAscension
       ? this.getTraitSetForAscension(servantId, entry.primaryAscension)

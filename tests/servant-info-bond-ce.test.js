@@ -430,6 +430,19 @@ test("capture export downgrades the modern-screenshot waitUntilLoad timeout to a
   );
 });
 
+test("capture export encodes the final surface once and zeroes both canvas backing stores", () => {
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const src = fs.readFileSync(path.join(repoRoot, "src/scripts/servant-info/detail-modal-capture.js"), "utf8");
+  const fn = src.slice(src.indexOf("async _exportNodeAsPng"), src.indexOf("async _saveCardAsPng"));
+  assert.match(fn, /finalCanvas\.toBlob/, "the encode prefers toBlob");
+  assert.match(fn, /URL\.createObjectURL/, "the blob path yields an object URL");
+  assert.equal((fn.match(/\.toDataURL\(/g) || []).length, 1, "toDataURL survives only as the toBlob fallback");
+  assert.match(fn, /canvas\.width = 0/);
+  assert.match(fn, /canvas\.height = 0/);
+  assert.match(fn, /trimmed\.width = 0/);
+  assert.match(fn, /trimmed\.height = 0/);
+});
+
 test("Bond CE card falls back when effects are empty and has zero inline style attributes", () => {
   const ctx = buildCtx();
   const card = ctx._buildBondCeCard([{ ...BOND_CE, effects: [] }]);
