@@ -28,6 +28,7 @@
   let Changelog: Component | null = $state(null);
   let CeFilterTab: Component | null = $state(null);
   let BondTab: Component | null = $state(null);
+  let EventTab: Component | null = $state(null);
 
   let _staleRecovering = false;
   function recoverFromStaleChunk() {
@@ -140,6 +141,16 @@
       });
     }
   });
+
+  /* The Event Shop tab is fetched on first visit, or up front when a changelog event row already
+     aimed the app at it (`pendingNav.type === "event"`), so the jump lands on a mounted tab. */
+  $effect(() => {
+    if ((appState.activeTab === "event" || appState.pendingNav?.type === "event") && !EventTab) {
+      void import("$features/event-shop/EventShopTab.svelte").then((m) => {
+        EventTab = m.default;
+      });
+    }
+  });
 </script>
 
 <svelte:head>
@@ -165,6 +176,8 @@
           <CeFilterTab />
         {:else if tab.id === "bond" && BondTab}
           <BondTab />
+        {:else if tab.id === "event" && EventTab}
+          <EventTab />
         {:else}
           <h2>{tr(tab.key)}</h2>
           {#if appState.pendingNav}
