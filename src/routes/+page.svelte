@@ -27,6 +27,7 @@
 
   let Changelog: Component | null = $state(null);
   let CeFilterTab: Component | null = $state(null);
+  let BondTab: Component | null = $state(null);
 
   let _staleRecovering = false;
   function recoverFromStaleChunk() {
@@ -130,6 +131,15 @@
       });
     }
   });
+
+  /* The Bond Calculator tab is fetched on first visit. */
+  $effect(() => {
+    if (appState.activeTab === "bond" && !BondTab) {
+      void import("$features/bond/BondTab.svelte").then((m) => {
+        BondTab = m.default;
+      });
+    }
+  });
 </script>
 
 <svelte:head>
@@ -153,6 +163,8 @@
           <ServantInfoTab />
         {:else if tab.id === "cefilter" && CeFilterTab}
           <CeFilterTab />
+        {:else if tab.id === "bond" && BondTab}
+          <BondTab />
         {:else}
           <h2>{tr(tab.key)}</h2>
           {#if appState.pendingNav}

@@ -6,7 +6,7 @@ sources:
   - raw/notes/2026-11-24-legacy-data-rules.md
   - raw/notes/archive/2026-11-05-bond-slot-ce-rework-plan.md
 created: 2026-11-24
-updated: 2026-12-05
+updated: 2026-12-12
 tags: [bond-calculator, slot-ces, teapot, grand-duel, zero-cls, servant-picker]
 aliases: [Bond Calculator, Party Setup, Select Quest, SlotCEs, Stargazers Teapot]
 confidence: high
@@ -41,6 +41,9 @@ The **Select Quest** card sits above **Party Setup** and uses segmented family t
 - **Per-Slot Craft Essences (`SlotCEs`)**: Replaced the removed top-level `"Craft Essences Bonus"` card (`#ceGrid`). Each slot owns `ces: []` and `grand: false`. `SlotCEs` in `domain.js` enforces `capacity` (`1`, or `2` when **Grand Servant** is ticked—visible only when `questMain === "gd"`), `trim` (unticking Grand drops the 2nd CE without confirmation), `sanitize` (per-party sanitization in `loadState()` strips `grand` and 2nd CE from non-Grand racks and drops legacy top-level `data.ces`), and `partyPool(slots)` (skips pending `null` holes and collects `{ entry, isSupport }` across all slots, including Support slots).
 - **64px Portrait-Only Chips**: `_buildSlotCEs()` renders `.slot-ce-block` at the bottom of `.servant-slot-info` with `--slot-ce-h: 64px` (`--slot-ce-w` = `142/155` of height, 4px gap). Name and bonus text live exclusively in `alt`/`title` and result cards. Unresolved IDs render removable `.ce-chip-fallback` tiles.
 - **`supportBonus` Dual-Rate Rule**: When Atlas `followerVals` differs from `svals` (e.g., `9403520` Chaldea Teatime: `5%` self vs `15%` borrowed support), `SlotCEs.rate(ce, isSupport)` picks the active rate uniformly for `calculate()`, chip titles, and result badges.
+
+- **Svelte 5 Port (`rewrite/svelte5`, uncommitted)**: The tab is reimplemented as SvelteKit + runes in `src/lib/features/bond/` (`BondTab.svelte`, `QuestSelector.svelte`, `PartySlots.svelte`, `BondResults.svelte`, `AscensionModal.svelte`, `CeSelectorModal.svelte`) over `src/lib/stores/bond.svelte.ts` (`BondState` class + exported `bondState` singleton). It keeps every legacy DOM id/class, the `fgo_bond_calculator_data` key with its `_corrupt_backup` migration, the per-quest `parties` racks, and `applyBondQuestAttribute()` writing `<html data-bond-quest>` on mount and family switch. Long-press (300ms) drag-swap lives in a `PartySlots` `$effect` (document listeners removed on end/unmount); `ServantPickerModal` gained a single-select "return `true` keeps the modal open" path so `#ascensionModal` stacks over `#servantModal`. Servant/CE names are keyed on `getDataVersion()`/`getCeLocaleVersion()` so an EN↔TH switch repaints them. Covered by `tests-core/bond-store.test.ts` and the browser gate `tools/verify_phase4.js`.
+- **Grand Duel Class Lock Gap**: The Svelte picker does not yet pass the legacy `{ lockClasses }` (no greying-out of non-matching classes); `calculate()` still blocks illegal members with `"${name} cannot join a Grand Duel ${group} party."`.
 
 ## Bond, Teapot, AP & Golden Fruit Calculations
 

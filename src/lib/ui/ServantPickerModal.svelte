@@ -41,7 +41,7 @@
     open: boolean;
     multi?: boolean;
     selected?: string[];
-    onSelectSingle?: (servant: any) => void;
+    onSelectSingle?: (servant: any) => boolean | void;
     onApplyMulti?: (ids: string[]) => void;
     onClose: () => void;
   } = $props();
@@ -113,7 +113,9 @@
         : [...pickedIds, servant.id];
       return;
     }
-    onSelectSingle?.(servant);
+    /* A single-select caller that returns `true` keeps this modal open — the Bond tab stacks the
+       ascension picker on top and only closes after the ascension is chosen. */
+    if (onSelectSingle?.(servant) === true) return;
     onClose();
   }
 </script>
