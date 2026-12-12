@@ -85,6 +85,11 @@ html,
 body {
   overflow-x: hidden;
 }
+/* SvelteKit hydration wrapper: keep it out of layout without an inline style attribute,
+   which `style-src 'self'` would block. */
+body > div[data-sveltekit-body] {
+  display: contents;
+}
 body {
   min-height: var(--screen-h);
   background: var(--bg);
