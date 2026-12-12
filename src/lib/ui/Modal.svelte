@@ -10,6 +10,7 @@
     openerEl = null,
     restoreFocus = true,
     contentClass = "",
+    modalClass = "",
     children,
   }: {
     open: boolean;
@@ -19,6 +20,7 @@
     openerEl?: HTMLElement | null;
     restoreFocus?: boolean;
     contentClass?: string;
+    modalClass?: string;
     children: Snippet;
   } = $props();
 
@@ -48,7 +50,7 @@
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events -->
   <div
-    class="servant-modal open"
+    class={`servant-modal open ${modalClass}`.trim()}
     {id}
     role="dialog"
     aria-modal="true"

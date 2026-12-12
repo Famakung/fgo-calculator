@@ -5,6 +5,7 @@
   import "../styles/00-core.css";
   import "../styles/05-modals.css";
   import Navbar from "$features/layout/Navbar.svelte";
+  import ServantInfoTab from "$features/servant-info/ServantInfoTab.svelte";
   import { appState, tr, type TabId } from "$stores/app.svelte";
   import { setBaseUrl, setDataVersion, assetUrl } from "$core/asset-url";
 
@@ -13,7 +14,8 @@
   // Synchronous, before any child mounts: child `$effect` fetches must already see the base path
   // and data version, so these can never live in an `$effect` that runs after children.
   setBaseUrl(base);
-  // svelte-ignore state_referenced_locally -- reading the prop once at init is the point.
+  // Reading the prop once at init is the point.
+  // svelte-ignore state_referenced_locally
   setDataVersion(data.meta.dataVersion || "");
 
   const TABS: { id: TabId; key: string }[] = [
@@ -136,18 +138,20 @@
         aria-labelledby={`tab-${tab.id}`}
         hidden={appState.activeTab !== tab.id}
       >
-        <h2>{tr(tab.key)}</h2>
-        {#if appState.pendingNav}
-          <p data-testid="pending-nav">
-            pending: {appState.pendingNav.type}
-            {#if appState.pendingNav.type === "servant"}
-              · {appState.pendingNav.svtId}{/if}
-            {#if appState.pendingNav.type === "ce"}
-              · {appState.pendingNav.ceId}{/if}
-            {#if appState.pendingNav.type === "event"}
-              · {appState.pendingNav.server} #{appState.pendingNav.eventId}
-            {/if}
-          </p>
+        {#if tab.id === "servantinfo"}
+          <ServantInfoTab />
+        {:else}
+          <h2>{tr(tab.key)}</h2>
+          {#if appState.pendingNav}
+            <p data-testid="pending-nav">
+              pending: {appState.pendingNav.type}
+              {#if appState.pendingNav.type === "ce"}
+                · {appState.pendingNav.ceId}{/if}
+              {#if appState.pendingNav.type === "event"}
+                · {appState.pendingNav.server} #{appState.pendingNav.eventId}
+              {/if}
+            </p>
+          {/if}
         {/if}
       </section>
     {/each}

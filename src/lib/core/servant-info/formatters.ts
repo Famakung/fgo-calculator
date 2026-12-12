@@ -19,17 +19,17 @@ export function translateOptionLabel(rawLabel) {
   return resolveOptionLabel(rawLabel);
 }
 
-export function getFormDisplayLabel(form: any, options: any = {}) {
+export function getFormDisplayLabel(form: any, options: any = {}): string {
   if (!form) return "";
   const { bracketFormNumber = true, inferMetaFormLabel = true, svtId = null } = options;
   let lbl = (form.label || form.name || "").trim();
-  if (hasOptionLabel(lbl)) return resolveOptionLabel(lbl);
+  if (hasOptionLabel(lbl)) return resolveOptionLabel(lbl) ?? "";
   let stripped = lbl.replace(/^\[+|\]+$/g, "").trim();
-  if (hasOptionLabel(stripped)) return resolveOptionLabel(stripped);
+  if (hasOptionLabel(stripped)) return resolveOptionLabel(stripped) ?? "";
   if (/^If\s+/i.test(stripped)) stripped = stripped.replace(/^If\s+/i, "").trim();
-  if (hasOptionLabel(stripped)) return resolveOptionLabel(stripped);
+  if (hasOptionLabel(stripped)) return resolveOptionLabel(stripped) ?? "";
   if (/^If\s+/i.test(lbl)) lbl = lbl.replace(/^If\s+/i, "").trim();
-  if (hasOptionLabel(lbl)) return resolveOptionLabel(lbl);
+  if (hasOptionLabel(lbl)) return resolveOptionLabel(lbl) ?? "";
 
   const finalLabel = stripped || lbl;
   const cleaned = /^If\s+/i.test(finalLabel) ? finalLabel.replace(/^If\s+/i, "").trim() : finalLabel;
@@ -70,7 +70,7 @@ export function getFormDisplayLabel(form: any, options: any = {}) {
   if (/^Single-Target$/i.test(cleaned)) return t("term.npTarget.st");
   if (/^Special$/i.test(cleaned)) return t("term.npTarget.special");
   if (/^Support$/i.test(cleaned)) return t("term.npTarget.support");
-  return translateAscensionStageLabel(cleaned);
+  return translateAscensionStageLabel(cleaned) ?? "";
 }
 
 const NON_OPTION_TAG_PREFIXES = [

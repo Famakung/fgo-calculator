@@ -65,6 +65,14 @@ function readChangelogUnread(): boolean {
   return latest > seen;
 }
 
+/* `<html data-tab>` means "a non-default tab is showing"; the boot script in `app.html` and the
+   `html[data-tab]` CSS rely on it being absent for `servantinfo`, so setting it there would hide
+   the servant info panel. */
+function applyTabAttribute(tab: TabId): void {
+  if (tab === "servantinfo") document.documentElement.removeAttribute("data-tab");
+  else document.documentElement.dataset.tab = tab;
+}
+
 class AppState {
   /* Static defaults on purpose: the server render and the client's hydration pass must agree, so the
      saved tab/theme/lang/changelog values are applied only in `initClient()` after mount. */
@@ -85,7 +93,7 @@ class AppState {
     this.theme = readSavedTheme();
     this.lang = readSavedLanguage();
     this.changelogUnread = readChangelogUnread();
-    doc.dataset.tab = this.activeTab;
+    applyTabAttribute(this.activeTab);
     doc.dataset.theme = this.theme;
     doc.dataset.lang = this.lang;
     if (this.lang === "th") {
@@ -100,7 +108,7 @@ class AppState {
   setTab(tab: TabId): void {
     if (!(VALID_TABS as string[]).includes(tab)) return;
     this.activeTab = tab;
-    if (typeof document !== "undefined") document.documentElement.dataset.tab = tab;
+    if (typeof document !== "undefined") applyTabAttribute(tab);
     try {
       localStorage.setItem(ACTIVE_TAB_KEY, tab);
     } catch (_e) {
