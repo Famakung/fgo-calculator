@@ -530,7 +530,9 @@ export const detailModalCaptureMethods = {
         console.error("Capture trim failed", err);
       }
       const svt = (this._modalState && this._modalState.svt) || {};
-      const svtName = (this._modalState && this._modalState.displayName) || resolveServantName(svt.id, svt.name);
+      const svtName =
+        (this._modalState && this._modalState.displayName) ||
+        resolveServantName(svt.id, svt.name, svt.originalName || "");
       const a = document.createElement("a");
       a.href = url;
       a.download = buildCaptureFilename(svt.collectionNo, svtName, title);

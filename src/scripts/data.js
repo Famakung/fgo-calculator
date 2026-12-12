@@ -8,11 +8,12 @@ import {
   resolveServantName,
 } from "./i18n.js";
 
-function _resolveOptionNames(rawOptionNames) {
+function _resolveOptionNames(rawOptionNames, rawOriginalOptionNames) {
   if (!rawOptionNames || typeof rawOptionNames !== "object") return {};
+  const original = rawOriginalOptionNames && typeof rawOriginalOptionNames === "object" ? rawOriginalOptionNames : {};
   const out = {};
   for (const [k, v] of Object.entries(rawOptionNames)) {
-    out[k] = resolveAscensionName(v);
+    out[k] = resolveAscensionName(v, original[k]);
   }
   return out;
 }
@@ -178,7 +179,8 @@ export const ServantData = {
     this.servants = Object.entries(map)
       .map(([id, data]) => {
         const rawName = typeof data === "string" ? data : data.name || "";
-        const name = resolveServantName(id, rawName);
+        const originalName = typeof data === "object" && typeof data.originalName === "string" ? data.originalName : "";
+        const name = resolveServantName(id, rawName, originalName);
         const collectionNo = typeof data === "object" && typeof data.collectionNo === "number" ? data.collectionNo : 0;
         const altId = typeof data === "object" && data.altId ? String(data.altId) : null;
         const np = typeof data === "object" && Array.isArray(data.np) ? data.np : [];
@@ -193,19 +195,25 @@ export const ServantData = {
             ? _resolveOptionLabels(data.optionLabels, optionCostumeIds)
             : {};
         const rawOptionNames = typeof data === "object" && data.optionNames ? data.optionNames : {};
-        const optionNames = _resolveOptionNames(rawOptionNames);
+        const rawOriginalOptionNames =
+          typeof data === "object" && data.originalOptionNames ? data.originalOptionNames : {};
+        const optionNames = _resolveOptionNames(rawOptionNames, rawOriginalOptionNames);
 
         // Pre-compute allNames (C4 optimization)
         const allNames = [name || `Servant ${id}`];
         const enName = getEnglishServantName(id);
         if (enName && !allNames.includes(enName)) allNames.push(enName);
         if (rawName && rawName !== name && !allNames.includes(rawName)) allNames.push(rawName);
+        if (originalName && !allNames.includes(originalName)) allNames.push(originalName);
         Object.values(optionNames).forEach((n) => {
           if (n && !allNames.includes(n)) allNames.push(n);
         });
         Object.values(rawOptionNames).forEach((n) => {
           const enOpt = getEnglishAscensionName(n);
           if (enOpt && !allNames.includes(enOpt)) allNames.push(enOpt);
+          if (n && !allNames.includes(n)) allNames.push(n);
+        });
+        Object.values(rawOriginalOptionNames).forEach((n) => {
           if (n && !allNames.includes(n)) allNames.push(n);
         });
 
@@ -221,6 +229,7 @@ export const ServantData = {
           id,
           collectionNo,
           rawName,
+          originalName,
           name: name || `Servant ${id}`,
           np,
           npSet: new Set(np),
@@ -230,6 +239,7 @@ export const ServantData = {
           rawTraits,
           hasAscensions,
           rawOptionNames,
+          rawOriginalOptionNames,
           rawOptionLabels: typeof data === "object" && data.optionLabels ? data.optionLabels : undefined,
           optionLabels,
           optionNames,
@@ -278,9 +288,10 @@ export const ServantData = {
   refreshLocale() {
     for (const servant of this.servants) {
       const rawName = servant.rawName || "";
-      const name = resolveServantName(servant.id, rawName) || `Servant ${servant.id}`;
+      const name = resolveServantName(servant.id, rawName, servant.originalName) || `Servant ${servant.id}`;
       const rawOptionNames = servant.rawOptionNames || {};
-      const optionNames = _resolveOptionNames(rawOptionNames);
+      const rawOriginalOptionNames = servant.rawOriginalOptionNames || {};
+      const optionNames = _resolveOptionNames(rawOptionNames, rawOriginalOptionNames);
       const optionLabels = servant.rawOptionLabels
         ? _resolveOptionLabels(servant.rawOptionLabels, servant.optionCostumeIds)
         : {};
@@ -288,12 +299,16 @@ export const ServantData = {
       const enName = getEnglishServantName(servant.id);
       if (enName && !allNames.includes(enName)) allNames.push(enName);
       if (rawName && rawName !== name && !allNames.includes(rawName)) allNames.push(rawName);
+      if (servant.originalName && !allNames.includes(servant.originalName)) allNames.push(servant.originalName);
       Object.values(optionNames).forEach((n) => {
         if (n && !allNames.includes(n)) allNames.push(n);
       });
       Object.values(rawOptionNames).forEach((n) => {
         const enOpt = getEnglishAscensionName(n);
         if (enOpt && !allNames.includes(enOpt)) allNames.push(enOpt);
+        if (n && !allNames.includes(n)) allNames.push(n);
+      });
+      Object.values(rawOriginalOptionNames).forEach((n) => {
         if (n && !allNames.includes(n)) allNames.push(n);
       });
       const cnoStr = servant.collectionNo > 0 ? String(servant.collectionNo) : "";

@@ -368,8 +368,9 @@ def load_existing_servant_keys() -> Set[str]:
     return set(re.findall(r'^\s*["\']?([0-9a-zA-Z-]+)["\']?\s*:\s*\{', content, re.MULTILINE))
 
 
-def extract_servant_traits(svt_data: dict) -> Tuple[List[str], Dict[str, List[str]], Dict[str, str], Dict[str, str], Dict[str, int]]:
-    """Extract base traits, multi-ascension diffs, optionLabels, optionNames, and costume battleCharaIds."""
+def extract_servant_traits(svt_data: dict) -> Tuple[List[str], Dict[str, List[str]], Dict[str, str], Dict[str, str], Dict[str, int], Dict[str, str]]:
+    """Extract base traits, multi-ascension diffs, optionLabels, optionNames, costume battleCharaIds, and
+    originalOptionNames (the JP originalOverWriteServantName per optionNames stage)."""
     raw_traits = svt_data.get("traits", [])
     rarity = svt_data.get("rarity", 0)
     cno = svt_data.get("collectionNo", 0)
@@ -491,17 +492,23 @@ def extract_servant_traits(svt_data: dict) -> Tuple[List[str], Dict[str, List[st
     ascension_diffs = {}
     option_labels = dict(costume_labels)
     option_names = {}
+    original_option_names = {}
 
-    # Overwrite names
+    # Overwrite names. `overWriteServantName.ascension` is keyed by the in-game ascension index
+    # (0..4); optionNames collapses those to the three display stages, so the JP original map is
+    # built in the same pass to keep identical keys. Fall back to the servant's own originalName
+    # when Atlas carries no per-stage JP override (e.g. the cno 448 costume name).
+    orig_name_asc = (asc_add.get("originalOverWriteServantName") or {}).get("ascension") or {}
     for api_idx, name_val in name_asc.items():
         if not name_val or name_val == svt_data.get("name"):
             continue
-        if api_idx in ("0",):
-            option_names["000"] = name_val
-        elif api_idx in ("1", "2"):
-            option_names["001"] = name_val
-        elif api_idx in ("3", "4"):
-            option_names["002"] = name_val
+        stage = {"0": "000", "1": "001", "2": "001", "3": "002", "4": "002"}.get(api_idx)
+        if not stage:
+            continue
+        option_names[stage] = name_val
+        orig_val = orig_name_asc.get(api_idx) or svt_data.get("originalName") or ""
+        if orig_val:
+            original_option_names[stage] = orig_val
 
     if cno == 388:
         c_388 = costumes_profile.get("1101630") or {}
@@ -511,10 +518,13 @@ def extract_servant_traits(svt_data: dict) -> Tuple[List[str], Dict[str, List[st
         svt_name = svt_data.get("name") or ""
         if svt_name:
             option_names["300"] = svt_name
+            orig_448 = svt_data.get("originalName") or ""
+            if orig_448:
+                original_option_names["300"] = orig_448
 
     if not has_asc_diff and not has_costume_diff:
         base_traits = sorted(list(default_set), key=lambda x: (len(x), x))
-        return base_traits, ascension_diffs, option_labels, option_names, costume_battle_ids
+        return base_traits, ascension_diffs, option_labels, option_names, costume_battle_ids, original_option_names
 
     if has_asc_diff:
         if cno in (351, 385, 415, 416, 444, 448, 449, 465):
@@ -544,7 +554,7 @@ def extract_servant_traits(svt_data: dict) -> Tuple[List[str], Dict[str, List[st
                 ascension_diffs[ck] = sorted(list(diff), key=lambda x: (len(x), x))
 
     base_traits = sorted(list(base_set), key=lambda x: (len(x), x))
-    return base_traits, ascension_diffs, option_labels, option_names, costume_battle_ids
+    return base_traits, ascension_diffs, option_labels, option_names, costume_battle_ids, original_option_names
 
 
 def download_face_icon(folder_id: str, long_id: int, stage: Union[int, str] = "000", dest_filename: Optional[str] = None, battle_chara_id: Optional[int] = None, force: bool = False, dry_run: bool = False) -> bool:
@@ -694,19 +704,24 @@ def format_servant_js_entry(
     alt_id: Optional[str] = None,
     np_tags: Optional[List[str]] = None,
     option_costume_ids: Optional[Dict[str, int]] = None,
+    original_name: Optional[str] = None,
+    original_option_names: Optional[Dict[str, str]] = None,
 ) -> str:
     """Format a servant JS entry matching code conventions."""
     escaped_name = name.replace('"', '\\"')
     cno_part = f", collectionNo: {collection_no}" if collection_no is not None else ""
     np_json = json.dumps(np_tags) if np_tags else None
+    orig_part = f", originalName: {json.dumps(original_name, ensure_ascii=False)}" if original_name else ""
 
     if not ascension_diffs and not option_labels and not option_names and not alt_id:
         traits_json = json.dumps(base_traits)
         np_part = f", np: {np_json}" if np_json else ""
-        return f'  "{svt_id}": {{ name: "{escaped_name}"{cno_part}, traits: {{ base: {traits_json} }}{np_part} }},'
+        return f'  "{svt_id}": {{ name: "{escaped_name}"{orig_part}{cno_part}, traits: {{ base: {traits_json} }}{np_part} }},'
 
     lines = [f'  "{svt_id}": {{']
     lines.append(f'    name: "{escaped_name}",')
+    if original_name:
+        lines.append(f"    originalName: {json.dumps(original_name, ensure_ascii=False)},")
     if collection_no is not None:
         lines.append(f'    collectionNo: {collection_no},')
     if alt_id:
@@ -734,6 +749,12 @@ def format_servant_js_entry(
             k_repr = f'"{k}"' if k.startswith("0") else k
             names_parts.append(f'{k_repr}: {json.dumps(v, ensure_ascii=False)}')
         lines.append(f'    optionNames: {{ {", ".join(names_parts)} }},')
+    if original_option_names:
+        orig_names_parts = []
+        for k, v in sorted(original_option_names.items()):
+            k_repr = f'"{k}"' if k.startswith("0") else k
+            orig_names_parts.append(f'{k_repr}: {json.dumps(v, ensure_ascii=False)}')
+        lines.append(f'    originalOptionNames: {{ {", ".join(orig_names_parts)} }},')
     if option_costume_ids:
         cid_parts = [f'{k}: {json.dumps(str(v))}' for k, v in sorted(option_costume_ids.items())]
         lines.append(f'    optionCostumeIds: {{ {", ".join(cid_parts)} }},')
@@ -890,8 +911,9 @@ def format_467_split(svt: dict, svt_by_id: Optional[Dict[int, dict]] = None) -> 
     cno 467 is unified under single ID "505600" with traits from both forms:
     François ("0001") and Francesca ("0002"), omitting "0003" (unknown gender).
     altId is "505700", optionNames["001"] is "Francesca Prélat"."""
-    base, _diffs, _ol, _on, _cb = extract_servant_traits(svt)
+    base, _diffs, _ol, _on, _cb, _orig_on = extract_servant_traits(svt)
     traits = sorted(list((set(base) - {"0003"}) | {"0001", "0002"}), key=lambda x: (len(x), x))
+    partner = (svt_by_id or {}).get(505700, {})
     return {
         "505600": format_servant_js_entry(
             "505600",
@@ -903,6 +925,8 @@ def format_467_split(svt: dict, svt_by_id: Optional[Dict[int, dict]] = None) -> 
             collection_no=467,
             alt_id="505700",
             np_tags=extract_servant_np_tags(svt, svt_by_id),
+            original_name=svt.get("originalName") or "",
+            original_option_names={"001": partner.get("originalName") or "フランチェスカ・プレラーティ"},
         ),
     }
 
@@ -939,12 +963,14 @@ def revalidate_servant_traits(playable_by_cno: Dict[int, dict], nice_servants: L
         old_key = f"{cno:03d}" if cno < 100 else str(cno)
         if key not in existing and old_key not in existing:
             continue
-        base, asc_diffs, opt_labels, opt_names, costume_battle_ids = extract_servant_traits(s)
+        base, asc_diffs, opt_labels, opt_names, costume_battle_ids, orig_opt_names = extract_servant_traits(s)
         name = s.get("name") or ""
         fresh = format_servant_js_entry(
             key, name, base, asc_diffs, opt_labels, opt_names, collection_no=cno,
             np_tags=extract_servant_np_tags(s, svt_by_id),
             option_costume_ids={k: v for k, v in costume_battle_ids.items() if k in opt_labels},
+            original_name=s.get("originalName") or "",
+            original_option_names=orig_opt_names,
         )
         if key not in existing or fresh != existing[key]:
             print(f"  Entry change detected for servant {key} (traits/ascensions/labels differ)", file=sys.stderr)
@@ -1166,7 +1192,7 @@ def sync_servants(args):
                 continue
 
             name = svt_payload.get("name") or s_info.get("name", f"Servant {cno}")
-            base_traits, asc_diffs, opt_labels, opt_names, costume_battle_ids = extract_servant_traits(svt_payload)
+            base_traits, asc_diffs, opt_labels, opt_names, costume_battle_ids, orig_opt_names = extract_servant_traits(svt_payload)
 
             if cno == 467:
                 # Handle François and Francesca Prélat unified entry
@@ -1186,6 +1212,8 @@ def sync_servants(args):
                 svt_id, name, base_traits, asc_diffs, opt_labels, opt_names, collection_no=cno,
                 np_tags=extract_servant_np_tags(svt_payload, bulk_svt_map),
                 option_costume_ids={k: v for k, v in costume_battle_ids.items() if k in opt_labels},
+                original_name=svt_payload.get("originalName") or s_info.get("originalName") or "",
+                original_option_names=orig_opt_names,
             )
             new_entries[svt_id] = entry_code
         else:
@@ -1201,7 +1229,7 @@ def sync_servants(args):
                     full_replacement = True
                     continue
                 name = svt_payload.get("name") or s_info.get("name", f"Servant {cno}")
-                base_traits, asc_diffs, opt_labels, opt_names, costume_battle_ids = extract_servant_traits(svt_payload)
+                base_traits, asc_diffs, opt_labels, opt_names, costume_battle_ids, orig_opt_names = extract_servant_traits(svt_payload)
                 icon_tasks.append((svt_id, long_id, "000", None))
                 if asc_diffs:
                     icon_tasks.append((svt_id, long_id, "001", None))
@@ -1212,6 +1240,8 @@ def sync_servants(args):
                     svt_id, name, base_traits, asc_diffs, opt_labels, opt_names, collection_no=cno,
                     np_tags=extract_servant_np_tags(svt_payload, bulk_svt_map),
                     option_costume_ids={k: v for k, v in costume_battle_ids.items() if k in opt_labels},
+                    original_name=svt_payload.get("originalName") or s_info.get("originalName") or "",
+                    original_option_names=orig_opt_names,
                 )
                 full_replacement = True
             elif cno == 467:

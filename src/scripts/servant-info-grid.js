@@ -573,7 +573,11 @@ export const ServantInfoGrid = {
   },
 
   _renderDetailModal(svt, baseServant, bodyEl, titleEl) {
-    const displayName = resolveServantName(svt.id, (baseServant && baseServant.name) || svt.name);
+    const displayName = resolveServantName(
+      svt.id,
+      (baseServant && baseServant.name) || svt.name,
+      svt.originalName || (baseServant && baseServant.originalName) || "",
+    );
     const noStr = formatServantNo(svt.collectionNo, svt.id);
     if (titleEl) titleEl.textContent = `${noStr} ${displayName}`;
 

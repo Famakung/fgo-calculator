@@ -5,7 +5,7 @@ sources:
   - raw/notes/2026-11-24-legacy-data-rules.md
   - raw/notes/2026-11-24-legacy-fetch-data-guideline.md
 created: 2026-11-24
-updated: 2026-12-03
+updated: 2026-12-12
 tags: [data-schemas, trait-ids, servant-data, ce-data, bond-growth, event-shop, asset-paths]
 aliases: [SERVANT_DATA Schema, CE_DATA Schema, Trait ID Conventions]
 confidence: high
@@ -36,6 +36,7 @@ Display names come from Atlas `export/NA/nice_trait.json` plus bracketed trait t
 
 Keyed by Atlas servant ID strings (e.g., `"800100"`, `"100100"`, `"505600"`), carrying `collectionNo` (in-game short ID) and handled via `ServantData.load()` in `src/scripts/data.js`:
 
+- **JP original name (`originalName`)**: Every entry carries the Atlas JP `originalName` (e.g. `"マシュ・キリエライト"`), emitted by `format_servant_js_entry()` in `sync_atlas_data.py` (compact and multi-line branches) and propagated by `split_data_chunks.js` into `public/data/servants-index.json`. `ServantData` stores it on each servant and adds it to `_search`; the TH locale resolves display names from it via `resolveServantName(id, rawName, jpName)` instead of an ID-keyed map. `validate_data.js` rejects a present-but-empty value and cross-checks the index chunk against `SERVANT_DATA`.
 - **Flat vs multi-ascension `traits`**:
   - Simple servants store a flat sorted array (`"traits": ["0001", "0100", ...]`).
   - Multi-ascension servants store `{"base": [...], "000": [...], "001": [...], "002": [...], "300": [...]}` where `base` is the stage intersection and stage keys (`000`/`001`/`002`, plus costumes `300`/`400`/`500`) store **only diffs from `base`**, merged at runtime.
@@ -45,6 +46,7 @@ Keyed by Atlas servant ID strings (e.g., `"800100"`, `"100100"`, `"505600"`), ca
   - *Stage costumes* have a key in `traits` (e.g., `444` `{"300": ["0304"]}`) and render as their own stage group via `getAscensionLabel`.
   - *Label-only costumes* appear in `optionLabels` without a `traits` key (e.g., `388` `{"300": "Serious Mode"}`) and surface via `ServantData.getSpiritronLabel()` when a Spiritron CE (trait `2780`) matches the base group.
 - **Alternate names & dual-persona servants**: `optionNames` maps stage keys to alternate names (`{"001": "Francesca Prélat"}`). Servant `467` merges into unified entry `"505600"` (`collectionNo: 467`, `altId: "505700"`) with swap portrait `505700/000.webp` rendered via `DOMFactory.createSwapImg` and `DOMFactory.fillSwapName`.
+- **JP ascension/form originals (`originalOptionNames`)**: Parallel to `optionNames` with the same stage keys, carrying the Atlas `originalOverWriteServantName.ascension` JP text (falling back to the servant's own `originalName` when Atlas has no per-stage override; `467` uses `505700`'s name). Emitted by `format_servant_js_entry()`, propagated by `split_data_chunks.js` into `public/data/servants-index.json`, and cross-checked by `validate_data.js`. `ServantData` feeds it to `resolveAscensionName(rawName, jpName)` so the TH locale resolves ascension/form display names from the JP-keyed `TH_SERVANT_NAMES`.
 - **NP filter tags (`np`)**: Optional sorted tag list (`["quick"|"arts"|"buster"|"aoe"|"st"|"support"]`) extracted by `extract_servant_np_tags()` in `sync_atlas_data.py` (including transform partners via `find_transform_svt_id()`), validated against `VALID_NP_TAGS` in `scripts/validate_data.js`, and exposed on `ServantData` as `np`, `npSet`, and `getNpTagSet(id)`.
 
 ## `CE_DATA` (`craft_essences.js`)

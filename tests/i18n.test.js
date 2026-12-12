@@ -301,7 +301,7 @@ test("th locale translates Mash (800100) overrides and annotates Thai Rank Up di
   try {
     await loadLocale("th");
     setLanguage("th");
-    assert.equal(resolveServantName("800100", "Mash Kyrielight"), "มาชู คิริเอไลท์");
+    assert.equal(resolveServantName("800100", "Mash Kyrielight", "マシュ・キリエライト"), "มาชู คิริเอไลท์");
     assert.equal(resolveCostumeLabel("800150", "Ortinax (Refurbished)"), "Ortinax (รุ่นปรับปรุง)");
     assert.equal(resolveCostumeLabel("800190", "Paladin"), "Paladin");
     assert.equal(resolveOptionLabel("All Ascensions"), "ยกระดับร่างวิญญาณทุกขั้น");
@@ -458,7 +458,7 @@ test("Thai Select N Options, form labels, and enemy target Rank Up diffs", async
 });
 
 test("th locale translates every playable servant and ascension name and keeps EN searchable", async () => {
-  const { TH_ASCENSION_NAMES, TH_SERVANT_NAMES } = await import("../src/scripts/i18n/th-servants.js");
+  const { TH_SERVANT_NAMES } = await import("../src/scripts/i18n/th-servants.js");
   ServantData.load();
   assert.ok(ServantData.servants.length >= 475, `Expected full servant dataset, got ${ServantData.servants.length}`);
   try {
@@ -466,31 +466,39 @@ test("th locale translates every playable servant and ascension name and keeps E
     setLanguage("th");
     ServantData.refreshLocale();
 
+    const cjkRe = /[\u3040-\u30ff\u4e00-\u9fff]/;
+    // Names resolve from the JP originalName (or a composed standard 〔suffix〕), so assert the
+    // resolved name exists and carries no leftover JP characters rather than an ID-keyed entry.
     const missingServants = ServantData.servants
-      .filter((s) => !TH_SERVANT_NAMES[s.id] || !TH_SERVANT_NAMES[s.id].trim())
+      .filter((s) => {
+        const resolved = resolveServantName(s.id, s.rawName, s.originalName);
+        return !resolved || !resolved.trim() || cjkRe.test(resolved);
+      })
       .map((s) => `${s.id}:${s.rawName}`);
     assert.deepEqual(missingServants, [], `Missing TH servant names: ${missingServants.join(", ")}`);
 
     const missingAscensions = [];
     for (const s of ServantData.servants) {
-      for (const rawOpt of Object.values(s.rawOptionNames || {})) {
-        if (rawOpt && (!TH_ASCENSION_NAMES[rawOpt] || !TH_ASCENSION_NAMES[rawOpt].trim())) {
-          missingAscensions.push(`${s.id}:${rawOpt}`);
+      const orig = s.rawOriginalOptionNames || {};
+      for (const [stage, rawOpt] of Object.entries(s.rawOptionNames || {})) {
+        const resolved = resolveAscensionName(rawOpt, orig[stage]);
+        if (!rawOpt || !resolved || !resolved.trim() || cjkRe.test(resolved)) {
+          missingAscensions.push(`${s.id}:${rawOpt}->${resolved}`);
         }
       }
     }
     assert.deepEqual(missingAscensions, [], `Missing TH ascension names: ${missingAscensions.join(", ")}`);
 
-    const cjkRe = /[\u3040-\u30ff\u4e00-\u9fff]/;
-    const leaked = [...Object.entries(TH_SERVANT_NAMES), ...Object.entries(TH_ASCENSION_NAMES)].filter(([, v]) =>
-      cjkRe.test(v),
-    );
+    const leaked = Object.entries(TH_SERVANT_NAMES).filter(([, v]) => cjkRe.test(v));
     assert.deepEqual(leaked, [], `Untranslated CJK chars found: ${JSON.stringify(leaked)}`);
 
-    assert.equal(resolveServantName("100100", "Altria Pendragon"), "อาเธอเรีย เพนดราก้อน");
+    assert.equal(resolveServantName("100100", "Altria Pendragon", "アルトリア・ペンドラゴン"), "อาเธอเรีย เพนดราก้อน");
     assert.equal(resolveServantName("406000", "タマモアリア"), "ทามาโมะ อาเรีย");
-    assert.equal(resolveAscensionName("Tam Lin Gawain"), "อัศวินภูต กาวเวน");
-    assert.equal(resolveAscensionName("Beach Queen Morgan"), "ราชินีวารี มอร์แกน");
+    // Ascension/form names resolve from the JP original; a NA rename ("Cutie Koma") or a JP-only
+    // raw name still lands on the same Thai string.
+    assert.equal(resolveAscensionName("Tam Lin Gawain", "妖精騎士ガウェイン"), "อัศวินภูต กาเวน");
+    assert.equal(resolveAscensionName("Beach Queen Morgan", "水妃モルガン"), "ราชินีวารี มอร์แกน");
+    assert.equal(resolveAscensionName("Cutie Koma", "キューティ駒"), "คิวตี้ โคมะ");
     assert.equal(resolveAscensionName("キューティ駒"), "คิวตี้ โคมะ");
 
     const aria = ServantData.getServant("406000");
@@ -505,6 +513,58 @@ test("th locale translates every playable servant and ascension name and keeps E
   } finally {
     setLanguage("en");
     ServantData.refreshLocale();
+  }
+});
+
+test("resolveServantName composes standard 〔suffix〕 names and falls back for unseen servants", async () => {
+  try {
+    await loadLocale("th");
+    setLanguage("th");
+    // An unseen future ID that reuses an existing JP originalName resolves by JP name.
+    assert.equal(resolveServantName("999900", "Jeanne d'Arc", "ジャンヌ・ダルク"), "ฌาน ดาร์ก");
+    // An unseen future ID with a standard 〔...〕 suffix composes "<base TH> (<suffix TH>)".
+    assert.equal(resolveServantName("999901", "Emiya (Alter)", "エミヤ〔オルタ〕"), "เอมิยะ (อัลเตอร์)");
+    assert.equal(resolveServantName("999902", "Nemo (Santa)", "ネモ〔サンタ〕"), "เนโม (ซานต้า)");
+    assert.equal(resolveServantName("999903", "Medea (Lily)", "メディア〔リリィ〕"), "เมเดีย (ลิลลี่)");
+    assert.equal(
+      resolveServantName("999904", "Abigail Williams (Summer)", "アビゲイル・ウィリアムズ〔夏〕"),
+      "อบิเกล วิลเลียมส์ (ฤดูร้อน)",
+    );
+    assert.equal(
+      resolveServantName("999905", "Altria Pendragon (Saber)", "アルトリア・ペンドラゴン〔セイバー〕"),
+      "อาเธอเรีย เพนดราก้อน (Saber)",
+    );
+    // A future servant debuting with a JP name that today exists only as an ascension/form
+    // overwrite resolves too — that merge into TH_SERVANT_NAMES is the point of the refactor.
+    assert.equal(resolveServantName("999910", "Tlaloc", "トラロック"), "ทลาล็อก");
+    assert.equal(resolveServantName("999911", "Kali", "カーリー"), "กาลี");
+    assert.equal(
+      resolveServantName("999912", "Arcueid Brunestud", "アルクェイド・ブリュンスタッド"),
+      "อาร์เควด บรุนสตัด",
+    );
+    // An unseen ID with an unknown JP name falls back cleanly to the raw name.
+    assert.equal(resolveServantName("999906", "Brand New Servant", "未知のサーヴァント"), "Brand New Servant");
+  } finally {
+    setLanguage("en");
+  }
+});
+
+test("ID override takes precedence over JP-name lookup for non-EN locales", () => {
+  try {
+    registerLocale("th_override", {
+      messages: {},
+      overrides: {
+        servants: { 999900: "ชื่อที่กำหนดเอง" },
+        servantsByJp: { "ジャンヌ・ダルク": "ฌาน ดาร์ก" },
+        servantJpSuffixes: { オルタ: "อัลเตอร์" },
+      },
+    });
+    setLanguage("th_override");
+    assert.equal(resolveServantName("999900", "Jeanne d'Arc", "ジャンヌ・ダルク"), "ชื่อที่กำหนดเอง");
+    // A different ID under the same locale still resolves through the JP name.
+    assert.equal(resolveServantName("999902", "Jeanne d'Arc", "ジャンヌ・ダルク"), "ฌาน ดาร์ก");
+  } finally {
+    setLanguage("en");
   }
 });
 

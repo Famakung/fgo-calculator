@@ -111,6 +111,8 @@ export function registerLocale(lang, bundle) {
     options: bundle.options || {},
     overrides: {
       servants: bundle.overrides?.servants || {},
+      servantsByJp: bundle.overrides?.servantsByJp || {},
+      servantJpSuffixes: bundle.overrides?.servantJpSuffixes || {},
       ascensions: bundle.overrides?.ascensions || {},
       costumes: bundle.overrides?.costumes || {},
       ces: bundle.overrides?.ces || {},
@@ -198,7 +200,38 @@ export function tFormOverride(svtId, rawLabel) {
   return undefined;
 }
 
-export function resolveServantName(id, rawName) {
+function _ownValue(map, key) {
+  if (!map || key === undefined || key === null || key === "") return undefined;
+  const k = String(key);
+  return Object.prototype.hasOwnProperty.call(map, k) && map[k] ? map[k] : undefined;
+}
+
+/* Compose "<base TH name> (<suffix TH>)" for a JP name ending in a standard 〔...〕 suffix,
+   e.g. `エミヤ〔オルタ〕` -> `เอมิยะ (อัลเตอร์)`. */
+function _composeJpSuffixName(jpKey, overrides) {
+  if (typeof jpKey !== "string") return undefined;
+  const match = jpKey.match(/^(.+)〔([^〕]+)〕$/);
+  if (!match) return undefined;
+  const base = _ownValue(overrides.servantsByJp, match[1]);
+  const suffix = _ownValue(overrides.servantJpSuffixes, match[2]);
+  return base && suffix ? `${base} (${suffix})` : undefined;
+}
+
+/* EN: ID-keyed override, then the raw (EN) name. Non-EN: ID override, then the exact JP
+   originalName, then a composed standard 〔suffix〕, then the EN fallback. `jpName` is the
+   servant's Atlas originalName; a caller that omits it degrades to the raw-name lookup. */
+export function resolveServantName(id, rawName, jpName) {
+  if (_lang !== "en") {
+    const overrides = _locales[_lang]?.overrides;
+    if (overrides) {
+      const byId = _ownValue(overrides.servants, id);
+      if (byId) return byId;
+      const byJp = _ownValue(overrides.servantsByJp, jpName || rawName);
+      if (byJp) return byJp;
+      const composed = _composeJpSuffixName(jpName || rawName, overrides);
+      if (composed) return composed;
+    }
+  }
   return _lookupOverride("servants", id) || rawName || "";
 }
 
@@ -207,7 +240,24 @@ export function getEnglishServantName(id) {
   return _locales.en.overrides.servants[String(id)] || "";
 }
 
-export function resolveAscensionName(rawName) {
+/* Ascension/form display name. `jpName` is the Atlas JP original for the same slot (from
+   originalOptionNames or saintGraphs[].originalName); when given, the JP-keyed servant table
+   resolves it, so a name that later debuts as a standalone servant translates automatically.
+   EN mode is unchanged (ascensions map + raw name). */
+export function resolveAscensionName(rawName, jpName) {
+  if (_lang !== "en") {
+    const overrides = _locales[_lang]?.overrides;
+    if (overrides) {
+      const jpKey = jpName || rawName;
+      const byJp = _ownValue(overrides.servantsByJp, jpKey);
+      if (byJp) return byJp;
+      const composed = _composeJpSuffixName(jpKey, overrides);
+      if (composed) return composed;
+    }
+    const activeOpts = _locales[_lang]?.options;
+    const opt = _ownValue(activeOpts, rawName) || _lookupNormalizedOption(rawName);
+    if (opt) return opt;
+  }
   return _lookupOverride("ascensions", rawName) || rawName || "";
 }
 
@@ -238,12 +288,7 @@ function _normalizeLabelKey(value) {
     .trim();
 }
 
-// Diacritic-insensitive fallback for the name-keyed override maps (ascensions/costumes). EN keeps
-// exact matching so the English UX stays byte-identical; only the active non-EN locale gets fuzzy hits.
-function _lookupNormalizedOverride(section, key) {
-  if (_lang === "en") return undefined;
-  const map = _locales[_lang]?.overrides?.[section];
-  if (!map) return undefined;
+function _normalizedIndex(map) {
   let index = _normIndexCache.get(map);
   if (!index) {
     index = new Map();
@@ -253,7 +298,27 @@ function _lookupNormalizedOverride(section, key) {
     }
     _normIndexCache.set(map, index);
   }
-  return index.get(_normalizeLabelKey(key));
+  return index;
+}
+
+// Diacritic-insensitive fallback for the name-keyed override maps (ascensions/costumes). EN keeps
+// exact matching so the English UX stays byte-identical; only the active non-EN locale gets fuzzy hits.
+function _lookupNormalizedOverride(section, key) {
+  if (!key) return undefined;
+  if (_lang === "en") return undefined;
+  const map = _locales[_lang]?.overrides?.[section];
+  if (!map) return undefined;
+  return _normalizedIndex(map).get(_normalizeLabelKey(key));
+}
+
+// Diacritic-insensitive fallback over the active locale's option labels, so an EN label that
+// differs only by accents (e.g. "Francesca Prelati" vs "Francesca Prélati") still resolves.
+function _lookupNormalizedOption(key) {
+  if (!key) return undefined;
+  if (_lang === "en") return undefined;
+  const map = _locales[_lang]?.options;
+  if (!map) return undefined;
+  return _normalizedIndex(map).get(_normalizeLabelKey(key));
 }
 
 function _lookupOption(key) {
@@ -269,7 +334,8 @@ function _lookupOption(key) {
     _lookupOverride("costumes", key) ||
     _lookupOverride("ascensions", key) ||
     _lookupNormalizedOverride("costumes", key) ||
-    _lookupNormalizedOverride("ascensions", key)
+    _lookupNormalizedOverride("ascensions", key) ||
+    _lookupNormalizedOption(key)
   );
 }
 
