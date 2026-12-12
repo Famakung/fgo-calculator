@@ -148,7 +148,9 @@ function joinNames(names) {
 // Ascension/true-name variants for one form, from saintGraphs[*].name (never the JP originalName).
 function stageNamesFor(svt, idx) {
   const graphs = Array.isArray(svt.saintGraphs) ? svt.saintGraphs : [];
-  return graphs.filter((g) => g && Number(g.form) === Number(idx)).map((g) => resolveAscensionName(g.name));
+  return graphs
+    .filter((g) => g && Number(g.form) === Number(idx))
+    .map((g) => resolveAscensionName(g.name, g.originalName));
 }
 
 function resolveFormList(svt, displayName) {
@@ -170,7 +172,7 @@ function resolveFormList(svt, displayName) {
       svt.rarity,
       profile.rarity,
     );
-    const resolvedSvtName = resolveServantName(svt.id, svt.name);
+    const resolvedSvtName = resolveServantName(svt.id, svt.name, svt.originalName || "");
     const nameBase =
       first(
         configForm && configForm.changeName === true ? configForm.name : "",

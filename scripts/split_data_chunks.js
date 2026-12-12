@@ -165,6 +165,7 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
 
     const idxEntry = {
       name: svt.name || "",
+      ...(svt.originalName ? { originalName: svt.originalName } : {}),
       collectionNo: svt.collectionNo || 0,
       traits: collectCoreTraits(rawTraits),
       np: Array.isArray(svt.np) ? svt.np : [],
@@ -172,6 +173,7 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
     };
     if (svt.altId) idxEntry.altId = String(svt.altId);
     if (svt.optionNames) idxEntry.optionNames = svt.optionNames;
+    if (svt.originalOptionNames) idxEntry.originalOptionNames = svt.originalOptionNames;
     servantsIndex[id] = idxEntry;
 
     const traitEntry = { traits: rawTraits };

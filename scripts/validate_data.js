@@ -91,6 +91,23 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
     if (!svt.name || typeof svt.name !== "string") {
       errors.push(`${ctx}: Missing or invalid name`);
     }
+    // Validate the JP originalName (optional until data:sync regenerates the entry; the TH
+    // name lookup keys on it, so a present-but-empty value is always wrong).
+    if (svt.originalName !== undefined && (typeof svt.originalName !== "string" || !svt.originalName.trim())) {
+      errors.push(`${ctx}: Invalid originalName (expected non-empty JP string)`);
+    }
+    // originalOptionNames maps the same stage keys as optionNames to their JP originals; the TH
+    // lookup keys on them, so an empty key or value is always wrong.
+    const origOptNames = svt.originalOptionNames;
+    if (
+      origOptNames !== undefined &&
+      (typeof origOptNames !== "object" ||
+        origOptNames === null ||
+        Array.isArray(origOptNames) ||
+        Object.entries(origOptNames).some(([k, v]) => !k || typeof v !== "string" || !v.trim()))
+    ) {
+      errors.push(`${ctx}: Invalid originalOptionNames (expected object of non-empty JP strings)`);
+    }
     if (typeof svt.collectionNo !== "number" || svt.collectionNo <= 0) {
       errors.push(`${ctx}: Missing or invalid collectionNo (expected positive integer)`);
     }
@@ -840,7 +857,41 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
       }
     }
 
-    checkChunkObject("servants-index.json", readChunkJson("servants-index.json"), { nonEmpty: servantKeys.length > 0 });
+    const servantsIndexChunk = readChunkJson("servants-index.json");
+    if (checkChunkObject("servants-index.json", servantsIndexChunk, { nonEmpty: servantKeys.length > 0 })) {
+      for (const [id, entry] of Object.entries(servantsIndexChunk)) {
+        if (!entry || typeof entry !== "object") continue;
+        if (
+          entry.originalName !== undefined &&
+          (typeof entry.originalName !== "string" || !entry.originalName.trim())
+        ) {
+          errors.push(`public/data/servants-index.json ${id}: invalid originalName (expected non-empty JP string)`);
+        }
+        const source = SERVANT_DATA[id];
+        if (source && source.originalName && entry.originalName && source.originalName !== entry.originalName) {
+          errors.push(
+            `public/data/servants-index.json ${id}: originalName mismatch (${entry.originalName} !== ${source.originalName})`,
+          );
+        }
+        if (
+          entry.originalOptionNames !== undefined &&
+          (!isPlainObject(entry.originalOptionNames) ||
+            Object.entries(entry.originalOptionNames).some(([k, v]) => !k || typeof v !== "string" || !v.trim()))
+        ) {
+          errors.push(
+            `public/data/servants-index.json ${id}: invalid originalOptionNames (expected object of non-empty JP strings)`,
+          );
+        }
+        if (
+          source &&
+          source.originalOptionNames &&
+          entry.originalOptionNames &&
+          JSON.stringify(source.originalOptionNames) !== JSON.stringify(entry.originalOptionNames)
+        ) {
+          errors.push(`public/data/servants-index.json ${id}: originalOptionNames mismatch with SERVANT_DATA`);
+        }
+      }
+    }
     checkChunkObject("servants-traits.json", readChunkJson("servants-traits.json"), {
       nonEmpty: servantKeys.length > 0,
     });

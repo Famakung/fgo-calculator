@@ -352,11 +352,13 @@ export const detailModalHeroMethods = {
     const formConfig = modalState.svt.formatted?.formConfig || modalState.svt.formConfig;
     const formRule = formConfig && formConfig[String(formIdx)];
     const allowFormName = Boolean(formRule && formRule.changeName === true);
+    const entryJp = (entry && entry.originalName) || undefined;
+    const formJp = (allowFormName && formRule.originalName) || undefined;
     const displayName =
-      resolveAscensionName(entry && entry.name) ||
-      (allowFormName && resolveAscensionName(formRule.name)) ||
+      resolveAscensionName(entry && entry.name, entryJp) ||
+      (allowFormName && resolveAscensionName(formRule.name, formJp)) ||
       refs.baseName;
-    const jpName = (entry && entry.originalName) || (allowFormName && formRule.originalName) || refs.baseOriginalName;
+    const jpName = entryJp || formJp || refs.baseOriginalName;
     refs.nameEl.textContent = displayName;
     refs.jpEl.textContent = jpName;
     refs.jpEl.hidden = !jpName || jpName === displayName;
@@ -391,7 +393,11 @@ export const detailModalHeroMethods = {
     const hero = DOMFactory.el("div", "servant-info-hero");
     const imgSrc = (baseServant && baseServant.image) || `servants/${svt.id}/000.webp?v=${IMAGE_VERSION}`;
 
-    const resolvedSvtName = resolveServantName(svt.id, (baseServant && baseServant.name) || svt.name || "");
+    const resolvedSvtName = resolveServantName(
+      svt.id,
+      (baseServant && baseServant.name) || svt.name || "",
+      svt.originalName || (baseServant && baseServant.originalName) || "",
+    );
     const portraitEl = DOMFactory.el("img", "servant-info-portrait", {
       alt: resolvedSvtName,
     });

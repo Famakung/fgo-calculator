@@ -46,7 +46,7 @@ def write_servants_file(tmpdir, entries):
 
 def normal_entry(cno, svt):
     key = str(svt.get("id")) if svt.get("id") else (f"{cno:03d}" if cno < 100 else str(cno))
-    base, diffs, ol, on, cb = m.extract_servant_traits(svt)
+    base, diffs, ol, on, cb, _orig_on = m.extract_servant_traits(svt)
     opt_cids = {k: v for k, v in cb.items() if k in ol}
     return key, m.format_servant_js_entry(
         key, svt.get("name") or "", base, diffs, ol, on, collection_no=cno, option_costume_ids=opt_cids
@@ -57,7 +57,7 @@ def trait_add_entry(cno, traits, adds):
     """Base traits + traitAdd entries -> normalized base list."""
     svt = make_nice(cno, 5, traits)
     svt["traitAdd"] = adds
-    base, _d, _ol, _on, _cb = m.extract_servant_traits(svt)
+    base, _d, _ol, _on, _cb, _orig_on = m.extract_servant_traits(svt)
     return base
 
 
@@ -178,7 +178,7 @@ def main():
     svt = make_nice(1, 5, ["0100"])
     svt["noblePhantasms"] = [make_np(3)]
     key = str(svt["id"])
-    base, diffs, ol, on, _cb = m.extract_servant_traits(svt)
+    base, diffs, ol, on, _cb, _orig_on = m.extract_servant_traits(svt)
     stored = m.format_servant_js_entry(key, svt["name"], base, diffs, ol, on, collection_no=1)
     assert ", np: " not in stored, f"np emitted for empty tag list: {stored}"
     m.SERVANTS_JS = write_servants_file(tmp, {key: stored})
@@ -191,6 +191,46 @@ def main():
     changed_svt = make_nice(1, 5, ["0100"])
     changed_svt["noblePhantasms"] = [make_np(1)]  # Quick AOE became Arts AOE
     assert 1 in m.revalidate_servant_traits({1: {}}, [changed_svt]), "changed np tags not flagged"
+    n += 1
+
+    # N. originalName is emitted cleanly in both the compact single-line and multi-line formats
+    compact = m.format_servant_js_entry("999900", "Jeanne d'Arc", ["0100"], {}, collection_no=1,
+                                        original_name="ジャンヌ・ダルク")
+    assert 'originalName: "ジャンヌ・ダルク"' in compact and "\n" not in compact, compact
+    multi = m.format_servant_js_entry("999901", "Emiya (Alter)", ["0100"], {"1": ["0002"]},
+                                      collection_no=2, original_name="エミヤ〔オルタ〕")
+    assert 'originalName: "エミヤ〔オルタ〕",' in multi and multi.count("\n") > 1, multi
+    # No originalName -> the key is omitted entirely (no empty-string placeholder)
+    plain = m.format_servant_js_entry("999902", "Nemo", ["0100"], {}, collection_no=3)
+    assert "originalName" not in plain, plain
+    n += 1
+
+    # O. originalOptionNames mirrors the optionNames stage keys and emits the JP originals
+    svt_o = make_nice(1, 5, ["0100"], name="Aesc the Rain Witch")
+    svt_o["ascensionAdd"] = {
+        "overWriteServantName": {"ascension": {"1": "Aesc the Savior", "3": "Beach Queen Morgan"}},
+        "originalOverWriteServantName": {"ascension": {"1": "救世主トネリコ", "3": "水妃モルガン"}},
+    }
+    _b, _d, _ol, _on, _cb, orig_o = m.extract_servant_traits(svt_o)
+    assert _on == {"001": "Aesc the Savior", "002": "Beach Queen Morgan"}, _on
+    assert orig_o == {"001": "救世主トネリコ", "002": "水妃モルガン"}, orig_o
+    entry_o = m.format_servant_js_entry("999903", "Aesc the Rain Witch", ["0100"], {}, {}, _on,
+                                        collection_no=1, original_option_names=orig_o)
+    assert 'originalOptionNames: { "001": "救世主トネリコ", "002": "水妃モルガン" }' in entry_o, entry_o
+    # Falls back to the servant's own originalName when Atlas carries no per-stage JP override
+    svt_fb = make_nice(1, 5, ["0100"], name="Base EN")
+    svt_fb["originalName"] = "ベース"
+    svt_fb["ascensionAdd"] = {"overWriteServantName": {"ascension": {"2": "Form EN"}}}
+    _b, _d, _ol, _on, _cb, orig_fb = m.extract_servant_traits(svt_fb)
+    assert orig_fb == {"001": "ベース"}, orig_fb
+    # A null originalOverWriteServantName must not raise (Atlas omits the map for some servants)
+    svt_null = make_nice(1, 5, ["0100"], name="Null Override")
+    svt_null["ascensionAdd"] = {"originalOverWriteServantName": None}
+    _b, _d, _ol, _on, _cb, orig_null = m.extract_servant_traits(svt_null)
+    assert orig_null == {}, orig_null
+    # The 467 split carries Francesca's JP original for its single optionName
+    split = m.format_467_split(make_nice(467, 5, ["0100"]))
+    assert 'originalOptionNames: { "001": "フランチェスカ・プレラーティ" }' in split["505600"], split["505600"]
     n += 1
 
     print(f"{n} tests passed")

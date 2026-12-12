@@ -1,4 +1,4 @@
-import { TH_ASCENSION_NAMES, TH_SERVANT_NAMES } from "./th-servants.js";
+import { TH_SERVANT_JP_SUFFIXES, TH_SERVANT_NAME_ID_OVERRIDES, TH_SERVANT_NAMES } from "./th-servants.js";
 
 export const TH_MESSAGES = {
   "app.title": "",
@@ -244,11 +244,15 @@ export const TH_OPTION_LABELS = {
   Hyde: "ไฮด์",
   "Normal Aoko": "อาโอโกะ (ปกติ)",
   "Super Aoko": "ซูเปอร์อาโอโกะ",
+  // 505600 has no ascension/option name in Atlas; its two forms are EN form labels only.
+  "François Prélati": "ฟร็องซัวส์ เปรลาตี",
+  "Francesca Prélati": "ฟรานเชสกา เปรลาตี",
 };
 
 export const TH_OVERRIDES = {
-  servants: TH_SERVANT_NAMES,
-  ascensions: TH_ASCENSION_NAMES,
+  servants: TH_SERVANT_NAME_ID_OVERRIDES,
+  servantsByJp: TH_SERVANT_NAMES,
+  servantJpSuffixes: TH_SERVANT_JP_SUFFIXES,
   forms: {
     1002000: {
       "Form 1": "ฟลอรา (ปกติ)",
