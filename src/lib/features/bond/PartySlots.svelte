@@ -55,8 +55,9 @@
     return { name, image, idText, title };
   }
 
-  /* Long-press a filled slot (300ms) then drag it onto another to swap the two servants. Mouse and touch
-     share the handlers; every document listener is removed when the drag ends or the grid unmounts. */
+  /* Drag a filled slot onto another to swap the two servants: touch needs a 300ms hold, a mouse starts
+     on the first >8px move. Mouse and touch share the handlers; every document listener is removed when
+     the drag ends or the grid unmounts. */
   $effect(() => {
     const grid = gridEl;
     if (!grid) return;
@@ -71,20 +72,37 @@
       document.removeEventListener("touchmove", onMove);
       document.removeEventListener("mouseup", onEnd);
       document.removeEventListener("touchend", onEnd);
+      document.removeEventListener("touchcancel", onEnd);
+    };
+    /* The slot under the pointer. Under `html { zoom }` elementFromPoint can miss the slot, so the
+       fallback matches the pointer against every slot's rect. */
+    const slotAt = (x: number, y: number): HTMLElement | null => {
+      const el = document.elementFromPoint(x, y);
+      const hit = el ? el.closest<HTMLElement>(".servant-slot") : null;
+      if (hit) return hit;
+      for (const candidate of grid.querySelectorAll<HTMLElement>(".servant-slot")) {
+        const rect = candidate.getBoundingClientRect();
+        if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) return candidate;
+      }
+      return null;
     };
     const onMove = (e: MouseEvent | TouchEvent) => {
       const touch = "touches" in e ? e.touches[0] : e;
+      if (!touch) return;
       if (!dragging) {
-        /* A scroll or small wobble before the 300ms hold must cancel the pending drag, not start it. */
-        if (holdTimer && Math.hypot(touch.clientX - startX, touch.clientY - startY) > 8) {
+        if (Math.hypot(touch.clientX - startX, touch.clientY - startY) <= 8) return;
+        if (holdTimer) {
           clearTimeout(holdTimer);
           holdTimer = null;
         }
-        return;
+        /* A touch that moves before the hold is a scroll, so the drag never starts; a mouse has no
+           scroll gesture to protect, so the move itself starts the drag. */
+        if (e.type === "touchmove") return;
+        dragging = true;
+        dragIndex = fromIndex;
       }
       e.preventDefault();
-      const target = document.elementFromPoint(touch.clientX, touch.clientY);
-      const slot = target ? (target as Element).closest<HTMLElement>(".servant-slot") : null;
+      const slot = slotAt(touch.clientX, touch.clientY);
       const idx = slot && slot.dataset.slotIndex !== undefined ? parseInt(slot.dataset.slotIndex) : NaN;
       dragOverIndex = !isNaN(idx) && idx !== fromIndex ? idx : null;
     };
@@ -111,6 +129,8 @@
       }
     };
     const onStart = (e: MouseEvent | TouchEvent) => {
+      /* Only the primary button starts a drag; a right/middle click must fall through untouched. */
+      if ("button" in e && e.button !== 0) return;
       const target = e.target as Element;
       if (target.closest("button, .ce-chip, input, select, option, label")) return;
       const slot = target.closest<HTMLElement>(".servant-slot:not(.servant-add-slot)");
@@ -128,6 +148,7 @@
       document.addEventListener("touchmove", onMove, { passive: false });
       document.addEventListener("mouseup", onEnd);
       document.addEventListener("touchend", onEnd);
+      document.addEventListener("touchcancel", onEnd);
       holdTimer = setTimeout(() => {
         dragging = true;
         dragIndex = index;

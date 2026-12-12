@@ -1205,12 +1205,6 @@ img:not([src]) {
   .navbar-dropdown-item:hover {
     background: var(--border);
   }
-  .servant-slot:hover {
-    background: var(--border);
-  }
-  .servant-slot:hover .bond-input-box-label {
-    background: var(--border);
-  }
   .bond-checkbox-label:hover {
     color: var(--accent);
   }
