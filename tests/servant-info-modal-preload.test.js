@@ -594,3 +594,80 @@ test("f-section-separator uses 2px border-top with height 0 for border-snapping 
   assert.doesNotMatch(body, /\bheight\s*:\s*2px\s*;/);
   assert.doesNotMatch(body, /\bbackground\s*:\s*var\(--border\)\s*;/);
 });
+
+/* ============================================
+   CHANGELOG SPIRITRON-DRESS JUMP (new_costume)
+   ============================================ */
+
+const DRESS_ENTRIES = [
+  { key: "1", label: "1st Ascension", file: "100100a@1.webp", kind: "ascension", form: 0 },
+  { key: "2", label: "2nd Ascension", file: "100100a@2.webp", kind: "ascension", form: 0 },
+  { key: "100130", label: "Innocent Flower", file: "100130a.webp", kind: "costume", form: 0 },
+];
+
+const sgSrcs = () => createdImages.map((i) => i.getAttribute("src") || "").filter((s) => s.includes("saint_graphs/"));
+
+test("resolveSaintGraphIndex: matches a costume by key, and falls back to 0 when missing or unknown", async () => {
+  const { resolveSaintGraphIndex } = await import("../src/scripts/servant-info/formatters.js");
+  assert.equal(resolveSaintGraphIndex(DRESS_ENTRIES, "100130"), 2);
+  assert.equal(resolveSaintGraphIndex(DRESS_ENTRIES, 100130), 2, "numeric costumeId matches the string key");
+  assert.equal(resolveSaintGraphIndex(DRESS_ENTRIES, "999999"), 0, "unknown id falls back to index 0");
+  assert.equal(resolveSaintGraphIndex(DRESS_ENTRIES, undefined), 0, "missing id falls back to index 0");
+  assert.equal(resolveSaintGraphIndex(DRESS_ENTRIES, null), 0);
+  assert.equal(resolveSaintGraphIndex(null, "100130"), 0);
+});
+
+test("_buildSaintGraphCard: a costumeId starts on the dress and never requests Ascension 1", async () => {
+  const { ServantInfoGrid } = await import("../src/scripts/servant-info-grid.js");
+  await ServantInfoGrid._ensureDetailModalLoaded();
+  createdImages.length = 0;
+  imageBehavior = "manual";
+
+  const modalState = { activeFormIndex: 0, lastSgIdxByForm: {}, slotCards: [], heroRefs: null, svt: {} };
+  ServantInfoGrid._buildSaintGraphCard(DRESS_ENTRIES, "Nero", modalState, "100130");
+
+  assert.equal(sgSrcs().length, 1, "only the dress image is mounted");
+  assert.ok(sgSrcs()[0].includes("saint_graphs/100130a.webp"), "the carousel starts on the dress, not Ascension 1");
+  assert.equal(modalState.activeSgEntry.key, "100130", "the caption/identity follows the dress entry");
+});
+
+test("_buildSaintGraphCard: an unknown or absent costumeId falls back to Ascension 1", async () => {
+  const { ServantInfoGrid } = await import("../src/scripts/servant-info-grid.js");
+  await ServantInfoGrid._ensureDetailModalLoaded();
+  imageBehavior = "manual";
+
+  const build = (costumeId) => {
+    createdImages.length = 0;
+    const modalState = { activeFormIndex: 0, lastSgIdxByForm: {}, slotCards: [], heroRefs: null, svt: {} };
+    ServantInfoGrid._buildSaintGraphCard(DRESS_ENTRIES, "Nero", modalState, costumeId);
+    return { srcs: sgSrcs(), entry: modalState.activeSgEntry };
+  };
+
+  const unknown = build("999999");
+  assert.ok(unknown.srcs[0].includes("saint_graphs/100100a@1.webp"), "unknown id opens on Ascension 1");
+  assert.equal(unknown.entry.key, "1");
+
+  const absent = build(null);
+  assert.ok(absent.srcs[0].includes("saint_graphs/100100a@1.webp"), "no id opens on Ascension 1");
+  assert.equal(absent.entry.key, "1");
+});
+
+test("openById: forwards the dress jump's { costumeId } to _openDetailModal", async () => {
+  const { ServantInfoGrid } = await import("../src/scripts/servant-info-grid.js");
+  const { ServantData } = await import("../src/scripts/data.js");
+  const origGet = ServantData.getServant;
+  const origOpen = ServantInfoGrid._openDetailModal;
+  let captured = null;
+  ServantData.getServant = () => ({ id: "100100", collectionNo: 2, name: "Nero" });
+  ServantInfoGrid._openDetailModal = async (servant, openerEl, options) => {
+    captured = { servant, options };
+  };
+  try {
+    const ok = await ServantInfoGrid.openById("100100", null, { costumeId: "100130" });
+    assert.equal(ok, true);
+    assert.deepEqual(captured.options, { costumeId: "100130" });
+  } finally {
+    ServantData.getServant = origGet;
+    ServantInfoGrid._openDetailModal = origOpen;
+  }
+});

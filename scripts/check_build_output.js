@@ -46,6 +46,7 @@ const REQUIRED_CHUNKS = [
   "ce-data-chunk",
   "data-chunk",
   "domain-chunk",
+  "modal-a11y-chunk",
   "selectors-chunk",
   "tab-navigator-chunk",
   "ce-filter-chunk",

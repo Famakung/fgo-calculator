@@ -2140,6 +2140,192 @@ try {
 
   if (pageErrors.length) for (const e of pageErrors) errors.push(`pageerror: ${e}`);
 
+  /* Changelog stacked modal. A servant row must keep #changelogModal open and open #servantInfoModal
+     above it; z-index alone does not prove painting order across the page, so the empirical proof is
+     elementFromPoint at the detail modal's centre. Escape must close only the top modal and return
+     focus to the clicked row, and a new_ce row must switch to the CE Filter with that one CE selected.
+     Runs last: the CE jump overwrites the persisted picks the earlier CE checks read back.
+     Opening the changelog re-renders its body, and a closed modal keeps its rows, so wait for `.open`
+     and find+click the row in one in-page pass: a handle or index captured earlier can be stale, and
+     waiting on row count alone would race the toggle's async open. */
+  const openChangelog = async () => {
+    await page.click("#changelogToggle");
+    await page.waitForFunction(
+      () =>
+        document.getElementById("changelogModal")?.classList.contains("open") &&
+        document.querySelectorAll("#changelogModal .changelog-row").length > 0,
+      { timeout: 15000 },
+    );
+  };
+  const clickRowBy = (predicate) =>
+    page.evaluate((source) => {
+      const test = new Function("r", `return (${source})(r)`);
+      const row = [...document.querySelectorAll("#changelogModal .changelog-row")].find(test);
+      if (!row) return false;
+      row.click();
+      return true;
+    }, predicate.toString());
+  const ceRowPredicate = (r) =>
+    (r.querySelector("img")?.getAttribute("src") || "").includes("craft_essences/");
+  const servantRowPredicate = (r) => {
+    const badge = r.querySelector(".changelog-badge");
+    const isServantBadge =
+      badge?.classList.contains("changelog-badge--rankup") || badge?.classList.contains("changelog-badge--dress");
+    return isServantBadge || (badge?.classList.contains("changelog-badge--new") && !ceRowPredicate(r));
+  };
+
+  try {
+    await openChangelog();
+    const clicked = await clickRowBy(servantRowPredicate);
+    if (!clicked) {
+      errors.push("changelog: no servant row to click");
+    } else {
+      await page.waitForFunction(
+        () =>
+          document.getElementById("servantInfoModal")?.classList.contains("open") &&
+          document.querySelectorAll("#servantInfoModalBody > *").length > 0,
+        { timeout: 15000 },
+      );
+      const stack = await page.evaluate(() => {
+        const detail = document.getElementById("servantInfoModal");
+        const changelog = document.getElementById("changelogModal");
+        const r = detail.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return {
+          changelogOpen: changelog.classList.contains("open"),
+          detailZ: getComputedStyle(detail).zIndex,
+          changelogZ: getComputedStyle(changelog).zIndex,
+          hitInDetail: detail.contains(hit),
+          hitInChangelog: changelog.contains(hit),
+        };
+      });
+      if (!stack.changelogOpen) errors.push("changelog: a servant row closed #changelogModal");
+      if (stack.detailZ !== "1050" || stack.changelogZ !== "1000") {
+        errors.push(`changelog: z-index detail=${stack.detailZ} changelog=${stack.changelogZ}, want 1050 / 1000`);
+      }
+      if (!stack.hitInDetail || stack.hitInChangelog) {
+        errors.push(`changelog: #servantInfoModal does not paint above #changelogModal (${JSON.stringify(stack)})`);
+      }
+      await page.keyboard.press("Escape");
+      const afterFirst = await page.evaluate(() => ({
+        detailOpen: document.getElementById("servantInfoModal").classList.contains("open"),
+        changelogOpen: document.getElementById("changelogModal").classList.contains("open"),
+        focusIsRow: Boolean(document.activeElement?.classList.contains("changelog-row")),
+      }));
+      if (afterFirst.detailOpen) errors.push("changelog: Escape did not close the stacked detail modal");
+      if (!afterFirst.changelogOpen) {
+        errors.push("changelog: Escape closed #changelogModal while the detail modal was on top");
+      }
+      if (!afterFirst.focusIsRow) {
+        errors.push("changelog: closing the detail modal did not return focus to the clicked row");
+      }
+      await page.keyboard.press("Escape");
+      const changelogClosed = await page.evaluate(
+        () => !document.getElementById("changelogModal").classList.contains("open"),
+      );
+      if (!changelogClosed) errors.push("changelog: Escape did not close #changelogModal once it was the top modal");
+      console.log(`NOTE: changelog stacked modal passed (${JSON.stringify(stack)})`);
+    }
+  } catch (e) {
+    errors.push(`changelog: stacked servant detail flow threw: ${e.message}`);
+  }
+
+  /* Changelog Spiritron Dress jump. A new_costume row must open #servantInfoModal on that dress's
+     Saint Graph, not Ascension 1. Track saint_graphs requests across the click to prove the
+     Ascension-1 art was never fetched, and confirm the changelog stays open underneath. */
+  try {
+    await openChangelog();
+    const dress = await page.evaluate(() => {
+      const row = [...document.querySelectorAll("#changelogModal .changelog-row")].find((r) =>
+        r.querySelector(".changelog-badge")?.classList.contains("changelog-badge--dress"),
+      );
+      if (!row) return null;
+      const src = row.querySelector("img")?.getAttribute("src") || "";
+      const m = src.match(/c_(\d+)\.webp/);
+      row.click();
+      return { costumeId: m ? m[1] : null };
+    });
+    if (!dress) {
+      console.log("NOTE: changelog dress jump skipped (no new_costume row in the last 90 days)");
+    } else if (!dress.costumeId) {
+      errors.push("changelog: a dress row has no c_<costumeId>.webp thumbnail to derive the id from");
+    } else {
+      const sgRequests = [];
+      const onSgRequest = (req) => {
+        if (req.url().includes("saint_graphs/")) sgRequests.push(req.url());
+      };
+      page.on("request", onSgRequest);
+      try {
+        await page.waitForFunction(
+          (costumeId) => {
+            const img = document.querySelector("#servantInfoModalBody .f-sg-img");
+            return (
+              document.getElementById("servantInfoModal")?.classList.contains("open") &&
+              Boolean(img) &&
+              (img.getAttribute("src") || "").includes(costumeId)
+            );
+          },
+          { timeout: 15000 },
+          dress.costumeId,
+        );
+        const dressJump = await page.evaluate((costumeId) => ({
+          changelogOpen: document.getElementById("changelogModal").classList.contains("open"),
+          src: document.querySelector("#servantInfoModalBody .f-sg-img")?.getAttribute("src") || "",
+          caption: document.querySelector("#servantInfoModalBody .f-sg-caption")?.textContent || "",
+          costumeId,
+        }), dress.costumeId);
+        const ascension1Fetched = sgRequests.some((u) => /a@1\.webp/.test(u));
+        if (!dressJump.changelogOpen) errors.push("changelog: a new_costume row closed #changelogModal");
+        if (!dressJump.src.includes(`saint_graphs/`)) {
+          errors.push(`changelog: dress jump did not mount a Saint Graph (${dressJump.src})`);
+        }
+        if (ascension1Fetched) {
+          errors.push(`changelog: dress jump fetched Ascension 1 art (${JSON.stringify(sgRequests)})`);
+        }
+        if (/^(1st|2nd|3rd|Final)\s+Ascension$/i.test(dressJump.caption.trim())) {
+          errors.push(`changelog: dress jump caption is an ascension (${dressJump.caption})`);
+        }
+        console.log(`NOTE: changelog dress jump opened "${dressJump.caption}" (${dressJump.src})`);
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
+      } finally {
+        page.off("request", onSgRequest);
+      }
+    }
+  } catch (e) {
+    errors.push(`changelog: dress jump threw: ${e.message}`);
+  }
+
+  try {
+    await openChangelog();
+    const clicked = await clickRowBy(ceRowPredicate);
+    if (!clicked) {
+      errors.push("changelog: no new_ce row to click");
+    } else {
+      await page.waitForFunction(
+        () =>
+          document.documentElement.dataset.subtab === "ce" &&
+          document.querySelectorAll("#cefilterChips > .cefilter-chip").length === 1,
+        { timeout: 15000 },
+      );
+      const ceJump = await page.evaluate(() => ({
+        changelogOpen: document.getElementById("changelogModal").classList.contains("open"),
+        activeTab: document.querySelector(".tab-btn.active")?.dataset.tab,
+        stored: JSON.parse(localStorage.getItem("fgo_ce_filter_data") || "{}").cePicks,
+      }));
+      if (ceJump.changelogOpen) errors.push("changelog: a new_ce row left #changelogModal open");
+      if (ceJump.activeTab !== "cefilter") {
+        errors.push(`changelog: new_ce row left tab ${ceJump.activeTab}, expected cefilter`);
+      }
+      if (!Array.isArray(ceJump.stored) || ceJump.stored.length !== 1) {
+        errors.push(`changelog: new_ce row stored cePicks ${JSON.stringify(ceJump.stored)}, want exactly 1`);
+      }
+      console.log(`NOTE: changelog new_ce jump selected ${JSON.stringify(ceJump.stored)}`);
+    }
+  } catch (e) {
+    errors.push(`changelog: new_ce jump threw: ${e.message}`);
+  }
+
   // CSS-gated tab switching & FOUC check: hold each lazy stylesheet on a fresh servantinfo page per tab
   // and verify panels stay hidden until we release it and the CSS applies cleanly.
   const foucStartErrors = errors.length;

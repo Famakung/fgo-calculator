@@ -14,12 +14,13 @@ import {
   getFormDisplayLabel,
   normalizeProfileForms,
   parseProfileBlocksByStage,
+  resolveSaintGraphIndex,
   translateOptionLabel,
 } from "./formatters.js";
 import { getTargetStageForAscensionForm, getVariantByTier } from "./effect-diff.js";
 
 export const detailModalHeroMethods = {
-  _buildSaintGraphCard(entries, name, modalState) {
+  _buildSaintGraphCard(entries, name, modalState, initialCostumeId = null) {
     const card = DOMFactory.el("div", "f-section-box");
     const isMash = Boolean(
       modalState &&
@@ -36,6 +37,20 @@ export const detailModalHeroMethods = {
       : null;
     let activeEntries = hasIsolatedFormTabs ? entries.filter((e) => e.form === activeFormIdx) : entries;
     let idx = 0;
+
+    /* A changelog dress jump starts the carousel on its costume, before the initial `update` assigns
+       the first `<img src>`, so Ascension 1's Saint Graph is never downloaded. Switch the isolated
+       form tab first when the costume lives on another form, then index within the visible entries. */
+    if (initialCostumeId != null) {
+      if (hasIsolatedFormTabs) {
+        const target = entries[resolveSaintGraphIndex(entries, initialCostumeId)];
+        if (target && String(target.key) === String(initialCostumeId) && distinctForms.includes(target.form)) {
+          activeFormIdx = target.form;
+          activeEntries = entries.filter((e) => e.form === activeFormIdx);
+        }
+      }
+      idx = resolveSaintGraphIndex(activeEntries, initialCostumeId);
+    }
 
     let formBtnGroup = null;
     const updateSgFormButtons = () => {
@@ -254,6 +269,10 @@ export const detailModalHeroMethods = {
         stepToAscension: (stageStr) =>
           goTo(activeEntries.findIndex((e) => e.kind === "ascension" && e.ascensionStage === String(stageStr))),
         getCurrentEntry: () => activeEntries[idx],
+        /* A dress jump runs the form/ascension sync that a manual step does, once the profile and
+           slot cards exist (the initial `update(false)` skipped it). Re-running with the same idx
+           reuses the already-mounted image, so no extra download. */
+        resync: () => update(true),
       };
     }
 

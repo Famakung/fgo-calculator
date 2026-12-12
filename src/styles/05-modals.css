@@ -281,7 +281,8 @@ html[data-theme="dark"] .ce-filter-picker-item.selected {
   #ceOverlapFilterModal .servant-modal-content,
   #ascensionModal .servant-modal-content,
   #ceSubModal .servant-modal-content,
-  #servantInfoFilterModal .servant-modal-content {
+  #servantInfoFilterModal .servant-modal-content,
+  #changelogModal .servant-modal-content {
     max-width: 540px;
   }
 }
@@ -340,7 +341,8 @@ html[data-theme="dark"] .ce-filter-picker-item.selected {
 #servantFilterModal,
 #ceOverlapFilterModal,
 #ascensionModal,
-#ceSubModal {
+#ceSubModal,
+#servantInfoModal {
   z-index: 1050;
 }
 .class-btn,
@@ -416,10 +418,6 @@ html[data-theme="dark"] .ce-filter-picker-item.selected {
 }
 
 /* === Changelog modal (lazy: styles ship with the rest of this file) === */
-#changelogModal .servant-modal-content {
-  max-width: 440px;
-  padding: 16px 12px;
-}
 .changelog-title {
   flex: 1;
   min-width: 0;

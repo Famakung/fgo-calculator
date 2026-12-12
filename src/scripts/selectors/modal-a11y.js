@@ -26,6 +26,30 @@ export function revealModalWithStyles(modal, onReveal) {
    has no hope of matching, and the box itself is left free to hold what the player typed. */
 export const MAX_SEARCH = 40;
 
+/* Every modal's own scrolling list. A wheel/touchmove gesture that lands inside one of these scrolls the
+   list; every other gesture over an open `.servant-modal` is swallowed so the page behind it stays put. */
+export const MODAL_SCROLL_AREAS =
+  ".servant-picker-grid, .cefilter-modal-body, .ceoverlap-scroll, #servantInfoModalBody, .changelog-body";
+
+/* Background scroll lock, shared by the static `.servant-modal` elements and the lazily-appended
+   `#changelogModal`. A closed overlay is `display: none`, so the non-passive listeners never see a
+   gesture while normal pages scroll — no cost to compositor scrolling. The WeakSet makes a duplicate
+   bind a no-op. `overscroll-behavior: contain` (BaseLayout / 05-modals.css) covers a list whose gesture
+   reaches its end. */
+const _scrollLockBound = new WeakSet();
+
+export function bindModalScrollLock(modal) {
+  if (!modal || _scrollLockBound.has(modal)) return;
+  _scrollLockBound.add(modal);
+  const blockBackgroundScroll = (e) => {
+    if (!modal.classList?.contains("open")) return;
+    if (e.target?.closest?.(MODAL_SCROLL_AREAS)) return;
+    e.preventDefault();
+  };
+  modal.addEventListener("wheel", blockBackgroundScroll, { passive: false });
+  modal.addEventListener("touchmove", blockBackgroundScroll, { passive: false });
+}
+
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const TEXT_INPUT_SELECTOR =
@@ -145,6 +169,11 @@ export const ModalFocus = {
       if (modal?.classList?.contains("open")) return modal;
     }
     return null;
+  },
+
+  /* True only while this modal is the topmost open one: a modal stacked above it owns Escape and Tab. */
+  isTop(modal) {
+    return this._topOpenModal() === modal;
   },
 
   _onKeydown(e) {

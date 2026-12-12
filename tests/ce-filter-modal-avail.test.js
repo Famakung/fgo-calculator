@@ -118,6 +118,7 @@ function getMockElement(id) {
 }
 
 globalThis.document = {
+  documentElement: { dataset: {} },
   getElementById: (id) => getMockElement(id),
   createElement: (tag) => new MockElement("", tag),
   createDocumentFragment: () => new MockElement("#fragment", "#fragment"),
@@ -134,6 +135,7 @@ globalThis.localStorage = {
 };
 
 const { CEFilterApp } = await import("../src/scripts/ce-filter-app.js");
+const { CEFilterStore } = await import("../src/scripts/ce-servant-select.js");
 
 /* -------------------------------------------------------------
  * 1. FilterModalController.selectAll tests
@@ -688,4 +690,67 @@ test("CEFilterApp._pruneActiveFilters: prunes active filters matching unavailabl
   assert.deepStrictEqual(CEFilterApp.state.groupClassFilters, ["knight"]);
   assert.deepStrictEqual(CEFilterApp.state.rarityFilters, ["0405"]);
   assert.deepStrictEqual(CEFilterApp.state.matchCounts, [1]);
+});
+
+/* -------------------------------------------------------------
+ * 7. CEFilterApp.selectSingleCE (changelog new-CE jump)
+ * ------------------------------------------------------------- */
+test("CEFilterApp.selectSingleCE: replaces picks, switches to the CE sub-tab, resets the page and persists", () => {
+  const prevCache = CEFilterApp._allCEMatchesCache;
+  // A seeded cache keeps render() off the full servant x CE matrix.
+  CEFilterApp._allCEMatchesCache = [];
+  try {
+    CEFilterApp.state.selectedCEs = ["9407480", "9400970"];
+    CEFilterApp.state.subTab = "servant";
+    CEFilterApp.state.currentPage = 4;
+
+    const ok = CEFilterApp.selectSingleCE("9400970");
+
+    assert.equal(ok, true);
+    assert.deepStrictEqual(CEFilterApp.state.selectedCEs, ["9400970"]);
+    assert.equal(CEFilterApp.state.subTab, "ce");
+    assert.equal(CEFilterApp.state.currentPage, 1);
+    const stored = CEFilterStore.read();
+    assert.deepStrictEqual(stored.cePicks, ["9400970"]);
+    assert.equal(stored.subTab, "ce");
+  } finally {
+    CEFilterApp._allCEMatchesCache = prevCache;
+  }
+});
+
+test("CEFilterApp.selectSingleCE: an unknown CE id returns false and changes nothing", () => {
+  CEFilterApp.state.selectedCEs = ["9407480"];
+  CEFilterApp.state.subTab = "ce";
+
+  const ok = CEFilterApp.selectSingleCE("not-a-real-ce");
+
+  assert.equal(ok, false);
+  assert.deepStrictEqual(CEFilterApp.state.selectedCEs, ["9407480"]);
+  assert.equal(CEFilterApp.state.subTab, "ce");
+});
+
+test("CEFilterApp.selectSingleCE: when the CE sub-tab is already active it still saves the pick and re-renders", () => {
+  const prevCache = CEFilterApp._allCEMatchesCache;
+  CEFilterApp._allCEMatchesCache = [];
+  try {
+    CEFilterStore.write({ subTab: "ce", cePicks: ["9407480"] });
+    CEFilterApp.state.selectedCEs = ["9407480"];
+    CEFilterApp.state.subTab = "ce";
+    CEFilterApp.state.currentPage = 3;
+
+    const ok = CEFilterApp.selectSingleCE("9400970");
+
+    assert.equal(ok, true);
+    assert.deepStrictEqual(CEFilterApp.state.selectedCEs, ["9400970"]);
+    assert.equal(CEFilterApp.state.currentPage, 1);
+    const stored = CEFilterStore.read();
+    assert.deepStrictEqual(
+      stored.cePicks,
+      ["9400970"],
+      "render() must persist the pick even when the sub-tab does not change",
+    );
+    assert.equal(stored.subTab, "ce");
+  } finally {
+    CEFilterApp._allCEMatchesCache = prevCache;
+  }
 });

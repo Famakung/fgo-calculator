@@ -3,7 +3,7 @@ import { getLanguage, onLanguageChange, resolveCeName, t } from "./i18n.js";
 import { ServantData, fetchJsonWithRetry } from "./data.js";
 import { assetUrl, dataUrl } from "./asset-url.js";
 import { DOMFactory } from "./presentation.js";
-import { ModalFocus, revealModalWithStyles } from "./selectors/modal-a11y.js";
+import { ModalFocus, bindModalScrollLock, revealModalWithStyles } from "./selectors/modal-a11y.js";
 
 /* ============================================
    GAME UPDATES CHANGELOG MODAL (lazy)
@@ -180,9 +180,17 @@ function buildModal() {
     if (e.target === modal) close();
   });
   closeBtn.addEventListener("click", close);
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && modal.classList.contains("open")) close();
-  });
+  bindModalScrollLock(modal);
+  /* Capture, so this runs before the servant detail modal's own bubble-phase Escape handler has a
+     chance to pop itself off ModalFocus: while a detail modal is stacked above, this one is not the
+     top and must stay open. */
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape" && modal.classList.contains("open") && ModalFocus.isTop(modal)) close();
+    },
+    { capture: true },
+  );
   document.body.append(modal);
   return { modal, titleText, pill, body };
 }
@@ -242,8 +250,11 @@ function buildRow(entry) {
   chevron.textContent = "\u203a";
   row.append(thumb, main, badge, chevron);
   row.addEventListener("click", () => {
-    close();
-    if (_onNavigate) _onNavigate(entry);
+    /* A servant row opens the Servant Info detail modal on top of this one, so it stays open and hands
+       the row along for focus restoration. CE and event rows navigate away instead, so they close. */
+    const keepsChangelogOpen = entry.type !== "new_ce" && entry.type !== "new_event";
+    if (!keepsChangelogOpen) close();
+    if (_onNavigate) _onNavigate(entry, row);
   });
   return row;
 }

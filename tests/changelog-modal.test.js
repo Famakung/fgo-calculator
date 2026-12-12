@@ -122,6 +122,11 @@ globalThis.document = {
   },
 };
 
+function fireDocKeydown(key) {
+  const event = { key, preventDefault() {}, stopPropagation() {} };
+  for (const fn of docListeners.get("keydown") || []) fn(event);
+}
+
 /* Local-time helpers: grouping is by local calendar day, so build ts from local dates. */
 function tsDaysAgo(days, hour = 12) {
   const d = new Date();
@@ -185,7 +190,7 @@ globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => CHANG
 describe("modal render and navigation", () => {
   test("every entry renders with one of four badges, grouped by day, and a row click navigates", async () => {
     const navigated = [];
-    await openChangelogModal({ onNavigate: (entry) => navigated.push(entry) });
+    await openChangelogModal({ onNavigate: (entry, row) => navigated.push({ entry, row }) });
 
     const modal = document.body.children.at(-1);
     const content = modal.children[0];
@@ -232,12 +237,47 @@ describe("modal render and navigation", () => {
     assert.ok(costumeThumb.getAttribute("src").includes("servants/4/c_430.webp"));
     assert.equal(typeof costumeThumb.onerror, "function");
 
-    rows[0].click();
+    // A servant row keeps the changelog open and hands the row to the navigator, so the stacked
+    // detail modal can restore focus to it on close.
+    const servantRow = rows.find((r) => badgeOf(r).textContent === "New");
+    servantRow.click();
     assert.equal(navigated.length, 1);
-    assert.equal(navigated[0].type, "new_servant");
+    assert.equal(navigated[0].entry.type, "new_servant");
+    assert.equal(navigated[0].row, servantRow);
+    assert.equal(modal.classList.contains("open"), true);
+
+    // A new-CE row still closes the changelog before navigating to the CE Filter.
+    const ceRow = rows.find((r) => badgeOf(r).textContent === "New" && r !== servantRow);
+    ceRow.click();
+    assert.equal(navigated.length, 2);
+    assert.equal(navigated[1].entry.type, "new_ce");
     assert.equal(modal.classList.contains("open"), false);
 
     _unsubscribeChangelogForTest();
+  });
+});
+
+describe("stacked modal escape ordering", () => {
+  test("Escape closes only the top modal, so #changelogModal survives a stacked servant detail modal", async () => {
+    const fresh = await import("../src/scripts/changelog-modal.js?escape=1");
+    const { ModalFocus } = await import("../src/scripts/selectors/modal-a11y.js");
+    await fresh.openChangelogModal({});
+    const modal = document.body.children.at(-1);
+    assert.equal(modal.classList.contains("open"), true);
+
+    // A servant detail modal is pushed above the changelog — what a servant-row click now does.
+    const stacked = new MockElement("div");
+    stacked.classList.add("servant-modal", "open");
+    ModalFocus.open(stacked);
+
+    fireDocKeydown("Escape");
+    assert.equal(modal.classList.contains("open"), true, "changelog stays open under the stacked modal");
+
+    ModalFocus.close(stacked, { restore: false });
+    fireDocKeydown("Escape");
+    assert.equal(modal.classList.contains("open"), false, "changelog closes once it is the top modal again");
+
+    fresh._unsubscribeChangelogForTest();
   });
 });
 

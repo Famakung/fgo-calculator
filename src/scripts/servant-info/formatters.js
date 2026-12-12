@@ -363,6 +363,15 @@ export function normalizeProfileForms(svt, profile) {
   ];
 }
 
+/* A changelog new-costume row carries only a costumeId, which a Saint Graph costume entry stores as
+   its `key`. Returns the entry index, or 0 when the id is missing or matches nothing (clean fallback). */
+export function resolveSaintGraphIndex(entries, costumeId) {
+  if (costumeId == null || !Array.isArray(entries)) return 0;
+  const key = String(costumeId);
+  const idx = entries.findIndex((e) => e && e.kind === "costume" && String(e.key) === key);
+  return idx >= 0 ? idx : 0;
+}
+
 export function formatStageFieldSummary(blocks, fallbackValue) {
   if (!hasBracketedStageBlocks(blocks)) return null;
   const byStage = parseProfileBlocksByStage(blocks, fallbackValue);
