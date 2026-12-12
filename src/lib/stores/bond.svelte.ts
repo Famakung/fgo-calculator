@@ -99,6 +99,22 @@ export class BondState {
   _initialized = false;
   _ensurePromise: Promise<void> | null = null;
 
+  constructor() {
+    this.applyBondQuestAttribute(this._storedQuestMain());
+  }
+
+  /* Read the saved family straight from storage so `<html data-bond-quest>` is right before the async
+     data load resolves; `init()` re-derives it with the full sanitizer. */
+  _storedQuestMain(): QuestFamily {
+    try {
+      const data = JSON.parse(localStorage.getItem(BOND_STORAGE_KEY) || "null");
+      const key = data && data.questMain;
+      return QUEST_FAMILIES.some((f) => f.key === key) ? (key as QuestFamily) : "fq";
+    } catch {
+      return "fq";
+    }
+  }
+
   /* ============================================
      LOAD / PERSIST
      ============================================ */

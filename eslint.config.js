@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["dist/", "node_modules/", ".astro/", ".svelte-kit/", "src/scripts/", "tests/", "tests-core/"],
+    ignores: ["dist/", "node_modules/", ".svelte-kit/", "src/scripts/", "tests/", "tests-core/"],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,

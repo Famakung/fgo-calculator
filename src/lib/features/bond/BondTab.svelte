@@ -1,6 +1,7 @@
 <script lang="ts">
   import { bondState } from "$stores/bond.svelte";
   import { assetUrl } from "$core/asset-url";
+  import { Quest } from "$core/domain";
   import ServantPickerModal from "$ui/ServantPickerModal.svelte";
   import QuestSelector from "./QuestSelector.svelte";
   import PartySlots from "./PartySlots.svelte";
@@ -116,6 +117,7 @@
   <ServantPickerModal
     open={bondState.servantPickerSlot !== null}
     multi={false}
+    lockClasses={bondState.questMain === "gd" ? Quest.classIds(bondState.questClass) : null}
     onSelectSingle={(servant: any) => bondState.handleServantPicked(servant)}
     onClose={() => bondState.closeServantPicker()}
   />

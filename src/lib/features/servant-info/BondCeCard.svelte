@@ -12,9 +12,14 @@
   const names = $derived(ces.map((ce) => ce.name).filter(Boolean));
   const titleText = $derived(tr("servantInfo.modal.bondCeTitle", { names: names.join(" / ") }));
 
+  /* Live getters, like `ServantDetailModal`: `preserveOpen` can swap `svt` under a mounted card. */
   const captureCtx = {
-    svt,
-    displayName,
+    get svt() {
+      return svt;
+    },
+    get displayName() {
+      return displayName;
+    },
     servantForms: null,
     activeFormIndex: 0,
     activeSgEntry: null,

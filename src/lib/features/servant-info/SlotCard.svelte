@@ -45,6 +45,8 @@
     return tiers.length > 0 ? Math.max(...tiers) : 0;
   }
 
+  // A one-time seed: the effect below re-syncs it whenever the shared form changes.
+  // svelte-ignore state_referenced_locally
   let activeTier = $state<number>(
     initialTier !== null
       ? initialTier

@@ -9,10 +9,12 @@
 
   const { svt }: { svt: any } = $props();
 
-  const entries: any[] = Array.isArray(svt.saintGraphs) ? svt.saintGraphs : [];
-  const isMash = Number(svt.id) === 800100 || Number(svt.collectionNo) === 1;
-  const distinctForms = [...new Set(entries.map((e) => e.form).filter((f) => f !== undefined))].sort((a, b) => a - b);
-  const hasIsolatedFormTabs = !isMash && distinctForms.length > 1;
+  const entries = $derived<any[]>(Array.isArray(svt.saintGraphs) ? svt.saintGraphs : []);
+  const isMash = $derived(Number(svt.id) === 800100 || Number(svt.collectionNo) === 1);
+  const distinctForms = $derived(
+    [...new Set(entries.map((e) => e.form).filter((f) => f !== undefined))].sort((a, b) => a - b),
+  );
+  const hasIsolatedFormTabs = $derived(!isMash && distinctForms.length > 1);
 
   /* Resolved at init, before the first `<img>` mounts, so a changelog dress jump never downloads the
      Ascension 1 Saint Graph on its way to the costume. */

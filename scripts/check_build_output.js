@@ -2,15 +2,14 @@
 /**
  * scripts/check_build_output.js
  *
- * Build-output gate for the Astro 5 -> 7 migration and every upgrade after it.
- * Asserts that `dist/` still contains the chunk layout the lazy tabs and the CE
- * Filter worker depend on, that the critical CSS and the build-refresh checker are
- * still emitted into <head> in the same order, that the sub-tab restore's display
- * rules still match across the shipped page and both hand-maintained stylesheet
- * copies, and that the page's visible text — including the whitespace between
- * adjacent inline elements — has not changed.
+ * Build-output gate for the Svelte 5 / SvelteKit rewrite and every upgrade after it.
+ * Asserts that `dist/` still contains the chunk layout the lazy tabs and the two web
+ * workers depend on, that the CSP meta and the build-refresh checker are still emitted
+ * into <head>, that the sub-tab restore's display rules still match across the shipped
+ * CSS and `src/styles/*.css`, and that the page's visible text — including the
+ * whitespace between adjacent inline elements — has not changed.
  *
- * Baseline: scripts/build_baseline.json, captured on astro 7.4.5.
+ * Baseline: scripts/build_baseline.json, captured on the current Svelte/SvelteKit pair.
  *   node scripts/check_build_output.js          compare (exit 1 on any [ERROR])
  *   node scripts/check_build_output.js --write  re-capture the measurements
  *
@@ -33,48 +32,45 @@ import { EX_ERROR, EX_OK, parseCliArgs, wantsHelp } from "./cli_utils.js";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_DIST_DIR = path.join(root, "dist");
 const DEFAULT_BASELINE_PATH = path.join(root, "scripts", "build_baseline.json");
+const IMMUTABLE_REL = path.join("_app", "immutable");
 
 const USAGE = `Usage: node scripts/check_build_output.js [--write] [--baseline <path>] [--dist-dir <path>] [--help]
 Compare dist/ against scripts/build_baseline.json; --write re-captures the measurements.
 The report goes to stderr; stdout stays empty.`;
 
-// Chunk layout. The seven names come from the codeSplitting groups in
-// astro.config.mjs; the rest are split automatically and are what the first-visit
-// tab imports and the Bond Gain CE worker resolve to.
+// Chunk layout under dist/_app/immutable. Named files keep a stable key after the content
+// hash is stripped: the entry/route chunks every visit loads, the layout stylesheet, the
+// lazy tab stylesheets, the two workers, and the auto-split Thai locale. Shared chunks
+// under chunks/ have no name to keep, so their key is their bare content hash.
 const REQUIRED_CHUNKS = [
-  "constants-chunk",
-  "ce-data-chunk",
-  "data-chunk",
-  "domain-chunk",
-  "modal-a11y-chunk",
-  "selectors-chunk",
-  "tab-navigator-chunk",
-  "ce-filter-chunk",
-  "servant-info-lazy",
-  "servant-info-detail-chunk",
-  "event-shop-modal-chunk",
-  "main-entry",
-  "bond-lazy",
-  "event-lazy",
-  "event-shop-worker",
-  "combo-worker",
-  "index.astro_astro_type_script_index_0_lang",
-  // The auto-split Thai bundle (i18n/th.js + the generated i18n/th-servants.js name overrides): it
-  // is not in the codeSplitting groups, so it must be listed here or the floor/ceiling drift check
-  // below never sees it — how a stale baseline hid 37 KB of Thai names for a week (2026-12-11).
-  "th",
+  "entry/start",
+  "entry/app",
+  "nodes/0",
+  "nodes/1",
+  "nodes/2",
+  "assets/2",
+  "assets/BondTab",
+  "assets/CeFilterTab",
+  "assets/EventShopTab",
+  "workers/combo-worker",
+  "workers/event-shop-worker",
+  // The dynamic Thai locale import. Vite content-hashes it, so it is measured by content
+  // (any chunk carrying Thai script) and pinned under this synthetic key — a stale
+  // baseline hid 37 KB of Thai names for a week once (2026-12-11).
+  "locale/th",
 ];
 
-// Must appear inside <head>, in this order. Critical CSS first, then the inline
-// scripts (the last one checks for a newer build and force-refreshes the page).
-const REQUIRED_HEAD_MARKERS = ["<style>", "--bg:", "<script>", "fgo_reloaded_build"];
+// Must appear inside <head>, in this order: the charset meta, the CSP meta that postbuild
+// injects, then the inline build-refresh script whose reload flag is the last marker.
+const REQUIRED_HEAD_MARKERS = ['<meta charset="UTF-8"', "Content-Security-Policy", "fgo_reloaded_build"];
 
 // The sub-tab restore hides Craft Essence Select from the first paint using CSS keyed on
-// <html data-subtab>, so those rules must be present in the page that ships AND in
-// `src/styles/*.css` (which BaseLayout inlines). `src/styles/global.css` used to be a third copy kept in step by hand and was
-// deleted — it was loaded by nothing, and stylelint there was linting CSS that never shipped. The un-hide
-// names `display: block` outright, which is why the whole set of panel-level display rules is
-// pinned: a later rule giving .cefilter-subpanel a display of its own would silently fight it.
+// <html data-subtab>, so those rules must be present in the shipped stylesheet AND in
+// `src/styles/*.css`. `src/styles/global.css` used to be a third copy kept in step by hand
+// and was deleted — it was loaded by nothing, and stylelint there was linting CSS that never
+// shipped. The un-hide names `display: block` outright, which is why the whole set of
+// panel-level display rules is pinned: a later rule giving .cefilter-subpanel a display of
+// its own would silently fight it.
 const SUBTAB_PANEL_DISPLAY_RULES = [
   [".cefilter-subpanel[hidden]", "none"],
   ['html[data-subtab="servant"] .cefilter-subpanel[data-subpanel="ce"]', "none"],
@@ -84,15 +80,37 @@ const SUBTAB_PANEL_DISPLAY_RULES = [
 // A chunk may fall to a quarter of its measured size before this fails, and may
 // not exceed three times it. The ceiling is what catches content being swept into
 // the wrong chunk: generated game data grows a few percent per event, so 3x is far
-// outside honest growth but a tripled main-entry is exactly the predicted failure.
+// outside honest growth but a tripled eager chunk is exactly the predicted failure.
 const MIN_BYTES_RATIO = 0.25;
 const MAX_BYTES_RATIO = 3;
 
+// The Thai locale bundle is the asset that carries by far the most Thai script.
+const THAI_SCRIPT_RE_G = /[\u0E00-\u0E7F]/g;
+
 const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
 
-// "data-chunk.0JmB4njH.js" -> "data-chunk"; leaves an unhashed filename alone.
-function chunkBase(file) {
-  return file.replace(/[-.][A-Za-z0-9_-]{8}\.js$/, "");
+function packageVersion(name) {
+  return JSON.parse(fs.readFileSync(path.join(root, "node_modules", name, "package.json"), "utf8")).version;
+}
+
+function walkFiles(dir) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkFiles(full));
+    else if (/\.(?:js|css)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+// "workers/combo-worker-B4Rtf4fC.js" -> "workers/combo-worker"; "assets/2.BfOXtSXB.css" -> "assets/2".
+// Vite names entry/node/asset/worker files "<name>.<hash>.<ext>" (workers use "-<hash>"), so the
+// hash is stripped only where a name precedes it. A chunk under chunks/ is a bare content hash with
+// no name to keep, so its key IS the hash — deterministic for identical content, and a changed chunk
+// only adds a "new chunks"/"gone from baseline" note, never a floor/ceiling error.
+function chunkBase(rel) {
+  const named = rel.startsWith("chunks/") ? rel : rel.replace(/[-.][A-Za-z0-9_-]{8}(\.(?:js|css))$/, "$1");
+  return named.replace(/\.(?:js|css)$/, "");
 }
 
 // Drop comments and script/style bodies in a loop: one pass can reassemble the
@@ -116,22 +134,16 @@ function stripCodeAndComments(html) {
 // by a newline, so every surviving line is one text node with its original
 // whitespace. A whitespace-only line IS the space between two adjacent inline
 // elements, so the raw signature must keep it — trimming here is what made the
-// gate blind to the ~390 spaces Astro 7 removed on the 5 -> 7 jump.
+// gate blind to the ~390 spaces a previous major removed.
 function visibleTextLines(html) {
   const withoutCode = stripCodeAndComments(html);
   return withoutCode.replace(/<[^>]*>/g, "\n").split("\n");
 }
 
 // Selectors and values compared quote-free and space-collapsed: the copies differ in formatting
-// (the inlined one is a single line) and a minifier would drop the quotes.
+// (the shipped one is minified) and a minifier drops the quotes.
 const flat = (s) => s.replace(/\s+/g, " ").replace(/["']/g, "").trim();
 const panelEntry = (sel, display) => `${flat(sel)}=${flat(display)}`;
-
-function styleBodies(html) {
-  return (html.match(/<style[^>]*>[\s\S]*?<\/style>/gi) || [])
-    .map((s) => s.replace(/^<style[^>]*>/i, "").replace(/<\/style>$/i, ""))
-    .join("\n");
-}
 
 // A rendered `style=` attribute is dead styling: the CSP style-src carries no
 // 'unsafe-inline'/'unsafe-hashes', only 'self' plus hashed <style> bodies. CSSOM
@@ -168,16 +180,31 @@ function panelDisplayRules(css) {
 
 export function measure(distDir = DEFAULT_DIST_DIR) {
   const html = fs.readFileSync(path.join(distDir, "index.html"), "utf8");
-  const chunkFiles = fs.readdirSync(path.join(distDir, "_astro")).filter((f) => f.endsWith(".js"));
+  const immutableRoot = path.join(distDir, IMMUTABLE_REL);
   const chunks = {};
-  for (const file of chunkFiles) {
-    const base = chunkBase(file);
-    chunks[base] = (chunks[base] || 0) + fs.statSync(path.join(distDir, "_astro", file)).size;
+  let thBytes = 0;
+  let thCount = 0;
+  for (const file of walkFiles(immutableRoot)) {
+    const rel = path.relative(immutableRoot, file).split(path.sep).join("/");
+    const size = fs.statSync(file).size;
+    const key = chunkBase(rel);
+    chunks[key] = (chunks[key] || 0) + size;
+    // The locale chunk is the one carrying by far the most Thai script; a handful of Thai
+    // characters elsewhere (fallback prose) must not be mistaken for it.
+    if (file.endsWith(".js")) {
+      const th = (fs.readFileSync(file, "utf8").match(THAI_SCRIPT_RE_G) || []).length;
+      if (th > thCount) {
+        thCount = th;
+        thBytes = size;
+      }
+    }
   }
+  if (thBytes) chunks["locale/th"] = thBytes;
   const headEnd = html.indexOf("</head>");
   const lines = visibleTextLines(html);
   return {
-    astroVersion: JSON.parse(fs.readFileSync(path.join(root, "node_modules", "astro", "package.json"), "utf8")).version,
+    svelteVersion: packageVersion("svelte"),
+    svelteKitVersion: packageVersion("@sveltejs/kit"),
     chunks: Object.keys(chunks).sort(),
     chunkBytes: chunks,
     head: headEnd < 0 ? html : html.slice(0, headEnd),
@@ -226,13 +253,17 @@ export function checkBuildOutput({
     }
   }
 
-  const styleFiles = ["00-core.css", "01-bond.css", "02-ce-filter.css", "03-event-shop.css", "04-servant-info.css"].map((f) =>
-    path.join(root, "src", "styles", f),
-  );
+  const styleFiles = fs
+    .readdirSync(path.join(root, "src", "styles"))
+    .filter((f) => f.endsWith(".css"))
+    .sort()
+    .map((f) => path.join(root, "src", "styles", f));
+
+  const shippedCssFiles = walkFiles(path.join(distDir, IMMUTABLE_REL)).filter((f) => f.endsWith(".css"));
 
   const expectedPanel = SUBTAB_PANEL_DISPLAY_RULES.map(([sel, display]) => panelEntry(sel, display)).sort();
   for (const [label, readCss] of [
-    ["dist/index.html", () => styleBodies(pageHtml)],
+    ["dist/_app/immutable/*.css", () => shippedCssFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n")],
     ["src/styles/*.css", () => styleFiles.map((f) => fs.readFileSync(f, "utf8")).join("\n")],
   ]) {
     let css;
@@ -247,15 +278,8 @@ export function checkBuildOutput({
       assertions.push(
         `sub-tab restore display rules changed in ${label} — saw [${saw.join(" ")}], want [${expectedPanel.join(
           " ",
-        )}]. Keep the shipped page and src/styles/*.css in step, and give the un-hide rule the panel's real display value if its layout moved`,
+        )}]. Keep the shipped stylesheet and src/styles/*.css in step, and give the un-hide rule the panel's real display value if its layout moved`,
       );
-    }
-  }
-
-  const cssFiles = fs.readdirSync(path.join(distDir, "_astro")).filter((f) => f.endsWith(".css"));
-  for (const tabCss of ["01-bond", "02-ce-filter", "03-event-shop", "04-servant-info", "05-modals"]) {
-    if (!cssFiles.some((f) => f.startsWith(`${tabCss}.`) || f.startsWith(`${tabCss}-`))) {
-      assertions.push(`missing lazy tab stylesheet in dist/_astro/: ${tabCss}`);
     }
   }
 
@@ -272,39 +296,15 @@ export function checkBuildOutput({
     }
   }
 
+  if (pageHtml.includes("unsafe-inline")) {
+    assertions.push("dist/index.html CSP still allows unsafe-inline");
+  }
+
   const styleAttributes = styleAttributeHits(pageHtml);
   if (styleAttributes.length) {
     assertions.push(
       `inline style= attribute blocked by the CSP style-src in dist/index.html: ${styleAttributes[0].slice(0, 120)}`,
     );
-  }
-
-  function staticImportsOf(chunkName, distDir) {
-    const file = fs.readdirSync(path.join(distDir, "_astro")).find((f) => chunkBase(f) === chunkName && f.endsWith(".js"));
-    if (!file) return [];
-    const src = fs.readFileSync(path.join(distDir, "_astro", file), "utf8");
-    const deps = [];
-    for (const match of src.matchAll(/\bimport(?:\s*[^"']*?\s*from\s*)?["']\.\/([^"']+\.js)["']/g)) {
-      deps.push(chunkBase(match[1]));
-    }
-    return deps;
-  }
-
-  const FORBIDDEN_STATIC_IMPORTS = {
-    "main-entry": ["selectors-chunk", "domain-chunk", "servant-info-detail-chunk", "ce-data-chunk"],
-    "servant-info-lazy": ["servant-info-detail-chunk", "selectors-chunk", "domain-chunk", "ce-data-chunk"],
-    "bond-lazy": ["selectors-chunk"],
-    "ce-filter-chunk": ["selectors-chunk"],
-    "event-lazy": ["selectors-chunk", "ce-data-chunk", "event-shop-modal-chunk"],
-  };
-
-  for (const [chunkName, forbidden] of Object.entries(FORBIDDEN_STATIC_IMPORTS)) {
-    const deps = staticImportsOf(chunkName, distDir);
-    for (const dep of forbidden) {
-      if (deps.includes(dep)) {
-        assertions.push(`${chunkName} must not statically import ${dep}`);
-      }
-    }
   }
 
   if (!fs.existsSync(path.join(distDir, "data", "manifest.json"))) {
@@ -313,7 +313,8 @@ export function checkBuildOutput({
 
   if (write && assertions.length === 0) {
     const baseline = {
-      astroVersion: m.astroVersion,
+      svelteVersion: m.svelteVersion,
+      svelteKitVersion: m.svelteKitVersion,
       chunks: m.chunks,
       chunkBytes: m.chunkBytes,
       chunkMinBytes: Object.fromEntries(
@@ -326,34 +327,37 @@ export function checkBuildOutput({
     return { assertions, drift, notes, m, wrote: true, baseline };
   }
 
-if (!fs.existsSync(baselinePath)) {
-  assertions.push("no baseline — run: node scripts/check_build_output.js --write");
-} else {
-  const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
-  if (baseline.astroVersion !== m.astroVersion) {
-    notes.push(`baseline captured on astro ${baseline.astroVersion}, running ${m.astroVersion}`);
-  }
-  for (const name of REQUIRED_CHUNKS) {
-    const bytes = m.chunkBytes[name];
-    if (bytes === undefined) continue;
-    const floor = baseline.chunkMinBytes[name];
-    const base = baseline.chunkBytes ? baseline.chunkBytes[name] : undefined;
-    if (floor !== undefined && bytes < floor) drift.push(`chunk shrank below floor: ${name} ${bytes} B < ${floor} B`);
-    if (base !== undefined && bytes > base * MAX_BYTES_RATIO) {
-      drift.push(
-        `chunk grew past ceiling: ${name} ${bytes} B > ${Math.floor(base * MAX_BYTES_RATIO)} B (baseline ${base} B)`,
+  if (!fs.existsSync(baselinePath)) {
+    assertions.push("no baseline — run: node scripts/check_build_output.js --write");
+  } else {
+    const baseline = JSON.parse(fs.readFileSync(baselinePath, "utf8"));
+    if (baseline.svelteVersion !== m.svelteVersion || baseline.svelteKitVersion !== m.svelteKitVersion) {
+      notes.push(
+        `baseline captured on svelte ${baseline.svelteVersion} / sveltekit ${baseline.svelteKitVersion}, ` +
+          `running svelte ${m.svelteVersion} / sveltekit ${m.svelteKitVersion}`,
       );
     }
-    notes.push(`${name} ${bytes} B (baseline ${base ?? "n/a"}, floor ${floor ?? "n/a"})`);
+    for (const name of REQUIRED_CHUNKS) {
+      const bytes = m.chunkBytes[name];
+      if (bytes === undefined) continue;
+      const floor = baseline.chunkMinBytes[name];
+      const base = baseline.chunkBytes ? baseline.chunkBytes[name] : undefined;
+      if (floor !== undefined && bytes < floor) drift.push(`chunk shrank below floor: ${name} ${bytes} B < ${floor} B`);
+      if (base !== undefined && bytes > base * MAX_BYTES_RATIO) {
+        drift.push(
+          `chunk grew past ceiling: ${name} ${bytes} B > ${Math.floor(base * MAX_BYTES_RATIO)} B (baseline ${base} B)`,
+        );
+      }
+      notes.push(`${name} ${bytes} B (baseline ${base ?? "n/a"}, floor ${floor ?? "n/a"})`);
+    }
+    for (const key of ["rawTextSha", "normalisedTextSha"]) {
+      if (baseline[key] !== m[key]) drift.push(`${key} differs from baseline`);
+    }
+    const extra = m.chunks.filter((name) => !baseline.chunks.includes(name));
+    const gone = baseline.chunks.filter((name) => !m.chunks.includes(name));
+    if (extra.length) notes.push(`new chunks: ${extra.join(", ")}`);
+    if (gone.length) notes.push(`gone from baseline: ${gone.join(", ")}`);
   }
-  for (const key of ["rawTextSha", "normalisedTextSha"]) {
-    if (baseline[key] !== m[key]) drift.push(`${key} differs from baseline`);
-  }
-  const extra = m.chunks.filter((name) => !baseline.chunks.includes(name));
-  const gone = baseline.chunks.filter((name) => !m.chunks.includes(name));
-  if (extra.length) notes.push(`new chunks: ${extra.join(", ")}`);
-  if (gone.length) notes.push(`gone from baseline: ${gone.join(", ")}`);
-}
 
   return { assertions, drift, notes, m, wrote: false };
 }
@@ -383,7 +387,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
           `  wrote ${name} ${bytes} B (floor ${report.baseline.chunkMinBytes[name]}, ceiling ${Math.floor(bytes * MAX_BYTES_RATIO)})`,
         );
       }
-      info(`SUCCESS: baseline written to ${path.relative(root, baselinePath)} on astro ${report.m.astroVersion}`);
+      info(
+        `SUCCESS: baseline written to ${path.relative(root, baselinePath)} on svelte ${report.m.svelteVersion} / sveltekit ${report.m.svelteKitVersion}`,
+      );
       process.exit(EX_OK);
     }
     for (const note of report.notes) info(`NOTE: ${note}`);

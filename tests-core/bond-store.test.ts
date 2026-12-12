@@ -2,7 +2,8 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import { BondState } from "$stores/bond.svelte";
-import { computeBondPartyResults } from "$core/domain";
+import { computeBondPartyResults, Quest } from "$core/domain";
+import { ServantFilters } from "$core/servant-filters";
 import { fakeLocalStorage, doc } from "./setup-dom";
 
 const KEY = "fgo_bond_calculator_data";
@@ -117,6 +118,27 @@ test("setSlotBondNeeded ignores garbage on input but clamps on commit", () => {
 
   s.setSlotBondNeeded(0, "99999999", true);
   assert.equal(s.slots[0].bondNeeded, 9999999);
+});
+
+test("Grand Duel class lock narrows the picker to the party's classes", () => {
+  const s = fresh();
+  s.setQuestFamily("gd");
+
+  s.setQuestClass("all");
+  assert.equal(Quest.classIds(s.questClass), null, "'all' locks nothing");
+
+  s.setQuestClass("0100");
+  const lock = Quest.classIds(s.questClass);
+  assert.deepEqual(lock, ["0100"]);
+  assert.deepEqual(ServantFilters.effectiveClassIds({ lockedClasses: lock }), ["0100"]);
+  assert.deepEqual(
+    ServantFilters.effectiveClassIds({ classFilters: ["0101"], lockedClasses: lock }),
+    ["0100"],
+    "a pick carried over from another class is ignored, not honoured",
+  );
+
+  s.setQuestClass("extra");
+  assert.equal(Quest.classIds(s.questClass)!.length > 1, true, "a group lock spans its classes");
 });
 
 test("calculate prices the party the same way computeBondPartyResults does", () => {

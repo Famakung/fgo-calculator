@@ -26,7 +26,6 @@
     npTypeFilters?: string[];
     npEffectFilters?: string[];
     matchCounts?: string[];
-    lockedClasses?: string[];
   }
 
   interface FilterAvail {
@@ -53,6 +52,7 @@
     countChips = [],
     showMatchCount = false,
     showNpFilters = false,
+    lockedClasses = null,
     onApply,
     onClose,
   }: {
@@ -63,6 +63,7 @@
     countChips?: CountChip[];
     showMatchCount?: boolean;
     showNpFilters?: boolean;
+    lockedClasses?: string[] | null;
     onApply: (next: FilterState) => void;
     onClose: () => void;
   } = $props();
@@ -114,11 +115,11 @@
   const hasGroup = (chip: { classes: string[] }) =>
     !avail.class || avail.class.size === 0 || chip.classes.some((id) => avail.class?.has(id));
 
-  const classScope = $derived(ServantFilters.rowScope(draft.groupClassFilters, draft.lockedClasses));
+  const classScope = $derived(ServantFilters.rowScope(draft.groupClassFilters, lockedClasses));
   const isClassDisabled = (chip: { id: string }) =>
     !hasClass(chip) || (classScope !== null && !classScope.includes(chip.id));
   const isGroupLocked = (chip: { classes: string[] }) =>
-    Boolean(draft.lockedClasses) && !chip.classes.some((id) => draft.lockedClasses?.includes(id));
+    Boolean(lockedClasses) && !chip.classes.some((id) => lockedClasses?.includes(id));
 
   function label(chip: { labelKey?: string; label?: string }): string {
     return chip.labelKey ? tr(chip.labelKey) : (chip.label ?? "");
@@ -141,6 +142,9 @@
     draft.rarityFilters = RARITY_FILTERS.filter(hasRarity).map((c) => c.id);
     draft.groupClassFilters = CLASS_GROUPS.filter(hasGroup).map((g) => g.key);
     draft.classFilters = allClasses.filter(hasClass).map((c) => c.id);
+    /* A party lock clips Select-All's class picks to the classes the quest allows. */
+    const scope = ServantFilters.rowScope(draft.groupClassFilters, lockedClasses);
+    if (scope) draft.classFilters = draft.classFilters.filter((id) => scope.includes(id));
     draft.aliFilters = ALIGNMENT_LNC_FILTERS.filter(hasAli).map((c) => c.id);
     draft.subAliFilters = ALIGNMENT_GBE_FILTERS.filter(hasSubAli).map((c) => chipValue(c));
     draft.subAttrFilters = SUB_ATTR_FILTERS.filter(hasSubAttr).map((c) => c.id);

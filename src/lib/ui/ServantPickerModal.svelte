@@ -34,6 +34,7 @@
     open,
     multi = false,
     selected = [],
+    lockClasses = null,
     onSelectSingle,
     onApplyMulti,
     onClose,
@@ -41,10 +42,14 @@
     open: boolean;
     multi?: boolean;
     selected?: string[];
+    lockClasses?: string[] | null;
     onSelectSingle?: (servant: any) => boolean | void;
     onApplyMulti?: (ids: string[]) => void;
     onClose: () => void;
   } = $props();
+
+  /* A Grand Duel party lock: the picked class's `Quest.classIds`, or null for "all" / no lock. */
+  const lockedClasses = $derived(lockClasses && lockClasses.length ? lockClasses : null);
 
   let searchQuery = $state("");
   let sortBy = $state<"id" | "rarity" | "class">("id");
@@ -82,9 +87,18 @@
             ServantData.getAllNames(s.id).some((n) => n.toLowerCase().includes(query)),
       );
     }
-    const matcher = ServantFilters.compile(filters);
+    const matcher = ServantFilters.compile({ ...filters, lockedClasses });
     result = result.filter((s: any) => matcher(ServantData.getAllTraitSet(s.id), null));
     return ServantSort.sorted(result, sortBy, sortOrder);
+  });
+
+  /* A changed party lock drops filters picked under the old one, like the legacy picker's resetFilters. */
+  let lockKey = "";
+  $effect(() => {
+    const key = lockedClasses ? lockedClasses.join(",") : "";
+    if (key === lockKey) return;
+    lockKey = key;
+    filters = emptyFilters();
   });
 
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
@@ -286,6 +300,7 @@
   open={filterOpen}
   prefix="servant"
   {filters}
+  {lockedClasses}
   onApply={(next) => (filters = next)}
   onClose={() => (filterOpen = false)}
 />
