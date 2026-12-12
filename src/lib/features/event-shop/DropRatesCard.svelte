@@ -151,7 +151,7 @@
   <div class="card-inner">
     <div class="card-title">Drop Rates per Run</div>
 
-    {#if !activeEvent && !loading}
+    {#if eventPlannerState.indexAttempted && !activeEvent && !loading}
       <div class="base-row">
         <div class="base-item">
           <label class="base-label" for="baseDrop">Base</label>

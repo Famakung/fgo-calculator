@@ -52,6 +52,7 @@
   });
 
   $effect(() => {
+    if (appState.activeTab !== "servantinfo" && appState.pendingNav?.type !== "servant") return;
     void ServantData.loadFullTraits().catch(() => {});
   });
 
@@ -105,7 +106,7 @@
 <div class="card">
   <div class="card-inner">
     <div class="card-title cefilter-results-header">
-      <span>{tr("servantInfo.title")}</span>
+      <span data-i18n="servantInfo.title">{tr("servantInfo.title")}</span>
     </div>
     <div class="cefilter-search-container">
       <input
@@ -114,6 +115,7 @@
         id="servantInfoSearchInput"
         aria-label={tr("servantInfo.searchAria")}
         placeholder={tr("servantInfo.searchPlaceholder")}
+        data-i18n-placeholder="servantInfo.searchPlaceholder"
         value={st.searchQuery}
         maxlength={MAX_SEARCH}
         autocomplete="off"
@@ -128,6 +130,7 @@
         id="servantInfoFilterBtn"
         aria-haspopup="dialog"
         aria-label={tr("servantInfo.filterBtnAria")}
+        data-i18n="servantInfo.filterBtn"
         onclick={() => (st.filterModalOpen = true)}
       >
         {tr("servantInfo.filterBtn")}
@@ -143,9 +146,9 @@
           (e.currentTarget as HTMLSelectElement).blur();
         }}
       >
-        <option value="id">{tr("servantInfo.sort.id")}</option>
-        <option value="rarity">{tr("servantInfo.sort.rarity")}</option>
-        <option value="class">{tr("servantInfo.sort.class")}</option>
+        <option value="id" data-i18n="servantInfo.sort.id">{tr("servantInfo.sort.id")}</option>
+        <option value="rarity" data-i18n="servantInfo.sort.rarity">{tr("servantInfo.sort.rarity")}</option>
+        <option value="class" data-i18n="servantInfo.sort.class">{tr("servantInfo.sort.class")}</option>
       </select>
       <button
         type="button"

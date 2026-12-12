@@ -145,6 +145,35 @@
           if (s === "servantinfo" || s === "cefilter" || s === "bond" || s === "event") tab = s;
         } catch (e) {}
         if (tab !== "servantinfo") document.documentElement.setAttribute("data-tab", tab);
+        /* Restore the saved sub-tab / quest family before the tab scripts parse, so the shipped CSS
+           shows the right panel on frame 1. */
+        try {
+          if (tab === "cefilter") {
+            var ce = JSON.parse(localStorage.getItem("fgo_ce_filter_data") || "null");
+            if (ce && ce.subTab === "servant") document.documentElement.setAttribute("data-subtab", "servant");
+          } else if (tab === "bond") {
+            var bd = JSON.parse(localStorage.getItem("fgo_bond_calculator_data") || "null");
+            var bq = bd && bd.questMain;
+            document.documentElement.setAttribute("data-bond-quest", bq === "rb" || bq === "gd" ? bq : "fq");
+          }
+        } catch (e) {}
+        /* Warm only the active tab's data files, with the same ?v= cache-buster the stores append. */
+        var tabFiles = {
+          servantinfo: ["data/servants-index.json"],
+          cefilter: ["data/servants-index.json", "data/servants-traits.json"],
+          bond: ["data/servants-index.json", "data/servants-traits.json", "data/bond-growth.json"],
+          event: ["data/event-shop-index.json"],
+        };
+        var base = location.pathname.slice(0, location.pathname.lastIndexOf("/") + 1);
+        var dv = document.documentElement.getAttribute("data-data-version") || "";
+        (tabFiles[tab] || []).forEach(function (rel) {
+          var link = document.createElement("link");
+          link.rel = "preload";
+          link.as = "fetch";
+          link.crossOrigin = "anonymous";
+          link.href = base + rel + (dv ? "?v=" + encodeURIComponent(dv) : "");
+          document.head.appendChild(link);
+        });
       })();
     </script>
     %sveltekit.head%

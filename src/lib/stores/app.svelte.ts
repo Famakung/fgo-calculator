@@ -73,6 +73,14 @@ function applyTabAttribute(tab: TabId): void {
   else document.documentElement.dataset.tab = tab;
 }
 
+/* One in-flight Thai bundle load, shared by the eager client boot below and `initClient()`, so a TH
+   refresh clears the `data-i18n-pending` cloak as early as possible without loading twice. */
+let _thLoad: Promise<string> | null = null;
+function ensureThaiLoaded(): Promise<string> {
+  if (!_thLoad) _thLoad = switchLanguage("th");
+  return _thLoad;
+}
+
 class AppState {
   /* Static defaults on purpose: the server render and the client's hydration pass must agree, so the
      saved tab/theme/lang/changelog values are applied only in `initClient()` after mount. */
@@ -97,7 +105,7 @@ class AppState {
     doc.dataset.theme = this.theme;
     doc.dataset.lang = this.lang;
     if (this.lang === "th") {
-      void switchLanguage("th")
+      void ensureThaiLoaded()
         .then(() => {
           this.lang = "th";
           doc.dataset.lang = "th";
@@ -183,6 +191,11 @@ class AppState {
 }
 
 export const appState = new AppState();
+
+/* Start the saved Thai bundle load during script evaluation, in parallel with hydration, so the
+   language cloak lifts sooner. `initClient()` awaits the same promise and bumps the reactive
+   `langVersion` once it lands. */
+if (typeof window !== "undefined" && readSavedLanguage() === "th") void ensureThaiLoaded();
 
 /* Reactive translation: reading `langVersion` makes any template that calls `tr()` re-run once the
    locale bundle finishes loading. */

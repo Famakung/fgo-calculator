@@ -12,6 +12,7 @@
   /* The event index loads once; the sliding-name re-measure watches the tab panel, which gains
      layout only when this tab is revealed (the names measure as fitting while it is display:none). */
   $effect(() => {
+    if (appState.activeTab !== "event" && appState.pendingNav?.type !== "event") return;
     void eventPlannerState.initAsync();
     return observeEventPanelResize(document.getElementById("panel-event"));
   });

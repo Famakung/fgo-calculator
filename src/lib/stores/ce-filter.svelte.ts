@@ -128,6 +128,9 @@ export class CeFilterState {
   constructor() {
     this._loadFromStorage();
     this._applySubTabAttribute();
+    /* A cold refresh straight onto Servant Select has no CE match matrix yet; show the skeleton until
+       `recomputeCombos()` settles. */
+    if (this.subTab === "servant") this.comboLoading = true;
   }
 
   _loadFromStorage(): void {
@@ -210,6 +213,7 @@ export class CeFilterState {
     this._applySubTabAttribute();
     if (changed) CEFilterStore.write({ subTab: sub });
     if (sub === "servant") void this.recomputeCombos();
+    else this.comboLoading = false;
   }
 
   /* --- Servant Select -------------------------------------------------------------------- */

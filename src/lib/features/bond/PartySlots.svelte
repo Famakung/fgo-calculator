@@ -30,13 +30,13 @@
   /* The required-bond field is uncontrolled while typing: rewriting `value` on every keystroke would
      fight an over-cap or leading-zero entry. External changes (servant / level) re-sync it when the
      field is not focused. */
-  function bondNeededSync(node: HTMLInputElement, getValue: () => number) {
-    const sync = () => {
+  function bondNeededSync(node: HTMLInputElement, value: number) {
+    const sync = (val: number) => {
       if (document.activeElement === node) return;
-      const next = String(getValue() || 0);
+      const next = String(val || 0);
       if (node.value !== next) node.value = next;
     };
-    sync();
+    sync(value);
     return { update: sync };
   }
 
@@ -355,7 +355,7 @@
                 id={`slotBond_${i}`}
                 min="0"
                 max={BOND_CONSTANTS.MAX_BOND_NEEDED}
-                use:bondNeededSync={() => slot.bondNeeded || 0}
+                use:bondNeededSync={slot.bondNeeded || 0}
                 oninput={(e) => bondState.setSlotBondNeeded(i, e.currentTarget.value)}
                 onchange={(e) => {
                   bondState.setSlotBondNeeded(i, e.currentTarget.value, true);

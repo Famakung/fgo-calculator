@@ -100,19 +100,93 @@ export class BondState {
   _ensurePromise: Promise<void> | null = null;
 
   constructor() {
-    this.applyBondQuestAttribute(this._storedQuestMain());
+    /* Restore the lightweight quest/numeric fields synchronously so QuestSelector, Max AP and Teapot
+       paint their saved values on frame 1; the servant-bearing `slots`/`parties` wait for `init()`
+       after the index loads. */
+    if (typeof localStorage !== "undefined") {
+      try {
+        const raw = localStorage.getItem(BOND_STORAGE_KEY);
+        const data = raw ? JSON.parse(raw) : null;
+        if (data && typeof data === "object") Object.assign(this, this._sanitizeQuestFields(data));
+      } catch (_e) {
+        /* corrupt payload: `loadState()` parks the backup and falls back once the index loads */
+      }
+    }
+    this.applyBondQuestAttribute();
   }
 
-  /* Read the saved family straight from storage so `<html data-bond-quest>` is right before the async
-     data load resolves; `init()` re-derives it with the full sanitizer. */
-  _storedQuestMain(): QuestFamily {
-    try {
-      const data = JSON.parse(localStorage.getItem(BOND_STORAGE_KEY) || "null");
-      const key = data && data.questMain;
-      return QUEST_FAMILIES.some((f) => f.key === key) ? (key as QuestFamily) : "fq";
-    } catch {
-      return "fq";
+  /* Sanitize the quest/numeric fields, shared by the constructor's frame-1 restore and the full
+     `loadState()` restore so the two can never drift. Pure: no reads of `this` or storage. */
+  _sanitizeQuestFields(data: any) {
+    const oneOf = (value: any, keys: string[]) => (keys.includes(value) ? value : "");
+    let questMain = oneOf(
+      data.questMain,
+      QUEST_FAMILIES.map((f) => f.key),
+    );
+    let questClass = oneOf(
+      data.questClass,
+      GRAND_CLASSES.map((c) => c.key),
+    );
+    let questDiff = oneOf(
+      data.questDiff,
+      GRAND_DIFFICULTIES.map((d) => d.key),
+    );
+    if (!questMain) {
+      const legacy = data.selectedQuest;
+      if (legacy === "gd100") {
+        questMain = "gd";
+        questClass = "all";
+        questDiff = GRAND_DIFFICULTIES[GRAND_DIFFICULTIES.length - 1].key;
+      }
     }
+    if (!questMain) questMain = "fq";
+    if (!questClass) questClass = GRAND_CLASSES[0].key;
+    if (!questDiff) questDiff = GRAND_DIFFICULTIES[0].key;
+    const fallbackRecLv = data.questSub === "fq83" ? 83 : BOND_CONSTANTS.DEFAULT_REC_LV;
+    return {
+      questMain,
+      questClass,
+      questDiff,
+      customRecLv: Math.floor(
+        Validator.clamp(
+          data.customRecLv !== undefined ? data.customRecLv : fallbackRecLv,
+          BOND_CONSTANTS.MIN_REC_LV,
+          BOND_CONSTANTS.MAX_REC_LV,
+        ),
+      ),
+      customAp: Validator.clamp(
+        data.customAp !== undefined ? data.customAp : BOND_CONSTANTS.DEFAULT_CUSTOM_AP,
+        0,
+        BOND_CONSTANTS.MAX_CUSTOM_AP,
+      ),
+      customTier: oneOf(
+        data.customTier,
+        QUEST_TIERS.map((t) => t.key),
+      ),
+      raidRecLv: Math.floor(
+        Validator.clamp(
+          data.raidRecLv !== undefined ? data.raidRecLv : BOND_CONSTANTS.DEFAULT_RAID_REC_LV,
+          BOND_CONSTANTS.MIN_REC_LV,
+          BOND_CONSTANTS.MAX_REC_LV,
+        ),
+      ),
+      raidAp: Validator.clamp(
+        data.raidAp !== undefined ? data.raidAp : BOND_CONSTANTS.DEFAULT_RAID_AP,
+        0,
+        BOND_CONSTANTS.MAX_CUSTOM_AP,
+      ),
+      raidTier: oneOf(
+        data.raidTier,
+        QUEST_TIERS.map((t) => t.key),
+      ),
+      maxAp: Validator.clamp(
+        data.maxAp !== undefined ? data.maxAp : BOND_CONSTANTS.DEFAULT_MAX_AP,
+        1,
+        BOND_CONSTANTS.MAX_PLAYER_AP,
+      ),
+      teapotCount: Math.floor(Validator.clamp(data.teapotCount || 0, 0, BOND_CONSTANTS.MAX_TEAPOT_COUNT)),
+      teapotOn: Boolean(data.teapotOn),
+    };
   }
 
   /* ============================================
@@ -240,31 +314,8 @@ export class BondState {
         return list;
       };
 
-      const oneOf = (value: any, keys: string[]) => (keys.includes(value) ? value : "");
-      let questMain = oneOf(
-        data.questMain,
-        QUEST_FAMILIES.map((f) => f.key),
-      );
-      let questClass = oneOf(
-        data.questClass,
-        GRAND_CLASSES.map((c) => c.key),
-      );
-      let questDiff = oneOf(
-        data.questDiff,
-        GRAND_DIFFICULTIES.map((d) => d.key),
-      );
-
-      if (!questMain) {
-        const legacy = data.selectedQuest;
-        if (legacy === "gd100") {
-          questMain = "gd";
-          questClass = "all";
-          questDiff = GRAND_DIFFICULTIES[GRAND_DIFFICULTIES.length - 1].key;
-        }
-      }
-      if (!questMain) questMain = "fq";
-      if (!questClass) questClass = GRAND_CLASSES[0].key;
-      if (!questDiff) questDiff = GRAND_DIFFICULTIES[0].key;
+      const fields = this._sanitizeQuestFields(data);
+      const { questMain, questClass } = fields;
 
       const liveKey = questMain === "gd" ? questClass || "all" : "";
       const stored = data.parties && typeof data.parties === "object" ? data.parties : {};
@@ -275,57 +326,10 @@ export class BondState {
       const slots = parties[liveKey] || partyOf(data.slots, liveKey !== "");
       delete parties[liveKey];
 
-      const fallbackRecLv = data.questSub === "fq83" ? 83 : BOND_CONSTANTS.DEFAULT_REC_LV;
-      const customRecLv = Math.floor(
-        Validator.clamp(
-          data.customRecLv !== undefined ? data.customRecLv : fallbackRecLv,
-          BOND_CONSTANTS.MIN_REC_LV,
-          BOND_CONSTANTS.MAX_REC_LV,
-        ),
-      );
-      const customTier = oneOf(
-        data.customTier,
-        QUEST_TIERS.map((t) => t.key),
-      );
-      const raidRecLv = Math.floor(
-        Validator.clamp(
-          data.raidRecLv !== undefined ? data.raidRecLv : BOND_CONSTANTS.DEFAULT_RAID_REC_LV,
-          BOND_CONSTANTS.MIN_REC_LV,
-          BOND_CONSTANTS.MAX_REC_LV,
-        ),
-      );
-      const raidTier = oneOf(
-        data.raidTier,
-        QUEST_TIERS.map((t) => t.key),
-      );
-
       return {
         slots,
         parties,
-        questMain,
-        questClass,
-        questDiff,
-        customRecLv,
-        customAp: Validator.clamp(
-          data.customAp !== undefined ? data.customAp : BOND_CONSTANTS.DEFAULT_CUSTOM_AP,
-          0,
-          BOND_CONSTANTS.MAX_CUSTOM_AP,
-        ),
-        customTier,
-        raidAp: Validator.clamp(
-          data.raidAp !== undefined ? data.raidAp : BOND_CONSTANTS.DEFAULT_RAID_AP,
-          0,
-          BOND_CONSTANTS.MAX_CUSTOM_AP,
-        ),
-        raidRecLv,
-        raidTier,
-        maxAp: Validator.clamp(
-          data.maxAp !== undefined ? data.maxAp : BOND_CONSTANTS.DEFAULT_MAX_AP,
-          1,
-          BOND_CONSTANTS.MAX_PLAYER_AP,
-        ),
-        teapotCount: Math.floor(Validator.clamp(data.teapotCount || 0, 0, BOND_CONSTANTS.MAX_TEAPOT_COUNT)),
-        teapotOn: Boolean(data.teapotOn),
+        ...fields,
       };
     } catch (_e) {
       return null;

@@ -6,8 +6,10 @@
   import "../styles/05-modals.css";
   import Navbar from "$features/layout/Navbar.svelte";
   import ServantInfoTab from "$features/servant-info/ServantInfoTab.svelte";
+  import CeFilterTab from "$features/ce-filter/CeFilterTab.svelte";
+  import BondTab from "$features/bond/BondTab.svelte";
+  import EventShopTab from "$features/event-shop/EventShopTab.svelte";
   import { appState, type TabId } from "$stores/app.svelte";
-  import { ACTIVE_TAB_KEY } from "$core/constants";
   import { setBaseUrl, setDataVersion, assetUrl } from "$core/asset-url";
 
   const { data }: { data: PageData } = $props();
@@ -22,9 +24,6 @@
   const TABS: { id: TabId }[] = [{ id: "servantinfo" }, { id: "cefilter" }, { id: "bond" }, { id: "event" }];
 
   let Changelog: Component | null = $state(null);
-  let CeFilterTab: Component | null = $state(null);
-  let BondTab: Component | null = $state(null);
-  let EventTab: Component | null = $state(null);
 
   let _staleRecovering = false;
   function recoverFromStaleChunk() {
@@ -115,7 +114,7 @@
     registerServiceWorker();
   });
 
-  /* One in-flight import per lazy tab; a failure logs and clears the guard so a later visit retries. */
+  /* One in-flight import per lazy module; a failure logs and clears the guard so a later visit retries. */
   const _inFlight: Record<string, boolean> = {};
   function loadTab(key: string, load: () => Promise<{ default: Component }>, assign: (c: Component) => void) {
     if (_inFlight[key]) return;
@@ -124,29 +123,6 @@
       .then((m) => assign(m.default))
       .catch((e) => console.warn(`Failed to load ${key}:`, e))
       .finally(() => delete _inFlight[key]);
-  }
-
-  /* One import path per lazy tab, shared by the `$effect` triggers and the eager saved-tab preload. */
-  function loadTabById(id: "cefilter" | "bond" | "event") {
-    if (id === "cefilter") {
-      loadTab(
-        "cefilter",
-        () => import("$features/ce-filter/CeFilterTab.svelte"),
-        (c) => (CeFilterTab = c),
-      );
-    } else if (id === "bond") {
-      loadTab(
-        "bond",
-        () => import("$features/bond/BondTab.svelte"),
-        (c) => (BondTab = c),
-      );
-    } else {
-      loadTab(
-        "event",
-        () => import("$features/event-shop/EventShopTab.svelte"),
-        (c) => (EventTab = c),
-      );
-    }
   }
 
   /* The changelog module is fetched only the first time the bell opens it. */
@@ -159,39 +135,6 @@
       );
     }
   });
-
-  /* The Bond Gain CE tab is fetched on first visit, or up front when a changelog CE row already aimed
-     the app at it (`pendingNav.type === "ce"`), so the jump lands on a mounted tab. */
-  $effect(() => {
-    if ((appState.activeTab === "cefilter" || appState.pendingNav?.type === "ce") && !CeFilterTab) {
-      loadTabById("cefilter");
-    }
-  });
-
-  /* The Bond Calculator tab is fetched on first visit. */
-  $effect(() => {
-    if (appState.activeTab === "bond" && !BondTab) loadTabById("bond");
-  });
-
-  /* The Event Shop tab is fetched on first visit, or up front when a changelog event row already
-     aimed the app at it (`pendingNav.type === "event"`), so the jump lands on a mounted tab. */
-  $effect(() => {
-    if ((appState.activeTab === "event" || appState.pendingNav?.type === "event") && !EventTab) {
-      loadTabById("event");
-    }
-  });
-
-  /* Refresh on a saved non-default tab: the chunk must start downloading during script evaluation,
-     in parallel with hydration, or the panel paints empty until the import resolves. `_inFlight`
-     makes this a no-op when the matching `$effect` fires first. */
-  if (typeof window !== "undefined") {
-    try {
-      const saved = localStorage.getItem(ACTIVE_TAB_KEY);
-      if (saved === "cefilter" || saved === "bond" || saved === "event") loadTabById(saved);
-    } catch (_e) {
-      /* ignore */
-    }
-  }
 </script>
 
 <svelte:head>
@@ -213,12 +156,12 @@
       >
         {#if tab.id === "servantinfo"}
           <ServantInfoTab />
-        {:else if tab.id === "cefilter" && CeFilterTab}
+        {:else if tab.id === "cefilter"}
           <CeFilterTab />
-        {:else if tab.id === "bond" && BondTab}
+        {:else if tab.id === "bond"}
           <BondTab />
-        {:else if tab.id === "event" && EventTab}
-          <EventTab />
+        {:else if tab.id === "event"}
+          <EventShopTab />
         {/if}
       </section>
     {/each}

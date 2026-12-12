@@ -203,6 +203,46 @@ async function measureCls(browser, baseUrl, width, height) {
   return { boot, after };
 }
 
+/* The four tab shells are prerendered into dist/index.html, so a refresh paints them before any
+   chunk import resolves; a missing marker means a tab fell back to a blank first frame. */
+function checkPrerenderedShell() {
+  const html = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
+  for (const marker of ["cefilterSubtabs", "bondQuestTabs", "eventSelectCard", 'data-i18n="servantInfo.title"']) {
+    ok(html.includes(marker), `prerender: dist/index.html is missing ${marker}`);
+  }
+}
+
+/* A cold load (empty storage) on the default Servant Info tab must fetch only its own data, and the
+   shipped stylesheet must hide the empty combo pagination and reserve the scrollbar gutter. */
+async function checkColdServantInfo(browser, baseUrl) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  const requested = [];
+  page.on("request", (r) => requested.push(r.url()));
+  await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+  await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForSelector("#main-content", { timeout: 30000 });
+  await sleep(2500);
+  const wasted = requested.filter((u) => /event-shop-index\.json|bond-growth\.json/.test(u));
+  ok(wasted.length === 0, `cold servantinfo: fetched another tab's data (${wasted.slice(0, 3).join(" | ")})`);
+  const polish = await page.evaluate(() => {
+    const pager = document.getElementById("cefilterComboPaginationTop");
+    return {
+      pagerDisplay: pager ? getComputedStyle(pager).display : "missing",
+      scrollbarGutter: getComputedStyle(document.documentElement).scrollbarGutter,
+    };
+  });
+  ok(
+    polish.pagerDisplay === "none",
+    `cold servantinfo: #cefilterComboPaginationTop display is "${polish.pagerDisplay}", expected "none"`,
+  );
+  ok(
+    polish.scrollbarGutter === "stable",
+    `cold servantinfo: html scrollbar-gutter is "${polish.scrollbarGutter}", expected "stable"`,
+  );
+  await context.close();
+}
+
 /* ---------------------------------------------------------------- interaction suite */
 
 async function runSuite(page) {
@@ -635,6 +675,25 @@ async function runSuite(page) {
   }
   await waitFor(page, () => !document.querySelector("#servantModal"));
 
+  /* Changing Current Lv. must re-sync the required-bond box from the servant's growth table: the
+     action takes the number itself, so the box is never left showing the previous level's cost. */
+  const bondBefore = await page.$eval("#slotBond_0", (el) => el.value);
+  const lvPicked = await page.evaluate(() => {
+    const lv = document.getElementById("slotBondLv_0");
+    if (!lv) return null;
+    const opts = [...lv.options].map((o) => o.value);
+    const next = opts.includes("0") && lv.value !== "0" ? "0" : opts[opts.length - 1];
+    if (next === undefined || next === lv.value) return null;
+    lv.value = next;
+    lv.dispatchEvent(new Event("change", { bubbles: true }));
+    return next;
+  });
+  ok(lvPicked !== null, "bond: no alternative Current Lv. option to select");
+  ok(
+    await waitFor(page, (prev) => document.getElementById("slotBond_0")?.value !== prev, 5000, bondBefore),
+    `bond: changing Current Lv. did not re-sync #slotBond_0 (stayed ${bondBefore})`,
+  );
+
   const ceChip = await page.$(".ce-chip--add");
   if (ceChip) {
     await ceChip.click();
@@ -975,8 +1034,11 @@ if (!fs.existsSync(path.join(DIST, "index.html"))) {
   process.exit(1);
 }
 
+checkPrerenderedShell();
+
 const browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-gpu"] });
 try {
+  await checkColdServantInfo(browser, baseUrl);
   const clsByViewport = {};
   for (const [w, h] of [
     [390, 844],

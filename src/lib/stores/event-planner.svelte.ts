@@ -85,6 +85,9 @@ function findRaidBoss(event: any, bossId: any): any {
 export class EventPlannerState {
   initialized = $state(false);
   loadingIndex = $state(false);
+  /* True once the index fetch has settled (success or failure), so the skeleton can tell "still
+     loading" from "loaded nothing / offline" without flashing the legacy fallback. */
+  indexAttempted = $state(false);
   switchingEvent = $state(false);
   selectedServer = $state<string>(DEFAULT_EVENT_SERVER);
   selectedEventId = $state<number | null>(null);
@@ -152,6 +155,7 @@ export class EventPlannerState {
       this._initPromise = null;
     } finally {
       this.loadingIndex = false;
+      this.indexAttempted = true;
     }
   }
 

@@ -85,6 +85,10 @@ html,
 body {
   overflow-x: hidden;
 }
+html {
+  /* Reserve the vertical scrollbar's space so a short loading state does not shift the page. */
+  scrollbar-gutter: stable;
+}
 /* SvelteKit hydration wrapper: keep it out of layout without an inline style attribute,
    which `style-src 'self'` would block. */
 body > div[data-sveltekit-body] {
@@ -628,6 +632,10 @@ img:not([src]) {
   gap: 12px;
   padding: 8px 0;
   min-height: 52px;
+}
+/* The base rule's `display: flex` beats the UA `[hidden]` default, so hide it explicitly. */
+.cefilter-pagination[hidden] {
+  display: none;
 }
 .cefilter-page-btn {
   display: flex;

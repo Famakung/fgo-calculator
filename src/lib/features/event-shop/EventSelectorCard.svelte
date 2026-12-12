@@ -65,7 +65,11 @@
         onchange={onEventChange}
       >
         {#if events.length === 0}
-          <option value="" disabled>No active event</option>
+          {#if !eventPlannerState.indexAttempted || eventPlannerState.loadingIndex}
+            <option value="" disabled>&nbsp;</option>
+          {:else}
+            <option value="" disabled>No active event</option>
+          {/if}
         {:else}
           {#each events as snap (snap.event.id)}
             <option value={String(snap.event.id)}>{eventLabel(snap.event)}</option>

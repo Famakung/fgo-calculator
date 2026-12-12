@@ -14,6 +14,8 @@
 
   /* Matches the SSR placeholder grid so the first paint has no layout shift. */
   const BLANK_SLOTS = Array.from({ length: 30 }, (_, i) => i);
+  /* Servant Select skeleton while the CE match matrix builds. */
+  const COMBO_PLACEHOLDER_SLOTS = Array.from({ length: 6 }, (_, i) => i);
 
   let failedCEs = $state<string[]>([]);
   let failedServants = $state<string[]>([]);
@@ -171,6 +173,7 @@
   });
 
   $effect(() => {
+    if (appState.activeTab !== "cefilter" && appState.pendingNav?.type !== "ce") return;
     void ceFilterState.ensureLoaded();
   });
 
@@ -635,6 +638,15 @@
             <div class="cefilter-combo-grid">
               {#each comboSlice as group, index (group.ceIds.join(",") + ":" + index)}
                 <ComboCard {group} onSelectCE={selectCEFromCombo} />
+              {/each}
+            </div>
+          {:else if !indexReady || ceFilterState.comboLoading}
+            <div class="cefilter-combo-grid">
+              {#each COMBO_PLACEHOLDER_SLOTS as slot (slot)}
+                <div
+                  class="cefilter-servant-card cefilter-combo-card servant-info-card-placeholder"
+                  aria-hidden="true"
+                ></div>
               {/each}
             </div>
           {/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { bondState } from "$stores/bond.svelte";
+  import { appState } from "$stores/app.svelte";
   import { assetUrl } from "$core/asset-url";
   import { Quest } from "$core/domain";
   import ServantPickerModal from "$ui/ServantPickerModal.svelte";
@@ -18,6 +19,7 @@
 
   /* Servant index, traits and bond tables load once, then the saved party is restored from localStorage. */
   $effect(() => {
+    if (appState.activeTab !== "bond") return;
     void bondState.ensureLoaded();
   });
 </script>

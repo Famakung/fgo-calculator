@@ -60,7 +60,7 @@
 </script>
 
 <nav class="navbar" bind:this={navEl}>
-  <span class="navbar-title" data-i18n="nav.title">{tr("nav.title")}</span>
+  <span class="navbar-title">{tr("nav.title")}</span>
   <button
     class="theme-toggle"
     id="themeToggle"

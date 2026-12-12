@@ -68,6 +68,9 @@
   content-visibility: auto;
   contain-intrinsic-size: auto 208px;
 }
+.cefilter-combo-card.servant-info-card-placeholder {
+  min-height: 240px;
+}
 .cefilter-combo-ce-row {
   display: flex;
   flex-wrap: wrap;

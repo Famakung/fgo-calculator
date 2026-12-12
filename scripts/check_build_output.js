@@ -39,8 +39,8 @@ Compare dist/ against scripts/build_baseline.json; --write re-captures the measu
 The report goes to stderr; stdout stays empty.`;
 
 // Chunk layout under dist/_app/immutable. Named files keep a stable key after the content
-// hash is stripped: the entry/route chunks every visit loads, the layout stylesheet, the
-// lazy tab stylesheets, the two workers, and the auto-split Thai locale. Shared chunks
+// hash is stripped: the entry/route chunks every visit loads, the merged layout+tab
+// stylesheet, the two workers, and the auto-split Thai locale. Shared chunks
 // under chunks/ have no name to keep, so their key is their bare content hash.
 const REQUIRED_CHUNKS = [
   "entry/start",
@@ -49,9 +49,6 @@ const REQUIRED_CHUNKS = [
   "nodes/1",
   "nodes/2",
   "assets/2",
-  "assets/BondTab",
-  "assets/CeFilterTab",
-  "assets/EventShopTab",
   "workers/combo-worker",
   "workers/event-shop-worker",
   // The dynamic Thai locale import. Vite content-hashes it, so it is measured by content
