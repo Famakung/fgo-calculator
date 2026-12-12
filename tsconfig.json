@@ -1,22 +1,25 @@
 {
-  "extends": "astro/tsconfigs/strict",
+  "extends": "./.svelte-kit/tsconfig.json",
   "compilerOptions": {
     "allowJs": true,
+    "checkJs": false,
+    "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "noImplicitAny": false,
-    "strictNullChecks": false,
-    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"]
+    "target": "ES2022",
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable",
+      "WebWorker"
+    ],
+    "resolveJsonModule": true,
+    "noImplicitAny": false
   },
-  "include": [
-    "src/env.d.ts",
-    "src/scripts/workers/**/*.js",
-    "src/scripts/data.js",
-    "src/scripts/ce-data.js",
-    "src/scripts/state.js",
-    "src/scripts/asset-url.js",
-    "src/scripts/tab-styles.js",
-    "src/scripts/selectors/virtual-grid.js"
-  ],
-  "exclude": ["dist", "node_modules", ".astro", "src/scripts/data/**/*.js"]
+  "exclude": [
+    "dist",
+    "node_modules",
+    ".astro",
+    ".svelte-kit"
+  ]
 }

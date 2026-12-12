@@ -1,0 +1,695 @@
+<script lang="ts">
+  import { appState } from "$stores/app.svelte";
+  import { ceFilterState } from "$stores/ce-filter.svelte";
+  import { CEById, getCeLocaleVersion } from "$stores/ce-data.svelte";
+  import { ServantData, getDataVersion } from "$stores/data.svelte";
+  import { assetUrl } from "$core/asset-url";
+  import { DEBOUNCE_MS } from "$core/constants";
+  import FilterSettingsModal from "$ui/FilterSettingsModal.svelte";
+  import ServantPickerModal from "$ui/ServantPickerModal.svelte";
+  import ComboCard from "./ComboCard.svelte";
+  import CePickerModal from "./CePickerModal.svelte";
+  import CeOverlapModal from "./CeOverlapModal.svelte";
+  import "../../../styles/02-ce-filter.css";
+
+  /* Matches the SSR placeholder grid so the first paint has no layout shift. */
+  const BLANK_SLOTS = Array.from({ length: 30 }, (_, i) => i);
+  /* Servant Select skeleton while the CE match matrix builds. */
+  const COMBO_PLACEHOLDER_SLOTS = Array.from({ length: 6 }, (_, i) => i);
+
+  let failedCEs = $state<string[]>([]);
+  let failedServants = $state<string[]>([]);
+
+  function markCEFailed(id: string) {
+    if (!failedCEs.includes(id)) failedCEs = [...failedCEs, id];
+  }
+  function markServantFailed(id: string) {
+    if (!failedServants.includes(id)) failedServants = [...failedServants, id];
+  }
+
+  /* Locale refreshes re-resolve servant and CE names in place, so a read of both counters is what makes
+     the rendered text recompute; the results grids are keyed on it so names inside them rebuild. */
+  const localeTick = $derived(getCeLocaleVersion() + getDataVersion());
+
+  /* The matrix is a plain (non-reactive) cache; `matrixVersion` is what makes this recompute once built. */
+  const matrix = $derived.by(() => {
+    void ceFilterState.matrixVersion;
+    return ceFilterState._allCEMatchesCache || [];
+  });
+  const indexReady = $derived(matrix.length > 0);
+
+  const base = $derived(ceFilterState.filterByCEs(matrix));
+  const avail = $derived(ceFilterState._computeAvail(base));
+  $effect(() => {
+    ceFilterState._pruneActiveFilters(avail);
+  });
+
+  const filtered = $derived.by(() => {
+    let list = ceFilterState._applyFilters(base);
+    const counts = ceFilterState.filters.matchCounts;
+    if (counts.length > 0) {
+      const set = new Set(counts.map(Number));
+      list = list.filter((s: any) => set.has(s.matchingCEs.length));
+    }
+    return ceFilterState.sortEntries(list);
+  });
+
+  const cols = $derived(ceFilterState.cols);
+  const pageSize = $derived(cols * 5);
+  const totalPages = $derived(Math.max(1, Math.ceil(filtered.length / pageSize)));
+  const page = $derived(Math.min(Math.max(1, ceFilterState.currentPage), totalPages));
+  const pageSlice = $derived(filtered.slice((page - 1) * pageSize, (page - 1) * pageSize + pageSize));
+
+  /* The page can shrink under the current one after a filter or a search; pull the state back in. */
+  $effect(() => {
+    if (ceFilterState.currentPage !== page) ceFilterState.currentPage = page;
+  });
+
+  const comboPageSize = $derived(ceFilterState.comboCols * 5);
+  const comboTotalPages = $derived(Math.max(1, Math.ceil(ceFilterState.comboGroups.length / comboPageSize)));
+  const comboPage = $derived(Math.min(Math.max(1, ceFilterState.comboPage), comboTotalPages));
+  const comboSlice = $derived(
+    ceFilterState.comboGroups.slice((comboPage - 1) * comboPageSize, (comboPage - 1) * comboPageSize + comboPageSize),
+  );
+  $effect(() => {
+    if (ceFilterState.comboPage !== comboPage) ceFilterState.comboPage = comboPage;
+  });
+
+  /* Legacy clears the count picks the moment the row is not shown (not "custom", or fewer than two
+     CEs) and drops any pick above the CE count, so the select never reads as in force while hidden. */
+  const customVisible = $derived(ceFilterState.mode === "custom" && ceFilterState.selectedCEs.length >= 2);
+  const customCounts = $derived(Array.from({ length: ceFilterState.selectedCEs.length }, (_, i) => i + 1));
+  $effect(() => {
+    if (!customVisible) {
+      if (ceFilterState.matchCustomCounts.length > 0) ceFilterState.matchCustomCounts = [];
+      return;
+    }
+    const max = ceFilterState.selectedCEs.length;
+    const pruned = ceFilterState.matchCustomCounts.filter((n) => n >= 1 && n <= max);
+    if (pruned.length !== ceFilterState.matchCustomCounts.length) ceFilterState.matchCustomCounts = pruned;
+  });
+
+  /* The mode row is a legacy inline `display` flip; with a style-src CSP the element owns it via CSSOM. */
+  let modeRowEl = $state<HTMLDivElement | null>(null);
+  $effect(() => {
+    if (modeRowEl) modeRowEl.style.display = ceFilterState.selectedCEs.length >= 2 ? "flex" : "none";
+  });
+
+  /* Under two picks the mode row is gone, so a stored "any"/"custom" would leave chips filtered by a
+     control the user cannot see; legacy forces it back to "all". */
+  $effect(() => {
+    if (ceFilterState.selectedCEs.length < 2 && ceFilterState.mode !== "all") ceFilterState.setMode("all");
+  });
+
+  const countChips = $derived.by(() => {
+    const max = Math.max(5, ...matrix.map((r: any) => r.matchingCEs.length));
+    const out: { id: number; value: number; label: string }[] = [];
+    for (let n = 0; n <= max; n++) out.push({ id: n, value: n, label: `${n} CE` });
+    return out;
+  });
+
+  const hasActiveFilters = $derived.by(() => {
+    const f = ceFilterState.filters;
+    return (
+      f.rarityFilters.length > 0 ||
+      f.classFilters.length > 0 ||
+      f.groupClassFilters.length > 0 ||
+      f.aliFilters.length > 0 ||
+      f.subAliFilters.length > 0 ||
+      f.subAttrFilters.length > 0 ||
+      f.genderFilters.length > 0 ||
+      f.matchCounts.length > 0
+    );
+  });
+
+  const comboEmptyNote = $derived.by(() => {
+    if (!indexReady || ceFilterState.comboLoading) return "";
+    const picked = ceFilterState.pickedServantIds.length;
+    const groupCount = ceFilterState.comboGroups.length;
+    if (picked === 1) return "Add one more servant to see which Craft Essences they share.";
+    if (groupCount > 0 || ceFilterState.comboTruncated) return "";
+    return picked === 0
+      ? "No CE is usable by two or more servants."
+      : "No CE is usable by two or more of these servants.";
+  });
+
+  const comboUnsharedText = $derived.by(() => {
+    if (ceFilterState.pickedServantIds.length < 2 || ceFilterState.comboUnshared.length === 0) return "";
+    const names = ceFilterState.comboUnshared.map((id) => ServantData.getServant(id)?.name || id);
+    return `No shared CE with: ${names.join(", ")}`;
+  });
+
+  const sortLabel = $derived(ceFilterState.sortOrder === "desc" ? "Sort descending" : "Sort ascending");
+
+  function selectCEFromCombo(ceId: string) {
+    if (!ceId) return;
+    if (!ceFilterState.selectedCEs.includes(ceId)) ceFilterState.toggleCE(ceId);
+    ceFilterState.setSubTab("ce");
+  }
+
+  /* The portrait is only an action when the card matched at least one CE; otherwise it stays inert. */
+  function openOverlap(entry: any) {
+    if (entry.matchingCEs.length > 0) void ceFilterState.openOverlap(entry);
+  }
+  function onPortraitKey(e: KeyboardEvent, entry: any) {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      openOverlap(entry);
+    }
+  }
+
+  let searchTimer: ReturnType<typeof setTimeout> | null = null;
+  function onSearchInput(e: Event) {
+    const raw = (e.currentTarget as HTMLInputElement).value;
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      searchTimer = null;
+      ceFilterState.searchQuery = raw;
+      ceFilterState.currentPage = 1;
+    }, DEBOUNCE_MS);
+  }
+  $effect(() => () => {
+    if (searchTimer) clearTimeout(searchTimer);
+  });
+
+  $effect(() => {
+    if (appState.activeTab !== "cefilter" && appState.pendingNav?.type !== "ce") return;
+    void ceFilterState.ensureLoaded();
+  });
+
+  /* The grid columns are the window staircase; the combo grid instead measures its own container, which
+     collapses to 0 while the CE sub-panel is the visible one (so the window fallback applies there). */
+  let comboResultsEl = $state<HTMLDivElement | null>(null);
+  function updateCols() {
+    const w = window.innerWidth;
+    ceFilterState.cols = w >= 1120 ? 6 : w >= 940 ? 5 : w >= 760 ? 4 : w >= 580 ? 3 : 2;
+    const cw = comboResultsEl?.clientWidth ?? 0;
+    ceFilterState.comboCols =
+      cw > 16 ? Math.max(1, Math.floor((cw - 16 + 8) / (280 + 8))) : w >= 940 ? 3 : w >= 660 ? 2 : 1;
+  }
+  $effect(() => {
+    void ceFilterState.subTab;
+    updateCols();
+    window.addEventListener("resize", updateCols);
+    return () => window.removeEventListener("resize", updateCols);
+  });
+
+  /* The changelog jump: clear whatever was picked and select exactly this one CE, then show the CE panel. */
+  $effect(() => {
+    const nav = appState.pendingNav;
+    if (!nav || nav.type !== "ce") return;
+    const ceId = nav.ceId;
+    appState.clearPendingNav();
+    void ceFilterState.ensureLoaded().then(() => {
+      ceFilterState.selectSingleCE(ceId);
+    });
+  });
+</script>
+
+<div class="card">
+  <div class="card-inner">
+    <div class="cefilter-subtabs" id="cefilterSubtabs">
+      <button
+        type="button"
+        class="tab-btn cefilter-subtab-btn"
+        class:active={ceFilterState.subTab === "ce"}
+        data-subtab="ce"
+        aria-pressed={ceFilterState.subTab === "ce"}
+        onclick={() => ceFilterState.setSubTab("ce")}
+      >
+        Craft Essence Select
+      </button>
+      <button
+        type="button"
+        class="tab-btn cefilter-subtab-btn"
+        class:active={ceFilterState.subTab === "servant"}
+        data-subtab="servant"
+        aria-pressed={ceFilterState.subTab === "servant"}
+        onclick={() => ceFilterState.setSubTab("servant")}
+      >
+        Servant Select
+      </button>
+    </div>
+
+    <div class="cefilter-subpanel" data-subpanel="ce" hidden={ceFilterState.subTab !== "ce"}>
+      <div class="card-title">Craft Essences</div>
+      <div class="cefilter-controls">
+        <button
+          class="cefilter-add-btn"
+          id="cefilterAddBtn"
+          type="button"
+          onclick={() => (ceFilterState.cePickerOpen = true)}
+        >
+          Add Craft Essence
+        </button>
+        <button
+          class="cefilter-add-btn cefilter-add-btn--clear"
+          id="cefilterClearBtn"
+          type="button"
+          hidden={ceFilterState.selectedCEs.length === 0}
+          onclick={() => ceFilterState.clearCEs()}
+        >
+          {ceFilterState.selectedCEs.length > 0 ? `Clear all (${ceFilterState.selectedCEs.length})` : "Clear all"}
+        </button>
+        <div class="cefilter-mode-row" bind:this={modeRowEl}>
+          <label class="cefilter-mode-label" for="cefilterMode">Match Mode:</label>
+          <select
+            class="select-field"
+            id="cefilterMode"
+            value={ceFilterState.mode}
+            onchange={(e) => {
+              ceFilterState.setMode((e.currentTarget as HTMLSelectElement).value as "all" | "any" | "custom");
+              (e.currentTarget as HTMLSelectElement).blur();
+            }}
+          >
+            <option value="all">Match All (AND)</option>
+            <option value="any">Match Any (OR)</option>
+            <option value="custom">Custom Match</option>
+          </select>
+          <div id="cefilterCustomCount" class="cefilter-custom-count" class:visible={customVisible}>
+            {#if customVisible}
+              {#each customCounts as n (n)}
+                <div
+                  class="ce-count-btn"
+                  class:active={ceFilterState.matchCustomCounts.includes(n)}
+                  role="button"
+                  tabindex="0"
+                  aria-pressed={ceFilterState.matchCustomCounts.includes(n)}
+                  onclick={() => ceFilterState.toggleCustomCount(n)}
+                  onkeydown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      ceFilterState.toggleCustomCount(n);
+                    }
+                  }}
+                >
+                  {n}
+                </div>
+              {/each}
+            {/if}
+          </div>
+        </div>
+      </div>
+      <div class="cefilter-chips" id="cefilterChips">
+        {#each ceFilterState.selectedCEs as ceId (`${ceId}:${localeTick}`)}
+          {@const ce = CEById.get(ceId)}
+          {#if ce}
+            <div class="cefilter-chip flex-row">
+              {#if failedCEs.includes(ceId)}
+                <div class="cefilter-match-badge-fallback">{ceId}</div>
+              {:else}
+                <img
+                  src={assetUrl(ce.thumbImage)}
+                  alt={ce.name}
+                  loading="lazy"
+                  decoding="async"
+                  onerror={() => markCEFailed(ceId)}
+                />
+              {/if}
+              <button
+                class="cefilter-chip-remove flex-row"
+                type="button"
+                aria-label={`Remove ${ce.name}`}
+                onclick={() => ceFilterState.toggleCE(ceId)}
+              >
+                ✕
+              </button>
+            </div>
+          {/if}
+        {/each}
+      </div>
+    </div>
+
+    <div class="cefilter-subpanel" data-subpanel="servant" hidden={ceFilterState.subTab !== "servant"}>
+      <div class="card-title">Servants</div>
+      <div class="cefilter-controls">
+        <button
+          class="cefilter-add-btn"
+          id="cefilterServantAddBtn"
+          type="button"
+          onclick={() => (ceFilterState.servantPickerOpen = true)}
+        >
+          Add Servant
+        </button>
+        <button
+          class="cefilter-add-btn cefilter-add-btn--clear"
+          id="cefilterServantClearBtn"
+          type="button"
+          hidden={ceFilterState.pickedServantIds.length === 0}
+          onclick={() => ceFilterState.clearPickedServants()}
+        >
+          {ceFilterState.pickedServantIds.length > 0
+            ? `Clear all (${ceFilterState.pickedServantIds.length})`
+            : "Clear all"}
+        </button>
+      </div>
+      <div class="cefilter-chips" id="cefilterServantChips">
+        {#each ceFilterState.pickedServantIds as id (`${id}:${localeTick}`)}
+          {@const s = ServantData.getServant(id)}
+          {#if s}
+            {@const title = s.altName ? `${s.name} / ${s.altName}` : s.name}
+            <div class="cefilter-chip flex-row">
+              {#if failedServants.includes(id)}
+                <div class="servant-slot-portrait-fallback">{id}</div>
+              {:else if s.altImage}
+                <div class="servant-swap-wrap">
+                  <img
+                    class="servant-swap-a"
+                    src={assetUrl(s.image)}
+                    alt={s.name}
+                    {title}
+                    loading="lazy"
+                    decoding="async"
+                    onerror={() => markServantFailed(id)}
+                  />
+                  <img
+                    class="servant-swap-b"
+                    src={assetUrl(s.altImage)}
+                    alt={s.name}
+                    aria-hidden="true"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </div>
+              {:else}
+                <img
+                  src={assetUrl(s.image)}
+                  alt={s.name}
+                  {title}
+                  loading="lazy"
+                  decoding="async"
+                  onerror={() => markServantFailed(id)}
+                />
+              {/if}
+              <button
+                class="cefilter-chip-remove flex-row"
+                type="button"
+                aria-label={`Remove ${s.name}`}
+                onclick={() => ceFilterState.removePickedServant(id)}
+              >
+                ✕
+              </button>
+            </div>
+          {/if}
+        {/each}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-inner">
+    <div class="cefilter-subpanel" data-subpanel="ce" hidden={ceFilterState.subTab !== "ce"}>
+      <div class="card-title cefilter-results-header">
+        <span>Servants</span>
+      </div>
+      <div class="cefilter-search-container">
+        <input
+          type="text"
+          class="search-filter cefilter-search-input"
+          id="cefilterSearchInput"
+          aria-label="Search servants by ID or name"
+          placeholder="Search by ID or name..."
+          autocomplete="off"
+          value={ceFilterState.searchQuery}
+          oninput={onSearchInput}
+        />
+      </div>
+      <div class="cefilter-sort-row">
+        <button
+          type="button"
+          class="cefilter-filter-btn"
+          class:active={hasActiveFilters}
+          id="cefilterFilterBtn"
+          aria-haspopup="dialog"
+          aria-label="Open filter settings modal"
+          onclick={() => (ceFilterState.filterModalOpen = true)}
+        >
+          Filter
+        </button>
+        <select
+          class="select-field cefilter-sort-select"
+          id="cefilterSortBy"
+          aria-label="Sort by"
+          value={ceFilterState.sortBy}
+          onchange={(e) => {
+            ceFilterState.sortBy = (e.currentTarget as HTMLSelectElement).value as "id" | "rarity" | "class";
+            ceFilterState.currentPage = 1;
+            (e.currentTarget as HTMLSelectElement).blur();
+          }}
+        >
+          <option value="id">ID</option>
+          <option value="rarity">Rarity</option>
+          <option value="class">Class</option>
+        </select>
+        <button
+          type="button"
+          class="cefilter-sort-order-btn"
+          id="cefilterSortOrderToggle"
+          data-order={ceFilterState.sortOrder}
+          aria-label={sortLabel}
+          title={sortLabel}
+          onclick={() => {
+            ceFilterState.sortOrder = ceFilterState.sortOrder === "asc" ? "desc" : "asc";
+            ceFilterState.currentPage = 1;
+          }}
+        >
+          <span class="cefilter-sort-order-icon">{ceFilterState.sortOrder === "desc" ? "▼" : "▲"}</span>
+        </button>
+      </div>
+
+      {#snippet pagination(id: string)}
+        <div class="cefilter-pagination" {id}>
+          <button
+            type="button"
+            class="cefilter-page-btn"
+            aria-label="Previous page"
+            disabled={page <= 1}
+            onclick={() => (ceFilterState.currentPage = page - 1)}
+          >
+            ‹
+          </button>
+          <span class="cefilter-page-indicator">{indexReady ? `${page} / ${totalPages}` : "1 / –"}</span>
+          <button
+            type="button"
+            class="cefilter-page-btn"
+            aria-label="Next page"
+            disabled={page >= totalPages}
+            onclick={() => (ceFilterState.currentPage = page + 1)}
+          >
+            ›
+          </button>
+        </div>
+      {/snippet}
+
+      {@render pagination("cefilterPaginationTop")}
+
+      <div class="cefilter-results-grid grid" id="cefilterResults" data-hydrated={indexReady ? "1" : undefined}>
+        {#key localeTick}
+          {#if !indexReady}
+            {#each BLANK_SLOTS as slot (slot)}
+              <div class="cefilter-servant-card servant-info-card servant-info-card-placeholder" aria-hidden="true">
+                <div class="servant-info-portrait-slot"></div>
+                <div class="cefilter-servant-name">&nbsp;</div>
+              </div>
+            {/each}
+          {:else if pageSlice.length === 0}
+            <div class="servant-info-empty">No servants match.</div>
+          {:else}
+            {#each pageSlice as entry, idx (`${entry.servant.id}:${(entry.matchedAscensions ?? []).join(",")}`)}
+              {@const d = ServantData.resolveEntryDisplay(entry, entry.matchingCEs)}
+              {@const isPriority = page === 1 && idx < cols}
+              {@const isEager = idx < cols * 2}
+              <div class="cefilter-servant-card">
+                {#if failedServants.includes(entry.servant.id)}
+                  <div class="servant-slot-portrait-fallback">{entry.servant.id}</div>
+                {:else if d.altImgSrc}
+                  <div
+                    class="servant-swap-wrap"
+                    class:cefilter-portrait-clickable={entry.matchingCEs.length > 0}
+                    role="button"
+                    tabindex={entry.matchingCEs.length > 0 ? 0 : -1}
+                    aria-label={`Show shared Craft Essences for ${entry.servant.name}`}
+                    aria-disabled={entry.matchingCEs.length === 0}
+                    onclick={() => openOverlap(entry)}
+                    onkeydown={(e) => onPortraitKey(e, entry)}
+                  >
+                    <img
+                      class="servant-slot-portrait servant-swap-a"
+                      src={assetUrl(d.imgSrc)}
+                      alt={entry.servant.name}
+                      loading={isEager ? "eager" : "lazy"}
+                      decoding="async"
+                      fetchpriority={isPriority ? "high" : undefined}
+                      onerror={() => markServantFailed(entry.servant.id)}
+                    />
+                    <img
+                      class="servant-slot-portrait servant-swap-b"
+                      src={assetUrl(d.altImgSrc)}
+                      alt={entry.servant.name}
+                      aria-hidden="true"
+                      loading={isEager ? "eager" : "lazy"}
+                      decoding="async"
+                    />
+                  </div>
+                {:else}
+                  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                  <img
+                    class="servant-slot-portrait"
+                    class:cefilter-portrait-clickable={entry.matchingCEs.length > 0}
+                    src={assetUrl(d.imgSrc)}
+                    alt={entry.servant.name}
+                    loading={isEager ? "eager" : "lazy"}
+                    decoding="async"
+                    fetchpriority={isPriority ? "high" : undefined}
+                    onerror={() => markServantFailed(entry.servant.id)}
+                    tabindex={entry.matchingCEs.length > 0 ? 0 : -1}
+                    onclick={() => openOverlap(entry)}
+                    onkeydown={(e) => onPortraitKey(e, entry)}
+                  />
+                {/if}
+                {#if d.altDisplayName}
+                  <div class="cefilter-servant-name servant-swap-name">
+                    <span class="servant-swap-a">{d.displayName}</span><span class="servant-swap-b" aria-hidden="true">
+                      {d.altDisplayName}
+                    </span>
+                  </div>
+                {:else}
+                  <div class="cefilter-servant-name">{d.displayName}</div>
+                {/if}
+                {#if d.labelParts.length > 0}
+                  <div class="cefilter-ascension-label">{d.labelParts.join("\n")}</div>
+                {/if}
+                {#if entry.matchingCEs.length > 0}
+                  <div class="ce-badges grid-micro">
+                    {#each entry.matchingCEs as ce (ce.id)}
+                      {#if failedCEs.includes(ce.id)}
+                        <div class="cefilter-match-badge-fallback">{ce.id}</div>
+                      {:else}
+                        <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                        <img
+                          class="cefilter-match-badge"
+                          src={assetUrl(ce.thumbImage)}
+                          alt={ce.name}
+                          title={ce.name}
+                          loading={isEager ? "eager" : "lazy"}
+                          decoding="async"
+                          tabindex="0"
+                          onclick={(e) => {
+                            e.stopPropagation();
+                            if (!ceFilterState.selectedCEs.includes(ce.id)) ceFilterState.toggleCE(ce.id);
+                          }}
+                          onkeydown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              if (!ceFilterState.selectedCEs.includes(ce.id)) ceFilterState.toggleCE(ce.id);
+                            }
+                          }}
+                          onerror={() => markCEFailed(ce.id)}
+                        />
+                      {/if}
+                    {/each}
+                  </div>
+                {/if}
+              </div>
+            {/each}
+          {/if}
+        {/key}
+      </div>
+
+      {@render pagination("cefilterPaginationBottom")}
+    </div>
+
+    <div class="cefilter-subpanel" data-subpanel="servant" hidden={ceFilterState.subTab !== "servant"}>
+      <div class="card-title cefilter-results-header">
+        <span>Shared Craft Essences</span>
+      </div>
+
+      {#snippet comboPagination(id: string)}
+        <div
+          class="cefilter-pagination"
+          {id}
+          hidden={ceFilterState.comboGroups.length === 0 && indexReady && !ceFilterState.comboLoading}
+        >
+          <button
+            type="button"
+            class="cefilter-page-btn"
+            aria-label="Previous page"
+            disabled={ceFilterState.comboGroups.length === 0 || comboPage <= 1}
+            onclick={() => (ceFilterState.comboPage = comboPage - 1)}
+          >
+            ‹
+          </button>
+          <span class="cefilter-page-indicator">
+            {ceFilterState.comboGroups.length > 0 ? `${comboPage} / ${comboTotalPages}` : "1 / –"}
+          </span>
+          <button
+            type="button"
+            class="cefilter-page-btn"
+            aria-label="Next page"
+            disabled={ceFilterState.comboGroups.length === 0 || comboPage >= comboTotalPages}
+            onclick={() => (ceFilterState.comboPage = comboPage + 1)}
+          >
+            ›
+          </button>
+        </div>
+      {/snippet}
+
+      {@render comboPagination("cefilterComboPaginationTop")}
+      <div class="cefilter-combo-results" id="cefilterComboResults" bind:this={comboResultsEl}>
+        {#key localeTick}
+          {#if ceFilterState.comboGroups.length > 0}
+            <div class="cefilter-combo-grid">
+              {#each comboSlice as group, index (group.ceIds.join(",") + ":" + index)}
+                <ComboCard {group} onSelectCE={selectCEFromCombo} />
+              {/each}
+            </div>
+          {:else if !indexReady || ceFilterState.comboLoading}
+            <div class="cefilter-combo-grid">
+              {#each COMBO_PLACEHOLDER_SLOTS as slot (slot)}
+                <div
+                  class="cefilter-servant-card cefilter-combo-card servant-info-card-placeholder"
+                  aria-hidden="true"
+                ></div>
+              {/each}
+            </div>
+          {/if}
+        {/key}
+      </div>
+      {@render comboPagination("cefilterComboPaginationBottom")}
+      <div class="cefilter-combo-empty" id="cefilterComboEmpty" hidden={comboEmptyNote === ""}>{comboEmptyNote}</div>
+      <div class="cefilter-combo-unshared" id="cefilterComboUnshared" hidden={comboUnsharedText === ""}>
+        {comboUnsharedText}
+      </div>
+      <div class="cefilter-combo-truncated" id="cefilterComboTruncated" hidden={!ceFilterState.comboTruncated}>
+        Too many combinations — remove a servant.
+      </div>
+    </div>
+  </div>
+</div>
+
+<CePickerModal />
+<CeOverlapModal />
+<ServantPickerModal
+  open={ceFilterState.servantPickerOpen}
+  multi={true}
+  selected={ceFilterState.pickedServantIds}
+  onApplyMulti={(ids) => ceFilterState.setPickedServants(ids)}
+  onClose={() => (ceFilterState.servantPickerOpen = false)}
+/>
+
+<FilterSettingsModal
+  open={ceFilterState.filterModalOpen}
+  prefix="cefilter"
+  filters={ceFilterState.filters}
+  {avail}
+  {countChips}
+  showMatchCount={true}
+  onApply={(next) => {
+    ceFilterState.filters = { ...next, matchCounts: next.matchCounts ?? [] };
+    ceFilterState.currentPage = 1;
+  }}
+  onClose={() => (ceFilterState.filterModalOpen = false)}
+/>

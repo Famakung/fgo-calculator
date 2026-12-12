@@ -2,15 +2,14 @@
  * scripts/csp_meta.js
  *
  * Production-only Content-Security-Policy for a host that cannot send headers
- * (GitHub Pages). `astro:build:done` calls `injectCspMeta()` on the finished
- * `dist/index.html`, AFTER `astro.config.mjs` has injected its per-tab
- * `<script>`; the function hashes every inline executable `<script>` and every
- * inline `<style>` and writes the matching `'sha256-…'` sources into a
- * `<meta http-equiv="Content-Security-Policy">` placed immediately after
- * `<meta charset="UTF-8">`, so it precedes every script and style in the page.
+ * (GitHub Pages). `scripts/postbuild_svelte.js` calls `injectCspMeta()` on the
+ * finished `dist/index.html`; the function hashes every inline executable
+ * `<script>` and every inline `<style>` and writes the matching `'sha256-…'`
+ * sources into a `<meta http-equiv="Content-Security-Policy">` placed immediately
+ * after `<meta charset="UTF-8">`, so it precedes every script and style in the page.
  *
  * The policy is fail-closed: no charset meta or no inline script hash aborts the
- * build. It is never emitted by `astro dev` (that hook does not run there).
+ * build. It is never emitted by `vite dev` (postbuild does not run there).
  */
 
 import crypto from "node:crypto";
@@ -28,6 +27,14 @@ const EXECUTABLE_SCRIPT_TYPES = new Set([
   "text/livescript",
   "application/x-javascript",
 ]);
+
+// SvelteKit's root component renders its route announcer with this exact inline
+// `style` attribute. A style-attribute hash applies only under `'unsafe-hashes'`,
+// so the policy permits exactly this one attribute value and no other. Style
+// attributes cannot execute script, and any `url()` they contain is still bound
+// by `default-src`/`img-src`/`font-src`.
+export const SVELTEKIT_ANNOUNCER_STYLE =
+  "position: absolute; left: 0; top: 0; clip: rect(0 0 0 0); clip-path: inset(50%); overflow: hidden; white-space: nowrap; width: 1px; height: 1px";
 
 // Closing tags exclude a plain `\s*`: `</script foo="bar">` / `</style >` must match too.
 const SCRIPT_RE = /<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi;
@@ -75,10 +82,12 @@ export function buildCspPolicy(scriptHashes, styleHashes) {
       .join(" ");
   const scriptSrc = `script-src 'self'${scriptHashes.size ? ` ${quoted(scriptHashes)}` : ""}`;
   const styleSrc = `style-src 'self'${styleHashes.size ? ` ${quoted(styleHashes)}` : ""}`;
+  const styleSrcAttr = `style-src-attr 'unsafe-hashes' 'sha256-${sha256Base64(SVELTEKIT_ANNOUNCER_STYLE)}'`;
   return [
     "default-src 'self'",
     scriptSrc,
     styleSrc,
+    styleSrcAttr,
     "img-src 'self' data:",
     "font-src 'self'",
     "connect-src 'self'",

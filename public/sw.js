@@ -85,7 +85,7 @@ async function cacheFirst(request, cacheName, relPath = "", maxEntries = 0) {
           await Promise.all(keys.slice(0, keys.length - maxEntries).map((k) => cache.delete(k)));
         }
       }
-    } else if (response && response.status === 404 && relPath.startsWith("_astro/")) {
+    } else if (response && response.status === 404 && (relPath.startsWith("_astro/") || relPath.startsWith("_app/"))) {
       self.clients
         .matchAll({ type: "window" })
         .then((clients) => clients.forEach((c) => c.postMessage({ type: "FGO_STALE_CHUNK", url: request.url })))
@@ -175,7 +175,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (relPath.startsWith("_astro/")) {
+  if (relPath.startsWith("_astro/") || relPath.startsWith("_app/")) {
     event.respondWith(cacheFirst(request, APP_CACHE, relPath));
     return;
   }

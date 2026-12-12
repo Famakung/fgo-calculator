@@ -67,8 +67,10 @@ A web-based calculator for Fate/Grand Order with four tools: **Servant Info** fo
 
 ## Tech Stack
 
-- **Astro** (static output) — builds single-page app with code splitting and optimized chunks
-- **Vanilla JavaScript** — ES modules, no framework dependencies
+- **Svelte 5 (Runes)** — runes-only components (`$state`, `$derived`, `$effect`, `$props`); reactive state lives in `.svelte.ts` runes-class stores
+- **SvelteKit 2** (`@sveltejs/adapter-static`) — fully prerendered static site, no server runtime, with `paths.base = "/fgo-calculator"` for GitHub Pages
+- **Vite 8 (Rolldown)** — code splitting, content-hashed chunks, and ES-module Web Workers
+- **TypeScript** — typed `src/lib` modules checked by `svelte-check`
 - **Zero web fonts** — Native system font stacks (`system-ui`, `ui-monospace`) for instant rendering and 0 KB font payload
 - **All images WebP** — servant portraits, CE thumbnails, UI icons
 - **Lighthouse 100/100/100/100** — Performance, Accessibility, Best Practices, SEO
@@ -121,146 +123,120 @@ Craft Essences apply bonuses based on servant traits with four modes:
 
 ```
 fgo-calculator/
-├── astro.config.mjs          # Astro config: static output, base path, Vite chunk splitting
-├── tsconfig.json              # TypeScript config (Astro strict)
-├── package.json               # Dependencies: astro + modern-screenshot; puppeteer + eslint + @eslint/js + prettier (devDeps)
+├── svelte.config.js           # SvelteKit config: adapter-static (dist/), base path, runes-only, $core/$stores/$ui/$features/$data aliases
+├── vite.config.ts             # Vite config: sveltekit plugin, port 3000, ES-module workers
+├── tsconfig.json              # TypeScript config (extends .svelte-kit/tsconfig.json, strict)
+├── eslint.config.js           # ESLint flat config (TypeScript + Svelte plugins)
+├── package.json               # Scripts + deps (svelte, @sveltejs/kit, adapter-static, vite, modern-screenshot)
 │
 ├── src/
-│   ├── components/
-│   │   ├── common/ServantFilterModal.astro
-│   │   ├── layout/Navbar.astro
-│   │   ├── modals/            # BondModals, CeFilterModals, EventShopModal, ServantInfoModals
-│   │   └── tabs/              # ServantInfoTab, EventShopTab, BondTab, CeFilterTab
-│   ├── layouts/
-│   │   └── BaseLayout.astro   # HTML shell: inlines 00-core.css, lazy-loads 01–05 via tab-styles.js, Trusted Types, manifest
-│   ├── pages/
-│   │   └── index.astro        # Main page: composes src/components/* and imports main.js
-│   ├── styles/                # 00-core, 01-bond, 02-ce-filter, 03-event-shop, 04-servant-info, 05-modals
-│   └── scripts/
-│       ├── main.js            # Entry: DOMContentLoaded → lazy tab init (dynamic import())
-│       ├── servant-info-lazy.js # Lazy entry: ServantInfoApp (on Servant Info tab switch)
-│       ├── servant-info-grid.js # ServantInfoGrid controller (servant browser, detail modal, Saint Graph viewer)
-│       ├── servant-info/      # formatters, effect-diff (rank-up), detail-modal-hero, detail-modal-combat, detail-modal-capture, detail-modal-loader, markdown-export
-│       ├── bond-lazy.js       # Lazy entry: BondApp + selectors (on Bond tab switch)
-│       ├── event-lazy.js      # Lazy entry: EventShop init (on Event tab switch)
-│       ├── ce-filter-app.js   # CEFilterApp (CE picks + match mode persist via CEFilterStore)
-│       ├── ce-filter/         # results-render
-│       ├── ce-servant-select.js # Servant Select sub-tab view + CEFilterStore
-│       ├── ce-matcher.js      # Pure CE trait-matching helpers (TraitMatcher)
-│       ├── combo-card-renderer.js # ComboCardRenderer for overlap/combo cards
-│       ├── workers/           # worker-client, combo-client + combo-worker, event-shop-client + event-shop-worker
-│       ├── filter-sections.js # FilterSections chip builder + FilterModalController
-│       ├── constants.js       # All constants
-│       ├── domain.js          # Barrel re-exporting src/scripts/domain/*
-│       ├── domain/            # schema, bond, combo, quest, event-shop, event-shop-helpers, event-shop-solver
-│       ├── data.js            # ServantData (incl. getBondGrowth), TraitNames, CEList, CEById, TraitCEs
-│       ├── state.js           # StateManager, Persistence
-│       ├── presentation.js    # DOMFactory, CollapsibleFactory, debounce
-│       ├── selectors.js       # Barrel re-exporting src/scripts/selectors/*
-│       ├── selectors/         # modal-a11y, servant-selector, servant-drag, ce-selector, ce-filter-picker, ce-servant-overlap, virtual-grid
-│       ├── servant-filters.js # ServantFilters + ServantSort helpers
-│       ├── bond-app.js        # BondApp facade (configure() for refs, _initialized guard)
-│       ├── bond/              # quest-selector, party-slots, results-render, persistence
-│       ├── event-shop.js      # UIBuilder, ViewManager, EventHandler, App (tier calculator)
-│       ├── event-shop-ce.js   # Event bonus CE optimizer helpers
-│       ├── event-shop-tier.js  # Event-native tier skin (currency images, read-only Required)
-│       ├── event-shop-farm.js  # Drop Rates per Run cards + event-mode results
-│       ├── event-shop-farm-results.js # Best Farm Runs results card builder
-│       ├── event-shop-farm-names.js # Single-line marquee name helper for overflowing titles
-│       ├── event-shop-farm-lines.js # A card's two per-run drop lines, repainted on Bonus edits
-│       ├── event-shop-farm-controls.js # Farm-card Required display + the Held/Bonus pair a tier card lacks
-│       ├── event-shop-modal.js # EventShopModal (per-currency draft config modal)
-│       ├── event-shop-modal-loader.js # Lazy loader for the Event Shop modal chunk
-│       ├── event-planner.js    # EventPlanner (shop plan state + persistence)
-│       ├── event-planner-state.js # Pure plan helpers (snapshotEvents, planOf, retiredPlans, clampCurrencyBox)
-│       ├── event-planner-parts.js # Pure builders for modal draft rows
-│       ├── tab-navigator.js    # TabNavigator (lazy init callbacks)
-│       ├── tab-styles.js       # Loads each tab's lazy stylesheet on demand
-│       └── data/
-│           ├── servants.js      # SERVANT_DATA
-│           ├── craft_essences.js # CE_DATA
-│           ├── traits.js        # TRAIT_DATA
-│           ├── bond_growth.js   # BOND_TABLES + BOND_TABLE_BY_SVT (bond points per level step)
-│           └── event_shop.js    # EVENT_SHOP_DATA (current event shop, generated)
+│   ├── app.html               # Pre-hydration <head>: Trusted Types policy, theme/tab/lang boot, active-tab data preloads
+│   ├── hooks.server.ts        # SvelteKit server hook (build time only)
+│   ├── routes/
+│   │   ├── +layout.ts         # prerender = true, trailingSlash = "always"
+│   │   ├── +page.server.ts    # Reads build metadata (dataVersion, changelogTs) into the page load
+│   │   └── +page.svelte       # Single-page shell: navbar + four tab components, service-worker registration, stale-chunk recovery
+│   │
+│   ├── lib/
+│   │   ├── core/              # Domain layer: pure logic, no DOM
+│   │   │   ├── domain.ts + domain/   # schema, bond, combo, quest, event-shop, event-shop-helpers, event-shop-solver
+│   │   │   ├── ce-matcher.ts, servant-filters.ts, schemas.ts, constants.ts, asset-url.ts, event-planner-state.ts
+│   │   │   ├── i18n.ts + i18n/       # EN/TH lookup engine + locale modules (en, en-overrides, th, th-servants)
+│   │   │   ├── servant-info/         # formatters, effect-diff, effect-tokens, markdown-export, capture-trim
+│   │   │   └── workers/              # worker-client, combo-client + combo-worker, event-shop-client + event-shop-worker
+│   │   ├── stores/            # Runes-class state singletons (*.svelte.ts): app, data, bond, ce-data, ce-filter, event-planner, servant-info, modal-stack
+│   │   ├── ui/                # Shared components: Modal, VirtualGrid, ServantPickerModal, FilterSettingsModal
+│   │   ├── features/          # Per-tab components
+│   │   │   ├── servant-info/  # ServantInfoTab, ServantDetailModal, ProfileCard, SaintGraphCard, EffectsList, capture helpers
+│   │   │   ├── ce-filter/     # CeFilterTab, CePickerModal, CeOverlapModal, ComboCard
+│   │   │   ├── bond/          # BondTab, PartySlots, QuestSelector, BondResults, AscensionModal, CeSelectorModal
+│   │   │   ├── event-shop/    # EventShopTab, EventSelectorCard, DropRatesCard, ShopRequirementsCard, FarmResultsCard, modals
+│   │   │   ├── changelog/     # ChangelogModal (lazy-loaded)
+│   │   │   └── layout/        # Navbar
+│   │   └── server/            # build-meta.ts (server-only build metadata)
+│   │
+│   ├── scripts/
+│   │   ├── constants.js       # All constants
+│   │   ├── i18n/              # Locale data modules (en, en-overrides, th, th-servants)
+│   │   └── data/              # Generated datasets (servants, craft_essences, traits, bond_growth, event_shop) [gitignored]
+│   │
+│   └── styles/                # 00-core, 01-bond, 02-ce-filter, 03-event-shop, 04-servant-info, 05-modals
 │
-├── public/                     # Static assets (served as-is by Astro)
-│   ├── manifest.json           # PWA manifest (start_url: ".", standalone)
-│   ├── sw.js                   # Service Worker (versioned cache; SW_VERSION / MEDIA_VERSION)
-│   ├── robots.txt              # Allow all
-│   ├── .nojekyll               # Prevent Jekyll processing on GitHub Pages
-│   ├── favicon.svg             # SVG favicon
-│   ├── servants/               # Servant portraits ({atlasId}/{stage}.webp) [build-cached]
-│   ├── servant_info/           # Per-servant static JSON ({id}.json) [build-cached]
-│   ├── saint_graphs/           # Lossless WebP Saint Graphs [build-cached]
-│   ├── skill_icons/            # Active skill icons (skill_{id}.webp, lossless WebP) [build-cached]
-│   ├── buff_icons/             # Buff icons (bordered-first) [build-cached]
-│   ├── craft_essences/         # CE images: {atlasId}.webp (unified 142×155 bordered WebP) [build-cached]
-│   ├── event_shop/             # Event shop icons: {kind}_{id}.webp (bordered-first) [build-cached]
-│   └── icons/                  # UI icons (classes, materials, PWA)
+├── public/                    # Static assets (served as-is)
+│   ├── manifest.json, sw.js, robots.txt, .nojekyll, favicon.svg
+│   ├── data/                  # Lazy JSON chunks (servants-index, servants-traits, bond-growth, event-shop-index, events/, changelog) [generated]
+│   ├── servants/              # Servant portraits ({atlasId}/{stage}.webp) [build-cached]
+│   ├── servant_info/, servant_info_th/  # Per-servant static JSON ({id}.json) [build-cached]
+│   ├── saint_graphs/, skill_icons/, buff_icons/, craft_essences/, event_shop/  # WebP assets [build-cached]
+│   └── icons/                 # UI icons (classes, materials, PWA)
 │
-├── scripts/                    # Build-time sync and validation engine
-│   ├── ensure_data.js          # Predev/prebuild guard checking generated data presence
-│   ├── sync_atlas_data.py      # Incremental Atlas Academy sync (traits, face icons, multi-ascension, bond tables)
-│   ├── split_data_chunks.js    # Splits generated JS datasets into lazy JSON chunks under public/data/
-│   ├── check_data_version.py   # Atlas version gate used by the scheduled data-check workflow
-│   ├── csp_meta.js             # Injects the build-time CSP <meta> (hashes inline scripts/styles) into dist/
-│   ├── cli_utils.py, cli_utils.js # Shared CLI helpers for the Python/Node scripts
+├── scripts/                   # Build-time sync, validation, and CI self-check engine
+│   ├── ensure_data.js         # Predev/prebuild guard checking generated data presence
+│   ├── sync_atlas_data.py     # Incremental Atlas Academy sync (traits, face icons, multi-ascension, bond tables)
+│   ├── split_data_chunks.js   # Splits generated JS datasets into lazy JSON chunks under public/data/
+│   ├── validate_data.js       # Data integrity, schema, and image existence validator
+│   ├── postbuild_svelte.js    # Stamps dist/sw.js versions and injects the hashed CSP <meta> into dist/index.html
+│   ├── check_build_output.js  # Asserts dist/ chunks, <head> order, and visible text against build_baseline.json
+│   ├── csp_meta.js            # Hashes inline scripts/styles into the build-time CSP <meta>
+│   ├── check_data_version.py, ci_cache_delta.py, changelog_builder.py, fetch_bordered_ces.py, atlas_http.py, i18n_tool.py, cli_utils.py, cli_utils.js
 │   ├── servant_info_converter/ # Offline exporter generating public/servant_info/<id>.json
-│   ├── validate_data.js        # Data integrity, schema, and image existence validator
-│   ├── check_build_output.js   # Asserts dist/ chunks and inline CSS against build_baseline.json
-│   ├── fetch_bordered_ces.py   # Craft Essence icon fetcher & WebP converter
 │   └── test_*.py, test_node_cli.js # Self-check suites run by CI (public)
 │
 └── .github/workflows/
-    └── deploy.yml              # CI/CD: cache assets, sync data, validate, self-test, build & deploy to Pages
+    └── deploy.yml             # CI/CD: cache assets, sync data, validate, self-test, build & deploy to Pages
 ```
 
 ## Architecture
 
-The application follows a 3-layer architecture using ES modules bundled by Astro:
+The application follows a 3-layer architecture inside `src/lib/`, wired by `svelte.config.js` aliases and compiled by SvelteKit:
 
-| Layer | Modules | Purpose |
-|-------|---------|---------|
-| **Domain** | Schema, Validator, Calculator, BondLevelCalculator, TraitMatcher, ServantComboCalculator, SlotCEs, ServantFilters, ServantSort, EventShop | Pure business logic, no DOM |
-| **Application** | StateManager, Persistence, App, ServantInfoApp, BondApp, CEFilterApp, ServantSelect, CEFilterStore, EventPlanner | State management and coordination |
-| **Presentation** | DOMFactory, CollapsibleFactory, FilterSections, FilterModalController, ComboCardRenderer, UIBuilder, ViewManager, EventHandler, TabNavigator, ServantSelector, CESelector, AscensionSelector, CESubSelector, ServantDrag, CEFilterPicker, CEServantOverlap, EventShopModal | DOM manipulation, modals, events |
+| Layer | Alias | Modules | Purpose |
+|-------|-------|---------|---------|
+| **Domain** | `$core` | Schema, validators, calculators (bond, combo, Event Shop solver), TraitMatcher, ServantFilters/Sort, i18n engine, worker clients | Pure business logic, no DOM |
+| **State** | `$stores` | `appState`, `dataState`, `bondState`, `ceFilterState`, `eventPlannerState`, `servantInfoState`, `modalStack` (`.svelte.ts` runes classes) | Reactive state, localStorage persistence, tab lifecycle, modal focus stack |
+| **Presentation** | `$features`, `$ui`, `src/routes` | `+page.svelte` shell, per-tab components, `Modal`, `VirtualGrid`, picker/filter modals | Component tree, event handlers, modals |
+
+State lives in runes classes exported as singletons; components read them reactively and never touch the DOM directly (Svelte owns the DOM — no `innerHTML`, no `insertAdjacentHTML`).
 
 ## Build & Data Commands
 
 ```bash
 npm install          # Install dependencies
-npm run dev          # Astro dev server (localhost:3000)
-npm run build        # Build with Astro (output: dist/)
-npm run preview      # Local preview server
-npm run lint         # ESLint (src/scripts/)
+npm run dev          # Vite dev server (localhost:3000)
+npm run build        # Vite build + scripts/postbuild_svelte.js (output: dist/)
+npm run preview      # Vite preview server (localhost:3000)
+npm run check        # svelte-kit sync + svelte-check (type check)
+npm run lint         # ESLint (src/lib, src/routes)
 npm run format       # Prettier write
 npm run format:check # Prettier check
 npm run data:sync    # Sync latest servant, CE & active event shop data from Atlas Academy (--clean-cache)
 npm run data:validate # Validate data schema, traits format, and image existence
-npm run check:build  # Assert dist/ chunks and inline CSS against build_baseline.json
+npm run check:build  # Assert dist/ chunks, <head> order and visible text against build_baseline.json
 ```
 
-Astro produces optimized chunks via Vite:
-- Eager: `main-entry`, `constants-chunk`, `data-chunk`, `tab-navigator-chunk`, `shared-ui-chunk`
-- On-demand/lazy: `ce-filter-chunk`, `selectors-chunk`, plus `servant-info-lazy` (Servant Info tab), `bond-lazy` (Bond tab), `event-lazy` (Event tab)
-- Workers: `combo-worker` (combo/overlap grouping) and `event-shop-worker` (farm plan); `TraitMatcher` itself is pure domain logic in `ce-matcher.js`
+Node `>= 22.23.4` (`.nvmrc`) and Python 3.12 (data-sync scripts; `Pillow`) are required.
+
+SvelteKit/Vite emits a static bundle under `dist/`:
+- Eager: `entry/app` + `entry/start`, the prerendered `nodes/0–2`, and the shared `chunks/*`
+- Lazy: per-modal chunks (Changelog, pickers, filter/overlap modals) and the Thai locale (`locale/th`)
+- Workers: `workers/combo-worker` (combo/overlap grouping) and `workers/event-shop-worker` (farm plan solver)
+- Single merged stylesheet: `assets/2.*.css` (all tab stylesheets in one file)
 
 ## Technical Details
 
-- Vanilla JavaScript with no external runtime dependencies
-- Native system fonts (`system-ui`, `ui-monospace`) with zero font payload
-- All images WebP format
-- Trusted Types policy (`default`) enforced via inline script in `<head>`
-- Build-time CSP `<meta>` with `'sha256-…'` hashes for inline scripts/styles (`scripts/csp_meta.js`), plus the `check:build` gate that guards the dist/ chunk layout and inlined critical CSS
-- All DOM elements created safely with `createElement()` (no innerHTML)
-- Data files use `export const` imported by `src/scripts/data.js`, bundled by Vite
+- Fully prerendered static SvelteKit site (`adapter-static`, `prerender = true`) — no server runtime
+- Svelte 5 runes only (`compilerOptions.runes: true`); reactive state in `.svelte.ts` stores
+- Native system fonts (`system-ui`, `ui-monospace`) with zero font payload; all images WebP
+- Trusted Types `default` policy enforced via inline script in `src/app.html`
+- Build-time CSP `<meta>` with `'sha256-…'` hashes for inline scripts/styles (`scripts/csp_meta.js`, stamped by `scripts/postbuild_svelte.js`), guarded by the `check:build` gate over the `dist/_app/immutable/` layout and `<head>` marker order
+- Generated data is imported (`src/scripts/data/*.js`) or fetched as lazy JSON (`public/data/*.json`); no runtime HTML sinks
 - Schema-based input validation with localStorage sanitization
 - Debounced input handlers (100ms)
 - Multi-ascension servant support with per-ascension traits, ascension stage face icons, and Spiritron Dress images
 - Automated build-time data sync pipeline (`scripts/sync_atlas_data.py`) with polite rate limiting (`0.1s`), automatic multi-ascension detection, full-auto Craft Essence data detection & series grouping, dynamic bordered icon synchronization, and bond point tables converted from Atlas' running totals into per-level-step costs (deduplicated into shared tables)
 - Zero-commit binary assets architecture: servant, Saint Graph, skill icon, CE, and event shop images are gitignored, cached ephemerally via GitHub Actions (`actions/cache@v6`), and synced at build time
 - PWA manifest with standalone display mode and an offline Service Worker (`public/sw.js`) with versioned caching (`SW_VERSION` / `MEDIA_VERSION`)
-- Performance optimized: Web Workers for combo/overlap grouping and the Event Shop solver, rAF-scheduled virtual grid rendering, lazy tab initialization, `content-visibility: auto`, critical CSS inlined, zero web-font network overhead, CLS prevention with pre-paint `<html>` attributes (`data-tab`, `data-subtab`, `data-bond-quest`, `data-event-combo`), Event Shop pre-rendered farm-card skeleton, `min-width`, and `tabular-nums`
+- Performance optimized: Web Workers for combo/overlap grouping and the Event Shop solver, prerendered tab shells with lazy modals, `content-visibility: auto`, a single merged stylesheet, zero web-font network overhead, CLS prevention with pre-paint `<html>` attributes (`data-tab`, `data-subtab`, `data-bond-quest`, `data-event-combo`, `data-pre-hydrate`), Event Shop pre-rendered farm-card skeleton, `min-width`, and `tabular-nums`
 
 ## Git
 

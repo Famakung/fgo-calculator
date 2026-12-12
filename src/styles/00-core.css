@@ -85,8 +85,16 @@ html,
 body {
   overflow-x: hidden;
 }
+/* SvelteKit hydration wrapper: keep it out of layout without an inline style attribute,
+   which `style-src 'self'` would block. */
+body > div[data-sveltekit-body] {
+  display: contents;
+}
 body {
-  min-height: var(--screen-h);
+  /* Reserve the vertical scrollbar from frame 0 without `overflow-y: scroll`, which would shrink
+     `100vw` under `html { zoom }` and pulse the container width. The extra 1px keeps the bar present
+     while `--screen-h` (100dvh, zoom-adjusted) still fits. */
+  min-height: calc(var(--screen-h) + 1px);
   background: var(--bg);
   font-family: system-ui, sans-serif;
   color: var(--text);
@@ -460,6 +468,87 @@ html[data-subtab="servant"] .cefilter-subpanel[data-subpanel="ce"] {
 html[data-subtab="servant"] .cefilter-subpanel[data-subpanel="servant"] {
   display: block;
 }
+/* Pre-hydration pill state: the SSR markup paints the default quest/tier, so mirror the saved values
+   the boot script stamped on `<html>` until the hydration pass finishes. Every override is scoped to
+   `html[data-pre-hydrate="1"]` with ID specificity so it outranks the tab stylesheets before hydration
+   and vanishes afterward. */
+html[data-pre-hydrate="1"] .tab-btn,
+html[data-pre-hydrate="1"] .cefilter-subtab-btn,
+html[data-pre-hydrate="1"] .bond-quest-tab-btn,
+html[data-pre-hydrate="1"] .bond-tier-pill,
+html[data-pre-hydrate="1"] .bond-teapot-slider,
+html[data-pre-hydrate="1"] .bond-teapot-slider::after {
+  transition: none;
+}
+html[data-pre-hydrate="1"][data-subtab="servant"] #cefilterSubtabs .cefilter-subtab-btn[data-subtab="ce"] {
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+html[data-pre-hydrate="1"][data-subtab="servant"] #cefilterSubtabs .cefilter-subtab-btn[data-subtab="servant"] {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+html[data-pre-hydrate="1"][data-bond-quest="rb"] #bondQuestTabs .bond-quest-tab-btn.active,
+html[data-pre-hydrate="1"][data-bond-quest="gd"] #bondQuestTabs .bond-quest-tab-btn.active {
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+html[data-pre-hydrate="1"][data-bond-quest="rb"] #bondQuestTabs .bond-quest-tab-btn[data-quest-family="rb"],
+html[data-pre-hydrate="1"][data-bond-quest="gd"] #bondQuestTabs .bond-quest-tab-btn[data-quest-family="gd"] {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+html[data-pre-hydrate="1"][data-bond-tier] .bond-tier-pill.active {
+  background: var(--card);
+  color: var(--text-secondary);
+  border-color: var(--border);
+  font-weight: 500;
+}
+html[data-pre-hydrate="1"][data-bond-tier=""] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value=""],
+html[data-pre-hydrate="1"][data-bond-tier="+"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="+"],
+html[data-pre-hydrate="1"][data-bond-tier="++"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="++"],
+html[data-pre-hydrate="1"][data-bond-tier="+++"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="+++"],
+html[data-pre-hydrate="1"][data-bond-tier="\2605"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="\2605"],
+html[data-pre-hydrate="1"][data-bond-tier="\2605\2605"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="\2605\2605"],
+html[data-pre-hydrate="1"][data-bond-tier="\2605\2605\2605"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="\2605\2605\2605"],
+html[data-pre-hydrate="1"][data-bond-tier="1"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="1"],
+html[data-pre-hydrate="1"][data-bond-tier="2"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="2"],
+html[data-pre-hydrate="1"][data-bond-tier="3"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="3"],
+html[data-pre-hydrate="1"][data-bond-tier="4"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="4"],
+html[data-pre-hydrate="1"][data-bond-tier="5"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="5"],
+html[data-pre-hydrate="1"][data-bond-tier="6"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="6"],
+html[data-pre-hydrate="1"][data-bond-tier="7"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="7"],
+html[data-pre-hydrate="1"][data-bond-tier="8"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="8"],
+html[data-pre-hydrate="1"][data-bond-tier="9"] :is(#freeQuestTierPills, #raidTierPills, #bondGrandDiffPills) .bond-tier-pill[data-value="9"] {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+  font-weight: 600;
+}
+/* Saved party: keep the empty slots' box geometry but hide the fake `+ Add Servant` labels until the
+   real servants hydrate, so CLS stays 0 without a flash of wrong content. */
+html[data-bond-has-party="1"] #servantGrid:not([data-hydrated="1"]) .servant-add-slot > * {
+  visibility: hidden;
+}
+/* Bond Quest defaults: hide the SSR default numbers/labels with `color: transparent` (keeps the exact
+   box geometry, so CLS stays 0) until hydration swaps in the saved values and the cloak clears. */
+html[data-pre-hydrate="1"] #panel-bond .bond-quest-input,
+html[data-pre-hydrate="1"] #panel-bond .bond-quest-select,
+html[data-pre-hydrate="1"] #bondQuestSummary .bond-quest-summary-value,
+html[data-pre-hydrate="1"] #maxApInput,
+html[data-pre-hydrate="1"] #teapotCountInput {
+  color: transparent;
+}
+html[data-pre-hydrate="1"][data-bond-teapot="1"] #panel-bond .bond-teapot-slider {
+  background: var(--accent);
+}
+html[data-pre-hydrate="1"][data-bond-teapot="1"] #panel-bond .bond-teapot-slider::after {
+  transform: translateX(20px);
+}
 .cefilter-search-container {
   margin-bottom: 8px;
 }
@@ -623,6 +712,10 @@ img:not([src]) {
   gap: 12px;
   padding: 8px 0;
   min-height: 52px;
+}
+/* The base rule's `display: flex` beats the UA `[hidden]` default, so hide it explicitly. */
+.cefilter-pagination[hidden] {
+  display: none;
 }
 .cefilter-page-btn {
   display: flex;
