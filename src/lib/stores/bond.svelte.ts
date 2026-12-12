@@ -238,7 +238,10 @@ export class BondState {
     }
     this.applyBondQuestAttribute();
     /* The saved party is on screen now: drop the boot cloak and let the grid mark itself hydrated. */
-    if (typeof document !== "undefined") document.documentElement.removeAttribute("data-bond-has-party");
+    if (typeof document !== "undefined") {
+      document.documentElement.removeAttribute("data-bond-has-party");
+      document.documentElement.removeAttribute("data-bond-teapot");
+    }
     this.hydrated = true;
   }
 

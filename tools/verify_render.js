@@ -219,7 +219,7 @@ async function checkColdServantInfo(browser, baseUrl) {
   const page = await context.newPage();
   const requested = [];
   page.on("request", (r) => requested.push(r.url()));
-  await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+  await page.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1 });
   await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.waitForSelector("#main-content", { timeout: 30000 });
   await sleep(2500);
@@ -230,6 +230,7 @@ async function checkColdServantInfo(browser, baseUrl) {
     return {
       pagerDisplay: pager ? getComputedStyle(pager).display : "missing",
       overflowY: getComputedStyle(document.documentElement).overflowY,
+      scrollbarReserved: document.documentElement.scrollHeight > window.innerHeight,
     };
   });
   ok(
@@ -237,8 +238,12 @@ async function checkColdServantInfo(browser, baseUrl) {
     `cold servantinfo: #cefilterComboPaginationTop display is "${polish.pagerDisplay}", expected "none"`,
   );
   ok(
-    polish.overflowY === "scroll",
-    `cold servantinfo: html overflow-y is "${polish.overflowY}", expected "scroll"`,
+    polish.overflowY !== "scroll",
+    `cold servantinfo: html overflow-y is "${polish.overflowY}", expected not "scroll"`,
+  );
+  ok(
+    polish.scrollbarReserved,
+    "cold servantinfo: no vertical scrollbar reserved (scrollHeight <= innerHeight)",
   );
   await context.close();
 }
@@ -1021,6 +1026,20 @@ async function runSuite(page) {
   ok(
     await waitFor(page, () => document.getElementById("servantGrid")?.dataset.hydrated === "1"),
     "bond: #servantGrid never hydrated after the cold reload",
+  );
+  /* The saved quest must paint its computed bond with visible text: the pre-hydration cloak hides the
+     SSR default until hydration swaps in the real value and clears `data-pre-hydrate`. */
+  ok(
+    await waitFor(page, () => document.getElementById("bondSummaryBond")?.textContent?.trim() === "1,956"),
+    "bond: cold reload did not show the saved raid quest's computed bond (1,956)",
+  );
+  const bondCloak = await page.evaluate(() => {
+    const el = document.getElementById("bondSummaryBond");
+    return el ? getComputedStyle(el).color : "missing";
+  });
+  ok(
+    bondCloak !== "missing" && bondCloak !== "rgba(0, 0, 0, 0)",
+    `bond: #bondSummaryBond text is still transparent after load ("${bondCloak}")`,
   );
 }
 

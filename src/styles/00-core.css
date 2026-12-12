@@ -85,19 +85,16 @@ html,
 body {
   overflow-x: hidden;
 }
-html {
-  /* Always reserve the vertical scrollbar's space so a short loading state does not shift the page.
-     `scrollbar-gutter: stable` jumps the container width under `html { zoom }`, so reserve with a
-     scrollbar instead. */
-  overflow-y: scroll;
-}
 /* SvelteKit hydration wrapper: keep it out of layout without an inline style attribute,
    which `style-src 'self'` would block. */
 body > div[data-sveltekit-body] {
   display: contents;
 }
 body {
-  min-height: var(--screen-h);
+  /* Reserve the vertical scrollbar from frame 0 without `overflow-y: scroll`, which would shrink
+     `100vw` under `html { zoom }` and pulse the container width. The extra 1px keeps the bar present
+     while `--screen-h` (100dvh, zoom-adjusted) still fits. */
+  min-height: calc(var(--screen-h) + 1px);
   background: var(--bg);
   font-family: system-ui, sans-serif;
   color: var(--text);
@@ -478,7 +475,9 @@ html[data-subtab="servant"] .cefilter-subpanel[data-subpanel="servant"] {
 html[data-pre-hydrate="1"] .tab-btn,
 html[data-pre-hydrate="1"] .cefilter-subtab-btn,
 html[data-pre-hydrate="1"] .bond-quest-tab-btn,
-html[data-pre-hydrate="1"] .bond-tier-pill {
+html[data-pre-hydrate="1"] .bond-tier-pill,
+html[data-pre-hydrate="1"] .bond-teapot-slider,
+html[data-pre-hydrate="1"] .bond-teapot-slider::after {
   transition: none;
 }
 html[data-pre-hydrate="1"][data-subtab="servant"] #cefilterSubtabs .cefilter-subtab-btn[data-subtab="ce"] {
@@ -534,6 +533,21 @@ html[data-pre-hydrate="1"][data-bond-tier="9"] :is(#freeQuestTierPills, #raidTie
    real servants hydrate, so CLS stays 0 without a flash of wrong content. */
 html[data-bond-has-party="1"] #servantGrid:not([data-hydrated="1"]) .servant-add-slot > * {
   visibility: hidden;
+}
+/* Bond Quest defaults: hide the SSR default numbers/labels with `color: transparent` (keeps the exact
+   box geometry, so CLS stays 0) until hydration swaps in the saved values and the cloak clears. */
+html[data-pre-hydrate="1"] #panel-bond .bond-quest-input,
+html[data-pre-hydrate="1"] #panel-bond .bond-quest-select,
+html[data-pre-hydrate="1"] #bondQuestSummary .bond-quest-summary-value,
+html[data-pre-hydrate="1"] #maxApInput,
+html[data-pre-hydrate="1"] #teapotCountInput {
+  color: transparent;
+}
+html[data-pre-hydrate="1"][data-bond-teapot="1"] #panel-bond .bond-teapot-slider {
+  background: var(--accent);
+}
+html[data-pre-hydrate="1"][data-bond-teapot="1"] #panel-bond .bond-teapot-slider::after {
+  transform: translateX(20px);
 }
 .cefilter-search-container {
   margin-bottom: 8px;

@@ -61,7 +61,7 @@ Instead, the shipped site keeps the 1120px content rail and scales wide desktop 
 
 - Under `@media (width >= 1400px)`, `html` applies `zoom: min(2, calc(100vw / 1400px))` (scaling fluidly from `1.0×` at 1400px up to a `2.0×` cap at 2800px+).
 - `:root` sets `--screen-h: calc(100dvh / min(2, calc(100vw / 1400px)))` so fixed modals stay within screen height without JS resize listeners.
-- `html` reserves the scrollbar with `overflow-y: scroll` (not `scrollbar-gutter: stable`, which jumps the container width under `zoom`); while `html[data-pre-hydrate="1"]`, `00-core.css` disables `.tab-btn` / sub-tab / quest-tab / tier-pill transitions and mirrors the saved pill state with ID-specificity overrides that outrank `01-bond.css` / `02-ce-filter.css`.
+- `body` reserves the scrollbar with `min-height: calc(var(--screen-h) + 1px)` (not `overflow-y: scroll`, which shrinks `100vw` under `zoom` and pulses the container width, nor `scrollbar-gutter: stable`); while `html[data-pre-hydrate="1"]`, `00-core.css` disables `.tab-btn` / sub-tab / quest-tab / tier-pill / teapot-slider transitions, mirrors the saved pill state with ID-specificity overrides that outrank `01-bond.css` / `02-ce-filter.css`, hides the SSR Bond Quest defaults (`22`/`84`/`855`, `40`/`90`, `All`, `152`/`0`) with `color: transparent` (box geometry kept, so CLS stays 0), and paints the saved teapot switch from `html[data-bond-teapot="1"]`.
 
 ## Client Memory Lifecycle
 
