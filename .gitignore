@@ -8,7 +8,7 @@ design-docs
 node_modules/
 /docs/
 dist/
-.astro/
+.svelte-kit/
 .cache/
 .ci-baselines/
 public/servants/
@@ -46,3 +46,5 @@ lighthouse-runner.js
 /tools/
 # unit tests: CI never runs npm run test, so they live on develop only
 /tests/
+/tests-core/
+/vitest.config.ts
