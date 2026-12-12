@@ -17,6 +17,9 @@
   let gridEl = $state<HTMLDivElement | null>(null);
 
   const activeEvent = $derived(eventPlannerState.activeEvent());
+  /* True once the full event snapshot (with currencies) has replaced the thin index stub, so the
+     farm grid keeps its skeleton cards while `data/events/{id}.json` is still in flight. */
+  const hasFullEvent = $derived(Boolean(activeEvent && Array.isArray(activeEvent.currencies)));
   const plan = $derived(eventPlannerState.activePlan());
   const loading = $derived(eventPlannerState.loadingIndex);
   const currencies = $derived<any[]>(activeEvent?.currencies || []);
@@ -216,7 +219,7 @@
       </div>
     {:else}
       <div class="farm-grid" id="farmGrid" bind:this={gridEl}>
-        {#if activeEvent && eventPlannerState.questType() === "raid"}
+        {#if hasFullEvent && eventPlannerState.questType() === "raid"}
           {#each raids as boss (boss.bossId)}
             {@const bossQuests = EventShop.raidBossQuests(boss, currencyIds).sort(EventShop.byRecommendLv)}
             {#if bossQuests.length}
@@ -286,7 +289,7 @@
               {/if}
             {/if}
           {/each}
-        {:else if activeEvent}
+        {:else if hasFullEvent}
           {#each currencies as currency (currency.id)}
             {@const options = questsDroppingCurrency(activeEvent.farm, currency, currencyIds)}
             {@const quest = options.length

@@ -469,6 +469,18 @@ html[data-subtab="servant"] .cefilter-subpanel[data-subpanel="ce"] {
 html[data-subtab="servant"] .cefilter-subpanel[data-subpanel="servant"] {
   display: block;
 }
+/* Pre-hydration sub-tab pill: the `active` class lands only at hydration, so mirror the
+   `html[data-tab]` button override from the server-stamped `data-subtab` attribute. */
+html[data-subtab="servant"] .cefilter-subtab-btn[data-subtab="ce"] {
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+html[data-subtab="servant"] .cefilter-subtab-btn[data-subtab="servant"] {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
 .cefilter-search-container {
   margin-bottom: 8px;
 }
