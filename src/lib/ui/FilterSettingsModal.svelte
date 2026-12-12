@@ -82,6 +82,7 @@
     for (const key of STANDARD_KEYS) res[key] = [...(src[key] || [])];
     res.npTypeFilters = [...(src.npTypeFilters || [])];
     res.npEffectFilters = [...(src.npEffectFilters || [])];
+    res.matchCounts = [...(src.matchCounts || [])];
     return res;
   }
 
@@ -144,6 +145,9 @@
     draft.subAliFilters = ALIGNMENT_GBE_FILTERS.filter(hasSubAli).map((c) => chipValue(c));
     draft.subAttrFilters = SUB_ATTR_FILTERS.filter(hasSubAttr).map((c) => c.id);
     draft.genderFilters = GENDER_FILTERS.filter(hasGender).map((c) => c.id);
+    if (showMatchCount) {
+      draft.matchCounts = countChips.filter((c) => hasId(avail.count, c.id)).map((c) => String(c.value));
+    }
     if (showNpFilters) {
       draft.npTypeFilters = NP_TYPE_FILTERS.map((c) => c.id);
       draft.npEffectFilters = NP_EFFECT_FILTERS.map((c) => c.id);

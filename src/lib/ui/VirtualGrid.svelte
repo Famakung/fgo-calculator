@@ -5,6 +5,8 @@
     items,
     id = undefined,
     className = "servant-picker-grid",
+    role = undefined,
+    ariaLabelledby = undefined,
     itemHeight = 144,
     minColWidth = 130,
     gap = 8,
@@ -15,6 +17,8 @@
     items: T[];
     id?: string;
     className?: string;
+    role?: string;
+    ariaLabelledby?: string;
     itemHeight?: number;
     minColWidth?: number;
     gap?: number;
@@ -83,7 +87,7 @@
   });
 </script>
 
-<div class={className} {id} bind:this={containerEl} onscroll={handleScroll}>
+<div class={className} {id} {role} aria-labelledby={ariaLabelledby} bind:this={containerEl} onscroll={handleScroll}>
   <div class="vg-spacer" bind:this={topEl} aria-hidden="true"></div>
   {#each visible as item, i (keyOf(item, startIdx + i))}
     {@render children(item, startIdx + i)}

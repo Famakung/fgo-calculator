@@ -20,9 +20,14 @@ export default tseslint.config(
     },
   },
   {
-    // The core layer, the data store and the Servant Info feature consume untyped Atlas-derived JSON,
-    // so `any` is the honest boundary type until later phases thread `schemas.ts` through every caller.
-    files: ["src/lib/core/**/*.ts", "src/lib/stores/**/*.ts", "src/lib/features/servant-info/**/*.{ts,svelte}"],
+    // The core layer, the stores and the UI / feature layers consume untyped Atlas-derived JSON, so
+    // `any` is the honest boundary type until later phases thread `schemas.ts` through every caller.
+    files: [
+      "src/lib/core/**/*.ts",
+      "src/lib/stores/**/*.ts",
+      "src/lib/ui/**/*.{ts,svelte}",
+      "src/lib/features/**/*.{ts,svelte}",
+    ],
     rules: {
       "@typescript-eslint/no-explicit-any": "off",
       // The heavy numeric solver keeps the legacy `@ts-nocheck` opt-out, now requiring a reason.

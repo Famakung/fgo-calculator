@@ -1,0 +1,289 @@
+<script lang="ts">
+  import Modal from "$ui/Modal.svelte";
+  import VirtualGrid from "$ui/VirtualGrid.svelte";
+  import FilterSettingsModal from "$ui/FilterSettingsModal.svelte";
+  import { DEBOUNCE_MS, MAX_SEARCH } from "$core/constants";
+  import { assetUrl } from "$core/asset-url";
+  import { ServantFilters, ServantSort } from "$core/servant-filters";
+  import { ServantData, getDataVersion } from "$stores/data.svelte";
+
+  /* The six Filter Settings rows the picker keeps for the page: never saved, like the legacy picker. */
+  interface PickerFilters {
+    rarityFilters: string[];
+    classFilters: string[];
+    groupClassFilters: string[];
+    aliFilters: string[];
+    subAliFilters: string[];
+    subAttrFilters: string[];
+    genderFilters: string[];
+  }
+
+  function emptyFilters(): PickerFilters {
+    return {
+      rarityFilters: [],
+      classFilters: [],
+      groupClassFilters: [],
+      aliFilters: [],
+      subAliFilters: [],
+      subAttrFilters: [],
+      genderFilters: [],
+    };
+  }
+
+  const {
+    open,
+    multi = false,
+    selected = [],
+    onSelectSingle,
+    onApplyMulti,
+    onClose,
+  }: {
+    open: boolean;
+    multi?: boolean;
+    selected?: string[];
+    onSelectSingle?: (servant: any) => void;
+    onApplyMulti?: (ids: string[]) => void;
+    onClose: () => void;
+  } = $props();
+
+  let searchQuery = $state("");
+  let sortBy = $state<"id" | "rarity" | "class">("id");
+  let sortOrder = $state<"asc" | "desc">("asc");
+  let filters = $state<PickerFilters>(emptyFilters());
+  let filterOpen = $state(false);
+  let pickedIds = $state<string[]>([]);
+  let failedIds = $state<string[]>([]);
+
+  /* Legacy re-seeds the marks from the caller's list on every open, and keeps the search / sort / filters. */
+  let wasOpen = false;
+  $effect(() => {
+    if (open && !wasOpen) {
+      pickedIds = [...selected];
+      failedIds = [];
+    }
+    wasOpen = open;
+  });
+
+  /* The index is a plain (non-reactive) array, so `getDataVersion()` is what makes this recompute
+     after the load or a locale refresh lands. */
+  const servants = $derived.by(() => {
+    void getDataVersion();
+    return ServantData.servants;
+  });
+
+  const filtered = $derived.by(() => {
+    let result = servants;
+    const query = searchQuery.toLowerCase().trim();
+    if (query) {
+      result = result.filter((s: any) =>
+        s._search
+          ? s._search.includes(query)
+          : String(s.id).toLowerCase().includes(query) ||
+            ServantData.getAllNames(s.id).some((n) => n.toLowerCase().includes(query)),
+      );
+    }
+    const matcher = ServantFilters.compile(filters);
+    result = result.filter((s: any) => matcher(ServantData.getAllTraitSet(s.id), null));
+    return ServantSort.sorted(result, sortBy, sortOrder);
+  });
+
+  let searchTimer: ReturnType<typeof setTimeout> | null = null;
+  function onSearchInput(e: Event) {
+    const raw = (e.currentTarget as HTMLInputElement).value.slice(0, MAX_SEARCH);
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      searchTimer = null;
+      searchQuery = raw;
+    }, DEBOUNCE_MS);
+  }
+  $effect(() => () => {
+    if (searchTimer) clearTimeout(searchTimer);
+  });
+
+  const sortLabel = $derived(sortOrder === "desc" ? "Sort descending" : "Sort ascending");
+
+  function markFailed(id: string) {
+    if (!failedIds.includes(id)) failedIds = [...failedIds, id];
+  }
+
+  function handleItemClick(servant: any) {
+    if (multi) {
+      pickedIds = pickedIds.includes(servant.id)
+        ? pickedIds.filter((id) => id !== servant.id)
+        : [...pickedIds, servant.id];
+      return;
+    }
+    onSelectSingle?.(servant);
+    onClose();
+  }
+</script>
+
+<Modal {open} id="servantModal" labelledBy="servantModalTitle" {onClose}>
+  <div class="servant-modal-header">
+    <span class="ascension-modal-title" id="servantModalTitle">Select Servant</span>
+    <button class="servant-modal-close" id="servantModalClose" type="button" aria-label="Close" onclick={onClose}>
+      ✕
+    </button>
+  </div>
+  <div class="cefilter-search-container">
+    <input
+      type="text"
+      class="search-filter cefilter-search-input"
+      id="servantPickerSearch"
+      aria-label="Search servants by ID or name"
+      placeholder="Search by ID or name..."
+      autocomplete="off"
+      value={searchQuery}
+      maxlength={MAX_SEARCH}
+      oninput={onSearchInput}
+    />
+  </div>
+  <div class="cefilter-sort-row">
+    <button
+      type="button"
+      class="cefilter-filter-btn"
+      id="servantPickerFilterBtn"
+      aria-haspopup="dialog"
+      aria-label="Open filter settings modal"
+      onclick={() => (filterOpen = true)}
+    >
+      Filter
+    </button>
+    <select
+      class="select-field cefilter-sort-select"
+      id="servantPickerSortBy"
+      aria-label="Sort by"
+      value={sortBy}
+      onchange={(e) => {
+        sortBy = (e.currentTarget as HTMLSelectElement).value as "id" | "rarity" | "class";
+        (e.currentTarget as HTMLSelectElement).blur();
+      }}
+    >
+      <option value="id">ID</option>
+      <option value="rarity">Rarity</option>
+      <option value="class">Class</option>
+    </select>
+    <button
+      type="button"
+      class="cefilter-sort-order-btn"
+      id="servantPickerSortOrder"
+      data-order={sortOrder}
+      aria-label={sortLabel}
+      title={sortLabel}
+      onclick={() => (sortOrder = sortOrder === "asc" ? "desc" : "asc")}
+    >
+      <span class="cefilter-sort-order-icon">{sortOrder === "desc" ? "▼" : "▲"}</span>
+    </button>
+  </div>
+
+  <VirtualGrid
+    items={filtered}
+    id="servantPickerGrid"
+    className="servant-picker-grid grid-sm servant-picker-grid--servant"
+    role="list"
+    ariaLabelledby="servantModalTitle"
+    itemHeight={136}
+    minColWidth={130}
+    keyOf={(s: any) => s.id}
+  >
+    {#snippet children(servant: any, index: number)}
+      <div class="servant-picker-listitem" role="listitem" aria-setsize={filtered.length} aria-posinset={index + 1}>
+        <div
+          class={multi
+            ? `servant-picker-item ce-filter-picker-item${pickedIds.includes(servant.id) ? " selected" : ""}`
+            : "servant-picker-item"}
+          role="button"
+          tabindex="0"
+          onclick={() => handleItemClick(servant)}
+          onkeydown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              handleItemClick(servant);
+            }
+          }}
+        >
+          {#if multi}
+            <div class="ce-filter-check">✓</div>
+          {/if}
+          {#if failedIds.includes(servant.id)}
+            <div class="servant-slot-portrait-fallback">{servant.id}</div>
+          {:else if servant.altImage}
+            <div class="servant-swap-wrap">
+              <img
+                class="servant-swap-a"
+                src={assetUrl(servant.image)}
+                alt={servant.name}
+                loading="lazy"
+                decoding="async"
+                onerror={() => markFailed(servant.id)}
+              />
+              <img
+                class="servant-swap-b"
+                src={assetUrl(servant.altImage)}
+                alt={servant.name}
+                aria-hidden="true"
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+          {:else}
+            <img
+              src={assetUrl(servant.image)}
+              alt={servant.name}
+              loading="lazy"
+              decoding="async"
+              onerror={() => markFailed(servant.id)}
+            />
+          {/if}
+          {#if servant.altName}
+            <div class="servant-picker-name servant-swap-name">
+              <span class="servant-swap-a">{servant.name}</span><span class="servant-swap-b" aria-hidden="true">
+                {servant.altName}
+              </span>
+            </div>
+          {:else}
+            <div class="servant-picker-name">{servant.name}</div>
+          {/if}
+        </div>
+      </div>
+    {/snippet}
+  </VirtualGrid>
+
+  <div class="cefilter-modal-footer" id="servantModalFooter" hidden={!multi}>
+    <div class="cefilter-modal-footer-left">
+      <button type="button" class="cefilter-footer-btn" id="servantModalDefaultBtn" onclick={() => (pickedIds = [])}>
+        Default
+      </button>
+      <button
+        type="button"
+        class="cefilter-footer-btn"
+        id="servantModalSelectAllBtn"
+        onclick={() => (pickedIds = [...new Set([...pickedIds, ...filtered.map((s: any) => s.id)])])}
+      >
+        Select All
+      </button>
+    </div>
+    <div class="cefilter-modal-footer-right">
+      <button type="button" class="cefilter-footer-btn" id="servantModalCancelBtn" onclick={onClose}> Cancel </button>
+      <button
+        type="button"
+        class="cefilter-footer-btn cefilter-footer-btn--primary"
+        id="servantModalOkBtn"
+        onclick={() => {
+          onApplyMulti?.([...pickedIds]);
+          onClose();
+        }}
+      >
+        OK
+      </button>
+    </div>
+  </div>
+</Modal>
+
+<FilterSettingsModal
+  open={filterOpen}
+  prefix="servant"
+  {filters}
+  onApply={(next) => (filters = next)}
+  onClose={() => (filterOpen = false)}
+/>

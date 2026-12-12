@@ -1,0 +1,114 @@
+import { test } from "vitest";
+import assert from "node:assert/strict";
+
+import { CEData } from "$stores/ce-data.svelte";
+import { CeFilterState } from "$stores/ce-filter.svelte";
+import { ServantData } from "$stores/data.svelte";
+import { fakeLocalStorage, doc } from "./setup-dom";
+
+const KEY = "fgo_ce_filter_data";
+
+function fresh(): CeFilterState {
+  fakeLocalStorage.clear();
+  doc.documentElement.dataset = {};
+  return new CeFilterState();
+}
+
+const entry = (id: string, ceIds: string[]) => ({
+  servant: { id },
+  matchingCEIds: new Set(ceIds),
+  matchingCEs: ceIds.map((ceId) => ({ id: ceId })),
+});
+
+test("selectSingleCE replaces picks, switches to the CE sub-tab and persists", () => {
+  const s = fresh();
+  s.selectedCEs = ["9407480"];
+  assert.equal(s.selectSingleCE("9308100"), true);
+  assert.deepEqual(s.selectedCEs, ["9308100"]);
+  assert.equal(s.subTab, "ce");
+  const stored = JSON.parse(fakeLocalStorage.getItem(KEY) as string);
+  assert.deepEqual(stored.cePicks, ["9308100"]);
+  assert.equal(s.selectSingleCE("does-not-exist"), false);
+});
+
+test("filterByCEs matches all / any / custom", () => {
+  const s = fresh();
+  const rows = [entry("001", ["9308100", "9407480"]), entry("002", ["9308100"]), entry("003", ["9407480"])];
+  s.selectedCEs = ["9308100", "9407480"];
+
+  s.setMode("all");
+  assert.deepEqual(
+    s.filterByCEs(rows).map((r) => r.servant.id),
+    ["001"],
+  );
+  s.setMode("any");
+  assert.deepEqual(
+    s.filterByCEs(rows).map((r) => r.servant.id),
+    ["001", "002", "003"],
+  );
+  s.setMode("custom");
+  s.matchCustomCounts = [2];
+  assert.deepEqual(
+    s.filterByCEs(rows).map((r) => r.servant.id),
+    ["001"],
+  );
+  s.matchCustomCounts = [1];
+  assert.deepEqual(
+    s.filterByCEs(rows).map((r) => r.servant.id),
+    ["002", "003"],
+  );
+});
+
+test("filterByCEs with no picks returns the list unchanged", () => {
+  const s = fresh();
+  const rows = [entry("001", ["9308100"])];
+  assert.equal(s.filterByCEs(rows), rows);
+});
+
+test("legacy JSON is migrated on load and a write keeps the other sub-tab's picks", () => {
+  fakeLocalStorage.clear();
+  doc.documentElement.dataset = {};
+  fakeLocalStorage.setItem(
+    KEY,
+    JSON.stringify({ cePicks: [1973, "9308100"], ceMode: "any", subTab: "servant", servantPicks: ["100"], _v: 1 }),
+  );
+  const s = new CeFilterState();
+  assert.deepEqual(s.selectedCEs, ["9308100"]);
+  assert.equal(s.mode, "any");
+  assert.equal(s.subTab, "servant");
+  assert.equal(doc.documentElement.dataset.subtab, "servant");
+
+  s.setSubTab("ce");
+  assert.equal(doc.documentElement.dataset.subtab, undefined);
+  const stored = JSON.parse(fakeLocalStorage.getItem(KEY) as string);
+  assert.deepEqual(stored.servantPicks, ["100"]);
+});
+
+test("CEData.migrateId maps a legacy collection number to its Atlas id", () => {
+  assert.equal(CEData.migrateId("1973"), "9308100");
+  assert.equal(CEData.migrateId("9308100"), "9308100");
+  assert.equal(CEData.migrateId("nope"), "nope");
+});
+
+test("servant picks hydrate after the index is available", () => {
+  ServantData.load({ "100": { name: "Alpha", collectionNo: 1 } });
+  fakeLocalStorage.clear();
+  doc.documentElement.dataset = {};
+  fakeLocalStorage.setItem(KEY, JSON.stringify({ servantPicks: ["1", "999999"] }));
+  const s = new CeFilterState();
+  s._hydrateServantPicks();
+  assert.deepEqual(s.pickedServantIds, ["100"]);
+});
+
+test("closeOverlap releases the groups and cancels the worker", () => {
+  const s = fresh();
+  s.overlapOpen = true;
+  s.overlapFilterModalOpen = true;
+  s.overlapEntry = { servant: { id: "001" } };
+  s.overlapGroups = [{ ceIds: ["9308100"] }];
+  s.closeOverlap();
+  assert.equal(s.overlapOpen, false);
+  assert.equal(s.overlapFilterModalOpen, false);
+  assert.equal(s.overlapEntry, null);
+  assert.deepEqual(s.overlapGroups, []);
+});

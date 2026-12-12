@@ -16,7 +16,7 @@ export { DEBOUNCE_MS };
 /** Most recently viewed detail payloads kept in memory. */
 export const INFO_CACHE_MAX = 24;
 /** Longest search string accepted by the grid input. */
-export const MAX_SEARCH = 40;
+export { MAX_SEARCH } from "$core/constants";
 
 export interface ServantInfoFilterState {
   classFilters: string[];

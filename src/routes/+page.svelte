@@ -26,6 +26,7 @@
   ];
 
   let Changelog: Component | null = $state(null);
+  let CeFilterTab: Component | null = $state(null);
 
   let _staleRecovering = false;
   function recoverFromStaleChunk() {
@@ -119,6 +120,16 @@
       });
     }
   });
+
+  /* The Bond Gain CE tab is fetched on first visit, or up front when a changelog CE row already aimed
+     the app at it (`pendingNav.type === "ce"`), so the jump lands on a mounted tab. */
+  $effect(() => {
+    if ((appState.activeTab === "cefilter" || appState.pendingNav?.type === "ce") && !CeFilterTab) {
+      void import("$features/ce-filter/CeFilterTab.svelte").then((m) => {
+        CeFilterTab = m.default;
+      });
+    }
+  });
 </script>
 
 <svelte:head>
@@ -140,6 +151,8 @@
       >
         {#if tab.id === "servantinfo"}
           <ServantInfoTab />
+        {:else if tab.id === "cefilter" && CeFilterTab}
+          <CeFilterTab />
         {:else}
           <h2>{tr(tab.key)}</h2>
           {#if appState.pendingNav}
