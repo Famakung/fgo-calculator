@@ -111,6 +111,10 @@
     if (_inited) return;
     _inited = true;
     appState.initClient();
+    /* One frame after hydration so every selector has settled; the boot script's 1500ms timer is the
+       fail-safe. Re-enables the transitions for user clicks. */
+    const w = window as unknown as { __fgoClearPreHydrate?: () => void };
+    requestAnimationFrame(() => w.__fgoClearPreHydrate?.());
     registerServiceWorker();
   });
 

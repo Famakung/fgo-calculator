@@ -82,6 +82,8 @@ export class BondState {
   maxAp = $state<number>(BOND_CONSTANTS.DEFAULT_MAX_AP);
   teapotCount = $state<number>(0);
   teapotOn = $state<boolean>(false);
+  /* False until `init()` restores the saved party; drives the pre-hydration cloak on `#servantGrid`. */
+  hydrated = $state<boolean>(false);
 
   resultsVisible = $state(false);
   slotResults = $state<any[]>([]);
@@ -235,6 +237,9 @@ export class BondState {
       this.teapotOn = saved.teapotOn;
     }
     this.applyBondQuestAttribute();
+    /* The saved party is on screen now: drop the boot cloak and let the grid mark itself hydrated. */
+    if (typeof document !== "undefined") document.documentElement.removeAttribute("data-bond-has-party");
+    this.hydrated = true;
   }
 
   saveState(): void {

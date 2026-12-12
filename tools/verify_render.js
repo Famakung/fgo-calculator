@@ -229,7 +229,7 @@ async function checkColdServantInfo(browser, baseUrl) {
     const pager = document.getElementById("cefilterComboPaginationTop");
     return {
       pagerDisplay: pager ? getComputedStyle(pager).display : "missing",
-      scrollbarGutter: getComputedStyle(document.documentElement).scrollbarGutter,
+      overflowY: getComputedStyle(document.documentElement).overflowY,
     };
   });
   ok(
@@ -237,8 +237,8 @@ async function checkColdServantInfo(browser, baseUrl) {
     `cold servantinfo: #cefilterComboPaginationTop display is "${polish.pagerDisplay}", expected "none"`,
   );
   ok(
-    polish.scrollbarGutter === "stable",
-    `cold servantinfo: html scrollbar-gutter is "${polish.scrollbarGutter}", expected "stable"`,
+    polish.overflowY === "scroll",
+    `cold servantinfo: html overflow-y is "${polish.overflowY}", expected "scroll"`,
   );
   await context.close();
 }
@@ -990,6 +990,37 @@ async function runSuite(page) {
     !bucket.consoleErrors.some((t) => /DataCloneError/i.test(t)) &&
       !bucket.pageErrors.some((t) => /DataCloneError/i.test(t)),
     "cefilter: DataCloneError thrown on the cold Servant sub-tab refresh",
+  );
+
+  /* ---- Bond Calculator: a cold reload onto the bond tab paints the saved quest/tier pills and marks
+     the party grid hydrated, with no leftover pre-hydration cloak. ---- */
+  await page.evaluate(() => {
+    localStorage.setItem("fgo_active_tab", "bond");
+    localStorage.setItem(
+      "fgo_bond_calculator_data",
+      JSON.stringify({ questMain: "rb", raidTier: "+", raidAp: 30, raidRecLv: 80, _v: 1 }),
+    );
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#main-content");
+  ok(
+    await waitFor(page, () => !document.documentElement.hasAttribute("data-pre-hydrate")),
+    "bond: data-pre-hydrate was not cleared after the cold reload",
+  );
+  ok(
+    await waitFor(
+      page,
+      () => document.querySelector("#bondQuestTabs .bond-quest-tab-btn.active")?.dataset.questFamily === "rb",
+    ),
+    "bond: cold reload did not paint the saved Raid quest tab",
+  );
+  ok(
+    await waitFor(page, () => document.querySelector("#raidTierPills .bond-tier-pill.active")?.dataset.value === "+"),
+    "bond: cold reload did not paint the saved + tier pill",
+  );
+  ok(
+    await waitFor(page, () => document.getElementById("servantGrid")?.dataset.hydrated === "1"),
+    "bond: #servantGrid never hydrated after the cold reload",
   );
 }
 

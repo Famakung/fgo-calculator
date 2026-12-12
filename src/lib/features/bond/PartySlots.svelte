@@ -145,7 +145,7 @@
   });
 </script>
 
-<div class="servant-grid grid" id="servantGrid" bind:this={gridEl}>
+<div class="servant-grid grid" id="servantGrid" data-hydrated={bondState.hydrated ? "1" : undefined} bind:this={gridEl}>
   <div class="bond-group-label bond-group-label--frontline">Starting Member</div>
   {#each bondState.slots as slot, i (i + ":" + localeTick)}
     {#if i === FRONTLINE_SIZE}

@@ -121,6 +121,16 @@
     </script>
     <script>
       (function () {
+        /* Pre-hydration window: disable selector transitions and paint the saved pill state, with a
+           fail-safe that lifts it even if the mount never runs. */
+        document.documentElement.setAttribute("data-pre-hydrate", "1");
+        var preHydrateT;
+        var clearPreHydrate = function () {
+          clearTimeout(preHydrateT);
+          document.documentElement.removeAttribute("data-pre-hydrate");
+        };
+        preHydrateT = setTimeout(clearPreHydrate, 1500);
+        window.__fgoClearPreHydrate = clearPreHydrate;
         try {
           if (localStorage.getItem("fgo_theme") === "dark") document.documentElement.setAttribute("data-theme", "dark");
         } catch (e) {}
@@ -154,7 +164,33 @@
           } else if (tab === "bond") {
             var bd = JSON.parse(localStorage.getItem("fgo_bond_calculator_data") || "null");
             var bq = bd && bd.questMain;
-            document.documentElement.setAttribute("data-bond-quest", bq === "rb" || bq === "gd" ? bq : "fq");
+            bq = bq === "rb" || bq === "gd" ? bq : "fq";
+            document.documentElement.setAttribute("data-bond-quest", bq);
+            if (bd) {
+              /* Mirror the store's saved tier/party so the shipped CSS paints the right pill and hides
+                 the fake `+ Add Servant` slots on frame 1, before `init()` loads the index. */
+              var TIER_KEYS = ["", "+", "++", "+++", "\u2605", "\u2605\u2605", "\u2605\u2605\u2605"];
+              var GD_KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+              var tier;
+              if (bq === "gd") {
+                var gdRaw = String(bd.questDiff);
+                tier = GD_KEYS.indexOf(gdRaw) >= 0 ? gdRaw : "1";
+              } else {
+                var tierRaw = bq === "rb" ? bd.raidTier : bd.customTier;
+                tier = TIER_KEYS.indexOf(tierRaw) >= 0 ? tierRaw : "";
+              }
+              document.documentElement.setAttribute("data-bond-tier", tier);
+              var liveKey = bq === "gd" ? bd.questClass || "all" : "";
+              var party = (bd.parties && bd.parties[liveKey]) || bd.slots;
+              if (
+                Array.isArray(party) &&
+                party.some(function (s) {
+                  return s && s.servantId;
+                })
+              ) {
+                document.documentElement.setAttribute("data-bond-has-party", "1");
+              }
+            }
           }
         } catch (e) {}
         /* Warm only the active tab's data files, with the same ?v= cache-buster the stores append. */
