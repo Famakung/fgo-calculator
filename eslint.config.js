@@ -20,14 +20,20 @@ export default tseslint.config(
     },
   },
   {
-    // The core layer consumes untyped Atlas-derived JSON, so `any` is the honest boundary type
-    // until Phase 1+ threads `schemas.ts` through every caller.
-    files: ["src/lib/core/**/*.ts"],
+    // The core layer and the data store consume untyped Atlas-derived JSON, so `any` is the honest
+    // boundary type until later phases thread `schemas.ts` through every caller.
+    files: ["src/lib/core/**/*.ts", "src/lib/stores/**/*.ts"],
     rules: {
       "@typescript-eslint/no-explicit-any": "off",
       // The heavy numeric solver keeps the legacy `@ts-nocheck` opt-out, now requiring a reason.
       "@typescript-eslint/ban-ts-comment": ["error", { "ts-nocheck": "allow-with-description" }],
     },
+  },
+  {
+    // The data store keeps plain Map/Set indexes and signals changes with an explicit `dataVersion`
+    // counter, so those collections are deliberately non-reactive.
+    files: ["src/lib/stores/**/*.ts"],
+    rules: { "svelte/prefer-svelte-reactivity": "off" },
   },
   {
     files: ["src/**/*.{ts,js,svelte}"],

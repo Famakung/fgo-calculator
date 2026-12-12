@@ -348,3 +348,77 @@ export function resolveOptionLabel(rawLabel?: string): string | undefined {
   if (asc !== clean) return asc;
   return clean;
 }
+
+/* ============================================
+   DOM-FACING LANGUAGE SWITCHING
+   ============================================ */
+
+/* Kept here rather than in constants.ts, which imports this module — a reverse import would be a cycle. */
+const LANG_STORAGE_KEY = "fgo_lang";
+
+export function readSavedLanguage(): "en" | "th" {
+  try {
+    return localStorage.getItem(LANG_STORAGE_KEY) === "th" ? "th" : "en";
+  } catch (_e) {
+    return "en";
+  }
+}
+
+/* Reveal the <head> bootstrap's zero-flash cloak. The hook owns the fail-safe timer,
+   so the head script stays the single place that can hide the page. */
+function _clearI18nPending(): void {
+  if (typeof window === "undefined") return;
+  const w = window as unknown as { __fgoClearI18nPending?: () => void };
+  if (typeof w.__fgoClearI18nPending === "function") w.__fgoClearI18nPending();
+}
+
+/* Apply `[data-i18n*]` keys to the static shell. Svelte components render via `tr()`, but the
+   legacy `data-i18n` attributes are preserved for DOM parity, so this keeps them in step too. */
+export function applyI18n(root: Document | Element | null = typeof document !== "undefined" ? document : null): void {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  root.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (key) el.textContent = t(key);
+  });
+  root.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-aria-label");
+    if (key) el.setAttribute("aria-label", t(key));
+  });
+  root.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-placeholder");
+    if (key) el.setAttribute("placeholder", t(key));
+  });
+  root.querySelectorAll("[data-i18n-title]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-title");
+    if (key) el.setAttribute("title", t(key));
+  });
+}
+
+/* Load the locale bundle, persist the choice, paint `<html lang>` / `data-lang`, and notify every
+   listener (data stores, navbar, changelog). The `finally` reveals the cloak even when the bundle
+   fails, so a missing locale can never leave the page hidden. */
+export async function switchLanguage(lang: string): Promise<string> {
+  const next = lang === "th" ? "th" : "en";
+  try {
+    await loadLocale(next);
+    setLanguage(next);
+    try {
+      localStorage.setItem(LANG_STORAGE_KEY, next);
+    } catch (_e) {
+      /* ignore */
+    }
+    if (typeof document !== "undefined" && document.documentElement) {
+      document.documentElement.lang = next;
+      if (document.documentElement.dataset) {
+        document.documentElement.dataset.lang = next;
+      }
+    }
+    notifyLanguageChange(next);
+    return next;
+  } finally {
+    if (typeof document !== "undefined" && document.documentElement && getLanguage() !== next) {
+      document.documentElement.lang = getLanguage();
+    }
+    _clearI18nPending();
+  }
+}

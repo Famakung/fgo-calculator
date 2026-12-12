@@ -1,0 +1,175 @@
+<script lang="ts">
+  import { appState, tr, type TabId } from "$stores/app.svelte";
+
+  const TABS: { id: TabId; key: string }[] = [
+    { id: "servantinfo", key: "nav.tab.servantinfo" },
+    { id: "cefilter", key: "nav.tab.cefilter" },
+    { id: "bond", key: "nav.tab.bond" },
+    { id: "event", key: "nav.tab.event" },
+  ];
+
+  let menuOpen = $state(false);
+  let navEl = $state<HTMLElement | null>(null);
+
+  function selectTab(tab: TabId) {
+    appState.setTab(tab);
+    menuOpen = false;
+  }
+
+  /* The mobile dropdown closes on any click outside the navbar, and on Escape. */
+  $effect(() => {
+    if (!menuOpen) return;
+    const onDocClick = (e: MouseEvent) => {
+      if (navEl && !navEl.contains(e.target as Node)) menuOpen = false;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") menuOpen = false;
+    };
+    document.addEventListener("click", onDocClick);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("click", onDocClick);
+      document.removeEventListener("keydown", onKey);
+    };
+  });
+</script>
+
+<nav class="navbar" bind:this={navEl}>
+  <span class="navbar-title" data-i18n="nav.title">{tr("nav.title")}</span>
+  <button
+    class="theme-toggle"
+    id="themeToggle"
+    type="button"
+    aria-label={tr("nav.toggleDarkMode")}
+    data-i18n-aria-label="nav.toggleDarkMode"
+    aria-pressed={appState.theme === "dark"}
+    onclick={() => appState.toggleTheme()}
+  >
+    <svg
+      class="theme-toggle-icon theme-toggle-icon--sun"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="4"></circle>
+      <path
+        d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"
+      ></path>
+    </svg>
+    <svg
+      class="theme-toggle-icon theme-toggle-icon--moon"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+    </svg>
+  </button>
+  <div
+    class="lang-toggle"
+    id="langToggle"
+    role="group"
+    aria-label={tr("nav.switchLang")}
+    data-i18n-aria-label="nav.switchLang"
+  >
+    <button
+      class="lang-toggle-btn"
+      type="button"
+      data-lang-btn="en"
+      aria-pressed={appState.lang === "en"}
+      onclick={() => appState.setLang("en")}
+    >
+      EN
+    </button>
+    <button
+      class="lang-toggle-btn"
+      type="button"
+      data-lang-btn="th"
+      aria-pressed={appState.lang === "th"}
+      onclick={() => appState.setLang("th")}
+    >
+      TH
+    </button>
+  </div>
+  <button
+    class="changelog-toggle"
+    id="changelogToggle"
+    type="button"
+    aria-label={tr("nav.changelog")}
+    data-i18n-aria-label="nav.changelog"
+    aria-haspopup="dialog"
+    onclick={() => appState.openChangelog()}
+  >
+    <svg
+      class="changelog-toggle-icon"
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+      <path d="M3 3v5h5"></path>
+      <path d="M12 7v5l3 2"></path>
+    </svg>
+    <span class="changelog-dot" id="changelogDot" hidden={!appState.changelogUnread}></span>
+  </button>
+  <div class="navbar-tabs" role="tablist" aria-label={tr("nav.sections")} data-i18n-aria-label="nav.sections">
+    {#each TABS as tab (tab.id)}
+      <button
+        class="tab-btn"
+        class:active={appState.activeTab === tab.id}
+        id={`tab-${tab.id}`}
+        data-tab={tab.id}
+        role="tab"
+        aria-selected={appState.activeTab === tab.id}
+        aria-controls={`panel-${tab.id}`}
+        data-i18n={tab.key}
+        onclick={() => selectTab(tab.id)}
+      >
+        {tr(tab.key)}
+      </button>
+    {/each}
+  </div>
+  <button
+    class="navbar-hamburger"
+    class:open={menuOpen}
+    type="button"
+    aria-label={tr("nav.menu")}
+    data-i18n-aria-label="nav.menu"
+    aria-expanded={menuOpen}
+    aria-controls="navbarDropdown"
+    onclick={() => (menuOpen = !menuOpen)}
+  >
+    <span></span><span></span><span></span>
+  </button>
+  <div class="navbar-dropdown" class:open={menuOpen} id="navbarDropdown" aria-hidden={!menuOpen}>
+    {#each TABS as tab (tab.id)}
+      <button
+        class="navbar-dropdown-item"
+        class:active={appState.activeTab === tab.id}
+        data-tab={tab.id}
+        data-i18n={tab.key}
+        onclick={() => selectTab(tab.id)}
+      >
+        {tr(tab.key)}
+      </button>
+    {/each}
+  </div>
+</nav>
