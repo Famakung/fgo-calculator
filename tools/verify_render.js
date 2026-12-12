@@ -212,8 +212,9 @@ function checkPrerenderedShell() {
   }
 }
 
-/* A cold load (empty storage) on the default Servant Info tab must fetch only its own data, and the
-   shipped stylesheet must hide the empty combo pagination and reserve the scrollbar gutter. */
+/* A cold load (empty storage) on the default Servant Info tab must fetch only its own data, keep the
+   empty combo pagination out of the first frame's layout (its cefilter panel is inactive), and reserve
+   the scrollbar gutter. */
 async function checkColdServantInfo(browser, baseUrl) {
   const context = await browser.createBrowserContext();
   const page = await context.newPage();
@@ -227,15 +228,16 @@ async function checkColdServantInfo(browser, baseUrl) {
   ok(wasted.length === 0, `cold servantinfo: fetched another tab's data (${wasted.slice(0, 3).join(" | ")})`);
   const polish = await page.evaluate(() => {
     const pager = document.getElementById("cefilterComboPaginationTop");
+    const rect = pager ? pager.getBoundingClientRect() : null;
     return {
-      pagerDisplay: pager ? getComputedStyle(pager).display : "missing",
+      pagerHeight: rect ? rect.height : -1,
       overflowY: getComputedStyle(document.documentElement).overflowY,
       scrollbarReserved: document.documentElement.scrollHeight > window.innerHeight,
     };
   });
   ok(
-    polish.pagerDisplay === "none",
-    `cold servantinfo: #cefilterComboPaginationTop display is "${polish.pagerDisplay}", expected "none"`,
+    polish.pagerHeight === 0,
+    `cold servantinfo: #cefilterComboPaginationTop occupies ${polish.pagerHeight}px on the first frame, expected 0`,
   );
   ok(
     polish.overflowY !== "scroll",
@@ -245,6 +247,112 @@ async function checkColdServantInfo(browser, baseUrl) {
     polish.scrollbarReserved,
     "cold servantinfo: no vertical scrollbar reserved (scrollHeight <= innerHeight)",
   );
+  await context.close();
+}
+
+/* Hold the matching data fetches back so the cold-load window under test is deterministic instead of
+   racing an HTTP-cached response. */
+async function delayRequests(page, pattern, ms) {
+  await page.setRequestInterception(true);
+  page.on("request", async (req) => {
+    if (pattern.test(req.url())) await sleep(ms);
+    try {
+      await req.continue();
+    } catch {
+      /* request already handled or aborted */
+    }
+  });
+}
+
+/* Servant Select's pagination bar must keep its height across a cold refresh: hidden (display:none)
+   only once loading finishes with an empty result, and visible (display:flex) while the combo worker
+   runs or when combos exist. */
+async function checkColdServantSelectPager(browser, baseUrl) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await page.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1 });
+  await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.evaluate(() => {
+    localStorage.setItem("fgo_active_tab", "cefilter");
+    /* One picked servant can never share a CE with itself, so the settled combo list is empty. */
+    localStorage.setItem("fgo_ce_filter_data", JSON.stringify({ _v: 1, subTab: "servant", servantPicks: ["100100"] }));
+  });
+  await delayRequests(page, /servants-(index|traits)\.json/, 900);
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
+  const pagerDisplay = () =>
+    page.evaluate(() => {
+      const pager = document.getElementById("cefilterComboPaginationTop");
+      return pager ? getComputedStyle(pager).display : "missing";
+    });
+  ok(
+    await waitFor(page, () => document.getElementById("cefilterComboPaginationTop") !== null, 30000),
+    "cold servant-select: pagination bar never mounted",
+  );
+  const during = await pagerDisplay();
+  ok(during === "flex", `cold servant-select: pagination display is "${during}" during loading, expected "flex"`);
+  ok(
+    await waitFor(
+      page,
+      () => {
+        const pager = document.getElementById("cefilterComboPaginationTop");
+        return pager !== null && getComputedStyle(pager).display === "none";
+      },
+      40000,
+    ),
+    "cold servant-select: pagination never hid after an empty combo result",
+  );
+  await context.close();
+}
+
+/* A cold refresh onto the event tab with `fgo_event_combo=1` must paint the 4-card combo skeleton from
+   frame 0 (the inline script stamps `data-event-combo` before hydration), with no 3->4 card jump. */
+async function checkColdEventComboSkeleton(browser, baseUrl) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await page.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1 });
+  await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.evaluate(() => {
+    localStorage.setItem("fgo_active_tab", "event");
+    localStorage.removeItem("fgo_event_shop_data");
+    localStorage.setItem("fgo_event_combo", "1");
+  });
+  /* Runs before every page script: capture the attribute as the inline script leaves it (still inside
+     the pre-hydration window) and count the visible skeleton cards every frame. */
+  await page.evaluateOnNewDocument(() => {
+    window.__eventComboStamp = null;
+    window.__farmSamples = [];
+    const sample = () => {
+      const grid = document.getElementById("farmGrid");
+      if (grid && grid.querySelector(".farm-card--pre-combo")) {
+        const cards = [...grid.querySelectorAll(".farm-card")];
+        window.__farmSamples.push(cards.filter((c) => getComputedStyle(c).display !== "none").length);
+      }
+      if (window.__farmSamples.length < 600) requestAnimationFrame(sample);
+    };
+    requestAnimationFrame(sample);
+    document.addEventListener("DOMContentLoaded", () => {
+      const root = document.documentElement;
+      window.__eventComboStamp = {
+        value: root.getAttribute("data-event-combo"),
+        preHydrate: root.hasAttribute("data-pre-hydrate"),
+      };
+    });
+  });
+  await delayRequests(page, /data\/event/, 900);
+  await page.reload({ waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForSelector("#farmGrid", { timeout: 30000 });
+  await sleep(900);
+  const seen = await page.evaluate(() => ({
+    stamp: window.__eventComboStamp,
+    samples: window.__farmSamples,
+  }));
+  ok(
+    seen.stamp && seen.stamp.value === "1" && seen.stamp.preHydrate === true,
+    `cold event: data-event-combo not stamped pre-hydration (${JSON.stringify(seen.stamp)})`,
+  );
+  ok(seen.samples.length > 0, "cold event: never observed the farm skeleton while loading");
+  const bad = seen.samples.find((n) => n !== 4);
+  ok(bad === undefined, `cold event: farm skeleton showed ${bad} cards while loading, expected 4`);
   await context.close();
 }
 
@@ -574,6 +682,25 @@ async function runSuite(page) {
   ok(
     await waitFor(page, () => document.querySelectorAll("#cefilterComboResults > *").length > 0, 40000),
     "cefilter: servant-select worker produced no combo results",
+  );
+  ok(
+    await waitFor(
+      page,
+      () =>
+        document.querySelectorAll(
+          "#cefilterComboResults .cefilter-combo-card:not(.servant-info-card-placeholder)",
+        ).length > 0,
+      40000,
+    ),
+    "cefilter: servant-select produced no shared-CE cards",
+  );
+  const comboPagerDisplay = await page.evaluate(() => {
+    const pager = document.getElementById("cefilterComboPaginationTop");
+    return pager ? getComputedStyle(pager).display : "missing";
+  });
+  ok(
+    comboPagerDisplay === "flex",
+    `cefilter: servant-select pagination display is "${comboPagerDisplay}" with combos, expected "flex"`,
   );
 
   await page.click('#cefilterSubtabs [data-subtab="ce"]');
@@ -1089,6 +1216,8 @@ checkPrerenderedShell();
 const browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-gpu"] });
 try {
   await checkColdServantInfo(browser, baseUrl);
+  await checkColdServantSelectPager(browser, baseUrl);
+  await checkColdEventComboSkeleton(browser, baseUrl);
   const clsByViewport = {};
   for (const [w, h] of [
     [390, 844],

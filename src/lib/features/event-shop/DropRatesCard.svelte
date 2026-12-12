@@ -133,11 +133,18 @@
   }
 
   /* The combo attribute only drives the skeleton's 4th card; it is set while a free-quest event has
-     all-covering quests and cleared otherwise. */
+     all-covering quests and cleared otherwise. It is never stripped before the event snapshot (and so
+     the real cards) arrive, or the skeleton would collapse from 4 cards to 3 on a cold refresh. */
   $effect(() => {
-    const hasCombo = Boolean(activeEvent) && eventPlannerState.questType() === "free" && covering.length > 0;
+    if (!hasFullEvent) return;
+    const hasCombo = eventPlannerState.questType() === "free" && covering.length > 0;
     if (hasCombo) document.documentElement.setAttribute("data-event-combo", "1");
     else document.documentElement.removeAttribute("data-event-combo");
+    try {
+      localStorage.setItem("fgo_event_combo", hasCombo ? "1" : "0");
+    } catch (_e) {
+      /* private mode / quota — the skeleton flag is a nice-to-have */
+    }
   });
 
   /* Re-measure the sliding quest names after every repaint. */

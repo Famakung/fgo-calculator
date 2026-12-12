@@ -608,22 +608,28 @@
       </div>
 
       {#snippet comboPagination(id: string)}
-        <div class="cefilter-pagination" {id} hidden={ceFilterState.comboGroups.length === 0}>
+        <div
+          class="cefilter-pagination"
+          {id}
+          hidden={ceFilterState.comboGroups.length === 0 && indexReady && !ceFilterState.comboLoading}
+        >
           <button
             type="button"
             class="cefilter-page-btn"
             aria-label="Previous page"
-            disabled={comboPage <= 1}
+            disabled={ceFilterState.comboGroups.length === 0 || comboPage <= 1}
             onclick={() => (ceFilterState.comboPage = comboPage - 1)}
           >
             ‹
           </button>
-          <span class="cefilter-page-indicator">{comboPage} / {comboTotalPages}</span>
+          <span class="cefilter-page-indicator">
+            {ceFilterState.comboGroups.length > 0 ? `${comboPage} / ${comboTotalPages}` : "1 / –"}
+          </span>
           <button
             type="button"
             class="cefilter-page-btn"
             aria-label="Next page"
-            disabled={comboPage >= comboTotalPages}
+            disabled={ceFilterState.comboGroups.length === 0 || comboPage >= comboTotalPages}
             onclick={() => (ceFilterState.comboPage = comboPage + 1)}
           >
             ›

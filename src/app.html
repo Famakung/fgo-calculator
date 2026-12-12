@@ -192,6 +192,15 @@
               }
               if (bd.teapotOn) document.documentElement.setAttribute("data-bond-teapot", "1");
             }
+          } else if (tab === "event") {
+            /* The saved plan's quest type decides whether the 4-card combo skeleton paints on frame 1.
+               Only fall back to the persisted combo flag when this event has no saved plan yet. */
+            var evCombo = false;
+            var es = JSON.parse(localStorage.getItem("fgo_event_shop_data") || "null");
+            var plan = es && es.plans && es.selectedEventId != null ? es.plans[String(es.selectedEventId)] : null;
+            if (plan) evCombo = plan.questType !== "raid" && plan.farmQuest != null;
+            else evCombo = localStorage.getItem("fgo_event_combo") === "1";
+            if (evCombo) document.documentElement.setAttribute("data-event-combo", "1");
           }
         } catch (e) {}
         /* Warm only the active tab's data files, with the same ?v= cache-buster the stores append. */
