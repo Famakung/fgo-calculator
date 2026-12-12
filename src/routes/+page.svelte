@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, type Component } from "svelte";
   import type { PageData } from "./$types";
-  import { base } from "$app/paths";
+  import { resolve } from "$app/paths";
   import "../styles/00-core.css";
   import "../styles/05-modals.css";
   import Navbar from "$features/layout/Navbar.svelte";
@@ -16,7 +16,8 @@
 
   // Synchronous, before any child mounts: child `$effect` fetches must already see the base path
   // and data version, so these can never live in an `$effect` that runs after children.
-  setBaseUrl(base);
+  // `resolve("/")` yields the deploy base with a trailing slash (`base` was removed from $app/paths in 3.0).
+  setBaseUrl(resolve("/"));
   // Reading the prop once at init is the point.
   // svelte-ignore state_referenced_locally
   setDataVersion(data.meta.dataVersion || "");

@@ -23,7 +23,7 @@ summary: "Defines FGO Calculator's SvelteKit + Svelte 5 runes architecture, thre
 
 ## Three-Layer Module Architecture
 
-Source under `src/lib/` follows a strict three-layer boundary, wired by `svelte.config.js` aliases (`$core`, `$stores`, `$ui`, `$features`, `$data`):
+Source under `src/lib/` follows a strict three-layer boundary, wired by the `sveltekit()` plugin's `alias` map in `vite.config.ts` (`$core`, `$stores`, `$ui`, `$features`, `$data`; `$lib` is re-declared there because SvelteKit 3 no longer generates it):
 
 | Layer | Key Modules | Responsibility |
 |-------|-------------|----------------|
@@ -35,7 +35,8 @@ Generated data keeps its own path: the `$data` alias points at `src/scripts/data
 
 ## SvelteKit Build, Vite 8, and Lazy Loading
 
-- **Static adapter**: `svelte.config.js` uses `adapter-static` with `pages: "dist"`, `assets: "dist"`, `strict: true`, `paths.base = "/fgo-calculator"`, `files.assets = "public"`, and `compilerOptions.runes: true` (legacy Svelte 4 syntax is rejected). `src/routes/+layout.ts` sets `prerender = true` and `trailingSlash = "always"`; `+page.server.ts` reads build metadata through `$lib/server/build-meta` into the page load.
+- **Static adapter**: `vite.config.ts` passes `adapter-static` (`pages: "dist"`, `assets: "dist"`, `strict: true`), `paths.base = "/fgo-calculator"`, `files.assets = "public"`, and `compilerOptions.runes: true` (legacy Svelte 4 syntax is rejected) to `sveltekit({...})`; SvelteKit 3 removed `svelte.config.js`, so all Kit config lives in the plugin options. `src/routes/+layout.ts` sets `prerender = true` and `trailingSlash = "always"`; `+page.server.ts` reads build metadata through `$lib/server/build-meta` into the page load.
+- **SvelteKit 3 / `$app/paths`**: `+page.svelte` derives the deploy base from `resolve("/")` (the `base` export was removed) and hands it to `setBaseUrl()`; `tsconfig.json` extends `$app/tsconfig` with an explicit `include` (`src`, `tests`, `vite.config.ts`); `Handle` now imports from `@sveltejs/kit/hooks`.
 - **Vite 8 / Rolldown**: `vite.config.ts` registers the `sveltekit()` plugin and sets `worker.format: "es"`; dev/preview both bind port 3000. Build output lands in `dist/_app/immutable/{entry,nodes,chunks,assets,workers}` with content-hashed filenames; `npm run build` runs `vite build` then `scripts/postbuild_svelte.js`.
 - **Prerendered tab shells, lazy modals**: `routes/+page.svelte` statically imports all four tab components, so `prerender = true` emits every tab shell into `dist/index.html` and a saved-tab refresh paints the right panel on frame 1 with no chunk fetch. Only `ChangelogModal.svelte` (fetched when the bell first opens it), the heavy modals, the two workers, and the Thai locale stay dynamic `import()`s. Each tab gates its own data fetches on `appState.activeTab` (plus `pendingNav` for a changelog CE/event jump), so a cold load fetches only the active tab's data; the store constructors eagerly restore what a first frame needs (bond quest/numeric fields, the CE sub-tab skeleton, the event `indexAttempted` flag) and the pre-paint script restores `data-subtab` / `data-bond-quest`, so no panel flashes its fallback; core CSS also drives the blue Servant Select pill from `html[data-subtab="servant"]` before hydration, and `DropRatesCard.svelte` keys its farm grid on `hasFullEvent` so a thin event index stub keeps its skeleton cards until the full snapshot lands.
 - **Web Workers**: `vite.worker.format: "es"` emits `combo-worker` and `event-shop-worker` as standalone ES-module chunks; `$core/workers/worker-client.ts` is the shared transport. `combo-client.ts` and `event-shop-client.ts` pass `idleTimeoutMs: 45000`.
@@ -77,8 +78,7 @@ Instead, the shipped site keeps the 1120px content rail and scales wide desktop 
 
 ## Key Config & Gate Files
 
-- `svelte.config.js` — `adapter-static` (`pages`/`assets: dist`), `paths.base`, `compilerOptions.runes: true`, path aliases
-- `vite.config.ts` — `sveltekit()` plugin, `worker.format: "es"`, port 3000
+- `vite.config.ts` — the single SvelteKit config (SvelteKit 3 removed `svelte.config.js`): `sveltekit({ adapter, paths.base, files.assets, compilerOptions.runes, alias })`, plus `worker.format: "es"` and port 3000
 - `src/app.html` — Trusted Types, build-refresh checker, pre-paint theme/lang/tab boot
 - `scripts/postbuild_svelte.js` — stamps `dist/sw.js`, injects the hashed CSP meta
 - `src/routes/+page.svelte` — tab shell, static tab imports, lazy modal loaders

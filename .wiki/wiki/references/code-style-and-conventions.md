@@ -20,7 +20,7 @@ summary: "Reference for FGO Calculator's TypeScript/Svelte 5 formatting, ESLint/
 
 ## JavaScript, Linting, and Formatting
 
-- **Runtime**: Svelte 5 runes components plus TypeScript modules under `src/lib/` (aliases `$core`/`$stores`/`$ui`/`$features`); `src/scripts/` keeps plain ES modules for the generated data, `constants.js`, and the `i18n/` locale data. `svelte.config.js` sets `compilerOptions.runes: true`, and `npm run check` runs `svelte-kit sync && svelte-check` against `tsconfig.json`.
+- **Runtime**: Svelte 5 runes components plus TypeScript modules under `src/lib/` (aliases `$core`/`$stores`/`$ui`/`$features`); `src/scripts/` keeps plain ES modules for the generated data, `constants.js`, and the `i18n/` locale data. `vite.config.ts` passes `compilerOptions.runes: true` to `sveltekit()` (SvelteKit 3 removed `svelte.config.js`), and `npm run check` runs `svelte-kit sync && svelte-check` against `tsconfig.json` (which extends `$app/tsconfig`).
 - **Prettier (`.prettierrc`)**: `singleQuote: false` (double quotes), `trailingComma: "all"`, `printWidth: 120`, `endOfLine: "lf"`, 2-space indent (`npm run format` / `npm run format:check` cover `src/lib/**`, `src/routes/**`, `tests/**/*.js`, `tests-core/**/*.ts`, `*.mjs`, and `*.ts`; `src/scripts/` and `scripts/` are formatted manually).
 - **ESLint (`eslint.config.js`)**: `typescript-eslint` + `eslint-plugin-svelte` flat config; `semi: ["error", "always"]`, `@typescript-eslint/no-unused-vars: ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" }]`, `prefer-const: "warn"`, `no-var: "error"` (`npm run lint` covers `src/lib` and `src/routes`; `src/scripts/`, `tests/`, and `tests-core/` are ignored, and there is no CSS linter).
 - **Naming**: `UPPER_SNAKE_CASE` constants (`SERVANT_MAX_SLOTS`), `PascalCase` objects/classes/components (`Schema`, `TraitMatcher`, `ServantInfoTab.svelte`), `camelCase` functions/methods, `kebab-case` filenames and CSS classes with BEM `--` modifiers (`servant-slot--frontline`), and 44-character section banners (`/* ===...=== Name ===...=== */`).
@@ -70,12 +70,12 @@ All visual CSS lives under `src/styles/`, code-split by Vite so each tab chunk c
 
 ## SvelteKit Conventions and Git Shipping Rules
 
-- **SvelteKit conventions**: the deploy base comes from `$app/paths` and is injected once through `setBaseUrl()` (`$core/asset-url.ts`); resolve public assets with `assetUrl()`/`dataUrl()` and tag images with `IMAGE_VERSION` from `$core/constants`. `src/app.html` holds only synchronous pre-paint scripts (Trusted Types, build-refresh, theme/lang/tab boot); `npm run dev` / `npm run preview` bind port 3000.
+- **SvelteKit conventions**: the deploy base comes from `$app/paths` — `resolve("/")` in `routes/+page.svelte` — and is injected once through `setBaseUrl()` (`$core/asset-url.ts`); resolve public assets with `assetUrl()`/`dataUrl()` and tag images with `IMAGE_VERSION` from `$core/constants`. `src/app.html` holds only synchronous pre-paint scripts (Trusted Types, build-refresh, theme/lang/tab boot); `npm run dev` / `npm run preview` bind port 3000.
 - **Code-only merge to `main`**: `develop` is local-only. Never run plain `git merge develop` or `git pull origin develop` into `main`. Always ship via `tools/merge_code_only.sh [--no-wiki] [source] "<commit_message>"` (which verifies `.wiki/wiki/` was synced after recent `src/`/`scripts/`/`.github/` edits unless `--no-wiki` is passed, runs `git merge --no-ff --no-commit`, removes `.claude`, `.wiki`, `AGENTS.md`, `GEMINI.md`, `tools`, `tests`, `tests-core`, and `vitest.config.ts` from the merge index, preserves `main`'s `.gitignore`, and commits with an explicit message) or by cherry-picking code commits. Keep `.gitignore` partial negations (`.claude/*` + `!.claude/CLAUDE.md`) intact on `develop`. Before any checkout/merge the script requires HEAD to be the source branch and runs `npm test` + `npm run lint` on it (skip with `--skip-tests` or `MERGE_CODE_ONLY_SKIP_TESTS=1`).
 
 ## Key Config & Gate Files
 
-- `.prettierrc`, `eslint.config.js`, `tsconfig.json`, `svelte.config.js` — formatting (`npm run format:check`), linting (`npm run lint`), and Svelte 5 type checking (`npm run check` = `svelte-kit sync && svelte-check`)
+- `.prettierrc`, `eslint.config.js`, `tsconfig.json`, `vite.config.ts` — formatting (`npm run format:check`), linting (`npm run lint`), and Svelte 5 type checking (`npm run check` = `svelte-kit sync && svelte-check`)
 - `tools/merge_code_only.sh` & `tests/merge-code-only.test.js` — code-only `main` shipping script and regression test
 
 ## See Also

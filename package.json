@@ -24,8 +24,8 @@
     "i18n:build:th": "python3 scripts/i18n_tool.py build --lang th"
   },
   "dependencies": {
-    "@sveltejs/adapter-static": "^3.0.11",
-    "@sveltejs/kit": "^2.70.4",
+    "@sveltejs/adapter-static": "^4.0.1",
+    "@sveltejs/kit": "^3.1.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "modern-screenshot": "^4.7.0",
     "svelte": "^5.60.2",

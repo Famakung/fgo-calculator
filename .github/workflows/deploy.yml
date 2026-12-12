@@ -441,6 +441,11 @@ jobs:
           # lacks. Each stub exports the names the app imports, typed `any` so the checker sees the
           # same shape the generated JS infers. Real data is generated and validated on the build
           # path, never here.
+          made_dir=""
+          if [ ! -d src/scripts/data ]; then
+            mkdir -p src/scripts/data
+            made_dir="1"
+          fi
           created=""
           stub() {
             file="src/scripts/data/$1.js"
@@ -461,3 +466,4 @@ jobs:
           npm run format:check
           npm run check
           if [ -n "$created" ]; then rm -f $created; fi
+          if [ -n "$made_dir" ]; then rmdir src/scripts/data 2>/dev/null || true; fi
