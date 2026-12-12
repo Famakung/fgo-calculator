@@ -494,11 +494,13 @@ export const detailModalCaptureMethods = {
     const activeEl = document.activeElement;
     const focusToRestore = activeEl && card.contains(activeEl) ? activeEl : null;
     if (focusToRestore && typeof focusToRestore.blur === "function") focusToRestore.blur();
+    let canvas = null;
+    let trimmed = null;
     try {
       const { domToCanvas } = await import("modern-screenshot");
       const scale = Math.max(1, Math.min(2, 4096 / Math.max(width, height)));
       const canvasCssHeight = Math.min(Math.floor(4096 / scale), height + CAPTURE_HEIGHT_HEADROOM);
-      const canvas = await domToCanvas(node, {
+      canvas = await domToCanvas(node, {
         width,
         height: canvasCssHeight,
         scale,
@@ -507,9 +509,9 @@ export const detailModalCaptureMethods = {
         backgroundColor,
         onCloneNode: (clone) => this._prepareCaptureClone(clone),
       });
-      let url = canvas.toDataURL("image/png");
       // Pixel-exact vertical trim: measure rendered ink instead of trusting the frozen text height, so a reflow
       // shortfall cannot leave a blank band. Any failure keeps the untrimmed canvas so export never breaks.
+      let finalCanvas = canvas;
       try {
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
         if (ctx) {
@@ -517,18 +519,26 @@ export const detailModalCaptureMethods = {
           const bounds = findVerticalInkBounds(imageData.data, canvas.width, canvas.height);
           const targetHeight = computeTrimmedHeight(canvas.height, bounds, canvas.height);
           if (targetHeight > 0 && targetHeight < canvas.height) {
-            const trimmed = document.createElement("canvas");
+            trimmed = document.createElement("canvas");
             trimmed.width = canvas.width;
             trimmed.height = targetHeight;
             trimmed
               .getContext("2d")
               .drawImage(canvas, 0, 0, canvas.width, targetHeight, 0, 0, canvas.width, targetHeight);
-            url = trimmed.toDataURL("image/png");
+            finalCanvas = trimmed;
           }
         }
       } catch (err) {
         console.error("Capture trim failed", err);
       }
+      /* Encode the final surface once: a blob URL in real browsers (no base64 string in memory), and
+         toDataURL only when toBlob is missing or yields null (test mocks). */
+      let url = null;
+      if (typeof finalCanvas.toBlob === "function") {
+        const blob = await new Promise((resolve) => finalCanvas.toBlob(resolve, "image/png"));
+        if (blob) url = URL.createObjectURL(blob);
+      }
+      if (!url) url = finalCanvas.toDataURL("image/png");
       const svt = (this._modalState && this._modalState.svt) || {};
       const svtName =
         (this._modalState && this._modalState.displayName) ||
@@ -548,6 +558,15 @@ export const detailModalCaptureMethods = {
       card.removeAttribute("aria-busy");
       if (focusToRestore && focusToRestore.isConnected && typeof focusToRestore.focus === "function") {
         focusToRestore.focus({ preventScroll: true });
+      }
+      /* Release the backing stores now: a full-card bitmap is megabytes, and the canvases are dead here. */
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      if (trimmed) {
+        trimmed.width = 0;
+        trimmed.height = 0;
       }
     }
   },

@@ -557,6 +557,10 @@ export const ServantInfoGrid = {
       this._modalOpener.focus();
     }
     this._modalOpener = null;
+    /* Drop the rendered detail DOM so decoded Saint Graph bitmaps, portraits and the closures that
+       captured modalState/svt are collectable right away. A reopen rebuilds the body. */
+    const bodyEl = document.getElementById("servantInfoModalBody");
+    if (bodyEl) bodyEl.replaceChildren();
   },
 
   _renderFallbackModal(servant, bodyEl) {

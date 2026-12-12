@@ -135,6 +135,10 @@ export const CEServantOverlap = {
       this._modal.classList.remove("open");
       ModalFocus.close(this._modal);
     }
+    /* Release the rendered combo groups and cards while hidden; open() re-fetches and re-renders. */
+    this._groups = [];
+    const grid = document.getElementById("ceOverlapGrid");
+    if (grid) grid.replaceChildren();
   },
 
   _openFilterModal() {
