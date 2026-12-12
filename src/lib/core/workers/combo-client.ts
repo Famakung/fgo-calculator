@@ -30,7 +30,9 @@ const client = createWorkerClient({
 export async function computeSharedCEGroups(entries, pickedIds) {
   const list = Array.isArray(entries) ? entries : [];
   const lightEntries = list.map((entry, idx) => serializeEntry(entry, idx));
-  const res = await client.run("sharedCEGroups", { entries: lightEntries, pickedIds });
+  /* Defensive clone: a `$state` Proxy here would throw `DataCloneError` in `postMessage`. */
+  const safePickedIds = Array.isArray(pickedIds) ? [...pickedIds] : [];
+  const res = await client.run("sharedCEGroups", { entries: lightEntries, pickedIds: safePickedIds });
   if (res.stale || !res.result) return res;
   const hydratedGroups = (res.result.groups || []).map((g) => ({
     ceIds: g.ceIds,

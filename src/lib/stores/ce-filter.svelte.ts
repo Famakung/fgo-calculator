@@ -241,11 +241,14 @@ export class CeFilterState {
   }
 
   _effectivePickedIds(entries: any[]): string[] {
-    if (this.pickedServantIds.length > 0) return this.pickedServantIds;
+    /* A plain clone: the worker `postMessage` must never see the `$state` Proxy, or it throws
+       `DataCloneError`. */
+    if (this.pickedServantIds.length > 0) return [...this.pickedServantIds];
     return [...new Set((entries || []).map((e) => e?.servant?.id).filter(Boolean))] as string[];
   }
 
   async recomputeCombos(): Promise<void> {
+    if (!this._allCEMatchesCache) return;
     this.comboPage = 1;
     const reqId = ++this._comboReqId;
     cancelComboCompute();
@@ -315,6 +318,9 @@ export class CeFilterState {
       this.computeAllCEMatches();
       this.matrixVersion += 1;
     }
+    /* A cold refresh straight onto the Servant sub-tab never ran the picker that would normally
+       compute the shared-CE groups; do it here once the matrix exists. */
+    if (this.subTab === "servant") void this.recomputeCombos();
   }
 
   /* --- Results pipeline ------------------------------------------------------------------ */

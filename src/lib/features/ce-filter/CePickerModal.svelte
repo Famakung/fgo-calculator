@@ -18,9 +18,14 @@
       tempSelected.clear();
       for (const id of ceFilterState.selectedCEs) tempSelected.add(id);
       searchQuery = "";
+    } else if (!ceFilterState.cePickerOpen && wasOpen && searchTimer) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
     }
     wasOpen = ceFilterState.cePickerOpen;
   });
+
+  const localeTick = $derived(getCeLocaleVersion());
 
   const cEs = $derived.by(() => {
     void getCeLocaleVersion();
@@ -96,7 +101,7 @@
     oninput={onSearchInput}
   />
   <div class="servant-picker-grid grid-sm servant-picker-grid--ce" id="ceFilterPickerGrid">
-    {#each cEs as ce (ce.id)}
+    {#each cEs as ce (`${ce.id}:${localeTick}`)}
       <div
         class="servant-picker-item ce-filter-picker-item"
         class:selected={tempSelected.has(ce.id)}

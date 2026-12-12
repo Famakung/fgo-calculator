@@ -142,6 +142,22 @@ test("a thin index load defers sanitize and keeps the saved plan until the full 
   assert.equal(hydrated.ceEquipLimit, 4);
 });
 
+test("hydrating a JP snapshot keeps the server's localized event metadata", async () => {
+  const st = fresh();
+  st.load(null, {
+    events: [fullSnapshot(3)],
+    servers: { JP: [{ id: 3 }], NA: [{ id: 3, name: "NA Event 3", startedAt: 222 }] },
+  });
+  assert.equal(st._servers.NA[0].event.name, "NA Event 3");
+
+  stubFetch({ "3": fullSnapshot(3) });
+  await st._fetchSnapshot(3);
+
+  assert.equal(st._servers.NA[0].event.name, "NA Event 3", "the NA name survives the JP payload hydrate");
+  assert.equal(st._servers.NA[0].event.startedAt, 222);
+  assert.equal(st._servers.NA[0].event.id, 3);
+});
+
 test("selectEventByServer switches the server and then selects the event", async () => {
   const st = fresh();
   st.load(null, { events: [fullSnapshot(1), fullSnapshot(3)], servers: { JP: [{ id: 1 }], NA: [{ id: 3 }] } });

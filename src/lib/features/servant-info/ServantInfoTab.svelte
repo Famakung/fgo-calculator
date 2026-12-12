@@ -200,7 +200,7 @@
       {:else if pageSlice.length === 0}
         <div class="servant-info-empty">{tr("servantInfo.emptySearch")}</div>
       {:else}
-        {#each pageSlice as s, idx (s.id)}
+        {#each pageSlice as s, idx (`${s.id}:${getDataVersion()}`)}
           {@const isPriority = page === 1 && idx < cols}
           {@const isEager = idx < cols * 2}
           <div

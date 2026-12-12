@@ -63,7 +63,8 @@
 
   let cardEl = $state<HTMLElement | null>(null);
   $effect(() => {
-    if (cardEl) attachProfileMarkdownMenu(cardEl, svt, displayName);
+    if (!cardEl) return;
+    return attachProfileMarkdownMenu(cardEl, svt, displayName);
   });
 </script>
 

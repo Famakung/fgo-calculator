@@ -68,9 +68,12 @@ function buildNameText(text: string, hidden = false): HTMLSpanElement {
 }
 
 function startLoop(name: HTMLElement, text: string, nameWidth: number): void {
+  /* Reuse the Svelte-bound text span as the first copy: Svelte keeps updating that exact node on a
+     locale/quest change, so moving it (never replacing it) keeps the live binding alive. */
+  const bound = name.querySelector<HTMLElement>(`.${NAME_TEXT_CLASS}`);
   const track = document.createElement("span");
   track.className = NAME_TRACK_CLASS;
-  track.append(buildNameText(text), buildNameText(text, true));
+  track.append(bound ?? buildNameText(text), buildNameText(text, true));
   name.replaceChildren(track);
   name.classList.add(SLIDING_CLASS);
   name.style.setProperty(SLIDE_DURATION_PROPERTY, `${slideSeconds(nameWidth)}s`);

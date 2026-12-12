@@ -1,7 +1,8 @@
 <script lang="ts">
   import Modal from "$ui/Modal.svelte";
   import { appState, tr } from "$stores/app.svelte";
-  import { fetchJsonWithRetry, ServantData } from "$stores/data.svelte";
+  import { fetchJsonWithRetry, ServantData, getDataVersion } from "$stores/data.svelte";
+  import { getCeLocaleVersion } from "$stores/ce-data.svelte";
   import { assetUrl, dataUrl } from "$core/asset-url";
   import { IMAGE_VERSION } from "$core/constants";
   import { getLanguage, resolveCeName } from "$core/i18n";
@@ -74,8 +75,10 @@
     return groups;
   }
 
+  const localeTick = $derived(appState.langVersion + getDataVersion() + getCeLocaleVersion());
+
   const groups = $derived.by(() => {
-    void appState.langVersion;
+    void localeTick;
     return groupEntriesByDate(entries || []);
   });
 
@@ -133,6 +136,8 @@
   function onThumbError(e: Event, entry: ChangelogEntry) {
     const img = e.currentTarget as HTMLImageElement;
     img.onerror = null;
+    if (img.dataset.fallbackApplied === "1") return;
+    img.dataset.fallbackApplied = "1";
     if (entry.type === "new_event") img.src = assetUrl(EVENT_FALLBACK_ICON);
     else if (costumeThumbUrl(entry)) img.src = servantPortrait(entry.svtId);
   }
@@ -144,6 +149,7 @@
   async function ensureLoaded() {
     if (started) return;
     started = true;
+    loadFailed = false;
     try {
       const [log, , ceModule] = await Promise.all([
         fetchJsonWithRetry(dataUrl("data/changelog.json")),
@@ -154,6 +160,7 @@
       entries = (log?.entries as ChangelogEntry[]) || [];
     } catch {
       loadFailed = true;
+      started = false;
     }
   }
 
@@ -190,9 +197,9 @@
     {:else if entries && entries.length === 0}
       <div class="changelog-empty">{tr("changelog.empty")}</div>
     {:else}
-      {#each groups as group (group.key)}
+      {#each groups as group (group.key + ":" + localeTick)}
         <div class="changelog-date-header">{formatDate(group.ts)}</div>
-        {#each group.entries as entry, i (`${group.key}-${i}`)}
+        {#each group.entries as entry, i (`${group.key}-${i}-${localeTick}`)}
           {@const badgeKey = BADGE[entry.type] || "new"}
           <button
             class="changelog-row"

@@ -124,12 +124,20 @@
     st.reloadActiveForLanguage(bodyEl ? bodyEl.scrollTop : 0);
   });
 
+  /* The locale reload sets `preserveScrollTop` before the new payload lands, so wait until `svt`
+     actually points at the re-fetched data before scrolling back. */
+  let lastSvtBeforeReload: any = null;
   $effect(() => {
-    void svt;
-    if (st.preserveScrollTop === null || !bodyEl) return;
+    const current = svt;
+    if (st.preserveScrollTop === null || !bodyEl) {
+      lastSvtBeforeReload = current;
+      return;
+    }
+    if (current === lastSvtBeforeReload) return;
     const top = st.preserveScrollTop;
     st.preserveScrollTop = null;
     bodyEl.scrollTop = top;
+    lastSvtBeforeReload = current;
   });
 
   /* Arrow keys walk the Saint Graph, but only while this modal is the top of the focus stack. */

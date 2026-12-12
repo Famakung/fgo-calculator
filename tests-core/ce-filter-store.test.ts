@@ -100,6 +100,51 @@ test("servant picks hydrate after the index is available", () => {
   assert.deepEqual(s.pickedServantIds, ["100"]);
 });
 
+/* A cold refresh straight onto the Servant sub-tab must compute the shared-CE groups inside
+   ensureLoaded(), not wait for a picker interaction that never happens. */
+function seedServants(): void {
+  ServantData.load({
+    "001": { name: "Alpha", collectionNo: 1 },
+    "002": { name: "Beta", collectionNo: 2 },
+  });
+  (ServantData as any)._traitsLoaded = true;
+}
+
+const sharedEntries = () => [
+  { servant: { id: "001" }, matchingCEIds: new Set(["0001", "0002"]), matchingCEs: [{ id: "0001" }, { id: "0002" }] },
+  { servant: { id: "002" }, matchingCEIds: new Set(["0001"]), matchingCEs: [{ id: "0001" }] },
+];
+
+/* `ensureLoaded()` fires `recomputeCombos()` without awaiting it, so flush the microtask queue. */
+async function waitForCombos(s: CeFilterState): Promise<void> {
+  for (let i = 0; i < 50 && (s.comboLoading || s.comboGroups.length === 0); i++) {
+    await new Promise((r) => setTimeout(r, 0));
+  }
+}
+
+test("cold refresh on the servant sub-tab computes combos with zero picks", async () => {
+  const s = fresh();
+  seedServants();
+  s.subTab = "servant";
+  s._allCEMatchesCache = sharedEntries();
+  await s.ensureLoaded();
+  await waitForCombos(s);
+  assert.ok(s.comboGroups.length > 0, "ensureLoaded populated comboGroups without any picker interaction");
+});
+
+test("cold refresh on the servant sub-tab computes combos from stored picks", async () => {
+  seedServants();
+  fakeLocalStorage.clear();
+  doc.documentElement.dataset = {};
+  fakeLocalStorage.setItem(KEY, JSON.stringify({ subTab: "servant", servantPicks: ["1", "2"] }));
+  const s = new CeFilterState();
+  s._allCEMatchesCache = sharedEntries();
+  await s.ensureLoaded();
+  await waitForCombos(s);
+  assert.deepEqual(s.pickedServantIds, ["001", "002"]);
+  assert.ok(s.comboGroups.length > 0);
+});
+
 test("closeOverlap releases the groups and cancels the worker", () => {
   const s = fresh();
   s.overlapOpen = true;

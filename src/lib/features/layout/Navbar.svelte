@@ -10,20 +10,45 @@
 
   let menuOpen = $state(false);
   let navEl = $state<HTMLElement | null>(null);
+  let hamburgerEl = $state<HTMLElement | null>(null);
+  let dropdownEl = $state<HTMLElement | null>(null);
+
+  /* Closing the mobile dropdown hands focus back to the hamburger when focus was inside it. */
+  function closeMenu() {
+    if (!menuOpen) return;
+    if (dropdownEl && dropdownEl.contains(document.activeElement)) hamburgerEl?.focus();
+    menuOpen = false;
+  }
 
   function selectTab(tab: TabId) {
     appState.setTab(tab);
-    menuOpen = false;
+    closeMenu();
+  }
+
+  /* Roving tabindex: one tab stop for the tablist, arrows / Home / End move between tabs. */
+  function onTabKey(e: KeyboardEvent, index: number) {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
+    e.preventDefault();
+    const next =
+      e.key === "ArrowRight"
+        ? (index + 1) % TABS.length
+        : e.key === "ArrowLeft"
+          ? (index - 1 + TABS.length) % TABS.length
+          : e.key === "Home"
+            ? 0
+            : TABS.length - 1;
+    appState.setTab(TABS[next].id);
+    document.getElementById(`tab-${TABS[next].id}`)?.focus();
   }
 
   /* The mobile dropdown closes on any click outside the navbar, and on Escape. */
   $effect(() => {
     if (!menuOpen) return;
     const onDocClick = (e: MouseEvent) => {
-      if (navEl && !navEl.contains(e.target as Node)) menuOpen = false;
+      if (navEl && !navEl.contains(e.target as Node)) closeMenu();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") menuOpen = false;
+      if (e.key === "Escape") closeMenu();
     };
     document.addEventListener("click", onDocClick);
     document.addEventListener("keydown", onKey);
@@ -110,7 +135,10 @@
     aria-label={tr("nav.changelog")}
     data-i18n-aria-label="nav.changelog"
     aria-haspopup="dialog"
-    onclick={() => appState.openChangelog()}
+    onclick={() => {
+      closeMenu();
+      appState.openChangelog();
+    }}
   >
     <svg
       class="changelog-toggle-icon"
@@ -131,17 +159,19 @@
     <span class="changelog-dot" id="changelogDot" hidden={!appState.changelogUnread}></span>
   </button>
   <div class="navbar-tabs" role="tablist" aria-label={tr("nav.sections")} data-i18n-aria-label="nav.sections">
-    {#each TABS as tab (tab.id)}
+    {#each TABS as tab, i (tab.id)}
       <button
         class="tab-btn"
         class:active={appState.activeTab === tab.id}
         id={`tab-${tab.id}`}
         data-tab={tab.id}
         role="tab"
+        tabindex={appState.activeTab === tab.id ? 0 : -1}
         aria-selected={appState.activeTab === tab.id}
         aria-controls={`panel-${tab.id}`}
         data-i18n={tab.key}
         onclick={() => selectTab(tab.id)}
+        onkeydown={(e) => onTabKey(e, i)}
       >
         {tr(tab.key)}
       </button>
@@ -150,6 +180,7 @@
   <button
     class="navbar-hamburger"
     class:open={menuOpen}
+    bind:this={hamburgerEl}
     type="button"
     aria-label={tr("nav.menu")}
     data-i18n-aria-label="nav.menu"
@@ -159,7 +190,7 @@
   >
     <span></span><span></span><span></span>
   </button>
-  <div class="navbar-dropdown" class:open={menuOpen} id="navbarDropdown" aria-hidden={!menuOpen}>
+  <div class="navbar-dropdown" class:open={menuOpen} bind:this={dropdownEl} id="navbarDropdown" aria-hidden={!menuOpen}>
     {#each TABS as tab (tab.id)}
       <button
         class="navbar-dropdown-item"

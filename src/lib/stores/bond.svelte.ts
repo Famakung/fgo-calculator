@@ -128,10 +128,16 @@ export class BondState {
         ServantData.loadIndex(),
         ServantData.loadFullTraits(),
         ServantData.loadBondGrowth(),
-      ]).then(() => {
-        this.init();
-        this._initialized = true;
-      });
+      ])
+        .then(() => {
+          this.init();
+          this._initialized = true;
+        })
+        .catch((e) => {
+          /* Clear the guard so a transient load failure can retry. */
+          this._ensurePromise = null;
+          throw e;
+        });
     }
     return this._ensurePromise;
   }
@@ -629,7 +635,7 @@ export class BondState {
   _ceBonusText(ce: any, ceEntry: BondCEEntry, isSupport: boolean): string {
     const bonus = SlotCEs.rate(ce, isSupport);
     if (typeof ceEntry === "object" && ceEntry && ceEntry.groupId) {
-      return ce.bonus && ce.flatBonus > 0 ? `+${ce.flatBonus} pts All` : `+${bonus}% All`;
+      return ce.flatBonus > 0 ? `+${ce.flatBonus} pts All` : `+${bonus}% All`;
     }
     if (ce.traitGroups.length > 0) {
       const groups = ce.traitGroups

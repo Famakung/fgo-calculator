@@ -38,6 +38,8 @@
     return target && target.groupCE ? target.groupCE.options || [] : [];
   });
 
+  const localeTick = $derived(getCeLocaleVersion());
+
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
   function onSearchInput(e: Event) {
     const raw = (e.currentTarget as HTMLInputElement).value;
@@ -117,7 +119,7 @@
     ariaLabelledby="ceModalTitle"
     itemHeight={136}
     minColWidth={130}
-    keyOf={(ce: any) => ce.id}
+    keyOf={(ce: any) => `${ce.id}:${localeTick}`}
   >
     {#snippet children(ce: any, index: number)}
       <div class="servant-picker-listitem" role="listitem" aria-setsize={filteredCEs.length} aria-posinset={index + 1}>
@@ -171,7 +173,7 @@
       </button>
     </div>
     <div class="servant-picker-grid grid-sm servant-picker-grid--ce" id="ceSubPickerGrid">
-      {#each subOptions as opt (opt.id)}
+      {#each subOptions as opt (`${opt.id}:${localeTick}`)}
         <div
           class="servant-picker-item"
           role="button"

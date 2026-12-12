@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Component } from "svelte";
+  import { onMount, type Component } from "svelte";
   import type { PageData } from "./$types";
   import { base } from "$app/paths";
   import "../styles/00-core.css";
@@ -109,17 +109,35 @@
     else window.addEventListener("load", register, { once: true });
   }
 
-  $effect(() => {
+  /* Shell boot runs once per page load: a theme/tab/lang change must never re-run `initClient()` or
+     stack another `vite:preloadError` / service-worker listener. */
+  let _inited = false;
+  onMount(() => {
+    if (_inited) return;
+    _inited = true;
     appState.initClient();
     registerServiceWorker();
   });
 
+  /* One in-flight import per lazy tab; a failure logs and clears the guard so a later visit retries. */
+  const _inFlight: Record<string, boolean> = {};
+  function loadTab(key: string, load: () => Promise<{ default: Component }>, assign: (c: Component) => void) {
+    if (_inFlight[key]) return;
+    _inFlight[key] = true;
+    void load()
+      .then((m) => assign(m.default))
+      .catch((e) => console.warn(`Failed to load ${key}:`, e))
+      .finally(() => delete _inFlight[key]);
+  }
+
   /* The changelog module is fetched only the first time the bell opens it. */
   $effect(() => {
     if (appState.changelogOpen && !Changelog) {
-      void import("$features/changelog/ChangelogModal.svelte").then((m) => {
-        Changelog = m.default;
-      });
+      loadTab(
+        "changelog",
+        () => import("$features/changelog/ChangelogModal.svelte"),
+        (c) => (Changelog = c),
+      );
     }
   });
 
@@ -127,18 +145,22 @@
      the app at it (`pendingNav.type === "ce"`), so the jump lands on a mounted tab. */
   $effect(() => {
     if ((appState.activeTab === "cefilter" || appState.pendingNav?.type === "ce") && !CeFilterTab) {
-      void import("$features/ce-filter/CeFilterTab.svelte").then((m) => {
-        CeFilterTab = m.default;
-      });
+      loadTab(
+        "cefilter",
+        () => import("$features/ce-filter/CeFilterTab.svelte"),
+        (c) => (CeFilterTab = c),
+      );
     }
   });
 
   /* The Bond Calculator tab is fetched on first visit. */
   $effect(() => {
     if (appState.activeTab === "bond" && !BondTab) {
-      void import("$features/bond/BondTab.svelte").then((m) => {
-        BondTab = m.default;
-      });
+      loadTab(
+        "bond",
+        () => import("$features/bond/BondTab.svelte"),
+        (c) => (BondTab = c),
+      );
     }
   });
 
@@ -146,9 +168,11 @@
      aimed the app at it (`pendingNav.type === "event"`), so the jump lands on a mounted tab. */
   $effect(() => {
     if ((appState.activeTab === "event" || appState.pendingNav?.type === "event") && !EventTab) {
-      void import("$features/event-shop/EventShopTab.svelte").then((m) => {
-        EventTab = m.default;
-      });
+      loadTab(
+        "event",
+        () => import("$features/event-shop/EventShopTab.svelte"),
+        (c) => (EventTab = c),
+      );
     }
   });
 </script>

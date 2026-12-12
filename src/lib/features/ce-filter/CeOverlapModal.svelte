@@ -3,12 +3,29 @@
   import ComboCard from "./ComboCard.svelte";
   import FilterSettingsModal from "$ui/FilterSettingsModal.svelte";
   import { ceFilterState } from "$stores/ce-filter.svelte";
-  import { ServantData } from "$stores/data.svelte";
+  import { ServantData, getDataVersion } from "$stores/data.svelte";
   import { ServantFilters } from "$core/servant-filters";
+
+  const localeTick = $derived(getDataVersion());
+
+  const hasActiveOverlapFilters = $derived.by(() => {
+    const f = ceFilterState.overlapFilters;
+    return (
+      f.rarityFilters.length > 0 ||
+      f.classFilters.length > 0 ||
+      f.groupClassFilters.length > 0 ||
+      f.aliFilters.length > 0 ||
+      f.subAliFilters.length > 0 ||
+      f.subAttrFilters.length > 0 ||
+      f.genderFilters.length > 0 ||
+      f.matchCounts.length > 0
+    );
+  });
 
   /* The title names the form the card was matched on: an ascension name when the card shows one, else
      the base name plus its alternate for the swap animation. */
   const title = $derived.by(() => {
+    void localeTick;
     const entry = ceFilterState.overlapEntry;
     if (!entry?.servant) return { name: "", altName: null as string | null };
     const imgAsc =
@@ -70,6 +87,7 @@
     <button
       type="button"
       class="cefilter-filter-btn"
+      class:active={hasActiveOverlapFilters}
       id="ceOverlapFilterBtn"
       aria-haspopup="dialog"
       aria-label="Open filter settings modal"
@@ -83,7 +101,7 @@
       {#if visibleCards.length === 0 && !ceFilterState.overlapLoading}
         <div class="ceoverlap-empty">{emptyNote}</div>
       {:else}
-        {#each visibleCards as card, index (card.ceIds.join(",") + ":" + index)}
+        {#each visibleCards as card, index (card.ceIds.join(",") + ":" + index + ":" + localeTick)}
           <ComboCard group={card} membersKey="otherMembers" />
         {/each}
       {/if}

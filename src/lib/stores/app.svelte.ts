@@ -97,11 +97,13 @@ class AppState {
     doc.dataset.theme = this.theme;
     doc.dataset.lang = this.lang;
     if (this.lang === "th") {
-      void switchLanguage("th").then(() => {
-        this.lang = "th";
-        doc.dataset.lang = "th";
-        this.langVersion += 1;
-      });
+      void switchLanguage("th")
+        .then(() => {
+          this.lang = "th";
+          doc.dataset.lang = "th";
+          this.langVersion += 1;
+        })
+        .catch((e) => console.warn("Failed to load Thai locale:", e));
     }
   }
 

@@ -141,6 +141,12 @@ test("Grand Duel class lock narrows the picker to the party's classes", () => {
   assert.equal(Quest.classIds(s.questClass)!.length > 1, true, "a group lock spans its classes");
 });
 
+test("_ceBonusText names a grouped flat-bonus CE by its flat points, not its 0% rate", () => {
+  const s = fresh();
+  const ce = { bonus: 0, flatBonus: 50, traitGroups: [], traits: [] };
+  assert.equal(s._ceBonusText(ce, { groupId: "9308100" }, false), "+50 pts All");
+});
+
 test("calculate prices the party the same way computeBondPartyResults does", () => {
   const s = fresh();
   s.setServant(0, "001", null);

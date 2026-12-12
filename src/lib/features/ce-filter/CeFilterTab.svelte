@@ -121,6 +121,7 @@
   });
 
   const comboEmptyNote = $derived.by(() => {
+    if (!indexReady || ceFilterState.comboLoading) return "";
     const picked = ceFilterState.pickedServantIds.length;
     const groupCount = ceFilterState.comboGroups.length;
     if (picked === 1) return "Add one more servant to see which Craft Essences they share.";
@@ -287,7 +288,7 @@
         </div>
       </div>
       <div class="cefilter-chips" id="cefilterChips">
-        {#each ceFilterState.selectedCEs as ceId (ceId)}
+        {#each ceFilterState.selectedCEs as ceId (`${ceId}:${localeTick}`)}
           {@const ce = CEById.get(ceId)}
           {#if ce}
             <div class="cefilter-chip flex-row">
@@ -340,7 +341,7 @@
         </button>
       </div>
       <div class="cefilter-chips" id="cefilterServantChips">
-        {#each ceFilterState.pickedServantIds as id (id)}
+        {#each ceFilterState.pickedServantIds as id (`${id}:${localeTick}`)}
           {@const s = ServantData.getServant(id)}
           {#if s}
             {@const title = s.altName ? `${s.name} / ${s.altName}` : s.name}

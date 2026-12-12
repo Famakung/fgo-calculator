@@ -89,6 +89,8 @@ class ServantInfoState {
   lastSgIdxByForm: Record<number, number> = {};
   sgStep: ((delta: number) => void) | null = null;
   sgStepToAscension: ((stage: string) => void) | null = null;
+  /* Re-entrancy guard: SG -> slot -> SG must not loop. */
+  _syncingAscension = false;
 
   updateCols(width: number): void {
     this.cols = getCols(width);
@@ -207,8 +209,16 @@ class ServantInfoState {
     this.activeFormIndex = Math.max(0, parseInt(String(idx), 10) || 0);
   }
 
-  setAscensionStage(stage: string | null): void {
+  setAscensionStage(stage: string | null, { syncSg = true }: { syncSg?: boolean } = {}): void {
     this.activeAscensionStage = stage;
+    if (syncSg && stage && !this._syncingAscension) {
+      this._syncingAscension = true;
+      try {
+        this.sgStepToAscension?.(stage);
+      } finally {
+        this._syncingAscension = false;
+      }
+    }
   }
 
   resetFilters(): void {

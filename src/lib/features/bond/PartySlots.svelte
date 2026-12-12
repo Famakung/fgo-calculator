@@ -27,6 +27,19 @@
     return out;
   }
 
+  /* The required-bond field is uncontrolled while typing: rewriting `value` on every keystroke would
+     fight an over-cap or leading-zero entry. External changes (servant / level) re-sync it when the
+     field is not focused. */
+  function bondNeededSync(node: HTMLInputElement, getValue: () => number) {
+    const sync = () => {
+      if (document.activeElement === node) return;
+      const next = String(getValue() || 0);
+      if (node.value !== next) node.value = next;
+    };
+    sync();
+    return { update: sync };
+  }
+
   /* One CE position's chip data: a grouped pick shows its option's own name and picture, an id that no
      longer resolves still gets a chip (the id as its text) so the player can always remove it. */
   function chipInfo(slot: BondSlot, position: number) {
@@ -50,6 +63,8 @@
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
     let dragging = false;
     let fromIndex: number | null = null;
+    let startX = 0;
+    let startY = 0;
 
     const clearDoc = () => {
       document.removeEventListener("mousemove", onMove);
@@ -58,9 +73,16 @@
       document.removeEventListener("touchend", onEnd);
     };
     const onMove = (e: MouseEvent | TouchEvent) => {
-      if (!dragging) return;
-      e.preventDefault();
       const touch = "touches" in e ? e.touches[0] : e;
+      if (!dragging) {
+        /* A scroll or small wobble before the 300ms hold must cancel the pending drag, not start it. */
+        if (holdTimer && Math.hypot(touch.clientX - startX, touch.clientY - startY) > 8) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        return;
+      }
+      e.preventDefault();
       const target = document.elementFromPoint(touch.clientX, touch.clientY);
       const slot = target ? (target as Element).closest<HTMLElement>(".servant-slot") : null;
       const idx = slot && slot.dataset.slotIndex !== undefined ? parseInt(slot.dataset.slotIndex) : NaN;
@@ -69,22 +91,36 @@
     const onEnd = () => {
       if (holdTimer) clearTimeout(holdTimer);
       clearDoc();
-      if (dragging && fromIndex !== null && dragOverIndex !== null && dragOverIndex !== fromIndex) {
+      const wasDragging = dragging;
+      if (wasDragging && fromIndex !== null && dragOverIndex !== null && dragOverIndex !== fromIndex) {
         bondState.swapSlots(fromIndex, dragOverIndex);
       }
       dragging = false;
       fromIndex = null;
       dragIndex = null;
       dragOverIndex = null;
+      if (wasDragging) {
+        /* The mouseup that drops a slot also fires a click on whatever sits under it, which would
+           open the picker; swallow exactly that one trailing click. */
+        const swallow = (ev: Event) => {
+          ev.stopPropagation();
+          ev.preventDefault();
+        };
+        document.addEventListener("click", swallow, { capture: true, once: true });
+        setTimeout(() => document.removeEventListener("click", swallow, { capture: true }), 0);
+      }
     };
     const onStart = (e: MouseEvent | TouchEvent) => {
       const target = e.target as Element;
-      if (target.closest("input, select, option, label")) return;
+      if (target.closest("button, .ce-chip, input, select, option, label")) return;
       const slot = target.closest<HTMLElement>(".servant-slot:not(.servant-add-slot)");
       if (!slot || slot.dataset.slotIndex === undefined) return;
       const index = parseInt(slot.dataset.slotIndex);
       if (isNaN(index)) return;
       if (e.type === "mousedown") e.preventDefault();
+      const touch = "touches" in e ? e.touches[0] : e;
+      startX = touch.clientX;
+      startY = touch.clientY;
       fromIndex = index;
       dragging = false;
       dragOverIndex = null;
@@ -148,10 +184,7 @@
                 />
                 <div class="servant-slot-badge-overlay">
                   {#if isSupport}<span class="servant-slot-badge-scope">All</span>{/if}
-                  <span
-                    class:servant-slot-badge-percent={isSupport}
-                    class:servant-slot-badge-percent--single={!isSupport}
-                  >
+                  <span class="servant-slot-badge-percent" class:servant-slot-badge-percent--single={!isSupport}>
                     {isSupport ? "+4%" : "+20%"}
                   </span>
                 </div>
@@ -322,7 +355,7 @@
                 id={`slotBond_${i}`}
                 min="0"
                 max={BOND_CONSTANTS.MAX_BOND_NEEDED}
-                value={slot.bondNeeded || 0}
+                use:bondNeededSync={() => slot.bondNeeded || 0}
                 oninput={(e) => bondState.setSlotBondNeeded(i, e.currentTarget.value)}
                 onchange={(e) => {
                   bondState.setSlotBondNeeded(i, e.currentTarget.value, true);
@@ -422,6 +455,7 @@
         class="servant-slot servant-add-slot"
         class:servant-slot--frontline={isFrontline}
         class:servant-slot--backline={!isFrontline}
+        class:drag-over={dragOverIndex === i}
         data-slot-index={i}
         role="button"
         tabindex="0"

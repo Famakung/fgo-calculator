@@ -506,14 +506,16 @@ function getActiveSlotChoicesInfo(card: HTMLElement, ctx: CaptureCtx) {
    PROFILE MARKDOWN MENU
    ============================================ */
 
-export function attachProfileMarkdownMenu(card: HTMLElement, svt: any, displayName: string): void {
+export function attachProfileMarkdownMenu(card: HTMLElement, svt: any, displayName: string): () => void {
   card.tabIndex = -1;
-  card.addEventListener("contextmenu", (e) => {
+  const handler = (e: MouseEvent) => {
     openCaptureMenu(e, card, [
       { label: t("servantInfo.capture.saveMarkdown"), onSelect: () => void saveProfileAsMarkdown(svt, displayName) },
       { label: t("servantInfo.capture.copyMarkdown"), onSelect: () => void copyProfileAsMarkdown(svt, displayName) },
     ]);
-  });
+  };
+  card.addEventListener("contextmenu", handler);
+  return () => card.removeEventListener("contextmenu", handler);
 }
 
 async function saveProfileAsMarkdown(svt: any, displayName: string): Promise<void> {

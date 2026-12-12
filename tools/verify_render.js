@@ -120,6 +120,26 @@ async function instrument(page) {
       window.__toBlobCalls += 1;
       return origToBlob.apply(this, args);
     };
+    /* Count shell-boot side effects so a theme/tab/lang change that re-runs initClient() or
+       registerServiceWorker() is visible: both must fire exactly once per page load. */
+    window.__preloadErrorListeners = 0;
+    window.__swRegisters = 0;
+    const origAddEventListener = window.addEventListener;
+    window.addEventListener = function (type, listener, ...rest) {
+      if (type === "vite:preloadError") window.__preloadErrorListeners += 1;
+      return origAddEventListener.call(this, type, listener, ...rest);
+    };
+    try {
+      if (navigator.serviceWorker?.register) {
+        const origRegister = navigator.serviceWorker.register.bind(navigator.serviceWorker);
+        navigator.serviceWorker.register = function (...args) {
+          window.__swRegisters += 1;
+          return origRegister(...args);
+        };
+      }
+    } catch {
+      /* serviceWorker unavailable in this context */
+    }
     window.__workerMessages = [];
     const NativeWorker = self.Worker;
     self.Worker = function (url, opts) {
@@ -725,6 +745,192 @@ async function runSuite(page) {
       savedEvent,
     ),
     `event: server/event did not survive a reload (want ${savedServer} / ${savedEvent})`,
+  );
+
+  /* ---- Shell boot: one listener set, one SW registration, roving tablist ---- */
+  const shellBefore = await page.evaluate(() => ({
+    preload: window.__preloadErrorListeners,
+    sw: window.__swRegisters,
+  }));
+  await page.click("#themeToggle");
+  await page.click("#themeToggle");
+  for (const id of ["cefilter", "bond", "event", "servantinfo"]) await switchTab(page, id);
+  await sleep(300);
+  const shellAfter = await page.evaluate(() => ({
+    preload: window.__preloadErrorListeners,
+    sw: window.__swRegisters,
+  }));
+  ok(shellAfter.preload === 1, `shell: expected exactly 1 vite:preloadError listener, got ${shellAfter.preload}`);
+  ok(
+    shellAfter.preload === shellBefore.preload,
+    `shell: theme/tab toggles stacked vite:preloadError listeners (${shellBefore.preload} -> ${shellAfter.preload})`,
+  );
+  ok(shellAfter.sw <= 1, `shell: service worker registered ${shellAfter.sw} times`);
+
+  const roving = await page.evaluate(() =>
+    [...document.querySelectorAll(".navbar-tabs .tab-btn")].map((b) => ({
+      id: b.id,
+      tabindex: b.getAttribute("tabindex"),
+    })),
+  );
+  ok(
+    roving.filter((r) => r.tabindex === "0").length === 1,
+    `navbar: expected exactly one roving tab stop, got ${JSON.stringify(roving)}`,
+  );
+  await page.focus("#tab-servantinfo");
+  await page.keyboard.press("ArrowRight");
+  ok(
+    await waitFor(page, () => document.activeElement?.id === "tab-cefilter"),
+    "navbar: ArrowRight did not move focus to the next tab",
+  );
+  ok(
+    await page.evaluate(() => document.getElementById("tab-cefilter")?.getAttribute("tabindex") === "0"),
+    "navbar: the arrow-reached tab did not become the roving tab stop",
+  );
+  await page.keyboard.press("ArrowLeft");
+  ok(
+    await waitFor(page, () => document.activeElement?.id === "tab-servantinfo"),
+    "navbar: ArrowLeft did not move focus back to the previous tab",
+  );
+
+  /* ---- Servant Info: EN<->TH repaints visible card names immediately ---- */
+  await switchTab(page, "servantinfo");
+  await waitFor(page, () => document.getElementById("servantInfoResults")?.dataset.hydrated === "1");
+  await waitFor(page, () => document.querySelectorAll("#servantInfoResults .cefilter-servant-name").length > 0);
+  const namesEn = await page.evaluate(() =>
+    [...document.querySelectorAll("#servantInfoResults .cefilter-servant-name")]
+      .slice(0, 8)
+      .map((el) => el.textContent.trim())
+      .join("|"),
+  );
+  await page.click('[data-lang-btn="th"]');
+  ok(
+    await waitFor(page, () => document.documentElement.dataset.lang === "th"),
+    "servantinfo: language did not switch to Thai",
+  );
+  ok(
+    await waitFor(
+      page,
+      (prev) =>
+        [...document.querySelectorAll("#servantInfoResults .cefilter-servant-name")]
+          .slice(0, 8)
+          .map((el) => el.textContent.trim())
+          .join("|") !== prev,
+      10000,
+      namesEn,
+    ),
+    "servantinfo: visible card names did not repaint on EN -> TH",
+  );
+  await page.click('[data-lang-btn="en"]');
+  await waitFor(page, () => document.documentElement.dataset.lang === "en");
+
+  /* ---- Servant Info: a slot Ascension pill drives the Saint Graph caption/src ---- */
+  await page.click("#servantInfoSearchInput");
+  await page.type("#servantInfoSearchInput", "Olga");
+  await sleep(600);
+  ok(
+    await waitFor(page, () =>
+      /Olga/i.test(document.querySelector("#servantInfoResults .cefilter-servant-name")?.textContent || ""),
+    ),
+    "servantinfo: searching for U-Olga Marie returned no card",
+  );
+  await page.click("#servantInfoResults .servant-info-card:not(.servant-info-card-placeholder)");
+  ok(
+    await waitFor(page, () => Boolean(document.querySelector("#servantInfoModal"))),
+    "servantinfo: U-Olga detail modal did not open",
+  );
+  ok(
+    await waitFor(page, () => document.querySelectorAll("#servantInfoModalBody .f-section-box").length > 0),
+    "servantinfo: U-Olga detail body stayed empty",
+  );
+  const sgBefore = await page.evaluate(() => ({
+    caption: document.querySelector("#servantInfoModalBody .f-sg-caption")?.textContent?.trim() || "",
+    src: document.querySelector("#servantInfoModalBody .f-sg-img")?.getAttribute("src") || "",
+  }));
+  const pillClicked = await page.evaluate(() => {
+    const bar = document.querySelector('#servantInfoModalBody [data-ascension-form="true"]');
+    if (!bar) return false;
+    const btn = [...bar.querySelectorAll(".f-option-btn")].find((b) => b.getAttribute("aria-pressed") !== "true");
+    if (!btn) return false;
+    btn.click();
+    return true;
+  });
+  ok(pillClicked, "servantinfo: U-Olga exposed no non-active Ascension pill to click");
+  ok(
+    await waitFor(
+      page,
+      (prev) => {
+        const caption = document.querySelector("#servantInfoModalBody .f-sg-caption")?.textContent?.trim() || "";
+        const src = document.querySelector("#servantInfoModalBody .f-sg-img")?.getAttribute("src") || "";
+        return caption !== prev.caption || src !== prev.src;
+      },
+      10000,
+      sgBefore,
+    ),
+    "servantinfo: clicking the Ascension pill did not update the Saint Graph caption/src",
+  );
+  await page.click("#servantInfoModalClose");
+  await waitFor(page, () => !document.querySelector("#servantInfoModal"));
+
+  /* ---- Event Shop: NA event names/dates survive a JP hydrate; sliding quest names stay bound ---- */
+  await switchTab(page, "event");
+  await waitFor(page, () => document.querySelectorAll("#eventServerSelect option").length > 0, 30000);
+  const naLabel = async () => {
+    await page.select("#eventServerSelect", "NA");
+    await waitFor(
+      page,
+      () => document.getElementById("eventServerSelect")?.value === "NA" && Boolean(document.getElementById("eventSelect")?.value),
+      30000,
+    );
+    return page.$eval("#eventSelect", (el) => el.selectedOptions[0]?.textContent?.trim() || "");
+  };
+  const naFirst = await naLabel();
+  ok(naFirst.length > 0, "event: NA server exposed no event label");
+  ok(
+    /[A-Za-z]{3}\s\d{4}/.test(naFirst),
+    `event: NA event label carries no month/year date ("${naFirst}")`,
+  );
+  await page.select("#eventServerSelect", "JP");
+  await waitFor(page, () => document.getElementById("eventServerSelect")?.value === "JP", 30000);
+  await sleep(500);
+  const naAgain = await naLabel();
+  ok(naAgain === naFirst, `event: switching JP -> NA changed the NA event label ("${naFirst}" -> "${naAgain}")`);
+
+  const questNames = () =>
+    [...document.querySelectorAll("#panel-event .farm-quest-name")]
+      .slice(0, 12)
+      .map((el) => {
+        const inner = el.querySelector(".farm-quest-name-text");
+        return (inner?.textContent || "").trim();
+      });
+  const namesBeforeQuestSwitch = await page.evaluate(questNames);
+  if (namesBeforeQuestSwitch.length > 0) {
+    await page.select("#eventSelect", await page.$eval("#eventSelect option", (o) => o.value));
+    await sleep(700);
+    const namesAfterQuestSwitch = await page.evaluate(questNames);
+    ok(
+      namesAfterQuestSwitch.length > 0 && namesAfterQuestSwitch.every((n) => n.length > 0),
+      `event: sliding quest names lost their Svelte text binding after an event switch (${JSON.stringify(namesAfterQuestSwitch)})`,
+    );
+  } else {
+    note("event: no farm quest names rendered to check the sliding binding");
+  }
+
+  /* ---- Bond Gain CE: a cold refresh straight onto the Servant sub-tab computes the combos ---- */
+  await page.evaluate(() =>
+    localStorage.setItem("fgo_ce_filter_data", JSON.stringify({ subTab: "servant", _v: 1 })),
+  );
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#main-content");
+  await switchTab(page, "cefilter");
+  ok(
+    await waitFor(page, () => document.querySelectorAll(".cefilter-combo-card").length > 0, 45000),
+    "cefilter: cold refresh on the Servant sub-tab rendered no combo cards",
+  );
+  ok(
+    !bucket.consoleErrors.some((t) => /DataCloneError/i.test(t)) &&
+      !bucket.pageErrors.some((t) => /DataCloneError/i.test(t)),
+    "cefilter: DataCloneError thrown on the cold Servant sub-tab refresh",
   );
 }
 

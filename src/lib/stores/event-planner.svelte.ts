@@ -143,12 +143,15 @@ export class EventPlannerState {
       if (this.selectedEventId !== null) {
         await this._fetchSnapshot(this.selectedEventId);
       }
+      this.initialized = true;
     } catch (e) {
       console.warn("Failed to load event shop index:", e);
       this.load(saved, { events: [], servers: {} });
+      /* Network failure: keep the legacy fallback rendering and clear the in-flight guard so a retry
+         can recover; `initialized` stays false. */
+      this._initPromise = null;
     } finally {
       this.loadingIndex = false;
-      this.initialized = true;
     }
   }
 
@@ -231,7 +234,9 @@ export class EventPlannerState {
     if (idx >= 0) this._events[idx] = snap;
     for (const list of Object.values(this._servers)) {
       const sIdx = list.findIndex((e) => e?.event?.id === eventId);
-      if (sIdx >= 0) list[sIdx] = snap;
+      /* The JP snapshot carries JP names/dates; the server list already holds this region's
+         localized metadata, so it must win when the full payload hydrates. */
+      if (sIdx >= 0) list[sIdx] = { ...snap, event: { ...snap.event, ...list[sIdx].event } };
     }
     this.plans = {
       ...this.plans,

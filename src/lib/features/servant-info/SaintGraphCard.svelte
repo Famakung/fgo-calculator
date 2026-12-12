@@ -90,7 +90,7 @@
       if (entry.form !== st.activeFormIndex) st.activeFormIndex = entry.form;
     }
     const stage = entry.ascensionStage || (entry.kind === "costume" ? "1" : null);
-    if (stage) st.activeAscensionStage = stage;
+    if (stage) st.setAscensionStage(stage, { syncSg: false });
   }
 
   function step(delta: number) {

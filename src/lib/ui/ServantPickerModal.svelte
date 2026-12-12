@@ -65,6 +65,9 @@
     if (open && !wasOpen) {
       pickedIds = [...selected];
       failedIds = [];
+    } else if (!open && wasOpen && searchTimer) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
     }
     wasOpen = open;
   });
@@ -75,6 +78,8 @@
     void getDataVersion();
     return ServantData.servants;
   });
+
+  const localeTick = $derived(getDataVersion());
 
   const filtered = $derived.by(() => {
     let result = servants;
@@ -200,7 +205,7 @@
     ariaLabelledby="servantModalTitle"
     itemHeight={136}
     minColWidth={130}
-    keyOf={(s: any) => s.id}
+    keyOf={(s: any) => `${s.id}:${localeTick}`}
   >
     {#snippet children(servant: any, index: number)}
       <div class="servant-picker-listitem" role="listitem" aria-setsize={filtered.length} aria-posinset={index + 1}>

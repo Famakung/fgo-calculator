@@ -55,6 +55,18 @@
     if (containerEl) scrollTop = containerEl.scrollTop;
   }
 
+  /* A new result set starts at the top: a search or filter while scrolled down must not leave the
+     window looking at empty space below the new, shorter list. */
+  let lastItems: T[] | null = null;
+  $effect(() => {
+    const current = items;
+    if (lastItems !== null && current !== lastItems) {
+      if (containerEl) containerEl.scrollTop = 0;
+      scrollTop = 0;
+    }
+    lastItems = current;
+  });
+
   $effect(() => {
     const el = containerEl;
     if (!el || typeof ResizeObserver === "undefined") return;
