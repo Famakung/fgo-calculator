@@ -431,10 +431,33 @@ jobs:
           python3 scripts/test_converter_locale.py
           python3 scripts/test_changelog_builder.py
           node --test scripts/test_node_cli.js
-      - name: Run JS lint and format check
+      - name: Run JS lint, format and check
         env:
           PUPPETEER_SKIP_DOWNLOAD: "true"
         run: |
           npm ci
+          # svelte-check resolves the generated `src/scripts/data/*.js` at import time and this
+          # offline job has no build artifact to reuse, so stub any dataset module a fresh checkout
+          # lacks. Each stub exports the names the app imports, typed `any` so the checker sees the
+          # same shape the generated JS infers. Real data is generated and validated on the build
+          # path, never here.
+          created=""
+          stub() {
+            file="src/scripts/data/$1.js"
+            shift
+            if [ -e "$file" ]; then return 0; fi
+            : > "$file"
+            for name in "$@"; do
+              printf '/** @type {any} */\nexport const %s = {};\n' "$name" >> "$file"
+            done
+            created="$created $file"
+          }
+          stub servants SERVANT_DATA
+          stub craft_essences CE_DATA
+          stub traits TRAIT_DATA
+          stub bond_growth BOND_TABLES BOND_TABLE_BY_SVT
+          stub event_shop EVENT_SHOP_DATA
           npm run lint
           npm run format:check
+          npm run check
+          if [ -n "$created" ]; then rm -f $created; fi

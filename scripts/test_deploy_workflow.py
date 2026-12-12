@@ -325,6 +325,12 @@ def main():
     assert "Pillow" in st_runs, "self-test job must install Pillow"
     assert "npm run lint" in st_runs, "self-test job must run npm run lint"
     assert "npm run format:check" in st_runs, "self-test job must run npm run format:check"
+    assert "npm run check" in st_runs, "self-test job must run npm run check"
+    # The job stays offline: it stubs the missing generated dataset instead of syncing
+    # it, and leaves the Svelte 5 unit suite (tests-core, develop-only) out of CI.
+    assert "src/scripts/data/" in st_runs, "self-test job must stub the generated dataset path"
+    assert "ensure_data" not in st_runs, "self-test job must not sync generated data"
+    assert "test:core" not in st_runs, "self-test job must not run the develop-only vitest suite"
     for script in (
         "test_check_data_version.py",
         "test_deploy_workflow.py",

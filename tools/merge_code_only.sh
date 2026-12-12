@@ -3,9 +3,10 @@
 #
 # The agent-doc tree (.claude/, .gemini/, .wiki/, AGENTS.md, GEMINI.md), tools/ (including
 # this script, query_effect.py, verify_render.js, and test_*.js QA scripts), and
-# the unit tests (tests/, which CI never runs either — deploy.yml's only test
-# steps are `npm run check:build` and the Python self-checks under scripts/) are
-# tracked on develop alone: a plain `git merge develop` would drag them onto the
+# the unit tests (tests/ plus tests-core/ and vitest.config.ts, which CI never runs
+# either — deploy.yml's self-test job runs the Python self-checks plus lint, format
+# and svelte-check, not the JS unit suites) are tracked on develop alone: a plain
+# `git merge develop` would drag them onto the
 # public branch. scripts/ is 100% public. This script runs the merge and drops
 # those paths from the merge result before the commit, and keeps main's own
 # .gitignore — its `.claude` and `tools/` lines are what hide the leftover files
@@ -21,7 +22,7 @@ set -euo pipefail
 TARGET="main"
 # develop-only paths; HIDDEN must stay a subset of '$TARGET's .gitignore entries.
 # scripts/ stays 100% public (CI and npm run build depend on it).
-HIDDEN_PATHS=(.claude .gemini .wiki AGENTS.md GEMINI.md tools tests)
+HIDDEN_PATHS=(.claude .gemini .wiki AGENTS.md GEMINI.md tools tests tests-core vitest.config.ts)
 SKIP_WIKI=0
 SKIP_TESTS=0
 

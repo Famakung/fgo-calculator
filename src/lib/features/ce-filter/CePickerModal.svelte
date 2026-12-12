@@ -1,0 +1,149 @@
+<script lang="ts">
+  import Modal from "$ui/Modal.svelte";
+  import { SvelteSet } from "svelte/reactivity";
+  import { TraitCEs, getCeLocaleVersion } from "$stores/ce-data.svelte";
+  import { ceFilterState } from "$stores/ce-filter.svelte";
+  import { assetUrl } from "$core/asset-url";
+  import { DEBOUNCE_MS } from "$core/constants";
+
+  /* A reactive set so a mark toggles in place; the modal re-seeds it from the caller's list on open. */
+  const tempSelected = new SvelteSet<string>();
+  let searchQuery = $state("");
+  let failedCEs = $state<string[]>([]);
+  let wasOpen = false;
+
+  /* Legacy re-seeds the marks from the caller's list on every open and clears the search. */
+  $effect(() => {
+    if (ceFilterState.cePickerOpen && !wasOpen) {
+      tempSelected.clear();
+      for (const id of ceFilterState.selectedCEs) tempSelected.add(id);
+      searchQuery = "";
+    } else if (!ceFilterState.cePickerOpen && wasOpen && searchTimer) {
+      clearTimeout(searchTimer);
+      searchTimer = null;
+    }
+    wasOpen = ceFilterState.cePickerOpen;
+  });
+
+  const localeTick = $derived(getCeLocaleVersion());
+
+  const cEs = $derived.by(() => {
+    void getCeLocaleVersion();
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return TraitCEs;
+    return TraitCEs.filter((c) =>
+      c._search ? c._search.includes(q) : c.id.toLowerCase().includes(q) || c.name.toLowerCase().includes(q),
+    );
+  });
+
+  let searchTimer: ReturnType<typeof setTimeout> | null = null;
+  function onSearchInput(e: Event) {
+    const raw = (e.currentTarget as HTMLInputElement).value;
+    if (searchTimer) clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      searchTimer = null;
+      searchQuery = raw;
+    }, DEBOUNCE_MS);
+  }
+  $effect(() => () => {
+    if (searchTimer) clearTimeout(searchTimer);
+  });
+
+  /* A CE is dimmed when no servant is shared with every selected CE: no index entry on the CE itself
+     dims it, and a selected CE with no index leaves nothing to overlap with. A selected CE is never dimmed. */
+  function noMatch(ceId: string): boolean {
+    if (tempSelected.has(ceId)) return false;
+    const selectedIds = [...tempSelected];
+    if (selectedIds.length === 0) return false;
+    const index = ceFilterState._ceMatchEntriesIndex;
+    const entries = index[ceId];
+    if (!entries) return true;
+    for (const idx of entries) {
+      if (selectedIds.every((selId) => index[selId]?.has(idx))) return false;
+    }
+    return true;
+  }
+
+  function toggle(ceId: string) {
+    if (tempSelected.has(ceId)) tempSelected.delete(ceId);
+    else tempSelected.add(ceId);
+  }
+
+  function markFailed(id: string) {
+    if (!failedCEs.includes(id)) failedCEs = [...failedCEs, id];
+  }
+
+  function close() {
+    ceFilterState.cePickerOpen = false;
+  }
+
+  function ok() {
+    ceFilterState.setSelectedCEs([...tempSelected]);
+    ceFilterState.cePickerOpen = false;
+  }
+</script>
+
+<Modal open={ceFilterState.cePickerOpen} id="ceFilterModal" labelledBy="ceFilterModalTitle" onClose={close}>
+  <div class="servant-modal-header">
+    <span class="ascension-modal-title" id="ceFilterModalTitle">Craft Essences</span>
+    <button class="servant-modal-close" id="ceFilterModalClose" type="button" aria-label="Close" onclick={close}>
+      ✕
+    </button>
+  </div>
+  <input
+    type="text"
+    class="search-filter"
+    id="ceFilterPickerSearch"
+    aria-label="Search craft essences by ID or name"
+    placeholder="Search by ID or name..."
+    autocomplete="off"
+    value={searchQuery}
+    oninput={onSearchInput}
+  />
+  <div class="servant-picker-grid grid-sm servant-picker-grid--ce" id="ceFilterPickerGrid">
+    {#each cEs as ce (`${ce.id}:${localeTick}`)}
+      <div
+        class="servant-picker-item ce-filter-picker-item"
+        class:selected={tempSelected.has(ce.id)}
+        class:ce-filter-picker-item--no-match={noMatch(ce.id)}
+        data-ce-id={ce.id}
+        role="button"
+        tabindex="0"
+        onclick={() => toggle(ce.id)}
+        onkeydown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggle(ce.id);
+          }
+        }}
+      >
+        <div class="ce-filter-check">✓</div>
+        {#if failedCEs.includes(ce.id)}
+          <div class="servant-slot-portrait-fallback">{ce.id}</div>
+        {:else}
+          <img
+            src={assetUrl(ce.image)}
+            alt={ce.name}
+            loading="lazy"
+            decoding="async"
+            onerror={() => markFailed(ce.id)}
+          />
+        {/if}
+        <div class="servant-picker-name">{ce.name}</div>
+      </div>
+    {/each}
+  </div>
+  <div class="cefilter-modal-footer">
+    <div class="cefilter-modal-footer-left">
+      <button type="button" class="cefilter-footer-btn" id="ceFilterDefaultBtn" onclick={() => tempSelected.clear()}>
+        Default
+      </button>
+    </div>
+    <div class="cefilter-modal-footer-right">
+      <button type="button" class="cefilter-footer-btn" id="ceFilterCancelBtn" onclick={close}>Cancel</button>
+      <button type="button" class="cefilter-footer-btn cefilter-footer-btn--primary" id="ceFilterOkBtn" onclick={ok}>
+        OK
+      </button>
+    </div>
+  </div>
+</Modal>

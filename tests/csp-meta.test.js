@@ -2,7 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 
-import { collectScriptHashes, collectStyleHashes, buildCspPolicy, injectCspMeta } from "../scripts/csp_meta.js";
+import {
+  collectScriptHashes,
+  collectStyleHashes,
+  buildCspPolicy,
+  injectCspMeta,
+  SVELTEKIT_ANNOUNCER_STYLE,
+} from "../scripts/csp_meta.js";
 
 const sha = (text) => `sha256-${crypto.createHash("sha256").update(text, "utf8").digest("base64")}`;
 const head = `<!doctype html><html><head><meta charset="UTF-8"><style>body{color:red}</style><script>var a=1;</script></head><body></body></html>`;
@@ -76,6 +82,10 @@ test("policy carries required directives and quoted hashes", () => {
   }
   assert.ok(policy.includes(`script-src 'self' '${sha("s")}'`));
   assert.ok(policy.includes(`style-src 'self' '${sha("c")}'`));
+  assert.ok(
+    policy.includes(`style-src-attr 'unsafe-hashes' '${sha(SVELTEKIT_ANNOUNCER_STYLE)}'`),
+    "style-src-attr must allow exactly SvelteKit's announcer style under 'unsafe-hashes'",
+  );
   assert.ok(!policy.includes("unsafe-inline"));
   assert.ok(!policy.includes("unsafe-eval"));
   for (const metaIgnored of ["frame-ancestors", "report-uri", "report-to", "sandbox"]) {
