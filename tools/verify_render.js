@@ -356,6 +356,132 @@ async function checkColdEventComboSkeleton(browser, baseUrl) {
   await context.close();
 }
 
+/* A filled party slot must not tint on hover, and a plain mouse drag (no 300ms wait) must swap two
+   slots without opening the picker. Both run at 1600x900, where `html { zoom }` scales the grid and
+   `document.elementFromPoint` can disagree with the slot rects. */
+async function checkBondDragSwap(browser, baseUrl) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await page.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1 });
+  await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForSelector("#main-content", { timeout: 30000 });
+  await switchTab(page, "bond");
+  ok(
+    await waitFor(page, () => document.querySelectorAll("#servantGrid [data-slot-index]").length > 0, 30000),
+    "bond dnd: party slots never rendered",
+  );
+
+  /* Fill two slots with distinct servants through the real picker. */
+  const pick = async (slotIndex, itemIndex) => {
+    await page.click(`#servantGrid [data-slot-index="${slotIndex}"]`);
+    await waitFor(page, () => Boolean(document.querySelector("#servantModal")));
+    const items = await page.$$("#servantPickerGrid .servant-picker-item");
+    ok(items.length > itemIndex, `bond dnd: picker has fewer than ${itemIndex + 1} servants`);
+    await items[itemIndex].click();
+    await waitFor(
+      page,
+      () => !document.querySelector("#servantModal") || Boolean(document.querySelector("#ascensionModal")),
+    );
+    if (await page.$("#ascensionModal")) {
+      await page.click("#ascensionPickerGrid > *");
+      await waitFor(page, () => !document.querySelector("#ascensionModal"));
+    }
+    await waitFor(page, () => !document.querySelector("#servantModal"));
+  };
+  await pick(0, 0);
+  await pick(1, 1);
+
+  const centerOf = (selector) =>
+    page.evaluate((sel) => {
+      const el = document.querySelector(sel);
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }, selector);
+  const slotLabel = (i) =>
+    page.$eval(`#servantGrid [data-slot-index="${i}"] .servant-slot-select-btn`, (el) =>
+      el.getAttribute("aria-label"),
+    );
+
+  const before = [await slotLabel(0), await slotLabel(1)];
+  ok(
+    before[0] && before[1] && before[0] !== before[1],
+    `bond dnd: two distinct servants were not placed (${before.join(" / ")})`,
+  );
+
+  /* mousedown, one >8px move into the other slot, mouseup — all well inside the 300ms hold. */
+  const from = await centerOf('#servantGrid [data-slot-index="0"] .servant-slot-select-btn');
+  const to = await centerOf('#servantGrid [data-slot-index="1"] .servant-slot-select-btn');
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await page.mouse.up();
+  await sleep(250);
+  const after = [await slotLabel(0), await slotLabel(1)];
+  ok(
+    after[0] === before[1] && after[1] === before[0],
+    `bond dnd: mouse drag did not swap the slots (${before.join(" / ")} -> ${after.join(" / ")})`,
+  );
+  ok(!(await page.$("#servantModal")), "bond dnd: mouse drag opened the servant picker");
+
+  /* A short click must still open the picker: the drag must not swallow it. */
+  await page.click('#servantGrid [data-slot-index="0"] .servant-slot-select-btn');
+  ok(
+    await waitFor(page, () => Boolean(document.querySelector("#servantModal"))),
+    "bond dnd: a short click on a filled slot did not open the picker",
+  );
+  await page.click("#servantModalClose");
+  await waitFor(page, () => !document.querySelector("#servantModal"));
+
+  /* Hover a filled slot: no shipped rule may tint it, and its live background must stay `--bg`. Headless
+     Chromium reports `(hover: hover)` as false, so the computed check alone cannot catch a re-added
+     rule; scanning the CSSOM is what actually guards the rule's removal. */
+  const hoverAt = await centerOf('#servantGrid [data-slot-index="0"] .servant-slot-select-btn');
+  await page.mouse.move(hoverAt.x, hoverAt.y);
+  await sleep(150);
+  const hoverState = await page.evaluate(() => {
+    const tintRules = [];
+    const scan = (rules) => {
+      for (const rule of rules) {
+        if (rule.selectorText && /\.servant-slot:hover/.test(rule.selectorText)) {
+          tintRules.push(...rule.selectorText.split(",").filter((s) => /\.servant-slot:hover/.test(s)));
+        }
+        if (rule.cssRules) scan(rule.cssRules);
+      }
+    };
+    for (const sheet of document.styleSheets) {
+      try {
+        scan(sheet.cssRules);
+      } catch {
+        /* cross-origin sheet */
+      }
+    }
+    const slot = document.querySelector("#servantGrid .servant-slot:not(.servant-add-slot)");
+    const probe = document.createElement("div");
+    probe.style.background = "var(--bg)";
+    document.body.appendChild(probe);
+    const expected = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return {
+      hovered: Boolean(document.querySelector("#servantGrid .servant-slot:hover")),
+      tintRules,
+      actual: slot ? getComputedStyle(slot).backgroundColor : "missing",
+      expected,
+    };
+  });
+  ok(hoverState.hovered, "bond dnd: mouse hover did not register on a party slot");
+  ok(
+    hoverState.tintRules.length === 0,
+    `bond dnd: a filled-slot hover tint rule is still shipped (${hoverState.tintRules.join(" | ")})`,
+  );
+  ok(
+    hoverState.actual === hoverState.expected,
+    `bond dnd: hovering a filled slot changed its background (${hoverState.actual} != ${hoverState.expected})`,
+  );
+
+  await context.close();
+}
+
 /* ---------------------------------------------------------------- interaction suite */
 
 async function runSuite(page) {
@@ -1218,6 +1344,7 @@ try {
   await checkColdServantInfo(browser, baseUrl);
   await checkColdServantSelectPager(browser, baseUrl);
   await checkColdEventComboSkeleton(browser, baseUrl);
+  await checkBondDragSwap(browser, baseUrl);
   const clsByViewport = {};
   for (const [w, h] of [
     [390, 844],
