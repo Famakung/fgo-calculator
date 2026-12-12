@@ -11,7 +11,7 @@
     "chunks/BjcoB77S",
     "chunks/Bjy-W4x2",
     "chunks/CGeX19VG",
-    "chunks/C_5jpPFA",
+    "chunks/CTy1aB_M",
     "chunks/C__rpV1B",
     "chunks/Cgi2kX5g",
     "chunks/CjKlWA14",
@@ -50,7 +50,7 @@
     "chunks/BjcoB77S": 22218,
     "chunks/Bjy-W4x2": 1365,
     "chunks/CGeX19VG": 40,
-    "chunks/C_5jpPFA": 33309,
+    "chunks/CTy1aB_M": 33309,
     "chunks/C__rpV1B": 1785,
     "chunks/Cgi2kX5g": 18965,
     "chunks/CjKlWA14": 77408,
@@ -74,7 +74,7 @@
     "entry/start": 60,
     "nodes/0": 258,
     "nodes/1": 578,
-    "nodes/2": 17203,
+    "nodes/2": 16755,
     "workers/combo-worker": 6740,
     "workers/event-shop-worker": 51986,
     "locale/th": 44050
@@ -89,7 +89,7 @@
     "chunks/BjcoB77S": 5554,
     "chunks/Bjy-W4x2": 341,
     "chunks/CGeX19VG": 10,
-    "chunks/C_5jpPFA": 8327,
+    "chunks/CTy1aB_M": 8327,
     "chunks/C__rpV1B": 446,
     "chunks/Cgi2kX5g": 4741,
     "chunks/CjKlWA14": 19352,
@@ -113,11 +113,11 @@
     "entry/start": 15,
     "nodes/0": 64,
     "nodes/1": 144,
-    "nodes/2": 4300,
+    "nodes/2": 4188,
     "workers/combo-worker": 1685,
     "workers/event-shop-worker": 12996,
     "locale/th": 11012
   },
-  "rawTextSha": "8768566a71f1c91f2a48a9c81d43c952ca1aa3068a03110bacd4620aba1fd94b",
-  "normalisedTextSha": "8d3cfdd3d65ee978dbb26eb5acef569a1f7bf4c9e49eb21dd706ae5c56392e7f"
+  "rawTextSha": "925555cac976b906183f44112fede0f627f53fa1fe73214795539359bae98f7f",
+  "normalisedTextSha": "065d29511f8f4f9576bb98a6eb7df218fccacf44d2d427193a090229bcf99c3d"
 }
