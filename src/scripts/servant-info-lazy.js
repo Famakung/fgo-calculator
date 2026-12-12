@@ -6,7 +6,8 @@ export function initServantInfo() {
 }
 
 /* Changelog rows jump straight to a servant; the module is already loaded by then, so this just
-   forwards the id to the grid's resolver. */
-export function openServantDetailById(svtId) {
-  return ServantInfoGrid.openById(svtId);
+   forwards the id (and the clicked row, for focus restoration) to the grid's resolver. `options`
+   carries the dress jump's `costumeId` so the carousel opens on that costume. */
+export function openServantDetailById(svtId, openerEl, options) {
+  return ServantInfoGrid.openById(svtId, openerEl, options);
 }

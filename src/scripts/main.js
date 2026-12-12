@@ -4,6 +4,7 @@ import { ServantData } from "./data.js";
 import { TabNavigator } from "./tab-navigator.js";
 import { assetUrl } from "./asset-url.js";
 import { prefetchTabStylesheet } from "./tab-styles.js";
+import { bindModalScrollLock } from "./selectors/modal-a11y.js";
 
 const CHANGELOG_SEEN_KEY = "fgo_changelog_seen";
 
@@ -236,17 +237,21 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   };
 
-  /* One init shared by the tab switch, the active-tab boot and the changelog jump: event-lazy's own
-     `_initialized` guard would let a second caller return before its awaits fill the selector. */
+  /* One init shared by the tab switch, the active-tab boot and the changelog jump: each lazy module's
+     own `_initialized` guard would let a second caller return before its awaits fill the tab. */
   let _eventInitPromise = null;
   const initEventOnce = () => (_eventInitPromise ||= initEvent());
+  let _servantInfoInitPromise = null;
+  const initServantInfoOnce = () => (_servantInfoInitPromise ||= initServantInfo());
+  let _ceFilterInitPromise = null;
+  const initCEFilterOnce = () => (_ceFilterInitPromise ||= initCEFilter());
 
   const isConstrainedConnection = () => {
     const conn = typeof navigator !== "undefined" ? navigator.connection : null;
     return Boolean(conn?.saveData || conn?.effectiveType === "slow-2g" || conn?.effectiveType === "2g");
   };
 
-  TabNavigator.init(initCEFilter, initBond, initEventOnce, initServantInfo, {
+  TabNavigator.init(initCEFilterOnce, initBond, initEventOnce, initServantInfoOnce, {
     servantinfo: (intent) => {
       if (intent === "hover" && isConstrainedConnection()) return false;
       if (intent === "hover") prefetchTabStylesheet("servantinfo", { allowPreload: true });
@@ -295,11 +300,16 @@ document.addEventListener("DOMContentLoaded", () => {
     if (btn && !btn.classList.contains("active")) btn.click();
   };
 
-  /* Changelog row click. Servant rows open the Servant Info detail modal; an event row selects the
-     synced event in the Event Shop picker (its `change` handler re-hydrates the whole tab). */
-  const navigateFromChangelog = async (entry) => {
+  /* Changelog row click. A servant row switches the background tab and opens the Servant Info detail
+     modal on top of the (still open) changelog, restoring focus to the clicked row on close. A CE row
+     selects that one CE in the CE Filter; an event row selects the synced event in the Event Shop
+     picker (its `change` handler re-hydrates the whole tab). */
+  const navigateFromChangelog = async (entry, openerEl) => {
     if (entry.type === "new_ce") {
       switchToTab("cefilter");
+      await initCEFilterOnce();
+      const mod = await loadCEFilter();
+      mod.CEFilterApp.selectSingleCE(entry.ceId);
       return;
     }
     if (entry.type === "new_event") {
@@ -312,9 +322,12 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     switchToTab("servantinfo");
-    await initServantInfo();
+    await initServantInfoOnce();
     const mod = await loadServantInfo();
-    await mod.openServantDetailById(entry.svtId);
+    /* A Spiritron Dress row carries a costumeId; hand it along so the Saint Graph carousel opens on
+       that dress instead of Ascension 1. Other servant rows open on the default stage. */
+    const options = entry.type === "new_costume" && entry.costumeId ? { costumeId: entry.costumeId } : undefined;
+    await mod.openServantDetailById(entry.svtId, openerEl, options);
   };
 
   document.getElementById("changelogToggle")?.addEventListener("click", () => {
@@ -333,13 +346,13 @@ document.addEventListener("DOMContentLoaded", () => {
   // first render (servant names, filter labels) is not English.
   const startActiveTab = () => {
     if (activeTab === "servantinfo") {
-      initServantInfo();
+      initServantInfoOnce();
     } else if (activeTab === "event") {
       initEventOnce();
     } else if (activeTab === "bond") {
       initBond();
     } else {
-      initCEFilter();
+      initCEFilterOnce();
     }
   };
   if (initialLangReady) {
@@ -373,24 +386,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  /* Background scroll lock. All nine modals share `.servant-modal` and toggle `.open`, and a closed
-     overlay is `display: none`, so these non-passive listeners never see a gesture while normal pages
-     scroll — no cost to compositor scrolling — and once one is up, every gesture that does not land
-     inside that modal's own scrolling list is swallowed here instead of moving the page behind it.
-     The scrollbar keeps its track and the page keeps its position, unlike an `overflow: hidden` lock.
-     `overscroll-behavior: contain` (BaseLayout) covers a list whose gesture reaches its end.
+  /* Background scroll lock for the static modals. The lazily-appended #changelogModal binds the same
+     helper in changelog-modal.js buildModal(). The scrollbar keeps its track and the page keeps its
+     position, unlike an `overflow: hidden` lock.
      shortcut: keyboard scrolling (PageDown, arrows) and dragging the page scrollbar still move the
      background; add a keydown guard here if the owner wants a hard lock. */
-  const modalScrollAreas = ".servant-picker-grid, .cefilter-modal-body, .ceoverlap-scroll, #servantInfoModalBody";
-  for (const modal of document.querySelectorAll(".servant-modal")) {
-    const blockBackgroundScroll = (e) => {
-      if (!modal.classList.contains("open")) return;
-      if (e.target?.closest?.(modalScrollAreas)) return;
-      e.preventDefault();
-    };
-    modal.addEventListener("wheel", blockBackgroundScroll, { passive: false });
-    modal.addEventListener("touchmove", blockBackgroundScroll, { passive: false });
-  }
+  for (const modal of document.querySelectorAll(".servant-modal")) bindModalScrollLock(modal);
 });
 
 if (typeof window !== "undefined" && !import.meta.env?.DEV && "serviceWorker" in navigator) {

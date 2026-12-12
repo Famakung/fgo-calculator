@@ -121,6 +121,11 @@ export default defineConfig({
                 priority: 4,
               },
               { name: "combo-card-chunk", test: /\/(?:combo-card-renderer|workers\/combo-client)\.js$/, priority: 3 },
+              // modal-a11y is the shared modal focus/scroll primitive, not a picker: main.js and the
+              // Servant Info grid import it, and neither may pull in the heavy picker selectors
+              // (check_build_output.js forbids that). Higher priority than selectors-chunk, whose
+              // regex would otherwise swallow it.
+              { name: "modal-a11y-chunk", test: /\/selectors\/modal-a11y\.js$/, priority: 3 },
               { name: "selectors-chunk", test: /\/selectors(?:\/.*)?\.js$/, priority: 2 },
               { name: "changelog-modal-chunk", test: /\/changelog-modal\.js$/, priority: 2 },
               { name: "event-shop-modal-chunk", test: /\/(?:event-shop-modal|event-planner-parts)\.js$/, priority: 2 },

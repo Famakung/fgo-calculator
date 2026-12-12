@@ -6,6 +6,7 @@ import { FilterSections, FilterModalController } from "./filter-sections.js";
 import { DOMFactory, createProgressiveLoader, debounce, formatServantNo } from "./presentation.js";
 import { dataUrl } from "./asset-url.js";
 import { isTabStylesheetLoaded, loadTabStylesheet } from "./tab-styles.js";
+import { ModalFocus } from "./selectors/modal-a11y.js";
 
 const INFO_CACHE_MAX = 24;
 let _detailModalPromise = null;
@@ -76,11 +77,12 @@ export const ServantInfoGrid = {
   },
 
   /* Changelog jump: a row carries only an svtId, so resolve it against the loaded index and reuse
-     the card's own open path (which also loads the modal stylesheet and binds the close button). */
-  async openById(svtId) {
+     the card's own open path (which also loads the modal stylesheet and binds the close button).
+     An openerEl (the clicked changelog row) is where focus returns on close; without one, the tab. */
+  async openById(svtId, openerEl, options) {
     const servant = ServantData.getServant(String(svtId));
     if (!servant) return false;
-    await this._openDetailModal(servant, document.getElementById("tab-servantinfo"));
+    await this._openDetailModal(servant, openerEl || document.getElementById("tab-servantinfo"), options);
     return true;
   },
 
@@ -474,7 +476,7 @@ export const ServantInfoGrid = {
     return this._detailHelpers;
   },
 
-  async _openDetailModal(servant, openerEl, { preserveOpen = false } = {}) {
+  async _openDetailModal(servant, openerEl, { preserveOpen = false, costumeId = null } = {}) {
     const modal = document.getElementById("servantInfoModal");
     const titleEl = document.getElementById("servantInfoModalTitle");
     const bodyEl = document.getElementById("servantInfoModalBody");
@@ -500,6 +502,9 @@ export const ServantInfoGrid = {
         if (reqId !== this._activeRequestId) return;
       }
       modal.classList.add("open");
+      /* Register with the shared focus stack so Tab is trapped here and, when it is stacked over the
+         changelog, Escape closes this modal rather than the one below. */
+      ModalFocus.open(modal);
 
       const closeBtn = document.getElementById("servantInfoModalClose");
       if (closeBtn) closeBtn.focus();
@@ -525,7 +530,7 @@ export const ServantInfoGrid = {
       ]);
       this._cacheSet(cacheKey, data);
       if (reqId !== this._activeRequestId || !modal.classList.contains("open")) return;
-      this._renderDetailModal(data, servant, bodyEl, titleEl);
+      this._renderDetailModal(data, servant, bodyEl, titleEl, keepOpen ? null : costumeId);
       if (keepOpen) {
         if (prevFormIdx > 0 && this._modalState?.servantForms?.some((f) => f.index === prevFormIdx)) {
           this._syncAllCardsToForm(this._modalState, prevFormIdx, true);
@@ -546,6 +551,8 @@ export const ServantInfoGrid = {
     this._modalState = null;
     if (typeof this._closeCaptureMenu === "function") this._closeCaptureMenu();
     modal.classList.remove("open");
+    // restore: false — the manual focus below returns to the recorded opener (card or changelog row).
+    ModalFocus.close(modal, { restore: false });
     if (this._modalOpener && this._modalOpener.isConnected && typeof this._modalOpener.focus === "function") {
       this._modalOpener.focus();
     }
@@ -572,7 +579,7 @@ export const ServantInfoGrid = {
     bodyEl.replaceChildren(frag);
   },
 
-  _renderDetailModal(svt, baseServant, bodyEl, titleEl) {
+  _renderDetailModal(svt, baseServant, bodyEl, titleEl, initialCostumeId = null) {
     const displayName = resolveServantName(
       svt.id,
       (baseServant && baseServant.name) || svt.name,
@@ -622,7 +629,9 @@ export const ServantInfoGrid = {
 
     const cardsWrap = DOMFactory.el("div", "servant-info-cards");
     if (Array.isArray(svt.saintGraphs) && svt.saintGraphs.length > 0) {
-      cardsWrap.appendChild(this._buildSaintGraphCard(svt.saintGraphs, svt.name || baseServant.name || "", modalState));
+      cardsWrap.appendChild(
+        this._buildSaintGraphCard(svt.saintGraphs, svt.name || baseServant.name || "", modalState, initialCostumeId),
+      );
     }
     const profileCard = this._buildProfileCard(svt, formsToUse, isAscensionProfile, isServantFormProfile, modalState);
     modalState.profileCard = profileCard;
@@ -642,6 +651,9 @@ export const ServantInfoGrid = {
 
     frag.appendChild(cardsWrap);
     bodyEl.replaceChildren(frag);
+    /* A dress jump landed the carousel on a costume before the cards existed; now that they do, run
+       the same form/ascension sync a manual step would (e.g. a dress on another combat form). */
+    if (initialCostumeId != null) modalState.sgController?.resync?.();
   },
 
   _syncAllCardsToForm(modalState, formIdx, syncSg = true) {

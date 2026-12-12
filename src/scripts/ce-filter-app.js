@@ -219,6 +219,17 @@ export const CEFilterApp = {
     this._switchSubTab("ce");
   },
 
+  /* Changelog new-CE jump: clear whatever was picked and select exactly this one CE, then show it.
+     _switchSubTab renders, so the CE side paints once with the new selection (like selectCEFromCombo). */
+  selectSingleCE(ceId) {
+    const id = String(ceId);
+    if (!CEById.has(id)) return false;
+    this.state.selectedCEs = [id];
+    this.state.currentPage = 1;
+    this._switchSubTab("ce");
+    return true;
+  },
+
   _switchSubTab(sub) {
     if (sub !== "ce" && sub !== "servant") return;
     const changed = this.state.subTab !== sub;
