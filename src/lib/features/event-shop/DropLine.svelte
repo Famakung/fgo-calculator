@@ -1,6 +1,7 @@
 <script lang="ts">
   import { EventShop } from "#core/domain";
   import CurrencyIcon from "./CurrencyIcon.svelte";
+  import { tr } from "#stores/app.svelte";
 
   /* What one quest pays per run for one currency: [art+num] {dropExpected*100}%  {amount} / run —
      default base community rates from Atlas Academy submissions, with the stack count overlaid on
@@ -32,6 +33,6 @@
       {/if}
     </span>
     <span class="drop-material">{pct}%</span>
-    <span class="drop-value">{perRun} / run</span>
+    <span class="drop-value">{tr("eventShop.perRun", { rate: perRun })}</span>
   </div>
 {/if}

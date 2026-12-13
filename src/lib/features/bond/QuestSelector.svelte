@@ -2,6 +2,7 @@
   import { bondState } from "#stores/bond.svelte";
   import { BOND_CONSTANTS, QUEST_FAMILIES, QUEST_TIERS, GRAND_CLASSES, GRAND_DIFFICULTIES } from "#core/constants";
   import { Quest } from "#core/domain";
+  import { tr } from "#stores/app.svelte";
 
   const families = QUEST_FAMILIES;
   const tiers = QUEST_TIERS;
@@ -70,8 +71,8 @@
 
 <div class="card">
   <div class="card-inner bond-quest-card-inner">
-    <div class="card-title">Select Quest</div>
-    <div class="bond-quest-tabs" id="bondQuestTabs" role="tablist" aria-label="Quest Type">
+    <div class="card-title" data-i18n="bond.selectQuest">{tr("bond.selectQuest")}</div>
+    <div class="bond-quest-tabs" id="bondQuestTabs" role="tablist" aria-label={tr("bond.questTypeAria")}>
       {#each families as family (family.key)}
         <button
           type="button"
@@ -80,12 +81,13 @@
           data-quest-family={family.key}
           role="tab"
           aria-selected={bondState.questMain === family.key}
-          aria-label={family.key === "rb" ? "Raid Boss/Bleached Earth" : undefined}
-          title={family.key === "rb" ? "Raid Boss/Bleached Earth" : undefined}
+          aria-label={family.key === "rb" ? tr("bond.quest.rbFull") : undefined}
+          title={family.key === "rb" ? tr("bond.quest.rbFull") : undefined}
+          data-i18n={family.key === "rb" ? "bond.quest.rb" : family.key === "fq" ? "bond.quest.fq" : "bond.quest.gd"}
           onclick={() => bondState.setQuestFamily(family.key)}
           onkeydown={familyKeydown}
         >
-          {family.key === "rb" ? "Raid / Bleached" : family.name}
+          {family.key === "rb" ? tr("bond.quest.rb") : family.key === "fq" ? tr("bond.quest.fq") : tr("bond.quest.gd")}
         </button>
       {/each}
     </div>
@@ -93,7 +95,9 @@
     <div class="bond-quest-panel bond-quest-panel--free" data-quest-panel="fq">
       <div class="bond-quest-grid">
         <div class="bond-quest-field">
-          <label class="bond-quest-field-label" for="customApPerRun">AP / Run</label>
+          <label class="bond-quest-field-label" for="customApPerRun" data-i18n="bond.apPerRun">
+            {tr("bond.apPerRun")}
+          </label>
           <input
             type="number"
             class="input-field bond-quest-input"
@@ -110,7 +114,7 @@
           />
         </div>
         <div class="bond-quest-field">
-          <label class="bond-quest-field-label" for="freeQuestRecLv">REC Lv.</label>
+          <label class="bond-quest-field-label" for="freeQuestRecLv" data-i18n="bond.recLv">{tr("bond.recLv")}</label>
           <input
             type="number"
             class="input-field bond-quest-input"
@@ -128,7 +132,9 @@
         </div>
       </div>
       <div class="bond-quest-field bond-quest-field--full">
-        <span class="bond-quest-field-label" id="freeQuestTierLabel">Plus / Star</span>
+        <span class="bond-quest-field-label" id="freeQuestTierLabel" data-i18n="bond.plusStar">
+          {tr("bond.plusStar")}
+        </span>
         <div class="bond-tier-pills" id="freeQuestTierPills" role="radiogroup" aria-labelledby="freeQuestTierLabel">
           {#each tiers as tier (tier.key)}
             <button
@@ -137,13 +143,13 @@
               class:active={bondState.customTier === tier.key}
               role="radio"
               data-value={tier.key}
-              aria-label={tier.label}
+              aria-label={tier.key === "" ? tr("bond.tierNone") : tier.label}
               aria-checked={bondState.customTier === tier.key}
               tabindex={bondState.customTier === tier.key ? 0 : -1}
               onclick={() => bondState.setCustomTier(tier.key)}
               onkeydown={(e) => pillKeydown(e, (v) => bondState.setCustomTier(v))}
             >
-              {tier.label}
+              {tier.key === "" ? tr("bond.tierNone") : tier.label}
             </button>
           {/each}
         </div>
@@ -153,7 +159,9 @@
     <div class="bond-quest-panel bond-quest-panel--raid" data-quest-panel="rb">
       <div class="bond-quest-grid">
         <div class="bond-quest-field">
-          <label class="bond-quest-field-label" for="raidApPerRun">AP / Run</label>
+          <label class="bond-quest-field-label" for="raidApPerRun" data-i18n="bond.apPerRun">
+            {tr("bond.apPerRun")}
+          </label>
           <input
             type="number"
             class="input-field bond-quest-input"
@@ -170,7 +178,7 @@
           />
         </div>
         <div class="bond-quest-field">
-          <label class="bond-quest-field-label" for="raidRecLv">REC Lv.</label>
+          <label class="bond-quest-field-label" for="raidRecLv" data-i18n="bond.recLv"> {tr("bond.recLv")}</label>
           <input
             type="number"
             class="input-field bond-quest-input"
@@ -188,7 +196,7 @@
         </div>
       </div>
       <div class="bond-quest-field bond-quest-field--full">
-        <span class="bond-quest-field-label" id="raidTierLabel">Plus / Star</span>
+        <span class="bond-quest-field-label" id="raidTierLabel" data-i18n="bond.plusStar">{tr("bond.plusStar")}</span>
         <div class="bond-tier-pills" id="raidTierPills" role="radiogroup" aria-labelledby="raidTierLabel">
           {#each tiers as tier (tier.key)}
             <button
@@ -197,13 +205,13 @@
               class:active={bondState.raidTier === tier.key}
               role="radio"
               data-value={tier.key}
-              aria-label={tier.label}
+              aria-label={tier.key === "" ? tr("bond.tierNone") : tier.label}
               aria-checked={bondState.raidTier === tier.key}
               tabindex={bondState.raidTier === tier.key ? 0 : -1}
               onclick={() => bondState.setRaidTier(tier.key)}
               onkeydown={(e) => pillKeydown(e, (v) => bondState.setRaidTier(v))}
             >
-              {tier.label}
+              {tier.key === "" ? tr("bond.tierNone") : tier.label}
             </button>
           {/each}
         </div>
@@ -212,7 +220,9 @@
 
     <div class="bond-quest-panel bond-quest-panel--grand" data-quest-panel="gd">
       <div class="bond-quest-field bond-quest-field--full">
-        <label class="bond-quest-field-label" for="bondGrandClassSelect">Class</label>
+        <label class="bond-quest-field-label" for="bondGrandClassSelect" data-i18n="filter.class">
+          {tr("filter.class")}
+        </label>
         <select
           class="select-field bond-quest-select"
           id="bondGrandClassSelect"
@@ -220,12 +230,17 @@
           onchange={(e) => bondState.setQuestClass(e.currentTarget.value)}
         >
           {#each grandClasses as cls (cls.key)}
-            <option value={cls.key}>{cls.name}</option>
+            <option
+              value={cls.key}
+              data-i18n={cls.key === "all" ? "bond.classAll" : cls.key === "extra" ? "bond.classExtra" : undefined}
+            >
+              {cls.key === "all" ? tr("bond.classAll") : cls.key === "extra" ? tr("bond.classExtra") : cls.name}
+            </option>
           {/each}
         </select>
       </div>
       <div class="bond-quest-field bond-quest-field--full">
-        <span class="bond-quest-field-label" id="grandDiffLabel">REC Lv.</span>
+        <span class="bond-quest-field-label" id="grandDiffLabel" data-i18n="bond.recLv">{tr("bond.recLv")}</span>
         <div
           class="bond-tier-pills bond-tier-pills--grand"
           id="bondGrandDiffPills"
@@ -254,15 +269,15 @@
 
     <dl class="bond-quest-summary" id="bondQuestSummary" aria-live="polite">
       <div class="bond-quest-summary-item">
-        <dt class="bond-quest-summary-label">AP / Run</dt>
+        <dt class="bond-quest-summary-label" data-i18n="bond.apPerRun">{tr("bond.apPerRun")}</dt>
         <dd class="bond-quest-summary-value" id="bondSummaryAp">{summary.ap}</dd>
       </div>
       <div class="bond-quest-summary-item">
-        <dt class="bond-quest-summary-label">REC Lv.</dt>
+        <dt class="bond-quest-summary-label" data-i18n="bond.recLv">{tr("bond.recLv")}</dt>
         <dd class="bond-quest-summary-value" id="bondSummaryRecLv">{summary.rec}</dd>
       </div>
       <div class="bond-quest-summary-item bond-quest-summary-item--highlight">
-        <dt class="bond-quest-summary-label">Bond / Run</dt>
+        <dt class="bond-quest-summary-label" data-i18n="bond.bondPerRun">{tr("bond.bondPerRun")}</dt>
         <dd class="bond-quest-summary-value bond-quest-summary-value--accent" id="bondSummaryBond">
           {summary.bond.toLocaleString()}
         </dd>

@@ -5,6 +5,7 @@
   import { assetUrl } from "#core/asset-url";
   import { BOND_CONSTANTS } from "#core/constants";
   import { SlotCEs, Validator } from "#core/domain";
+  import { tr } from "#stores/app.svelte";
 
   const FRONTLINE_SIZE = BOND_CONSTANTS.FRONTLINE_SIZE;
 
@@ -167,10 +168,14 @@
 </script>
 
 <div class="servant-grid grid" id="servantGrid" data-hydrated={bondState.hydrated ? "1" : undefined} bind:this={gridEl}>
-  <div class="bond-group-label bond-group-label--frontline">Starting Member</div>
+  <div class="bond-group-label bond-group-label--frontline" data-i18n="bond.startingMember">
+    {tr("bond.startingMember")}
+  </div>
   {#each bondState.slots as slot, i (i + ":" + localeTick)}
     {#if i === FRONTLINE_SIZE}
-      <div class="bond-group-label bond-group-label--backline">Sub Member</div>
+      <div class="bond-group-label bond-group-label--backline" data-i18n="bond.subMember">
+        {tr("bond.subMember")}
+      </div>
     {/if}
 
     {#if slot.servantId}
@@ -199,12 +204,14 @@
               <div class="servant-slot-badge-item">
                 <img
                   src={assetUrl("icons/bond_icon.webp")}
-                  alt={isSupport ? "Support (+4% All)" : "Frontline (+20%)"}
-                  title={isSupport ? "Starting member support: +4% Bond (All)" : "Starting member: +20% Bond (Self)"}
+                  alt={isSupport ? tr("bond.supportBadgeAlt") : tr("bond.frontlineBadgeAlt")}
+                  title={isSupport ? tr("bond.frontlineSupportTitle") : tr("bond.frontlineSelfTitle")}
                   draggable="false"
                 />
                 <div class="servant-slot-badge-overlay">
-                  {#if isSupport}<span class="servant-slot-badge-scope">All</span>{/if}
+                  {#if isSupport}
+                    <span class="servant-slot-badge-scope" data-i18n="bond.classAll">{tr("bond.classAll")}</span>
+                  {/if}
                   <span class="servant-slot-badge-percent" class:servant-slot-badge-percent--single={!isSupport}>
                     {isSupport ? "+4%" : "+20%"}
                   </span>
@@ -215,12 +222,12 @@
               <div class="servant-slot-badge-item">
                 <img
                   src={assetUrl("icons/bond_icon.webp")}
-                  alt="Bond ≥15 (+25% All)"
-                  title="Bond ≥15: +25% Bond (All)"
+                  alt={tr("bond.bond15BadgeAlt")}
+                  title={tr("bond.bond15Title")}
                   draggable="false"
                 />
                 <div class="servant-slot-badge-overlay">
-                  <span class="servant-slot-badge-scope">All</span>
+                  <span class="servant-slot-badge-scope" data-i18n="bond.classAll">{tr("bond.classAll")}</span>
                   <span class="servant-slot-badge-percent">+25%</span>
                 </div>
               </div>
@@ -232,7 +239,7 @@
           class="servant-slot-select-btn"
           role="button"
           tabindex="0"
-          aria-label={servant ? `Change ${servant.name}` : "Change servant"}
+          aria-label={servant ? tr("bond.changeNamed", { name: servant.name }) : tr("bond.changeServant")}
           onclick={() => bondState.openServantPicker(i)}
           onkeydown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
@@ -284,8 +291,8 @@
         <button
           class="servant-remove-btn"
           type="button"
-          title="Remove servant"
-          aria-label="Remove servant"
+          title={tr("bond.removeServant")}
+          aria-label={tr("bond.removeServant")}
           onclick={() => bondState.clearSlot(i)}
         >
           ✕
@@ -308,8 +315,8 @@
               value={slotType}
               onchange={(e) => bondState.setSlotType(i, e.currentTarget.value)}
             >
-              <option value="normal">Normal Servant</option>
-              <option value="support">Support Servant</option>
+              <option value="normal" data-i18n="bond.normalServant">{tr("bond.normalServant")}</option>
+              <option value="support" data-i18n="bond.supportServant">{tr("bond.supportServant")}</option>
             </select>
           </div>
 
@@ -323,7 +330,7 @@
                   checked={slot.maxBond}
                   onchange={(e) => bondState.setSlotMaxBond(i, e.currentTarget.checked)}
                 />
-                <span>Max Bond</span>
+                <span data-i18n="bond.maxBond">{tr("bond.maxBond")}</span>
               </label>
               <label class="bond-checkbox-label">
                 <input
@@ -333,7 +340,7 @@
                   checked={slot.bond15}
                   onchange={(e) => bondState.setSlotBond15(i, e.currentTarget.checked)}
                 />
-                <span>Bond ≥15</span>
+                <span data-i18n="bond.bond15">{tr("bond.bond15")}</span>
               </label>
             </div>
           {/if}
@@ -341,7 +348,9 @@
           {#if !isBondHidden}
             <div class="bond-level-row">
               <div class="bond-input-box">
-                <label class="bond-input-box-label" for={`slotBondLv_${i}`}>Current Lv.</label>
+                <label class="bond-input-box-label" for={`slotBondLv_${i}`} data-i18n="bond.currentLv">
+                  {tr("bond.currentLv")}
+                </label>
                 <select
                   class="bond-input-box-field bond-level-select"
                   id={`slotBondLv_${i}`}
@@ -354,7 +363,9 @@
                 </select>
               </div>
               <div class="bond-input-box">
-                <label class="bond-input-box-label" for={`slotBondTgt_${i}`}>Target Lv.</label>
+                <label class="bond-input-box-label" for={`slotBondTgt_${i}`} data-i18n="bond.targetLv">
+                  {tr("bond.targetLv")}
+                </label>
                 <select
                   class="bond-input-box-field bond-level-select"
                   id={`slotBondTgt_${i}`}
@@ -369,7 +380,9 @@
             </div>
 
             <div class="bond-input-box">
-              <label class="bond-input-box-label" for={`slotBond_${i}`}>Next Lv. Required</label>
+              <label class="bond-input-box-label" for={`slotBond_${i}`} data-i18n="bond.nextLvRequired">
+                {tr("bond.nextLvRequired")}
+              </label>
               <input
                 class="bond-input-box-field"
                 type="number"
@@ -387,8 +400,12 @@
           {/if}
 
           <div class="slot-ce-block">
-            <label class="bond-input-box-label" for={bondState.questMain === "gd" ? `slotGrand_${i}` : undefined}>
-              Craft Essence
+            <label
+              class="bond-input-box-label"
+              for={bondState.questMain === "gd" ? `slotGrand_${i}` : undefined}
+              data-i18n="bond.craftEssence"
+            >
+              {tr("bond.craftEssence")}
             </label>
             {#if bondState.questMain === "gd"}
               <div class="bond-checkbox-row">
@@ -400,7 +417,7 @@
                     checked={slot.grand}
                     onchange={(e) => bondState.setSlotGrand(i, e.currentTarget.checked)}
                   />
-                  <span>Grand Servant</span>
+                  <span data-i18n="bond.grandServant">{tr("bond.grandServant")}</span>
                 </label>
               </div>
             {/if}
@@ -412,8 +429,8 @@
                     class="ce-chip ce-chip--add"
                     role="button"
                     tabindex="0"
-                    aria-label="Add craft essence"
-                    title="Add craft essence"
+                    aria-label={tr("bond.addCeAria")}
+                    title={tr("bond.addCeAria")}
                     onclick={() => bondState.openCePicker(i, position)}
                     onkeydown={(e) => {
                       if (e.key === "Enter" || e.key === " ") {
@@ -429,7 +446,7 @@
                     class="ce-chip"
                     role="button"
                     tabindex="0"
-                    aria-label={`Change ${chip.name}`}
+                    aria-label={tr("bond.changeNamed", { name: chip.name })}
                     title={chip.title}
                     onclick={() => bondState.openCePicker(i, position)}
                     onkeydown={(e) => {
@@ -454,8 +471,8 @@
                     <button
                       class="ce-chip-x"
                       type="button"
-                      title="Remove craft essence"
-                      aria-label={`Remove ${chip.name}`}
+                      title={tr("bond.removeCeAria")}
+                      aria-label={tr("ceFilter.removeAria", { name: chip.name })}
                       onclick={(e) => {
                         e.stopPropagation();
                         bondState.removeSlotCE(i, position);
@@ -490,7 +507,7 @@
       >
         <div class="servant-slot-portrait-fallback">+</div>
         <div>
-          <div class="servant-slot-name">Add Servant</div>
+          <div class="servant-slot-name" data-i18n="bond.addServant">{tr("bond.addServant")}</div>
         </div>
       </div>
     {/if}

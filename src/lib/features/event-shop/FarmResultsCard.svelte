@@ -4,6 +4,7 @@
   import CurrencyIcon from "./CurrencyIcon.svelte";
   import CeIcon from "./CeIcon.svelte";
   import { refreshSlidingNames } from "./sliding-names";
+  import { tr } from "#stores/app.svelte";
 
   /* "Best Farm Runs" (event mode) and the legacy "Items Needed" block. Event mode paints the plan
      EventShop.farmPlan found: Quests to Play cards in the Drop Rates farm chrome (runs number where
@@ -12,11 +13,11 @@
      that cannot be covered prints "No drop data can cover this plan"; a plan that needs only trades
      skips the plays/receive sections. With no active event the card is the legacy deficit/quest grid
      the stub calculator fills. */
-  const RESULTS_TITLE = "Best Farm Runs";
-  const PLAYS_SECTION = "Quests to Play";
-  const RECEIVE_SECTION = "Item Receive";
-  const TRADES_SECTION = "Shop Trades";
-  const NO_PLAN_MESSAGE = "No drop data can cover this plan";
+  const RESULTS_TITLE = $derived(tr("eventShop.resultsTitle"));
+  const PLAYS_SECTION = $derived(tr("eventShop.questsToPlay"));
+  const RECEIVE_SECTION = $derived(tr("eventShop.itemReceive"));
+  const TRADES_SECTION = $derived(tr("eventShop.shopTrades"));
+  const NO_PLAN_MESSAGE = $derived(tr("eventShop.noPlan"));
   const FIGURE_FORMAT = { maximumFractionDigits: 1 };
 
   let resultsEl = $state<HTMLElement | null>(null);
@@ -42,10 +43,6 @@
   const isTradeOnly = $derived(
     Boolean(result) && (result.plays || []).length === 0 && (result.trades || []).length > 0,
   );
-
-  function capitalize(text: string): string {
-    return text ? text.charAt(0).toUpperCase() + text.slice(1) : text;
-  }
 
   function countFigure(value: any): number {
     const num = parseFloat(value);
@@ -125,13 +122,13 @@
   <div class="card results-card">
     <div class="card-inner" bind:this={innerEl}>
       {#if result}
-        <div class="card-title">{RESULTS_TITLE}</div>
+        <div class="card-title" data-i18n="eventShop.resultsTitle">{RESULTS_TITLE}</div>
         {#if result.totalPlays === null}
-          <div class="farm-res-empty">{NO_PLAN_MESSAGE}</div>
+          <div class="farm-res-empty" data-i18n="eventShop.noPlan">{NO_PLAN_MESSAGE}</div>
         {:else}
           {#if !isTradeOnly}
             <div class="farm-res-quests">
-              <div class="quest-title">{PLAYS_SECTION}</div>
+              <div class="quest-title" data-i18n="eventShop.questsToPlay">{PLAYS_SECTION}</div>
               <div class="farm-grid">
                 {#each result.plays as play (play.questId)}
                   {@const icons = playDroppedCurrencies(play)}
@@ -156,10 +153,12 @@
                         <span class="farm-quest-name-text">{play.questName}</span>
                       </div>
                       {#if play.recommendLv}
-                        <div class="farm-stat">REC Lv. {play.recommendLv}</div>
+                        <div class="farm-stat" data-i18n="bond.recLv">{tr("bond.recLv")} {play.recommendLv}</div>
                       {/if}
                       <div class="farm-stat farm-res-play-count">{formatFigure(play.runs)}</div>
-                      <div class="farm-stat farm-res-play-label">{play.runs === 1 ? "run" : "runs"}</div>
+                      <div class="farm-stat farm-res-play-label">
+                        {play.runs === 1 ? tr("bond.runSingular") : tr("bond.runPlural")}
+                      </div>
                       {#if entries.length}
                         <div class="farm-res-ce-list">
                           {#each entries as entry (String(entry.ceId) + ":" + (entry.limitBreak || 0) + ":" + (entry.nonLimitBreak || 0))}
@@ -170,7 +169,7 @@
                                 {#if (entry.limitBreak || 0) > 0}
                                   <span
                                     class="farm-res-ce-count farm-res-ce-count--lb"
-                                    title={`Limit Break: ${entry.limitBreak}`}
+                                    title={`${tr("eventShop.limitBreak")}: ${entry.limitBreak}`}
                                   >
                                     LB &times;{entry.limitBreak}
                                   </span>
@@ -178,7 +177,7 @@
                                 {#if (entry.nonLimitBreak || 0) > 0}
                                   <span
                                     class="farm-res-ce-count farm-res-ce-count--nlb"
-                                    title={`Non-Limit Break: ${entry.nonLimitBreak}`}
+                                    title={`${tr("eventShop.nonLimitBreak")}: ${entry.nonLimitBreak}`}
                                   >
                                     NLB &times;{entry.nonLimitBreak}
                                   </span>
@@ -195,7 +194,7 @@
             </div>
 
             <div class="farm-res-receive">
-              <div class="quest-title">{RECEIVE_SECTION}</div>
+              <div class="quest-title" data-i18n="eventShop.itemReceive">{RECEIVE_SECTION}</div>
               <div class="farm-res-receive-card">
                 <div class="farm-res-row">
                   {#each currencies as currency (currency.id)}
@@ -213,7 +212,7 @@
 
           {#if (result.trades || []).length}
             <div class="farm-res-trades">
-              <div class="quest-title">{TRADES_SECTION}</div>
+              <div class="quest-title" data-i18n="eventShop.shopTrades">{TRADES_SECTION}</div>
               <div class="farm-grid">
                 {#each result.trades as trade (`${trade.fromId}->${trade.toId}`)}
                   {@const ratio = resolveTradeRatio(snapshot.trades, trade)}
@@ -233,7 +232,9 @@
                     </div>
                     <div class="farm-card-body">
                       <div class="farm-stat farm-res-play-count">{formatFigure(trade.count)}</div>
-                      <div class="farm-stat farm-res-play-label">{trade.count === 1 ? "trade" : "trades"}</div>
+                      <div class="farm-stat farm-res-play-label">
+                        {trade.count === 1 ? tr("eventShop.tradeSingular") : tr("eventShop.tradePlural")}
+                      </div>
                     </div>
                   </div>
                 {/each}
@@ -242,11 +243,11 @@
           {/if}
         {/if}
       {:else if legacyResult}
-        <div class="card-title">Items Needed</div>
+        <div class="card-title" data-i18n="eventShop.itemsNeeded">{tr("eventShop.itemsNeeded")}</div>
         <div class="deficit-grid grid" id="deficitGrid">
           {#each TIERS as tier (tier)}
             <div class="deficit-item" data-tier={tier}>
-              <div class="deficit-label">{capitalize(tier)}</div>
+              <div class="deficit-label" data-i18n={`eventShop.tier.${tier}`}>{tr(`eventShop.tier.${tier}`)}</div>
               <div class="deficit-value" id={`${tier}Deficit`}>
                 {Math.max(0, Math.ceil(legacyResult.deficits[tier])).toLocaleString("en-US")}
               </div>
@@ -254,13 +255,17 @@
           {/each}
         </div>
         <div class="quest-results">
-          <div class="quest-title">Recommended Quest Runs</div>
+          <div class="quest-title" data-i18n="eventShop.recommendedRuns">{tr("eventShop.recommendedRuns")}</div>
           <div class="quest-grid grid" id="questGrid">
             {#each TIERS as tier (tier)}
               <div class="quest-item" data-tier={tier}>
-                <div class="quest-name">{capitalize(tier)} Quest</div>
+                <div class="quest-name" data-i18n="eventShop.tierQuest">
+                  {tr("eventShop.tierQuest", { tier: tr(`eventShop.tier.${tier}`) })}
+                </div>
                 <div class="quest-count" id={`${tier}Play`}>{legacyResult.runs[tier].toLocaleString("en-US")}</div>
-                <div class="quest-label" id={`${tier}Label`}>{legacyResult.runs[tier] === 1 ? "run" : "runs"}</div>
+                <div class="quest-label" id={`${tier}Label`}>
+                  {legacyResult.runs[tier] === 1 ? tr("bond.runSingular") : tr("bond.runPlural")}
+                </div>
               </div>
             {/each}
           </div>

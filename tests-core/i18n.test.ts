@@ -19,8 +19,45 @@ import {
   t,
   translateAscensionStageLabel,
 } from "#core/i18n";
+import { EN_MESSAGES } from "#core/i18n/en.js";
+import { TH_MESSAGES } from "#core/i18n/th.js";
 import { annotateRankUpEffects } from "#core/servant-info/effect-diff";
 import { cleanMarkdownLine } from "#core/servant-info/markdown-export";
+
+const _placeholders = (value: string): string => (String(value).match(/\{(\w+)\}/g) || []).sort().join(",");
+
+test("EN and TH message tables keep identical keys and {placeholder} sets", () => {
+  const enKeys = Object.keys(EN_MESSAGES).sort();
+  const thKeys = Object.keys(TH_MESSAGES).sort();
+  assert.deepEqual(thKeys, enKeys);
+  for (const key of enKeys) {
+    assert.equal(_placeholders(TH_MESSAGES[key]), _placeholders(EN_MESSAGES[key]), `placeholder mismatch: ${key}`);
+  }
+});
+
+test("remaining-tab keys resolve to the current English wording and to Thai", async () => {
+  assert.equal(t("picker.selectServant"), "Select Servant");
+  assert.equal(t("ceFilter.subtab.ce"), "Craft Essence Select");
+  assert.equal(t("ceFilter.sharedTitle"), "Shared Craft Essences");
+  assert.equal(t("ceFilter.comboUnshared", { names: "A" }), "No shared CE with: A");
+  assert.equal(t("bond.selectQuest"), "Select Quest");
+  assert.equal(t("bond.teapot"), "Stargazer's Teapot");
+  assert.equal(t("bond.bondLvRange", { from: 1, to: 2 }), "Bond Lv.1→2");
+  assert.equal(t("eventShop.selectEvent"), "Select Event");
+  assert.equal(t("eventShop.tierQuest", { tier: "Gold" }), "Gold Quest");
+  try {
+    await loadLocale("th");
+    setLanguage("th");
+    assert.equal(t("picker.selectServant"), "เลือกเซอร์แวนท์");
+    assert.equal(t("ceFilter.sharedTitle"), "Craft Essence ที่ใช้ร่วมกันได้");
+    assert.equal(t("bond.selectQuest"), "เลือกเควสต์");
+    assert.equal(t("bond.bondLvRange", { from: 1, to: 2 }), "บอนด์ Lv.1→2");
+    assert.equal(t("eventShop.selectEvent"), "เลือกอีเวนต์");
+    assert.equal(t("eventShop.tierQuest", { tier: "ทอง" }), "เควสต์ทอง");
+  } finally {
+    setLanguage("en");
+  }
+});
 
 test("t() interpolates variables and falls back to key when missing", () => {
   assert.equal(t("servantInfo.viewServantAria", { name: "Artoria" }), "View Artoria info");

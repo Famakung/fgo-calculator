@@ -5,6 +5,7 @@
   import { ceFilterState } from "#stores/ce-filter.svelte";
   import { assetUrl } from "#core/asset-url";
   import { DEBOUNCE_MS } from "#core/constants";
+  import { tr } from "#stores/app.svelte";
 
   /* A reactive set so a mark toggles in place; the modal re-seeds it from the caller's list on open. */
   const tempSelected = new SvelteSet<string>();
@@ -85,8 +86,16 @@
 
 <Modal open={ceFilterState.cePickerOpen} id="ceFilterModal" labelledBy="ceFilterModalTitle" onClose={close}>
   <div class="servant-modal-header">
-    <span class="ascension-modal-title" id="ceFilterModalTitle">Craft Essences</span>
-    <button class="servant-modal-close" id="ceFilterModalClose" type="button" aria-label="Close" onclick={close}>
+    <span class="ascension-modal-title" id="ceFilterModalTitle" data-i18n="ceFilter.craftEssences">
+      {tr("ceFilter.craftEssences")}
+    </span>
+    <button
+      class="servant-modal-close"
+      id="ceFilterModalClose"
+      type="button"
+      aria-label={tr("filter.close")}
+      onclick={close}
+    >
       ✕
     </button>
   </div>
@@ -94,8 +103,9 @@
     type="text"
     class="search-filter"
     id="ceFilterPickerSearch"
-    aria-label="Search craft essences by ID or name"
-    placeholder="Search by ID or name..."
+    aria-label={tr("ceFilter.ceSearchAria")}
+    placeholder={tr("servantInfo.searchPlaceholder")}
+    data-i18n-placeholder="servantInfo.searchPlaceholder"
     autocomplete="off"
     value={searchQuery}
     oninput={onSearchInput}
@@ -135,14 +145,34 @@
   </div>
   <div class="cefilter-modal-footer">
     <div class="cefilter-modal-footer-left">
-      <button type="button" class="cefilter-footer-btn" id="ceFilterDefaultBtn" onclick={() => tempSelected.clear()}>
-        Default
+      <button
+        type="button"
+        class="cefilter-footer-btn"
+        id="ceFilterDefaultBtn"
+        data-i18n="filter.default"
+        onclick={() => tempSelected.clear()}
+      >
+        {tr("filter.default")}
       </button>
     </div>
     <div class="cefilter-modal-footer-right">
-      <button type="button" class="cefilter-footer-btn" id="ceFilterCancelBtn" onclick={close}>Cancel</button>
-      <button type="button" class="cefilter-footer-btn cefilter-footer-btn--primary" id="ceFilterOkBtn" onclick={ok}>
-        OK
+      <button
+        type="button"
+        class="cefilter-footer-btn"
+        id="ceFilterCancelBtn"
+        data-i18n="filter.cancel"
+        onclick={close}
+      >
+        {tr("filter.cancel")}
+      </button>
+      <button
+        type="button"
+        class="cefilter-footer-btn cefilter-footer-btn--primary"
+        id="ceFilterOkBtn"
+        data-i18n="filter.ok"
+        onclick={ok}
+      >
+        {tr("filter.ok")}
       </button>
     </div>
   </div>

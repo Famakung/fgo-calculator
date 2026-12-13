@@ -5,6 +5,7 @@
   import CurrencyIcon from "./CurrencyIcon.svelte";
   import CeIcon from "./CeIcon.svelte";
   import { refreshSlidingNames } from "./sliding-names";
+  import { tr } from "#stores/app.svelte";
 
   /* Shop Requirements: the three tier cards (bronze/silver/gold) the modal is reached from, then the
      bonus-CE grid and the calculate bar. In event mode the tier cards wear the active event's
@@ -111,7 +112,7 @@
 
 <div class="card">
   <div class="card-inner">
-    <div class="card-title">Shop Requirements</div>
+    <div class="card-title" data-i18n="eventShop.shopRequirementsTitle">{tr("eventShop.shopRequirementsTitle")}</div>
     <div class="materials-grid grid" id="materialsGrid" bind:this={materialsGrid}>
       {#each tierCards as card (card.tier)}
         <div class="material-card" data-tier={card.tier}>
@@ -130,7 +131,9 @@
             <span class="farm-quest-name-text">{card.name}</span>
           </div>
           <div class="material-input-box">
-            <label class="material-input-box-label" for={`${card.tier}Need`}>Required</label>
+            <label class="material-input-box-label" for={`${card.tier}Need`} data-i18n="eventShop.required">
+              {tr("eventShop.required")}
+            </label>
             {#if activeEvent}
               <input
                 class="material-input-box-field"
@@ -164,7 +167,9 @@
             {/if}
           </div>
           <div class="material-input-box">
-            <label class="material-input-box-label" for={`${card.tier}Have`}>Held</label>
+            <label class="material-input-box-label" for={`${card.tier}Have`} data-i18n="eventShop.held">
+              {tr("eventShop.held")}
+            </label>
             {#if activeEvent}
               <input
                 class="material-input-box-field"
@@ -219,7 +224,7 @@
           <div class="bonus-ce-inputs">
             <div class="material-input-box">
               <label class="material-input-box-label" for={`bonusCe_${ce.id}_lb`}>
-                {ceInputLabel("Limit Break", spec?.limitBreak)}
+                {ceInputLabel(tr("eventShop.limitBreak"), spec?.limitBreak)}
               </label>
               <input
                 class="material-input-box-field"
@@ -237,7 +242,7 @@
             </div>
             <div class="material-input-box">
               <label class="material-input-box-label" for={`bonusCe_${ce.id}_nlb`}>
-                {ceInputLabel("Non-Limit Break", spec?.nonLimitBreak)}
+                {ceInputLabel(tr("eventShop.nonLimitBreak"), spec?.nonLimitBreak)}
               </label>
               <input
                 class="material-input-box-field"
@@ -260,7 +265,9 @@
 
     <div class="bond-card-actions bond-card-actions--end">
       <div class="material-input-box eshop-ce-equip-box" id="ceBonusEquipWrap" hidden={!hasBonusCes}>
-        <label class="material-input-box-label" for="ceBonusEquipInput">CE Bonus Equip</label>
+        <label class="material-input-box-label" for="ceBonusEquipInput" data-i18n="eventShop.ceBonusEquip">
+          {tr("eventShop.ceBonusEquip")}
+        </label>
         <input
           class="material-input-box-field"
           type="number"
@@ -279,9 +286,10 @@
         id="calculateBtn"
         type="button"
         aria-busy={eventPlannerState.calculating}
+        data-i18n="bond.calculateBtn"
         onclick={() => eventPlannerState.calculate()}
       >
-        Calculate Quest Runs
+        {tr("bond.calculateBtn")}
       </button>
     </div>
   </div>

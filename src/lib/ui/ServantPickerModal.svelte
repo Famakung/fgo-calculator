@@ -6,6 +6,7 @@
   import { assetUrl } from "#core/asset-url";
   import { ServantFilters, ServantSort } from "#core/servant-filters";
   import { ServantData, getDataVersion } from "#stores/data.svelte";
+  import { tr } from "#stores/app.svelte";
 
   /* The six Filter Settings rows the picker keeps for the page: never saved, like the legacy picker. */
   interface PickerFilters {
@@ -119,7 +120,7 @@
     if (searchTimer) clearTimeout(searchTimer);
   });
 
-  const sortLabel = $derived(sortOrder === "desc" ? "Sort descending" : "Sort ascending");
+  const sortLabel = $derived(sortOrder === "desc" ? tr("servantInfo.sortDesc") : tr("servantInfo.sortAsc"));
 
   function markFailed(id: string) {
     if (!failedIds.includes(id)) failedIds = [...failedIds, id];
@@ -141,8 +142,16 @@
 
 <Modal {open} id="servantModal" labelledBy="servantModalTitle" {onClose}>
   <div class="servant-modal-header">
-    <span class="ascension-modal-title" id="servantModalTitle">Select Servant</span>
-    <button class="servant-modal-close" id="servantModalClose" type="button" aria-label="Close" onclick={onClose}>
+    <span class="ascension-modal-title" id="servantModalTitle" data-i18n="picker.selectServant">
+      {tr("picker.selectServant")}
+    </span>
+    <button
+      class="servant-modal-close"
+      id="servantModalClose"
+      type="button"
+      aria-label={tr("filter.close")}
+      onclick={onClose}
+    >
       ✕
     </button>
   </div>
@@ -151,8 +160,9 @@
       type="text"
       class="search-filter cefilter-search-input"
       id="servantPickerSearch"
-      aria-label="Search servants by ID or name"
-      placeholder="Search by ID or name..."
+      aria-label={tr("servantInfo.searchAria")}
+      placeholder={tr("servantInfo.searchPlaceholder")}
+      data-i18n-placeholder="servantInfo.searchPlaceholder"
       autocomplete="off"
       value={searchQuery}
       maxlength={MAX_SEARCH}
@@ -165,24 +175,25 @@
       class="cefilter-filter-btn"
       id="servantPickerFilterBtn"
       aria-haspopup="dialog"
-      aria-label="Open filter settings modal"
+      aria-label={tr("servantInfo.filterBtnAria")}
+      data-i18n="servantInfo.filterBtn"
       onclick={() => (filterOpen = true)}
     >
-      Filter
+      {tr("servantInfo.filterBtn")}
     </button>
     <select
       class="select-field cefilter-sort-select"
       id="servantPickerSortBy"
-      aria-label="Sort by"
+      aria-label={tr("servantInfo.sortByAria")}
       value={sortBy}
       onchange={(e) => {
         sortBy = (e.currentTarget as HTMLSelectElement).value as "id" | "rarity" | "class";
         (e.currentTarget as HTMLSelectElement).blur();
       }}
     >
-      <option value="id">ID</option>
-      <option value="rarity">Rarity</option>
-      <option value="class">Class</option>
+      <option value="id" data-i18n="servantInfo.sort.id">{tr("servantInfo.sort.id")}</option>
+      <option value="rarity" data-i18n="servantInfo.sort.rarity">{tr("servantInfo.sort.rarity")}</option>
+      <option value="class" data-i18n="servantInfo.sort.class">{tr("servantInfo.sort.class")}</option>
     </select>
     <button
       type="button"
@@ -272,30 +283,46 @@
 
   <div class="cefilter-modal-footer" id="servantModalFooter" hidden={!multi}>
     <div class="cefilter-modal-footer-left">
-      <button type="button" class="cefilter-footer-btn" id="servantModalDefaultBtn" onclick={() => (pickedIds = [])}>
-        Default
+      <button
+        type="button"
+        class="cefilter-footer-btn"
+        id="servantModalDefaultBtn"
+        data-i18n="filter.default"
+        onclick={() => (pickedIds = [])}
+      >
+        {tr("filter.default")}
       </button>
       <button
         type="button"
         class="cefilter-footer-btn"
         id="servantModalSelectAllBtn"
+        data-i18n="filter.selectAll"
         onclick={() => (pickedIds = [...new Set([...pickedIds, ...filtered.map((s: any) => s.id)])])}
       >
-        Select All
+        {tr("filter.selectAll")}
       </button>
     </div>
     <div class="cefilter-modal-footer-right">
-      <button type="button" class="cefilter-footer-btn" id="servantModalCancelBtn" onclick={onClose}> Cancel </button>
+      <button
+        type="button"
+        class="cefilter-footer-btn"
+        id="servantModalCancelBtn"
+        data-i18n="filter.cancel"
+        onclick={onClose}
+      >
+        {tr("filter.cancel")}
+      </button>
       <button
         type="button"
         class="cefilter-footer-btn cefilter-footer-btn--primary"
         id="servantModalOkBtn"
+        data-i18n="filter.ok"
         onclick={() => {
           onApplyMulti?.([...pickedIds]);
           onClose();
         }}
       >
-        OK
+        {tr("filter.ok")}
       </button>
     </div>
   </div>

@@ -4,6 +4,7 @@
   import { IMAGE_VERSION } from "#core/constants";
   import { EventShop } from "#core/domain";
   import { eventPlannerState } from "#stores/event-planner.svelte";
+  import { tr } from "#stores/app.svelte";
 
   /* The currency shop-items draft editor. The player edits a throwaway draft of ONE currency's rows
      and nothing is published until OK commits it whole through `applyRequires`; Cancel, the ✕ and
@@ -21,7 +22,7 @@
       ? []
       : eventPlannerState.itemsFor(eventPlannerState.shopModalCurrencyId),
   );
-  const title = $derived(currency ? `${currency.name} \u2014 Shop Items` : "");
+  const title = $derived(currency ? `${currency.name} \u2014 ${tr("eventShop.shopItemsBtn")}` : "");
 
   /* Raw input text per item id; the draft is always re-derived from it through `clampRequire`. */
   let values = $state<Record<string, string>>({});
@@ -54,7 +55,7 @@
 
   function metaText(item: any): string {
     const parts = [`${currency?.name ?? ""} \u00d7${fmt(item.cost.amount)}`];
-    parts.push(item.limitNum > 0 ? `Limit ${fmt(item.limitNum)}` : "Unlimited");
+    parts.push(item.limitNum > 0 ? tr("eventShop.limitN", { n: fmt(item.limitNum) }) : tr("eventShop.unlimited"));
     if (item.setNum > 1) parts.push(`\u00d7${fmt(item.setNum)} per buy`);
     return parts.join(" \u00b7 ");
   }
@@ -99,13 +100,19 @@
 <Modal {open} id="eventShopModal" labelledBy="eventShopModalTitle" onClose={close}>
   <div class="servant-modal-header">
     <span class="ascension-modal-title" id="eventShopModalTitle">{title}</span>
-    <button class="servant-modal-close" id="eventShopModalClose" type="button" aria-label="Close" onclick={close}>
+    <button
+      class="servant-modal-close"
+      id="eventShopModalClose"
+      type="button"
+      aria-label={tr("filter.close")}
+      onclick={close}
+    >
       &#10005;
     </button>
   </div>
   <div class="cefilter-modal-body eshop-modal-list" id="eventShopModalList">
     {#if items.length === 0}
-      <div class="ceoverlap-empty">No shop items for this currency.</div>
+      <div class="ceoverlap-empty" data-i18n="eventShop.noShopItems">{tr("eventShop.noShopItems")}</div>
     {:else}
       {#each items as item (item.id)}
         {@const value = draftOf(item)}
@@ -134,7 +141,7 @@
               type="button"
               data-step="-1"
               data-item-id={String(item.id)}
-              aria-label={`Decrease ${item.name}`}
+              aria-label={tr("eventShop.decreaseAria", { name: item.name })}
               onclick={() => step(item, -1)}
             >
               &minus;
@@ -157,7 +164,7 @@
               type="button"
               data-step="1"
               data-item-id={String(item.id)}
-              aria-label={`Increase ${item.name}`}
+              aria-label={tr("eventShop.increaseAria", { name: item.name })}
               onclick={() => step(item, 1)}
             >
               +
@@ -174,30 +181,41 @@
         type="button"
         class="cefilter-footer-btn"
         id="eventShopModalDefaultBtn"
+        data-i18n="filter.default"
         disabled={items.length === 0}
         onclick={zeroDraft}
       >
-        Default
+        {tr("filter.default")}
       </button>
       <button
         type="button"
         class="cefilter-footer-btn"
         id="eventShopModalSelectAllBtn"
+        data-i18n="filter.selectAll"
         disabled={items.length === 0}
         onclick={selectAll}
       >
-        Select All
+        {tr("filter.selectAll")}
       </button>
     </div>
     <div class="cefilter-modal-footer-right">
-      <button type="button" class="cefilter-footer-btn" id="eventShopModalCancelBtn" onclick={close}>Cancel</button>
+      <button
+        type="button"
+        class="cefilter-footer-btn"
+        id="eventShopModalCancelBtn"
+        data-i18n="filter.cancel"
+        onclick={close}
+      >
+        {tr("filter.cancel")}
+      </button>
       <button
         type="button"
         class="cefilter-footer-btn cefilter-footer-btn--primary"
         id="eventShopModalOkBtn"
+        data-i18n="filter.ok"
         onclick={commit}
       >
-        OK
+        {tr("filter.ok")}
       </button>
     </div>
   </div>

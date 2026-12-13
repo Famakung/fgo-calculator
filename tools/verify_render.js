@@ -482,6 +482,57 @@ async function checkBondDragSwap(browser, baseUrl) {
   await context.close();
 }
 
+/* The Thai UI must paint translated headings on all four tabs (not just Servant Info) with no
+   horizontal overflow, at the narrow phone width and a desktop width. The navbar Servant Info label,
+   the CE match-mode label, the Bond quest title and the Event selector title prove the remaining
+   tabs are wired; `fgo_lang=th` is set before any page script so the load exercises the real path. */
+async function checkThaiSmoke(browser, baseUrl, width, height) {
+  const context = await browser.createBrowserContext();
+  const page = await context.newPage();
+  await instrument(page);
+  await page.setViewport({ width, height, deviceScaleFactor: 1 });
+  await page.evaluateOnNewDocument(() => localStorage.setItem("fgo_lang", "th"));
+  await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForSelector("#main-content", { timeout: 30000 });
+  ok(
+    await waitFor(page, () => document.documentElement.dataset.lang === "th"),
+    `th ${width}x${height}: language did not switch to Thai`,
+  );
+  ok(
+    await waitFor(
+      page,
+      () => (document.getElementById("tab-servantinfo")?.textContent || "").includes("ข้อมูลเซอร์แวนท์"),
+    ),
+    `th ${width}x${height}: Servant Info navbar label is not Thai`,
+  );
+  for (const [tab, text] of [
+    ["cefilter", "โหมดการจับคู่:"],
+    ["bond", "เลือกเควสต์"],
+    ["event", "เลือกอีเวนต์"],
+  ]) {
+    await switchTab(page, tab);
+    ok(
+      await waitFor(
+        page,
+        (id, want) => (document.getElementById(id)?.textContent || "").includes(want),
+        30000,
+        `panel-${tab}`,
+        text,
+      ),
+      `th ${width}x${height}: ${tab} panel never showed "${text}"`,
+    );
+  }
+  const overflow = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    innerWidth: window.innerWidth,
+  }));
+  ok(
+    overflow.scrollWidth <= overflow.innerWidth + 1,
+    `th ${width}x${height}: horizontal overflow (scrollWidth ${overflow.scrollWidth} > innerWidth ${overflow.innerWidth})`,
+  );
+  await context.close();
+}
+
 /* ---------------------------------------------------------------- interaction suite */
 
 async function runSuite(page) {
@@ -1359,6 +1410,13 @@ try {
   const page = await loadPage(browser, baseUrl, 1280, 800);
   const bootCounters = await domCounters(page);
   await runSuite(page);
+
+  for (const [w, h] of [
+    [390, 844],
+    [1600, 900],
+  ]) {
+    await checkThaiSmoke(browser, baseUrl, w, h);
+  }
 
   // Close everything, then re-measure: every modal uses {#if}, so closed means zero nodes.
   await page.evaluate(() => {

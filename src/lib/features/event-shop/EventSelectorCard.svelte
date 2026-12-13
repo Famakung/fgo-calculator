@@ -1,6 +1,7 @@
 <script lang="ts">
   import { EVENT_SERVERS } from "#core/constants";
   import { eventPlannerState } from "#stores/event-planner.svelte";
+  import { tr } from "#stores/app.svelte";
 
   /* Event names carry the line break the JP banner art uses; a <select> option is one line. The
      start month/year is appended so a past event reads as history ("· Oct 2025"), in Asia/Tokyo. */
@@ -45,9 +46,9 @@
 
 <div class="card" id="eventSelectCard">
   <div class="card-inner">
-    <div class="card-title">Select Event</div>
+    <div class="card-title" data-i18n="eventShop.selectEvent">{tr("eventShop.selectEvent")}</div>
     <div class="input-row">
-      <label class="input-label" for="eventServerSelect">Server</label>
+      <label class="input-label" for="eventServerSelect" data-i18n="eventShop.server">{tr("eventShop.server")}</label>
       <select class="select-field" id="eventServerSelect" value={eventPlannerState.server()} onchange={onServerChange}>
         {#each EVENT_SERVERS as server (server)}
           <option value={server}>{server}</option>
@@ -55,7 +56,7 @@
       </select>
     </div>
     <div class="input-row">
-      <label class="input-label" for="eventSelect">Event</label>
+      <label class="input-label" for="eventSelect" data-i18n="eventShop.event">{tr("eventShop.event")}</label>
       <select
         class="select-field"
         id="eventSelect"
@@ -68,7 +69,7 @@
           {#if !eventPlannerState.indexAttempted || eventPlannerState.loadingIndex}
             <option value="" disabled>&nbsp;</option>
           {:else}
-            <option value="" disabled>No active event</option>
+            <option value="" disabled data-i18n="eventShop.noActiveEvent">{tr("eventShop.noActiveEvent")}</option>
           {/if}
         {:else}
           {#each events as snap (snap.event.id)}
@@ -78,7 +79,7 @@
       </select>
     </div>
     <div class="input-row">
-      <label class="input-label" for="questTypeSelect">Quest</label>
+      <label class="input-label" for="questTypeSelect" data-i18n="eventShop.quest">{tr("eventShop.quest")}</label>
       <select
         class="select-field"
         id="questTypeSelect"
@@ -87,8 +88,8 @@
         value={hasRaids ? eventPlannerState.questType() : "free"}
         onchange={onQuestTypeChange}
       >
-        <option value="free">Free Quest</option>
-        <option value="raid" disabled={!hasRaids}>Raid Boss</option>
+        <option value="free" data-i18n="eventShop.freeQuest">{tr("eventShop.freeQuest")}</option>
+        <option value="raid" disabled={!hasRaids} data-i18n="eventShop.raidBoss">{tr("eventShop.raidBoss")}</option>
       </select>
     </div>
   </div>

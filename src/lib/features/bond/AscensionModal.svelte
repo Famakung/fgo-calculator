@@ -3,6 +3,7 @@
   import { bondState } from "#stores/bond.svelte";
   import { ServantData, getDataVersion } from "#stores/data.svelte";
   import { assetUrl } from "#core/asset-url";
+  import { tr } from "#stores/app.svelte";
 
   /* The servant whose ascension is being picked; null while the modal is closed. */
   const target = $derived(bondState.ascensionTarget);
@@ -33,7 +34,7 @@
         class="servant-modal-close"
         id="ascensionModalClose"
         type="button"
-        aria-label="Close"
+        aria-label={tr("filter.close")}
         onclick={() => bondState.closeAscension()}
       >
         ✕
