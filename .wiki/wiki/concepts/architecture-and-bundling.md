@@ -9,7 +9,7 @@ sources:
   - raw/notes/archive/2026-11-04-fluid-desktop-layout-design.md
   - raw/notes/archive/2026-11-04-fluid-desktop-layout-plan.md
 created: 2026-11-24
-updated: 2026-12-12
+updated: 2026-12-13
 tags: [architecture, sveltekit, svelte-5, vite-rolldown, bundling, lazy-loading, css-layout]
 aliases: [3-Layer Architecture, SvelteKit Bundling, Svelte 5 Runes]
 confidence: high
@@ -23,25 +23,25 @@ summary: "Defines FGO Calculator's SvelteKit + Svelte 5 runes architecture, thre
 
 ## Three-Layer Module Architecture
 
-Source under `src/lib/` follows a strict three-layer boundary, wired by the `sveltekit()` plugin's `alias` map in `vite.config.ts` (`$core`, `$stores`, `$ui`, `$features`, `$data`; `$lib` is re-declared there because SvelteKit 3 no longer generates it):
+Source under `src/lib/` follows a strict three-layer boundary, wired by `package.json` `imports` subpath aliases (`#lib`, `#core`, `#stores`, `#ui`, `#features`, `#data`) that Vite, SvelteKit and Vitest resolve natively; `tsconfig.json` mirrors the same map in `paths` because TypeScript adds no extension for `imports` targets:
 
 | Layer | Key Modules | Responsibility |
 |-------|-------------|----------------|
-| **Domain (`$core`)** | `core/domain.ts` barrel, `core/domain/*`, `core/ce-matcher.ts`, `core/servant-filters.ts`, `core/schemas.ts`, `core/event-planner-state.ts`, `core/servant-info/*`, `core/constants.ts`, `core/asset-url.ts` | Pure calculation, validation, filtering, and sorting logic; no DOM access |
-| **State (`$stores`)** | `app.svelte.ts`, `bond.svelte.ts`, `ce-data.svelte.ts`, `ce-filter.svelte.ts`, `data.svelte.ts`, `event-planner.svelte.ts`, `servant-info.svelte.ts`, `modal-stack.svelte.ts` | Runes-based state classes exported as singletons (`appState`, `bondState`, `ceFilterState`, `eventPlannerState`, …); `localStorage` persistence, tab lifecycle, modal focus/Escape stack |
-| **Presentation (`$features`, `$ui`, `src/routes`)** | `routes/+page.svelte` shell, `features/<tab>/*.svelte`, `features/layout/Navbar.svelte`, `ui/Modal.svelte`, `ui/VirtualGrid.svelte`, `ui/ServantPickerModal.svelte`, `ui/FilterSettingsModal.svelte` | Component tree, event handlers, and modals. `$ui/Modal.svelte` renders nothing while closed (`{#if open}`), so a closed modal contributes zero DOM nodes |
+| **Domain (`#core`)** | `core/domain.ts` barrel, `core/domain/*`, `core/ce-matcher.ts`, `core/servant-filters.ts`, `core/schemas.ts`, `core/event-planner-state.ts`, `core/servant-info/*`, `core/constants.ts`, `core/asset-url.ts` | Pure calculation, validation, filtering, and sorting logic; no DOM access |
+| **State (`#stores`)** | `app.svelte.ts`, `bond.svelte.ts`, `ce-data.svelte.ts`, `ce-filter.svelte.ts`, `data.svelte.ts`, `event-planner.svelte.ts`, `servant-info.svelte.ts`, `modal-stack.svelte.ts` | Runes-based state classes exported as singletons (`appState`, `bondState`, `ceFilterState`, `eventPlannerState`, …); `localStorage` persistence, tab lifecycle, modal focus/Escape stack |
+| **Presentation (`#features`, `#ui`, `src/routes`)** | `routes/+page.svelte` shell, `features/<tab>/*.svelte`, `features/layout/Navbar.svelte`, `ui/Modal.svelte`, `ui/VirtualGrid.svelte`, `ui/ServantPickerModal.svelte`, `ui/FilterSettingsModal.svelte` | Component tree, event handlers, and modals. `#ui/Modal.svelte` renders nothing while closed (`{#if open}`), so a closed modal contributes zero DOM nodes |
 
-Generated data keeps its own path: the `$data` alias points at `src/scripts/data/` (gitignored, produced by `npm run data:sync`). The only hand-written files left under `src/scripts/` are `constants.js`, `i18n.js`, and the `i18n/` locale modules, which `scripts/validate_data.js` and `scripts/split_data_chunks.js` still import.
+Generated data keeps its own path: the `#data` alias points at `src/scripts/data/` (gitignored, produced by `npm run data:sync`). The only hand-written files left under `src/scripts/` are `constants.js`, `i18n.js`, and the `i18n/` locale modules, which `scripts/validate_data.js` and `scripts/split_data_chunks.js` still import.
 
 ## SvelteKit Build, Vite 8, and Lazy Loading
 
-- **Static adapter**: `vite.config.ts` passes `adapter-static` (`pages: "dist"`, `assets: "dist"`, `strict: true`), `paths.base = "/fgo-calculator"`, `files.assets = "public"`, and `compilerOptions.runes: true` (legacy Svelte 4 syntax is rejected) to `sveltekit({...})`; SvelteKit 3 removed `svelte.config.js`, so all Kit config lives in the plugin options. `src/routes/+layout.ts` sets `prerender = true` and `trailingSlash = "always"`; `+page.server.ts` reads build metadata through `$lib/server/build-meta` into the page load.
+- **Static adapter**: `vite.config.ts` passes `adapter-static` (`pages: "dist"`, `assets: "dist"`, `strict: true`), `paths.base = "/fgo-calculator"`, `files.assets = "public"`, and `compilerOptions.runes: true` (legacy Svelte 4 syntax is rejected) to `sveltekit({...})`; SvelteKit 3 removed `svelte.config.js`, so all Kit config lives in the plugin options. `src/routes/+layout.ts` sets `prerender = true` and `trailingSlash = "always"`; `+page.server.ts` reads build metadata through `#lib/server/build-meta` into the page load.
 - **SvelteKit 3 / `$app/paths`**: `+page.svelte` derives the deploy base from `resolve("/")` (the `base` export was removed) and hands it to `setBaseUrl()`; `tsconfig.json` extends `$app/tsconfig` with an explicit `include` (`src`, `tests`, `vite.config.ts`); `Handle` now imports from `@sveltejs/kit/hooks`.
 - **Vite 8 / Rolldown**: `vite.config.ts` registers the `sveltekit()` plugin and sets `worker.format: "es"`; dev/preview both bind port 3000. Build output lands in `dist/_app/immutable/{entry,nodes,chunks,assets,workers}` with content-hashed filenames; `npm run build` runs `vite build` then `scripts/postbuild_svelte.js`.
 - **Prerendered tab shells, lazy modals**: `routes/+page.svelte` statically imports all four tab components, so `prerender = true` emits every tab shell into `dist/index.html` and a saved-tab refresh paints the right panel on frame 1 with no chunk fetch. Only `ChangelogModal.svelte` (fetched when the bell first opens it), the heavy modals, the two workers, and the Thai locale stay dynamic `import()`s. Each tab gates its own data fetches on `appState.activeTab` (plus `pendingNav` for a changelog CE/event jump), so a cold load fetches only the active tab's data; the store constructors eagerly restore what a first frame needs (bond quest/numeric fields, the CE sub-tab skeleton, the event `indexAttempted` flag) and the pre-paint script restores `data-subtab` / `data-bond-quest`, so no panel flashes its fallback; core CSS also drives the blue Servant Select pill from `html[data-subtab="servant"]` before hydration, and `DropRatesCard.svelte` keys its farm grid on `hasFullEvent` so a thin event index stub keeps its skeleton cards until the full snapshot lands.
-- **Web Workers**: `vite.worker.format: "es"` emits `combo-worker` and `event-shop-worker` as standalone ES-module chunks; `$core/workers/worker-client.ts` is the shared transport. `combo-client.ts` and `event-shop-client.ts` pass `idleTimeoutMs: 45000`.
+- **Web Workers**: `vite.worker.format: "es"` emits `combo-worker` and `event-shop-worker` as standalone ES-module chunks; `#core/workers/worker-client.ts` is the shared transport. `combo-client.ts` and `event-shop-client.ts` pass `idleTimeoutMs: 45000`.
 - **Service Worker**: `public/sw.js` splits caches into `fgo-app-*`, `fgo-data-*`, `fgo-media-v*`, and `fgo-sg-v*` (Saint Graphs LRU-capped at 50), and calls `self.skipWaiting()` on `install`. `+page.svelte` registers it with `updateViaCache: "none"` and reloads once on `controllerchange` when an upgrade replaces an existing controller; a `vite:preloadError` handler triggers `recoverFromStaleChunk()`.
-- **Shell boot runs once; worker payloads stay clone-safe**: `routes/+page.svelte` wraps `appState.initClient()` and `registerServiceWorker()` in `onMount` behind an `_inited` guard, so theme/tab/lang changes never re-run them or stack another `vite:preloadError` listener / SW registration; the lazy `import()`s catch, log, and clear their in-flight guard so a retry can succeed. `ce-filter.svelte.ts::_effectivePickedIds()` returns a plain array clone and `$core/workers/combo-client.ts::computeSharedCEGroups()` defensively clones `pickedIds`, so a `$state` Proxy can never reach `worker.postMessage` (no `DataCloneError`).
+- **Shell boot runs once; worker payloads stay clone-safe**: `routes/+page.svelte` wraps `appState.initClient()` and `registerServiceWorker()` in `onMount` behind an `_inited` guard, so theme/tab/lang changes never re-run them or stack another `vite:preloadError` listener / SW registration; the lazy `import()`s catch, log, and clear their in-flight guard so a retry can succeed. `ce-filter.svelte.ts::_effectivePickedIds()` returns a plain array clone and `#core/workers/combo-client.ts::computeSharedCEGroups()` defensively clones `pickedIds`, so a `$state` Proxy can never reach `worker.postMessage` (no `DataCloneError`).
 
 ## Head Scripts, CSP, and Code-Split Stylesheets
 
@@ -66,7 +66,7 @@ Instead, the shipped site keeps the 1120px content rail and scales wide desktop 
 
 ## Client Memory Lifecycle
 
-- **Idle worker teardown**: `$core/workers/worker-client.ts` arms an `idleTimeoutMs` timer (`.unref?.()` so it never holds a Node test process open) whenever a live worker exists with nothing queued or running; the timer terminates the worker and `terminateWorker()` clears it. `combo-client.ts` and `event-shop-client.ts` pass `45000`, and the next `run()` respawns transparently. `armIdleTimer()` bails on `!worker`.
+- **Idle worker teardown**: `#core/workers/worker-client.ts` arms an `idleTimeoutMs` timer (`.unref?.()` so it never holds a Node test process open) whenever a live worker exists with nothing queued or running; the timer terminates the worker and `terminateWorker()` clears it. `combo-client.ts` and `event-shop-client.ts` pass `45000`, and the next `run()` respawns transparently. `armIdleTimer()` bails on `!worker`.
 - **Bounded caches**: `stores/event-planner.svelte.ts` caps `_snapshotCache` at `SNAPSHOT_CACHE_MAX = 8` (LRU; the active event is pinned and an evicted entry is replaced by its thin index stub, refetching on the next switch), `public/sw.js` prunes `_swrLastFetched` past 128 URLs, and the data layer returns one shared empty set on trait/NP miss paths.
 - **Closed-modal DOM release**: `ui/Modal.svelte` renders zero nodes while closed; `stores/servant-info.svelte.ts` keeps `_infoCache` as an LRU (24) and `closeDetail()` releases the detail body, and the CE picker / overlap modals empty their grids and indexes on close. The PNG capture zeroes both canvas backing stores in `finally`.
 
@@ -78,7 +78,8 @@ Instead, the shipped site keeps the 1120px content rail and scales wide desktop 
 
 ## Key Config & Gate Files
 
-- `vite.config.ts` — the single SvelteKit config (SvelteKit 3 removed `svelte.config.js`): `sveltekit({ adapter, paths.base, files.assets, compilerOptions.runes, alias })`, plus `worker.format: "es"` and port 3000
+- `vite.config.ts` — the single SvelteKit config (SvelteKit 3 removed `svelte.config.js`): `sveltekit({ adapter, paths.base, files.assets, compilerOptions.runes })`, plus `worker.format: "es"` and port 3000
+- `package.json` `imports` — the single source of the `#lib`/`#core`/`#stores`/`#ui`/`#features`/`#data` subpath aliases (the deprecated `sveltekit()` `alias` option is gone); `tsconfig.json` mirrors the same map in `paths` for `svelte-check`
 - `src/app.html` — Trusted Types, build-refresh checker, pre-paint theme/lang/tab boot
 - `scripts/postbuild_svelte.js` — stamps `dist/sw.js`, injects the hashed CSP meta
 - `src/routes/+page.svelte` — tab shell, static tab imports, lazy modal loaders

@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { findVerticalInkBounds, computeTrimmedHeight } from "$core/servant-info/capture-trim";
+import { findVerticalInkBounds, computeTrimmedHeight } from "#core/servant-info/capture-trim";
 
 // Pure pixel-buffer fixtures: rgba Uint8ClampedArray, one flat background plus explicit ink rows/pixels.
 function makePixels(width, height, bg) {

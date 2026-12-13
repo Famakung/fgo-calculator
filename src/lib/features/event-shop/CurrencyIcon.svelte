@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { assetUrl } from "$core/asset-url";
-  import { IMAGE_VERSION } from "$core/constants";
+  import { assetUrl } from "#core/asset-url";
+  import { IMAGE_VERSION } from "#core/constants";
 
   /* A shop currency's art: one fg-layer img the icon rules size, or the tier-colour letter badge
      when the currency ships no icon or its image fails. The alt names the currency by default; a

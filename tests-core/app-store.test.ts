@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { appState } from "$stores/app.svelte";
+import { appState } from "#stores/app.svelte";
 import { fakeLocalStorage, doc } from "./setup-dom";
 
 function reset() {

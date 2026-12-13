@@ -1,7 +1,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { ServantComboCalculator } from "$core/domain";
+import { ServantComboCalculator } from "#core/domain";
 
 /* Design section ids: 0001 Chaldea Morning, 0002 Checking Reports, 0003 Needle of Sincerity,
    0004 Blessed Bride, 0005 Foreign God. Servant ids are the real ones: 001 Mash Kyrielight,

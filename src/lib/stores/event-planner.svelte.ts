@@ -18,8 +18,8 @@ import {
   STORAGE_KEY,
   TIERS,
   TIER_FIELDS,
-} from "$core/constants";
-import { Calculator, EventShop, Schema, Validator, STORAGE_SCHEMA_VERSION } from "$core/domain";
+} from "#core/constants";
+import { Calculator, EventShop, Schema, Validator, STORAGE_SCHEMA_VERSION } from "#core/domain";
 import {
   clampCurrencyBox,
   planOf,
@@ -27,10 +27,10 @@ import {
   sanitizeEventServer,
   snapshotEvents,
   snapshotServers,
-} from "$core/event-planner-state";
-import { dataUrl } from "$core/asset-url";
-import { fetchJsonWithRetry } from "$stores/data.svelte";
-import { computeFarmPlan, computeLegacyRuns, cancelEventShopCompute } from "$core/workers/event-shop-client";
+} from "#core/event-planner-state";
+import { dataUrl } from "#core/asset-url";
+import { fetchJsonWithRetry } from "#stores/data.svelte";
+import { computeFarmPlan, computeLegacyRuns, cancelEventShopCompute } from "#core/workers/event-shop-client";
 
 /* Full event snapshots are megabytes of shop payload, so only the last few stay resident; the rest
    fall back to their thin index stub until the player selects them again. */

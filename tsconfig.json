@@ -14,12 +14,21 @@
       "WebWorker"
     ],
     "resolveJsonModule": true,
-    "noImplicitAny": false
+    "noImplicitAny": false,
+    // TS does not add extensions for package.json `imports` targets, so svelte-check needs these
+    // paths; Vite, SvelteKit and Vitest resolve the same specifiers through `imports` directly.
+    "paths": {
+      "#lib/*": ["./src/lib/*"],
+      "#core/*": ["./src/lib/core/*"],
+      "#stores/*": ["./src/lib/stores/*"],
+      "#ui/*": ["./src/lib/ui/*"],
+      "#features/*": ["./src/lib/features/*"],
+      "#data/*": ["./src/scripts/data/*"]
+    }
   },
   "exclude": [
     "dist",
     "node_modules",
-    ".astro",
     ".svelte-kit"
   ],
   "include": [

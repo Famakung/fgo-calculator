@@ -1,8 +1,8 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { Schema } from "$core/domain";
-import { EventShop } from "$core/domain/event-shop";
-import { EVENT_SHOP_DATA } from "$data/event_shop";
+import { Schema } from "#core/domain";
+import { EventShop } from "#core/domain/event-shop";
+import { EVENT_SHOP_DATA } from "#data/event_shop";
 
 /* Adversarial companion to tests/event-shop.test.js: hostile Require values and hostile storage blobs
    beyond the builder's own cases. The planner reads localStorage without a schema, so anything a

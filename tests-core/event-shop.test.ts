@@ -1,8 +1,8 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { Calculator, Schema } from "$core/domain";
-import { EventShop, cascadeYields, spendSurplusUpChain } from "$core/domain/event-shop";
-import { EVENT_SHOP_DATA } from "$data/event_shop";
+import { Calculator, Schema } from "#core/domain";
+import { EventShop, cascadeYields, spendSurplusUpChain } from "#core/domain/event-shop";
+import { EVENT_SHOP_DATA } from "#data/event_shop";
 
 /* A limited coin row from the 2026-11 event shop: 10 YAKIまんじゅう per purchase, 3 allowed. */
 const limited = {
@@ -1477,7 +1477,7 @@ test("Calculator.calcOptimalRuns finds minimum legacy runs and handles large def
 });
 
 test("snapshotEvents prunes QP-only dump currencies so non-main materials never appear in farm display", async () => {
-  const { snapshotEvents } = await import("$core/event-planner-state");
+  const { snapshotEvents } = await import("#core/event-planner-state");
   const raw = {
     events: [
       {
@@ -1570,7 +1570,7 @@ test("snapshotEvents prunes QP-only dump currencies so non-main materials never 
 });
 
 test("snapshotEvents prunes undropped non-main currencies (e.g. 80514 chocolates) when farm drops exist", async () => {
-  const { snapshotEvents } = await import("$core/event-planner-state");
+  const { snapshotEvents } = await import("#core/event-planner-state");
   const raw = {
     events: [
       {
@@ -1638,7 +1638,7 @@ test("snapshotEvents prunes undropped non-main currencies (e.g. 80514 chocolates
 });
 
 test("pruneQpOnlyCurrencies prunes farm.raids[].quests[].drops to kept currencies (#9)", async () => {
-  const { snapshotEvents } = await import("$core/event-planner-state");
+  const { snapshotEvents } = await import("#core/event-planner-state");
   const raw = {
     events: [
       {

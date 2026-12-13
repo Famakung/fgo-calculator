@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { Calculator, EventShop } from "$core/domain";
-  import { QUEST_DROPS, TIERS } from "$core/constants";
-  import { eventPlannerState } from "$stores/event-planner.svelte";
+  import { Calculator, EventShop } from "#core/domain";
+  import { QUEST_DROPS, TIERS } from "#core/constants";
+  import { eventPlannerState } from "#stores/event-planner.svelte";
   import CurrencyIcon from "./CurrencyIcon.svelte";
   import DropLine from "./DropLine.svelte";
   import { refreshSlidingNames } from "./sliding-names";

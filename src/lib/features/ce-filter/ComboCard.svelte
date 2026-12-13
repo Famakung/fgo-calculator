@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { CEById } from "$stores/ce-data.svelte";
-  import { ServantData } from "$stores/data.svelte";
-  import { assetUrl } from "$core/asset-url";
+  import { CEById } from "#stores/ce-data.svelte";
+  import { ServantData } from "#stores/data.svelte";
+  import { assetUrl } from "#core/asset-url";
 
   const {
     group,

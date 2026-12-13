@@ -5,7 +5,7 @@ sources:
   - raw/notes/2026-11-24-legacy-data-rules.md
   - raw/notes/2026-11-24-legacy-fetch-data-guideline.md
 created: 2026-11-24
-updated: 2026-12-12
+updated: 2026-12-13
 tags: [data-schemas, trait-ids, servant-data, ce-data, bond-growth, event-shop, asset-paths]
 aliases: [SERVANT_DATA Schema, CE_DATA Schema, Trait ID Conventions]
 confidence: high
@@ -15,7 +15,7 @@ summary: "Reference specification for FGO Calculator's generated datasets (TRAIT
 
 # Data Schemas and Traits
 
-> Generated modules in `src/scripts/data/*.js` export immutable `const` datasets bundled by Vite/Rolldown and read through the `$data` alias (`$stores/data.svelte.ts` for servants, `$stores/ce-data.svelte.ts` for CEs).
+> Generated modules in `src/scripts/data/*.js` export immutable `const` datasets bundled by Vite/Rolldown and read through the `#data` alias (`#stores/data.svelte.ts` for servants, `#stores/ce-data.svelte.ts` for CEs).
 
 ## Trait ID Conventions (`TRAIT_DATA`)
 
@@ -34,7 +34,7 @@ Display names come from Atlas `export/NA/nice_trait.json` plus bracketed trait t
 
 ## `SERVANT_DATA` (`servants.js`)
 
-Keyed by Atlas servant ID strings (e.g., `"800100"`, `"100100"`, `"505600"`), carrying `collectionNo` (in-game short ID) and handled via `ServantData` in `$stores/data.svelte.ts`:
+Keyed by Atlas servant ID strings (e.g., `"800100"`, `"100100"`, `"505600"`), carrying `collectionNo` (in-game short ID) and handled via `ServantData` in `#stores/data.svelte.ts`:
 
 - **JP original name (`originalName`)**: Every entry carries the Atlas JP `originalName` (e.g. `"マシュ・キリエライト"`), emitted by `format_servant_js_entry()` in `sync_atlas_data.py` (compact and multi-line branches) and propagated by `split_data_chunks.js` into `public/data/servants-index.json`. `ServantData` stores it on each servant and adds it to `_search`; the TH locale resolves display names from it via `resolveServantName(id, rawName, jpName)` instead of an ID-keyed map. `validate_data.js` rejects a present-but-empty value and cross-checks the index chunk against `SERVANT_DATA`.
 - **Flat vs multi-ascension `traits`**:
@@ -51,10 +51,10 @@ Keyed by Atlas servant ID strings (e.g., `"800100"`, `"100100"`, `"505600"`), ca
 
 ## `CE_DATA` (`craft_essences.js`)
 
-Keyed by Atlas equip ID strings (e.g., `"9400970"`, `"9403520"`), mapped at load time by the **`CEList` builder IIFE** in `$stores/ce-data.svelte.ts` (any new field added to `craft_essences.js` must be read there or it never reaches the UI):
+Keyed by Atlas equip ID strings (e.g., `"9400970"`, `"9403520"`), mapped at load time by the **`CEList` builder IIFE** in `#stores/ce-data.svelte.ts` (any new field added to `craft_essences.js` must be read there or it never reaches the UI):
 
 - **Simple CE**: `{ name, collectionNo, bonus, traits, ... }` (or `flatBonus`).
-- **`supportBonus`**: Present only when Atlas `followerVals` differs from `svals` (e.g., `"9403520"` Chaldea Teatime: `bonus: 5`, `supportBonus: 15`). `SlotCEs.rate(ce, isSupport)` in `$core/domain` selects between them for borrowed support slots.
+- **`supportBonus`**: Present only when Atlas `followerVals` differs from `svals` (e.g., `"9403520"` Chaldea Teatime: `bonus: 5`, `supportBonus: 15`). `SlotCEs.rate(ce, isSupport)` in `#core/domain` selects between them for borrowed support slots.
 - **Trait match modes**:
   - Default (OR): servant has any trait in `traits`.
   - `matchAll: true` (AND): servant must hold all listed traits.
@@ -64,12 +64,12 @@ Keyed by Atlas equip ID strings (e.g., `"9400970"`, `"9403520"`), mapped at load
 
 ## `bond_growth.js` and `EVENT_SHOP_DATA` (`event_shop.js`)
 
-- **`bond_growth.js`**: Exports `BOND_TABLES` (`{ "tN": [16 ints] }`) and `BOND_TABLE_BY_SVT` (`{ "100100": "t1", ... }`), read solely via `ServantData.getBondGrowth(id)` (`$stores/data.svelte.ts`). Atlas `bondGrowth` is a **running total from bond 0**; `sync_bond_growth()` differences consecutive values so `table[i]` is the per-step cost from Lv.`i` to Lv.`i+1` (collapsing 471 playable servants into 76 shared tables, ~18 KB vs ~56 KB). `SERVANT_DATA` carries no bond field so bond updates never rewrite `servants.js`. Validated for 16 positive integers per table and complete servant coverage (`0–15` current, `1–16` target, `BOND_CARRY_LIMIT = 10`, `BOND_BONUS_LEVEL = 15`).
+- **`bond_growth.js`**: Exports `BOND_TABLES` (`{ "tN": [16 ints] }`) and `BOND_TABLE_BY_SVT` (`{ "100100": "t1", ... }`), read solely via `ServantData.getBondGrowth(id)` (`#stores/data.svelte.ts`). Atlas `bondGrowth` is a **running total from bond 0**; `sync_bond_growth()` differences consecutive values so `table[i]` is the per-step cost from Lv.`i` to Lv.`i+1` (collapsing 471 playable servants into 76 shared tables, ~18 KB vs ~56 KB). `SERVANT_DATA` carries no bond field so bond updates never rewrite `servants.js`. Validated for 16 positive integers per table and complete servant coverage (`0–15` current, `1–16` target, `BOND_CARRY_LIMIT = 10`, `BOND_BONUS_LEVEL = 15`).
 - **`EVENT_SHOP_DATA` (`event_shop.js`)**: `{ events: [{ event: { id, name, shortName, startedAt, endedAt }, currencies: [{ id, name, background, icon }], items: [{ id, name, purchaseType, cost: { itemId, amount }, limitNum, setNum, priority, icon }], farm: { quests: [{ questId, questName, recommendLv, ap, sampleRuns, drops: { [currencyId]: { dropExpected, num } } }], best: { [currencyId]: questId } }, trades: [{ fromId, toId, costAmount, getNum }], bonusCes: [{ id, name, rarity, icon, bonuses: { [currencyId]: { nonLimitBreak, limitBreak } } }] }] }`. `limitNum: 0` means unlimited; `background` uses Atlas tier strings (`gold`/`silver`/`bronze`/`zero`...) with CSS `:where()` fallback; empty snapshots emit `{ events: [] }`.
 
 ## Local Asset Paths and Cache-Busting
 
-Servant and CE images append `?v=${IMAGE_VERSION}` from `$core/constants` (`src/scripts/constants.js`), applied in the Svelte components:
+Servant and CE images append `?v=${IMAGE_VERSION}` from `#core/constants` (`src/scripts/constants.js`), applied in the Svelte components:
 
 | Asset Type | Path Pattern (under `public/`) | Format & Sizing |
 |------------|-------------------------------|-----------------|
@@ -81,9 +81,9 @@ Servant and CE images append `?v=${IMAGE_VERSION}` from `$core/constants` (`src/
 | Servant Info JSON | `servant_info/{atlasId}.json` | Static per-servant JSON (`_FORBIDDEN_KEYS` stripped) |
 | Static UI icons | `icons/*.webp`, `icons/{category}/*.webp` | Tracked WebP icons (`bond_icon`, `teapot`, `100_bordered`, `classes/`) |
 
-Generated JSON read at runtime (`data/*.json`, `servant_info/*.json`) instead appends `?v=<manifest.version>` through `dataUrl()` (`$core/asset-url.ts`), whose `_dataVersion` is set by `setDataVersion()` in `routes/+page.svelte` from the `data.meta.dataVersion` load payload (`public/data/manifest.json`). An empty version falls back to the plain `assetUrl()` path so Node/tests stay safe, and `public/sw.js` keys data JSON on `url.pathname`, so the query never breaks a cache match.
+Generated JSON read at runtime (`data/*.json`, `servant_info/*.json`) instead appends `?v=<manifest.version>` through `dataUrl()` (`#core/asset-url.ts`), whose `_dataVersion` is set by `setDataVersion()` in `routes/+page.svelte` from the `data.meta.dataVersion` load payload (`public/data/manifest.json`). An empty version falls back to the plain `assetUrl()` path so Node/tests stay safe, and `public/sw.js` keys data JSON on `url.pathname`, so the query never breaks a cache match.
 
-Client persistence (`fgo_calculator_data`, `fgo_bond_calculator_data`, `fgo_ce_filter_data`, `fgo_event_shop_data`) carries a flat `_v: 1` marker. `Validator.validateStorageData` (`$core/domain/schema.ts`) enforces `_v === STORAGE_SCHEMA_VERSION` (1) while still accepting legacy unversioned payloads; any other version returns `null`. The other three stores (`fgo_bond_calculator_data`, `fgo_ce_filter_data`, `fgo_event_shop_data`) write the marker but their validators still ignore it. On a corrupt `JSON.parse`, the raw string is copied to `<key>_corrupt_backup` before the parse error propagates. `fetchJsonWithRetry` (`$stores/data.svelte.ts`) retries 5xx/429/network failures twice (300ms/800ms backoff) and surfaces 404s immediately.
+Client persistence (`fgo_calculator_data`, `fgo_bond_calculator_data`, `fgo_ce_filter_data`, `fgo_event_shop_data`) carries a flat `_v: 1` marker. `Validator.validateStorageData` (`#core/domain/schema.ts`) enforces `_v === STORAGE_SCHEMA_VERSION` (1) while still accepting legacy unversioned payloads; any other version returns `null`. The other three stores (`fgo_bond_calculator_data`, `fgo_ce_filter_data`, `fgo_event_shop_data`) write the marker but their validators still ignore it. On a corrupt `JSON.parse`, the raw string is copied to `<key>_corrupt_backup` before the parse error propagates. `fetchJsonWithRetry` (`#stores/data.svelte.ts`) retries 5xx/429/network failures twice (300ms/800ms backoff) and surfaces 404s immediately.
 
 ## See Also
 

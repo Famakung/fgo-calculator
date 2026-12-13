@@ -1,11 +1,11 @@
 <script lang="ts">
-  import Modal from "$ui/Modal.svelte";
-  import { appState, tr } from "$stores/app.svelte";
-  import { modalStack } from "$stores/modal-stack.svelte";
-  import { servantInfoState as st } from "$stores/servant-info.svelte";
-  import { ServantData } from "$stores/data.svelte";
-  import { ServantSort } from "$core/servant-filters";
-  import { resolveServantName } from "$core/i18n";
+  import Modal from "#ui/Modal.svelte";
+  import { appState, tr } from "#stores/app.svelte";
+  import { modalStack } from "#stores/modal-stack.svelte";
+  import { servantInfoState as st } from "#stores/servant-info.svelte";
+  import { ServantData } from "#stores/data.svelte";
+  import { ServantSort } from "#core/servant-filters";
+  import { resolveServantName } from "#core/i18n";
   import { formatServantNo, normalizeProfileForms, resolveServantFormsList } from "./detail-view";
   import DetailHero from "./DetailHero.svelte";
   import SaintGraphCard from "./SaintGraphCard.svelte";

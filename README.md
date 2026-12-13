@@ -123,11 +123,10 @@ Craft Essences apply bonuses based on servant traits with four modes:
 
 ```
 fgo-calculator/
-├── svelte.config.js           # SvelteKit config: adapter-static (dist/), base path, runes-only, $core/$stores/$ui/$features/$data aliases
-├── vite.config.ts             # Vite config: sveltekit plugin, port 3000, ES-module workers
-├── tsconfig.json              # TypeScript config (extends .svelte-kit/tsconfig.json, strict)
+├── vite.config.ts             # Vite config: sveltekit plugin (adapter-static, base path, runes-only), port 3000, ES-module workers
+├── tsconfig.json              # TypeScript config (extends $app/tsconfig, strict, #imports paths)
 ├── eslint.config.js           # ESLint flat config (TypeScript + Svelte plugins)
-├── package.json               # Scripts + deps (svelte, @sveltejs/kit, adapter-static, vite, modern-screenshot)
+├── package.json               # Scripts + deps (svelte, @sveltejs/kit, adapter-static, vite, modern-screenshot) + #lib/#core/… subpath imports
 │
 ├── src/
 │   ├── app.html               # Pre-hydration <head>: Trusted Types policy, theme/tab/lang boot, active-tab data preloads
@@ -141,7 +140,7 @@ fgo-calculator/
 │   │   ├── core/              # Domain layer: pure logic, no DOM
 │   │   │   ├── domain.ts + domain/   # schema, bond, combo, quest, event-shop, event-shop-helpers, event-shop-solver
 │   │   │   ├── ce-matcher.ts, servant-filters.ts, schemas.ts, constants.ts, asset-url.ts, event-planner-state.ts
-│   │   │   ├── i18n.ts + i18n/       # EN/TH lookup engine + locale modules (en, en-overrides, th, th-servants)
+│   │   │   ├── i18n.ts + i18n/       # EN/TH lookup engine + locale modules (en, en-overrides, th)
 │   │   │   ├── servant-info/         # formatters, effect-diff, effect-tokens, markdown-export, capture-trim
 │   │   │   └── workers/              # worker-client, combo-client + combo-worker, event-shop-client + event-shop-worker
 │   │   ├── stores/            # Runes-class state singletons (*.svelte.ts): app, data, bond, ce-data, ce-filter, event-planner, servant-info, modal-stack
@@ -188,13 +187,13 @@ fgo-calculator/
 
 ## Architecture
 
-The application follows a 3-layer architecture inside `src/lib/`, wired by `svelte.config.js` aliases and compiled by SvelteKit:
+The application follows a 3-layer architecture inside `src/lib/`, wired by `package.json` `imports` subpath aliases (`#lib`, `#core`, `#stores`, …) and compiled by SvelteKit:
 
 | Layer | Alias | Modules | Purpose |
 |-------|-------|---------|---------|
-| **Domain** | `$core` | Schema, validators, calculators (bond, combo, Event Shop solver), TraitMatcher, ServantFilters/Sort, i18n engine, worker clients | Pure business logic, no DOM |
-| **State** | `$stores` | `appState`, `dataState`, `bondState`, `ceFilterState`, `eventPlannerState`, `servantInfoState`, `modalStack` (`.svelte.ts` runes classes) | Reactive state, localStorage persistence, tab lifecycle, modal focus stack |
-| **Presentation** | `$features`, `$ui`, `src/routes` | `+page.svelte` shell, per-tab components, `Modal`, `VirtualGrid`, picker/filter modals | Component tree, event handlers, modals |
+| **Domain** | `#core` | Schema, validators, calculators (bond, combo, Event Shop solver), TraitMatcher, ServantFilters/Sort, i18n engine, worker clients | Pure business logic, no DOM |
+| **State** | `#stores` | `appState`, `dataState`, `bondState`, `ceFilterState`, `eventPlannerState`, `servantInfoState`, `modalStack` (`.svelte.ts` runes classes) | Reactive state, localStorage persistence, tab lifecycle, modal focus stack |
+| **Presentation** | `#features`, `#ui`, `src/routes` | `+page.svelte` shell, per-tab components, `Modal`, `VirtualGrid`, picker/filter modals | Component tree, event handlers, modals |
 
 State lives in runes classes exported as singletons; components read them reactively and never touch the DOM directly (Svelte owns the DOM — no `innerHTML`, no `insertAdjacentHTML`).
 

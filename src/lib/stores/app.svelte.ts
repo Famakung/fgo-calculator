@@ -3,11 +3,11 @@
  *
  * Owns the values the navbar, the tab panels and the changelog jump share: the active tab, the
  * light/dark theme, the locale, and a one-shot "navigate to this servant / CE / event" request the
- * changelog rows raise. Persistence keys are the legacy ones from `$core/constants`, so a returning
+ * changelog rows raise. Persistence keys are the legacy ones from `#core/constants`, so a returning
  * player keeps their tab, theme and language.
  */
-import { ACTIVE_TAB_KEY, THEME_STORAGE_KEY, VALID_TABS } from "$core/constants";
-import { readSavedLanguage, switchLanguage, t } from "$core/i18n";
+import { ACTIVE_TAB_KEY, THEME_STORAGE_KEY, VALID_TABS } from "#core/constants";
+import { readSavedLanguage, switchLanguage, t } from "#core/i18n";
 
 export type TabId = "servantinfo" | "cefilter" | "bond" | "event";
 export type Theme = "light" | "dark";

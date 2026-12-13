@@ -1,9 +1,9 @@
 <script lang="ts">
-  import Modal from "$ui/Modal.svelte";
-  import { assetUrl } from "$core/asset-url";
-  import { IMAGE_VERSION } from "$core/constants";
-  import { EventShop } from "$core/domain";
-  import { eventPlannerState } from "$stores/event-planner.svelte";
+  import Modal from "#ui/Modal.svelte";
+  import { assetUrl } from "#core/asset-url";
+  import { IMAGE_VERSION } from "#core/constants";
+  import { EventShop } from "#core/domain";
+  import { eventPlannerState } from "#stores/event-planner.svelte";
 
   /* The currency shop-items draft editor. The player edits a throwaway draft of ONE currency's rows
      and nothing is published until OK commits it whole through `applyRequires`; Cancel, the ✕ and

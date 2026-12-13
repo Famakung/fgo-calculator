@@ -6,18 +6,18 @@
  * offscreen frame so every export shares the same 616px width. All DOM is built with `createElement`
  * + `textContent`; no HTML string is ever parsed.
  */
-import { assetUrl } from "$core/asset-url";
-import { resolveServantName, t } from "$core/i18n";
-import { annotateRankUpEffects, getVariantByTier } from "$core/servant-info/effect-diff";
+import { assetUrl } from "#core/asset-url";
+import { resolveServantName, t } from "#core/i18n";
+import { annotateRankUpEffects, getVariantByTier } from "#core/servant-info/effect-diff";
 import {
   EMPTY_EFFECTS_FALLBACK,
   buildCaptureFilename,
   buildMarkdownFilename,
   getFormDisplayLabel,
   parseSkillOptions,
-} from "$core/servant-info/formatters";
-import { buildServantMarkdown } from "$core/servant-info/markdown-export";
-import { computeTrimmedHeight, findVerticalInkBounds } from "$core/servant-info/capture-trim";
+} from "#core/servant-info/formatters";
+import { buildServantMarkdown } from "#core/servant-info/markdown-export";
+import { computeTrimmedHeight, findVerticalInkBounds } from "#core/servant-info/capture-trim";
 import {
   buildNpTierEffectsHistory,
   findFormEntry,

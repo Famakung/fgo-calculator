@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { assetUrl } from "$core/asset-url";
-  import { tr } from "$stores/app.svelte";
-  import { servantInfoState as st } from "$stores/servant-info.svelte";
-  import { getTargetStageForAscensionForm, getVariantByTier } from "$core/servant-info/effect-diff";
+  import { assetUrl } from "#core/asset-url";
+  import { tr } from "#stores/app.svelte";
+  import { servantInfoState as st } from "#stores/servant-info.svelte";
+  import { getTargetStageForAscensionForm, getVariantByTier } from "#core/servant-info/effect-diff";
   import {
     buildNpView,
     buildSkillView,

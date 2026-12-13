@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { Teapot } from "$core/domain";
+import { Teapot } from "#core/domain";
 
 /* Altria's step costs (3,000 for Lv.0->1, then 6,125 per level). The shape a frontline slot on a
    1,000-point quest hands over: 1,200 bond a run ordinary, 2,400 while a teapot is spent, standing at

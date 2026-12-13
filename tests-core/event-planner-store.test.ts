@@ -1,8 +1,8 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { EventPlannerState } from "$stores/event-planner.svelte";
-import { EVENT_SHOP_STORAGE_KEY } from "$core/constants";
+import { EventPlannerState } from "#stores/event-planner.svelte";
+import { EVENT_SHOP_STORAGE_KEY } from "#core/constants";
 import { fakeLocalStorage } from "./setup-dom";
 
 /* One currency (500, gold), one limited item (600) paid in it, and one bonus CE (700) that boosts

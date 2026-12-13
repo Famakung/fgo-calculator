@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { modalStack, bindModalScrollLock } from "$stores/modal-stack.svelte";
+import { modalStack, bindModalScrollLock } from "#stores/modal-stack.svelte";
 import { doc } from "./setup-dom";
 
 function mkModal(): HTMLDivElement {

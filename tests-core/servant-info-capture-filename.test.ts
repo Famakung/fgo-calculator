@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { buildCaptureFilename } from "$core/servant-info/formatters";
+import { buildCaptureFilename } from "#core/servant-info/formatters";
 
 test("strips illegal characters and joins with underscores", () => {
   assert.equal(buildCaptureFilename("001", "Mash Kyrielight", 'Skill: "A/B"?'), "001_Mash_Kyrielight_Skill_AB.png");

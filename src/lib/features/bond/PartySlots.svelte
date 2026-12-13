@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { bondState, type BondSlot } from "$stores/bond.svelte";
-  import { ServantData, getDataVersion } from "$stores/data.svelte";
-  import { CEById, getCeLocaleVersion } from "$stores/ce-data.svelte";
-  import { assetUrl } from "$core/asset-url";
-  import { BOND_CONSTANTS } from "$core/constants";
-  import { SlotCEs, Validator } from "$core/domain";
+  import { bondState, type BondSlot } from "#stores/bond.svelte";
+  import { ServantData, getDataVersion } from "#stores/data.svelte";
+  import { CEById, getCeLocaleVersion } from "#stores/ce-data.svelte";
+  import { assetUrl } from "#core/asset-url";
+  import { BOND_CONSTANTS } from "#core/constants";
+  import { SlotCEs, Validator } from "#core/domain";
 
   const FRONTLINE_SIZE = BOND_CONSTANTS.FRONTLINE_SIZE;
 

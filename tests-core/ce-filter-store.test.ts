@@ -1,9 +1,9 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { CEData } from "$stores/ce-data.svelte";
-import { CeFilterState } from "$stores/ce-filter.svelte";
-import { ServantData } from "$stores/data.svelte";
+import { CEData } from "#stores/ce-data.svelte";
+import { CeFilterState } from "#stores/ce-filter.svelte";
+import { ServantData } from "#stores/data.svelte";
 import { fakeLocalStorage, doc } from "./setup-dom";
 
 const KEY = "fgo_ce_filter_data";

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { appState } from "$stores/app.svelte";
-  import { eventPlannerState } from "$stores/event-planner.svelte";
+  import { appState } from "#stores/app.svelte";
+  import { eventPlannerState } from "#stores/event-planner.svelte";
   import EventSelectorCard from "./EventSelectorCard.svelte";
   import DropRatesCard from "./DropRatesCard.svelte";
   import ShopRequirementsCard from "./ShopRequirementsCard.svelte";

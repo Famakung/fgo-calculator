@@ -1,7 +1,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { EventShop, cascadeYields } from "$core/domain/event-shop";
+import { EventShop, cascadeYields } from "#core/domain/event-shop";
 
 /* Real event 80639 (war 9208) 7 raid bosses extracted from .cache/atlas/nice_war_9208.json & nice_quest_941642*_1.json. */
 const EVENT_80639_RAIDS = [

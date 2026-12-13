@@ -1,10 +1,10 @@
 <script lang="ts">
-  import Modal from "$ui/Modal.svelte";
+  import Modal from "#ui/Modal.svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import { TraitCEs, getCeLocaleVersion } from "$stores/ce-data.svelte";
-  import { ceFilterState } from "$stores/ce-filter.svelte";
-  import { assetUrl } from "$core/asset-url";
-  import { DEBOUNCE_MS } from "$core/constants";
+  import { TraitCEs, getCeLocaleVersion } from "#stores/ce-data.svelte";
+  import { ceFilterState } from "#stores/ce-filter.svelte";
+  import { assetUrl } from "#core/asset-url";
+  import { DEBOUNCE_MS } from "#core/constants";
 
   /* A reactive set so a mark toggles in place; the modal re-seeds it from the caller's list on open. */
   const tempSelected = new SvelteSet<string>();

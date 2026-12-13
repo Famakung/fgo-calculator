@@ -13,18 +13,6 @@ export default defineConfig({
       adapter: adapter({ pages: "dist", assets: "dist", fallback: undefined, precompress: false, strict: true }),
       paths: { base: "/fgo-calculator" },
       files: { assets: "public" },
-      alias: {
-        // `$lib` is no longer generated automatically in SvelteKit 3; re-adding it here keeps the
-        // existing imports resolving (the plugin allows a user alias for a removed module).
-        // shortcut: `alias` is deprecated in 3.x (works, warns); migrate to package.json `imports`
-        // with `#core`/`#stores`/… when SvelteKit 4 removes it.
-        $lib: "src/lib",
-        $core: "src/lib/core",
-        $stores: "src/lib/stores",
-        $ui: "src/lib/ui",
-        $features: "src/lib/features",
-        $data: "src/scripts/data",
-      },
     }),
   ],
   server: { port: 3000 },

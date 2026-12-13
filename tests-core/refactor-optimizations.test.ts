@@ -1,7 +1,7 @@
 import { test, describe } from "vitest";
 import assert from "node:assert/strict";
 
-import { TraitMatcher, computeCEMatchMatrix, ServantComboCalculator, ServantFilters, ServantSort } from "$core/domain";
+import { TraitMatcher, computeCEMatchMatrix, ServantComboCalculator, ServantFilters, ServantSort } from "#core/domain";
 
 describe("TraitMatcher", () => {
   test("matches single trait", () => {

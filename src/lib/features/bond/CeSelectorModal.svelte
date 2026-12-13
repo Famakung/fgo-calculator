@@ -1,10 +1,10 @@
 <script lang="ts">
-  import Modal from "$ui/Modal.svelte";
-  import VirtualGrid from "$ui/VirtualGrid.svelte";
-  import { bondState } from "$stores/bond.svelte";
-  import { CEList, getCeLocaleVersion } from "$stores/ce-data.svelte";
-  import { assetUrl } from "$core/asset-url";
-  import { DEBOUNCE_MS } from "$core/constants";
+  import Modal from "#ui/Modal.svelte";
+  import VirtualGrid from "#ui/VirtualGrid.svelte";
+  import { bondState } from "#stores/bond.svelte";
+  import { CEList, getCeLocaleVersion } from "#stores/ce-data.svelte";
+  import { assetUrl } from "#core/asset-url";
+  import { DEBOUNCE_MS } from "#core/constants";
 
   let searchQuery = $state("");
   let failedIds = $state<string[]>([]);

@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { assetUrl } from "$core/asset-url";
-  import { tr } from "$stores/app.svelte";
-  import { parseEffectTokens, type EffectToken } from "$core/servant-info/effect-tokens";
+  import { assetUrl } from "#core/asset-url";
+  import { tr } from "#stores/app.svelte";
+  import { parseEffectTokens, type EffectToken } from "#core/servant-info/effect-tokens";
 
   const { effects, emptyText = "" }: { effects: string[]; emptyText?: string } = $props();
 

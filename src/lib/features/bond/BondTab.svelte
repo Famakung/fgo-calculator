@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { bondState } from "$stores/bond.svelte";
-  import { appState } from "$stores/app.svelte";
-  import { assetUrl } from "$core/asset-url";
-  import { Quest } from "$core/domain";
-  import ServantPickerModal from "$ui/ServantPickerModal.svelte";
+  import { bondState } from "#stores/bond.svelte";
+  import { appState } from "#stores/app.svelte";
+  import { assetUrl } from "#core/asset-url";
+  import { Quest } from "#core/domain";
+  import ServantPickerModal from "#ui/ServantPickerModal.svelte";
   import QuestSelector from "./QuestSelector.svelte";
   import PartySlots from "./PartySlots.svelte";
   import BondResults from "./BondResults.svelte";

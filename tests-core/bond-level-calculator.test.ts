@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { BondLevelCalculator } from "$core/domain";
+import { BondLevelCalculator } from "#core/domain";
 
 /* Altria Pendragon's step costs: Atlas publishes bondGrowth as a running total
    (3000, 9125, 15250, …), and the data sync stores the difference per level, so index i is

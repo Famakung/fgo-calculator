@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { bondState } from "$stores/bond.svelte";
-  import { Quest } from "$core/domain";
-  import { assetUrl } from "$core/asset-url";
-  import { getDataVersion } from "$stores/data.svelte";
-  import { getCeLocaleVersion } from "$stores/ce-data.svelte";
+  import { bondState } from "#stores/bond.svelte";
+  import { Quest } from "#core/domain";
+  import { assetUrl } from "#core/asset-url";
+  import { getDataVersion } from "#stores/data.svelte";
+  import { getCeLocaleVersion } from "#stores/ce-data.svelte";
 
   let resultsEl = $state<HTMLElement | null>(null);
   let failedIds = $state<string[]>([]);

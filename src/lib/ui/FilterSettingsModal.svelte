@@ -1,8 +1,8 @@
 <script lang="ts">
   import Modal from "./Modal.svelte";
-  import { tr } from "$stores/app.svelte";
-  import { ServantFilters } from "$core/servant-filters";
-  import { assetUrl } from "$core/asset-url";
+  import { tr } from "#stores/app.svelte";
+  import { ServantFilters } from "#core/servant-filters";
+  import { assetUrl } from "#core/asset-url";
   import {
     ALIGNMENT_GBE_FILTERS,
     ALIGNMENT_LNC_FILTERS,
@@ -13,7 +13,7 @@
     NP_TYPE_FILTERS,
     RARITY_FILTERS,
     SUB_ATTR_FILTERS,
-  } from "$core/constants";
+  } from "#core/constants";
 
   interface FilterState {
     rarityFilters: string[];

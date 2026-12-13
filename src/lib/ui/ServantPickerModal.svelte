@@ -1,11 +1,11 @@
 <script lang="ts">
-  import Modal from "$ui/Modal.svelte";
-  import VirtualGrid from "$ui/VirtualGrid.svelte";
-  import FilterSettingsModal from "$ui/FilterSettingsModal.svelte";
-  import { DEBOUNCE_MS, MAX_SEARCH } from "$core/constants";
-  import { assetUrl } from "$core/asset-url";
-  import { ServantFilters, ServantSort } from "$core/servant-filters";
-  import { ServantData, getDataVersion } from "$stores/data.svelte";
+  import Modal from "#ui/Modal.svelte";
+  import VirtualGrid from "#ui/VirtualGrid.svelte";
+  import FilterSettingsModal from "#ui/FilterSettingsModal.svelte";
+  import { DEBOUNCE_MS, MAX_SEARCH } from "#core/constants";
+  import { assetUrl } from "#core/asset-url";
+  import { ServantFilters, ServantSort } from "#core/servant-filters";
+  import { ServantData, getDataVersion } from "#stores/data.svelte";
 
   /* The six Filter Settings rows the picker keeps for the page: never saved, like the legacy picker. */
   interface PickerFilters {

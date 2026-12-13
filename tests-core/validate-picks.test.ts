@@ -1,7 +1,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { Validator } from "$core/domain";
+import { Validator } from "#core/domain";
 
 test("keeps zero-padded servant and CE ids in save order, deduped", () => {
   assert.deepStrictEqual(Validator.validatePicks(["059", "001", "059", "444"]), ["059", "001", "444"]);

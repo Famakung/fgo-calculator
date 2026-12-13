@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { ServantData, getDataVersion } from "$stores/data.svelte";
+import { ServantData, getDataVersion } from "#stores/data.svelte";
 
 test("miss paths return one shared empty set", () => {
   const a = ServantData.getNpTagSet("does-not-exist");

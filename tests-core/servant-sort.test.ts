@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { ServantSort } from "$core/domain";
+import { ServantSort } from "#core/domain";
 
 /* The picker rows carry only the base trait list, the same list its class and rarity filters read, so a
    sort key must come out of that and nothing else. */

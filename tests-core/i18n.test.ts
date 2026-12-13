@@ -18,9 +18,9 @@ import {
   setLanguageAndNotify,
   t,
   translateAscensionStageLabel,
-} from "$core/i18n";
-import { annotateRankUpEffects } from "$core/servant-info/effect-diff";
-import { cleanMarkdownLine } from "$core/servant-info/markdown-export";
+} from "#core/i18n";
+import { annotateRankUpEffects } from "#core/servant-info/effect-diff";
+import { cleanMarkdownLine } from "#core/servant-info/markdown-export";
 
 test("t() interpolates variables and falls back to key when missing", () => {
   assert.equal(t("servantInfo.viewServantAria", { name: "Artoria" }), "View Artoria info");
@@ -147,7 +147,7 @@ test("th locale translates Mash (800100) overrides and annotates Thai Rank Up di
 });
 
 test("Thai Select N Options, form labels, and enemy target Rank Up diffs", async () => {
-  const { getFormDisplayLabel, parseSkillOptions } = await import("$core/servant-info/formatters");
+  const { getFormDisplayLabel, parseSkillOptions } = await import("#core/servant-info/formatters");
   try {
     await loadLocale("th");
     setLanguage("th");
@@ -252,7 +252,7 @@ test("ID override takes precedence over JP-name lookup for non-EN locales", () =
 });
 
 test("getFormDisplayLabel dynamically localizes Form N, Spiritron Dress, transform and diacritic names", async () => {
-  const { getFormDisplayLabel } = await import("$core/servant-info/formatters");
+  const { getFormDisplayLabel } = await import("#core/servant-info/formatters");
   const opts = { bracketFormNumber: false };
   try {
     // EN stays byte-identical to the canonical wire labels (no dynamic rewrite leaks in).
@@ -296,7 +296,7 @@ test("getFormDisplayLabel dynamically localizes Form N, Spiritron Dress, transfo
 });
 
 test("getFormDisplayLabel applies the per-servant Flora (1002000) form override in EN and TH", async () => {
-  const { getFormDisplayLabel } = await import("$core/servant-info/formatters");
+  const { getFormDisplayLabel } = await import("#core/servant-info/formatters");
   const bare = { bracketFormNumber: false };
   try {
     setLanguage("en");

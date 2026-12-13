@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { appState, tr, type TabId } from "$stores/app.svelte";
+  import { appState, tr, type TabId } from "#stores/app.svelte";
 
   const TABS: { id: TabId; key: string }[] = [
     { id: "servantinfo", key: "nav.tab.servantinfo" },

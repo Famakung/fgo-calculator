@@ -1,10 +1,10 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { performance } from "node:perf_hooks";
-import { EVENT_SHOP_DATA } from "$data/event_shop";
-import { Schema } from "$core/domain";
-import { EventShop } from "$core/domain/event-shop";
-import { snapshotEvents } from "$core/event-planner-state";
+import { EVENT_SHOP_DATA } from "#data/event_shop";
+import { Schema } from "#core/domain";
+import { EventShop } from "#core/domain/event-shop";
+import { snapshotEvents } from "#core/event-planner-state";
 
 const CE_GOLD = 9409660;
 const CE_SILVER = 9409670;

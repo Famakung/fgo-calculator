@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { ServantFilters } from "$core/domain";
+import { ServantFilters } from "#core/domain";
 import {
   CLASS_FILTERS,
   CLASS_GROUPS,
@@ -9,7 +9,7 @@ import {
   GENDER_FILTERS,
   NP_TYPE_FILTERS,
   NP_EFFECT_FILTERS,
-} from "$core/constants";
+} from "#core/constants";
 
 const sabers = ["0001", "0100", "0200", "0300", "0303", "0404"];
 const helena = ["0002", "0104", "0202", "0301", "0303", "0404", "2780"];

@@ -2,9 +2,9 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
-import { buildServantMarkdown, cleanMarkdownLine } from "$core/servant-info/markdown-export";
-import { buildMarkdownFilename } from "$core/servant-info/formatters";
-import { loadLocale, setLanguage } from "$core/i18n";
+import { buildServantMarkdown, cleanMarkdownLine } from "#core/servant-info/markdown-export";
+import { buildMarkdownFilename } from "#core/servant-info/formatters";
+import { loadLocale, setLanguage } from "#core/i18n";
 
 const DATA_DIR = fileURLToPath(new URL("../public/servant_info/", import.meta.url));
 const TH_DATA_DIR = fileURLToPath(new URL("../public/servant_info_th/", import.meta.url));

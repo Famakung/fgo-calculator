@@ -1,9 +1,9 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { BondState } from "$stores/bond.svelte";
-import { computeBondPartyResults, Quest } from "$core/domain";
-import { ServantFilters } from "$core/servant-filters";
+import { BondState } from "#stores/bond.svelte";
+import { computeBondPartyResults, Quest } from "#core/domain";
+import { ServantFilters } from "#core/servant-filters";
 import { fakeLocalStorage, doc } from "./setup-dom";
 
 const KEY = "fgo_bond_calculator_data";

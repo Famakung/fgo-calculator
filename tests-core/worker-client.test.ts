@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { createWorkerClient } from "$core/workers/worker-client";
+import { createWorkerClient } from "#core/workers/worker-client";
 
 /* A stand-in for the real Worker: the client only assigns onmessage/onerror/onmessageerror and
    calls postMessage/terminate, so a plain object can drive every branch synchronously. */

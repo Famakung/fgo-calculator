@@ -1,8 +1,8 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { ServantData } from "$stores/data.svelte";
-import { INFO_CACHE_MAX, servantInfoState as st } from "$stores/servant-info.svelte";
-import { resolveSaintGraphIndex } from "$core/servant-info/formatters";
+import { ServantData } from "#stores/data.svelte";
+import { INFO_CACHE_MAX, servantInfoState as st } from "#stores/servant-info.svelte";
+import { resolveSaintGraphIndex } from "#core/servant-info/formatters";
 
 function jsonResponse(data: unknown): any {
   return { ok: true, status: 200, json: async () => data };

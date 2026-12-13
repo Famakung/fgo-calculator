@@ -6,7 +6,7 @@ sources:
   - raw/notes/2026-11-24-legacy-structure.md
   - raw/notes/2026-11-24-legacy-claude-md.md
 created: 2026-11-24
-updated: 2026-12-12
+updated: 2026-12-13
 tags: [code-style, eslint, prettier, css-conventions, state-patterns, git-workflow]
 aliases: [Coding Conventions, CSS Tokens and Breakpoints, Merge Code Only]
 confidence: high
@@ -20,7 +20,7 @@ summary: "Reference for FGO Calculator's TypeScript/Svelte 5 formatting, ESLint/
 
 ## JavaScript, Linting, and Formatting
 
-- **Runtime**: Svelte 5 runes components plus TypeScript modules under `src/lib/` (aliases `$core`/`$stores`/`$ui`/`$features`); `src/scripts/` keeps plain ES modules for the generated data, `constants.js`, and the `i18n/` locale data. `vite.config.ts` passes `compilerOptions.runes: true` to `sveltekit()` (SvelteKit 3 removed `svelte.config.js`), and `npm run check` runs `svelte-kit sync && svelte-check` against `tsconfig.json` (which extends `$app/tsconfig`).
+- **Runtime**: Svelte 5 runes components plus TypeScript modules under `src/lib/` (subpath-import aliases `#core`/`#stores`/`#ui`/`#features`); `src/scripts/` keeps plain ES modules for the generated data, `constants.js`, and the `i18n/` locale data. `vite.config.ts` passes `compilerOptions.runes: true` to `sveltekit()` (SvelteKit 3 removed `svelte.config.js`), and `npm run check` runs `svelte-kit sync && svelte-check` against `tsconfig.json` (which extends `$app/tsconfig`).
 - **Prettier (`.prettierrc`)**: `singleQuote: false` (double quotes), `trailingComma: "all"`, `printWidth: 120`, `endOfLine: "lf"`, 2-space indent (`npm run format` / `npm run format:check` cover `src/lib/**`, `src/routes/**`, `tests/**/*.js`, `tests-core/**/*.ts`, `*.mjs`, and `*.ts`; `src/scripts/` and `scripts/` are formatted manually).
 - **ESLint (`eslint.config.js`)**: `typescript-eslint` + `eslint-plugin-svelte` flat config; `semi: ["error", "always"]`, `@typescript-eslint/no-unused-vars: ["warn", { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" }]`, `prefer-const: "warn"`, `no-var: "error"` (`npm run lint` covers `src/lib` and `src/routes`; `src/scripts/`, `tests/`, and `tests-core/` are ignored, and there is no CSS linter).
 - **Naming**: `UPPER_SNAKE_CASE` constants (`SERVANT_MAX_SLOTS`), `PascalCase` objects/classes/components (`Schema`, `TraitMatcher`, `ServantInfoTab.svelte`), `camelCase` functions/methods, `kebab-case` filenames and CSS classes with BEM `--` modifiers (`servant-slot--frontline`), and 44-character section banners (`/* ===...=== Name ===...=== */`).
@@ -40,19 +40,19 @@ summary: "Reference for FGO Calculator's TypeScript/Svelte 5 formatting, ESLint/
 
 ## State, Persistence, and UI Patterns
 
-- **Immutable state & bounds**: Runes-class stores (`$stores/*.svelte.ts`) persist to `localStorage` on meaningful changes, sanitize via allowlists (`Validator.validateStorageData` or `Validator.validatePicks`), and clamp with `Validator.clamp()` (`$core/domain/schema.ts`).
+- **Immutable state & bounds**: Runes-class stores (`#stores/*.svelte.ts`) persist to `localStorage` on meaningful changes, sanitize via allowlists (`Validator.validateStorageData` or `Validator.validatePicks`), and clamp with `Validator.clamp()` (`#core/domain/schema.ts`).
 - **Debouncing & guards**: `DEBOUNCE_MS = 100` for numeric/text inputs, `50ms` for filter renders, `MAX_ITERATIONS = 10000` loop guard.
 - **Pending slot pattern**: Adding a servant or CE pushes `null` into the state array before opening the picker modal; canceling splices out the `null` entry.
-- **Single slot shape (`$stores/bond.svelte.ts`)**: `defaultSlot(overrides)` is the sole definition of a Bond slot's fields (used by init, removal, the build fallback, and `loadState` sanitization). `Next Lv. Required` stays data-owned until manually typed, re-pricing only on `Current Lv.` or servant change.
+- **Single slot shape (`#stores/bond.svelte.ts`)**: `defaultSlot(overrides)` is the sole definition of a Bond slot's fields (used by init, removal, the build fallback, and `loadState` sanitization). `Next Lv. Required` stays data-owned until manually typed, re-pricing only on `Current Lv.` or servant change.
 - **Store isolation**:
-  - `ceFilterState.write(patch)` (`$stores/ce-filter.svelte.ts`) performs read-modify-write on `CEFILTER_STORAGE_KEY` (`fgo_ce_filter_data`) so the `ce` and `servant` sub-tabs never overwrite each other's picks.
-  - `eventPlannerState.applyRequires(partial)` (`$stores/event-planner.svelte.ts`) is the sole mutation path for `EVENT_SHOP_STORAGE_KEY` (`fgo_event_shop_data`), isolating per-event plans (`plans[eventId]`) and delegating modal edits to `EventShopModal` drafts.
+  - `ceFilterState.write(patch)` (`#stores/ce-filter.svelte.ts`) performs read-modify-write on `CEFILTER_STORAGE_KEY` (`fgo_ce_filter_data`) so the `ce` and `servant` sub-tabs never overwrite each other's picks.
+  - `eventPlannerState.applyRequires(partial)` (`#stores/event-planner.svelte.ts`) is the sole mutation path for `EVENT_SHOP_STORAGE_KEY` (`fgo_event_shop_data`), isolating per-event plans (`plans[eventId]`) and delegating modal edits to `EventShopModal` drafts.
 - **Filtering & sorting**:
-  - `FilterSettingsModal.svelte` rebuilds every filter chip row from state (never patches individual chips), reading the chip rows from `$core/constants`.
+  - `FilterSettingsModal.svelte` rebuilds every filter chip row from state (never patches individual chips), reading the chip rows from `#core/constants`.
   - `ServantFilters.match(traits, filters)` evaluates union inside a row and AND across rows (`effectiveClassIds` for class locks). Filtering reads `getTraitsForAscension(id, ascension)` when a card/slot names an ascension, and `ServantData.getAllTraits(id)` (cached union) when no stage is specified—never `servant.traits` directly, which holds only the stage intersection.
-  - `ServantSort.sorted(rows, sortBy, order, idOf, traitsOf)` (`$core/servant-filters.ts`) is the single comparator for both the Servant Picker and the CE Filter result cards (ID tie-break inherits sort direction).
-- **Computation & lazy init**: the CE matcher runs in the `combo-worker`/`event-shop-worker` ES-module workers through `$core/workers/worker-client.ts`; `routes/+page.svelte` keeps only `ServantInfoTab` eager and lazy-`import()`s `CeFilterTab`, `BondTab`, and `EventShopTab` on first visit.
-- **Modal stacking**: `$stores/modal-stack.svelte.ts` tracks the open modal stack for focus trap, Escape routing, and body scroll lock; `$ui/Modal.svelte` renders zero nodes while closed.
+  - `ServantSort.sorted(rows, sortBy, order, idOf, traitsOf)` (`#core/servant-filters.ts`) is the single comparator for both the Servant Picker and the CE Filter result cards (ID tie-break inherits sort direction).
+- **Computation & lazy init**: the CE matcher runs in the `combo-worker`/`event-shop-worker` ES-module workers through `#core/workers/worker-client.ts`; `routes/+page.svelte` keeps only `ServantInfoTab` eager and lazy-`import()`s `CeFilterTab`, `BondTab`, and `EventShopTab` on first visit.
+- **Modal stacking**: `#stores/modal-stack.svelte.ts` tracks the open modal stack for focus trap, Escape routing, and body scroll lock; `#ui/Modal.svelte` renders zero nodes while closed.
 
 ## Single-Home CSS, Tokens, and Breakpoints
 
@@ -70,7 +70,7 @@ All visual CSS lives under `src/styles/`, code-split by Vite so each tab chunk c
 
 ## SvelteKit Conventions and Git Shipping Rules
 
-- **SvelteKit conventions**: the deploy base comes from `$app/paths` — `resolve("/")` in `routes/+page.svelte` — and is injected once through `setBaseUrl()` (`$core/asset-url.ts`); resolve public assets with `assetUrl()`/`dataUrl()` and tag images with `IMAGE_VERSION` from `$core/constants`. `src/app.html` holds only synchronous pre-paint scripts (Trusted Types, build-refresh, theme/lang/tab boot); `npm run dev` / `npm run preview` bind port 3000.
+- **SvelteKit conventions**: the deploy base comes from `$app/paths` — `resolve("/")` in `routes/+page.svelte` — and is injected once through `setBaseUrl()` (`#core/asset-url.ts`); resolve public assets with `assetUrl()`/`dataUrl()` and tag images with `IMAGE_VERSION` from `#core/constants`. `src/app.html` holds only synchronous pre-paint scripts (Trusted Types, build-refresh, theme/lang/tab boot); `npm run dev` / `npm run preview` bind port 3000.
 - **Code-only merge to `main`**: `develop` is local-only. Never run plain `git merge develop` or `git pull origin develop` into `main`. Always ship via `tools/merge_code_only.sh [--no-wiki] [source] "<commit_message>"` (which verifies `.wiki/wiki/` was synced after recent `src/`/`scripts/`/`.github/` edits unless `--no-wiki` is passed, runs `git merge --no-ff --no-commit`, removes `.claude`, `.wiki`, `AGENTS.md`, `GEMINI.md`, `tools`, `tests`, `tests-core`, and `vitest.config.ts` from the merge index, preserves `main`'s `.gitignore`, and commits with an explicit message) or by cherry-picking code commits. Keep `.gitignore` partial negations (`.claude/*` + `!.claude/CLAUDE.md`) intact on `develop`. Before any checkout/merge the script requires HEAD to be the source branch and runs `npm test` + `npm run lint` on it (skip with `--skip-tests` or `MERGE_CODE_ONLY_SKIP_TESTS=1`).
 
 ## Key Config & Gate Files

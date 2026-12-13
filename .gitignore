@@ -11,7 +11,6 @@ design-docs
 node_modules/
 /docs/
 dist/
-.astro/
 .cache/
 .ci-baselines/
 public/servants/
@@ -31,16 +30,6 @@ src/scripts/data/*.js
 !src/scripts/data/.gitkeep
 __pycache__/
 *.pyc
-
-# Old esbuild outputs (no longer generated)
-app.min.js
-app.js
-app.bundle.js
-bond-lazy.min.js
-event-lazy.min.js
-chunk-*.min.js
-ce-match-worker.min.js
-styles.min.css
 
 # Temp/test files
 lighthouse-runner.js

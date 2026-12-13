@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { IMAGE_VERSION } from "$core/constants";
-  import { assetUrl } from "$core/asset-url";
-  import { resolveCostumeLabel, translateAscensionStageLabel } from "$core/i18n";
-  import { tr } from "$stores/app.svelte";
+  import { IMAGE_VERSION } from "#core/constants";
+  import { assetUrl } from "#core/asset-url";
+  import { resolveCostumeLabel, translateAscensionStageLabel } from "#core/i18n";
+  import { tr } from "#stores/app.svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import { servantInfoState as st } from "$stores/servant-info.svelte";
-  import { resolveSaintGraphIndex, translateOptionLabel } from "$core/servant-info/formatters";
+  import { servantInfoState as st } from "#stores/servant-info.svelte";
+  import { resolveSaintGraphIndex, translateOptionLabel } from "#core/servant-info/formatters";
 
   const { svt }: { svt: any } = $props();
 
