@@ -34,7 +34,7 @@ function pruneQuestDrops(quests, keepKeys) {
 /* Strip currencies whose only shop rows are unlimited leftover-to-QP exchanges (e.g. crafting
    materials or event points) when real shop currencies exist. Keeps farm cards and all-covering
    quest detection scoped to actual event shop currencies. */
-function pruneQpOnlyCurrencies(snap) {
+export function pruneQpOnlyCurrencies(snap) {
   if (!snap || !Array.isArray(snap.currencies) || !Array.isArray(snap.items)) return snap;
   const realCids = new Set();
   const seenCids = new Set();

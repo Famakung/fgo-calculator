@@ -1,15 +1,74 @@
 <script lang="ts">
+  import type { Component } from "svelte";
   import { bondState } from "#stores/bond.svelte";
   import { appState, tr } from "#stores/app.svelte";
   import { assetUrl } from "#core/asset-url";
   import { Quest } from "#core/domain";
-  import ServantPickerModal from "#ui/ServantPickerModal.svelte";
   import QuestSelector from "./QuestSelector.svelte";
   import PartySlots from "./PartySlots.svelte";
   import BondResults from "./BondResults.svelte";
-  import AscensionModal from "./AscensionModal.svelte";
-  import CeSelectorModal from "./CeSelectorModal.svelte";
   import "../../../styles/01-bond.css";
+
+  /* Modals are only needed once opened; fetch each on first open. The plain in-flight guards keep a
+     transient import failure retryable: the catch clears the guard and resets the store's open flag,
+     so the next click re-triggers the effect. */
+  let ServantPicker: Component<any> | null = $state(null);
+  let Ascension: Component | null = $state(null);
+  let CeSelector: Component | null = $state(null);
+  let servantPickerLoading = false;
+  let ascensionLoading = false;
+  let ceSelectorLoading = false;
+
+  $effect(() => {
+    if (bondState.servantPickerSlot !== null && !ServantPicker && !servantPickerLoading) {
+      servantPickerLoading = true;
+      void import("#ui/ServantPickerModal.svelte")
+        .then((m) => {
+          ServantPicker = m.default;
+        })
+        .catch((e) => {
+          console.warn("ServantPickerModal failed to load", e);
+          bondState.closeServantPicker();
+        })
+        .finally(() => {
+          servantPickerLoading = false;
+        });
+    }
+  });
+
+  $effect(() => {
+    if (bondState.ascensionTarget && !Ascension && !ascensionLoading) {
+      ascensionLoading = true;
+      void import("./AscensionModal.svelte")
+        .then((m) => {
+          Ascension = m.default;
+        })
+        .catch((e) => {
+          console.warn("AscensionModal failed to load", e);
+          bondState.closeAscension();
+        })
+        .finally(() => {
+          ascensionLoading = false;
+        });
+    }
+  });
+
+  $effect(() => {
+    if (bondState.cePickerTarget && !CeSelector && !ceSelectorLoading) {
+      ceSelectorLoading = true;
+      void import("./CeSelectorModal.svelte")
+        .then((m) => {
+          CeSelector = m.default;
+        })
+        .catch((e) => {
+          console.warn("CeSelectorModal failed to load", e);
+          bondState.closeCePicker();
+        })
+        .finally(() => {
+          ceSelectorLoading = false;
+        });
+    }
+  });
 
   function commitNumber(e: Event, setter: (raw: string, commit: boolean) => void, read: () => number) {
     const input = e.currentTarget as HTMLInputElement;
@@ -124,13 +183,19 @@
 
   <BondResults />
 
-  <ServantPickerModal
-    open={bondState.servantPickerSlot !== null}
-    multi={false}
-    lockClasses={bondState.questMain === "gd" ? Quest.classIds(bondState.questClass) : null}
-    onSelectSingle={(servant: any) => bondState.handleServantPicked(servant)}
-    onClose={() => bondState.closeServantPicker()}
-  />
-  <AscensionModal />
-  <CeSelectorModal />
+  {#if ServantPicker}
+    <ServantPicker
+      open={bondState.servantPickerSlot !== null}
+      multi={false}
+      lockClasses={bondState.questMain === "gd" ? Quest.classIds(bondState.questClass) : null}
+      onSelectSingle={(servant: any) => bondState.handleServantPicked(servant)}
+      onClose={() => bondState.closeServantPicker()}
+    />
+  {/if}
+  {#if Ascension}
+    <Ascension />
+  {/if}
+  {#if CeSelector}
+    <CeSelector />
+  {/if}
 </div>

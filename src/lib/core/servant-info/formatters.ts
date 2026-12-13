@@ -1,5 +1,4 @@
 import { hasOptionLabel, resolveOptionLabel, t, tFormOverride, translateAscensionStageLabel } from "../i18n";
-import type { EntityId } from "../schemas";
 
 export function formatNumber(val) {
   if (val === null || val === undefined || val === "") return "-";
@@ -11,7 +10,7 @@ export function getRarityStars(rarity) {
   return `\u2605${Number(rarity) || 0}`;
 }
 
-export function formatServantNo(collectionNo: number, id: EntityId): string {
+export function formatServantNo(collectionNo: number, id: string): string {
   return collectionNo > 0 ? `No.${String(collectionNo).padStart(3, "0")}` : `ID.${id}`;
 }
 

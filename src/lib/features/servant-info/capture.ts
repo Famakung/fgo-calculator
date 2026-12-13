@@ -9,6 +9,7 @@
 import { assetUrl } from "#core/asset-url";
 import { resolveServantName, t } from "#core/i18n";
 import { annotateRankUpEffects, getVariantByTier } from "#core/servant-info/effect-diff";
+import { parseEffectTokens, type EffectToken } from "#core/servant-info/effect-tokens";
 import {
   EMPTY_EFFECTS_FALLBACK,
   buildCaptureFilename,
@@ -73,122 +74,64 @@ export function setCaptureStatus(message: string): void {
    EFFECT LINE RENDERING (detached DOM)
    ============================================ */
 
-function appendEffectTokens(container: HTMLElement, text: unknown): void {
-  const str = String(text ?? "");
-  let i = 0;
-  let textStart = 0;
-  const flush = (end: number) => {
-    if (end > textStart) container.appendChild(document.createTextNode(str.slice(textStart, end)));
-  };
-  while (i < str.length) {
-    if (str.startsWith("[Demerit]", i)) {
-      flush(i);
+function appendParsedTokens(container: HTMLElement, tokens: EffectToken[]): void {
+  for (const tok of tokens) {
+    if (tok.t === "text") {
+      container.appendChild(document.createTextNode(tok.v));
+    } else if (tok.t === "demerit") {
       const tag = document.createElement("span");
       tag.className = "f-demerit-tag";
       tag.textContent = t("servantInfo.modal.demerit");
       container.appendChild(tag);
-      i += "[Demerit]".length;
-      textStart = i;
-      continue;
-    }
-    if (str.startsWith("[\u25b21]", i) || str.startsWith("[\u25b22]", i)) {
-      flush(i);
-      const tier = str[i + 2] === "2" ? "2" : "1";
+    } else if (tok.t === "rankup") {
       const mark = document.createElement("span");
-      mark.className = `f-rankup-mark f-rankup-mark--${tier}`;
+      mark.className = `f-rankup-mark f-rankup-mark--${tok.tier}`;
       mark.textContent = "\u25b2";
       container.appendChild(mark);
-      i += 4;
-      textStart = i;
-      continue;
-    }
-    if (str.startsWith("{{icon:", i)) {
-      const closeIdx = str.indexOf("}}", i + 7);
-      if (closeIdx > i + 7) {
-        const stem = str.slice(i + 7, closeIdx);
-        if (/^[A-Za-z0-9_-]+$/.test(stem)) {
-          flush(i);
-          const img = document.createElement("img");
-          img.className = "f-buff-icon";
-          img.src = assetUrl(`buff_icons/${stem}.webp`);
-          img.alt = "";
-          img.width = 24;
-          img.height = 24;
-          img.loading = "lazy";
-          img.decoding = "async";
-          img.addEventListener("error", () => {
-            img.hidden = true;
-          });
-          container.appendChild(img);
-          i = closeIdx + 2;
-          textStart = i;
-          continue;
-        }
-      }
-    }
-    if (str.startsWith("<<", i)) {
-      const closeIdx = str.indexOf(">>", i + 2);
-      if (closeIdx > i + 2) {
-        flush(i);
-        const note = document.createElement("em");
-        note.className = "f-overcharge-note";
+    } else if (tok.t === "icon") {
+      const img = document.createElement("img");
+      img.className = "f-buff-icon";
+      img.src = assetUrl(`buff_icons/${tok.stem}.webp`);
+      img.alt = "";
+      img.width = 24;
+      img.height = 24;
+      img.loading = "lazy";
+      img.decoding = "async";
+      img.addEventListener("error", () => {
+        img.hidden = true;
+      });
+      container.appendChild(img);
+    } else if (tok.t === "overcharge") {
+      const note = document.createElement("em");
+      note.className = "f-overcharge-note";
+      note.appendChild(document.createTextNode("<"));
+      appendParsedTokens(note, tok.kids);
+      note.appendChild(document.createTextNode(">"));
+      container.appendChild(note);
+    } else if (tok.t === "scaling") {
+      const note = document.createElement("em");
+      note.className = "f-overcharge-note";
+      if (tok.hasIcon) {
         note.appendChild(document.createTextNode("<"));
-        appendEffectTokens(note, str.slice(i + 2, closeIdx));
+        appendParsedTokens(note, tok.kids);
         note.appendChild(document.createTextNode(">"));
-        container.appendChild(note);
-        i = closeIdx + 2;
-        textStart = i;
-        continue;
+      } else {
+        note.textContent = tok.token;
       }
+      container.appendChild(note);
+    } else if (tok.t === "note") {
+      const note = document.createElement("span");
+      note.className = "f-effect-note";
+      note.appendChild(document.createTextNode("<"));
+      appendParsedTokens(note, tok.kids);
+      note.appendChild(document.createTextNode(">"));
+      container.appendChild(note);
     }
-    if (str[i] === "<") {
-      let depth = 0;
-      let closeIdx = -1;
-      for (let k = i; k < str.length; k++) {
-        if (str[k] === "<") depth += 1;
-        else if (str[k] === ">") {
-          depth -= 1;
-          if (depth === 0) {
-            closeIdx = k;
-            break;
-          }
-        }
-      }
-      if (closeIdx > i + 1) {
-        flush(i);
-        const token = str.slice(i, closeIdx + 1);
-        const inner = str.slice(i + 1, closeIdx);
-        if (
-          /^<(?:(?:effect|Special Attack damage|strength|STR)\s+increases\s+(?:with|when|by)|(?:times|cooldown turns reduced)\s+increase\s+with|increases\s+by)\s+[^<>]+>$/.test(
-            token,
-          )
-        ) {
-          const note = document.createElement("em");
-          note.className = "f-overcharge-note";
-          if (inner.includes("{{icon:")) {
-            note.appendChild(document.createTextNode("<"));
-            appendEffectTokens(note, inner);
-            note.appendChild(document.createTextNode(">"));
-          } else {
-            note.textContent = token;
-          }
-          container.appendChild(note);
-        } else {
-          const note = document.createElement("span");
-          note.className = "f-effect-note";
-          note.appendChild(document.createTextNode("<"));
-          appendEffectTokens(note, inner);
-          note.appendChild(document.createTextNode(">"));
-          container.appendChild(note);
-        }
-        i = closeIdx + 1;
-        textStart = i;
-        continue;
-      }
-    }
-    i += 1;
   }
-  flush(str.length);
+}
+
+function appendEffectTokens(container: HTMLElement, text: unknown): void {
+  appendParsedTokens(container, parseEffectTokens(text));
 }
 
 export function renderEffectsListDom(container: HTMLElement, effects: any[], emptyFallback?: string): void {
@@ -796,9 +739,10 @@ async function buildDetachedSlotCards(
       target: holder,
       props: {
         slot: slotCopy,
-        viewState: { ...ctx, activeFormIndex: formIdx },
+        viewState: { ...ctx, activeFormIndex: formIdx, activeAscensionStage: null },
         capture: false,
         initialTier: activeTier,
+        initialForm: formIdx,
       },
     });
     holders.push({ holder, comp });

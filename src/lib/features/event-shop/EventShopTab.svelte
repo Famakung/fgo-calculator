@@ -1,13 +1,33 @@
 <script lang="ts">
+  import type { Component } from "svelte";
   import { appState } from "#stores/app.svelte";
   import { eventPlannerState } from "#stores/event-planner.svelte";
   import EventSelectorCard from "./EventSelectorCard.svelte";
   import DropRatesCard from "./DropRatesCard.svelte";
   import ShopRequirementsCard from "./ShopRequirementsCard.svelte";
   import FarmResultsCard from "./FarmResultsCard.svelte";
-  import EventShopModal from "./EventShopModal.svelte";
   import { observeEventPanelResize } from "./sliding-names";
   import "../../../styles/03-event-shop.css";
+
+  /* The shop-item editor modal is only needed once a currency's edit button opens it. */
+  let EventShop: Component | null = $state(null);
+  let eventShopLoading = false;
+  $effect(() => {
+    if (eventPlannerState.shopModalCurrencyId !== null && !EventShop && !eventShopLoading) {
+      eventShopLoading = true;
+      void import("./EventShopModal.svelte")
+        .then((m) => {
+          EventShop = m.default;
+        })
+        .catch((e) => {
+          console.warn("EventShopModal failed to load", e);
+          eventPlannerState.closeShopModal();
+        })
+        .finally(() => {
+          eventShopLoading = false;
+        });
+    }
+  });
 
   /* The event index loads once; the sliding-name re-measure watches the tab panel, which gains
      layout only when this tab is revealed (the names measure as fitting while it is display:none). */
@@ -31,4 +51,6 @@
 <DropRatesCard />
 <ShopRequirementsCard />
 <FarmResultsCard />
-<EventShopModal />
+{#if EventShop}
+  <EventShop />
+{/if}

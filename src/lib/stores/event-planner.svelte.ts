@@ -23,6 +23,7 @@ import { Calculator, EventShop, Schema, Validator, STORAGE_SCHEMA_VERSION } from
 import {
   clampCurrencyBox,
   planOf,
+  pruneQpOnlyCurrencies,
   retiredPlans,
   sanitizeEventServer,
   snapshotEvents,
@@ -169,7 +170,8 @@ export class EventPlannerState {
     const inFlight = this._snapshotPromises.get(key);
     if (inFlight) return inFlight;
     const p = fetchJsonWithRetry(dataUrl(`data/events/${encodeURIComponent(key)}.json`))
-      .then((snap: any) => {
+      .then((rawSnap: any) => {
+        const snap = pruneQpOnlyCurrencies(rawSnap);
         this._snapshotCache.set(key, snap);
         this._evictSnapshotCache();
         return snap;
@@ -637,7 +639,10 @@ export class EventPlannerState {
     const reqId = ++this._calcReqId;
     this.calculating = true;
     const { stale, result } = await computeLegacyRuns(deficits, dropRates);
-    if (stale || reqId !== this._calcReqId) return;
+    if (stale || reqId !== this._calcReqId) {
+      if (reqId === this._calcReqId) this.calculating = false;
+      return;
+    }
     this.calculating = false;
     if (!result) return;
     if (result.error) {

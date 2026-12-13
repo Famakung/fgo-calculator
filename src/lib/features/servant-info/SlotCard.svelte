@@ -20,7 +20,14 @@
     viewState,
     capture = true,
     initialTier = null,
-  }: { slot: any; viewState: SlotViewState; capture?: boolean; initialTier?: number | null } = $props();
+    initialForm = 0,
+  }: {
+    slot: any;
+    viewState: SlotViewState;
+    capture?: boolean;
+    initialTier?: number | null;
+    initialForm?: number;
+  } = $props();
 
   const isNp = $derived(slot.type === "np");
   const hasServantForms = $derived(
@@ -28,10 +35,12 @@
   );
 
   /* Non-servant-form slots pick their own form locally; servant-form slots follow the shared store. */
-  let skillForm = $state(0);
+  // svelte-ignore state_referenced_locally
+  let skillForm = $state(initialForm);
   let skillOption = $state(0);
   let skillSub = $state(0);
-  let npForm = $state(0);
+  // svelte-ignore state_referenced_locally
+  let npForm = $state(initialForm);
   let npOption = $state(0);
   let effectOption = $state(0);
   let effectSub = $state(0);

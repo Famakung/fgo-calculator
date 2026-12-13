@@ -139,7 +139,7 @@ fgo-calculator/
 │   ├── lib/
 │   │   ├── core/              # Domain layer: pure logic, no DOM
 │   │   │   ├── domain.ts + domain/   # schema, bond, combo, quest, event-shop, event-shop-helpers, event-shop-solver
-│   │   │   ├── ce-matcher.ts, servant-filters.ts, schemas.ts, constants.ts, asset-url.ts, event-planner-state.ts
+│   │   │   ├── ce-matcher.ts, servant-filters.ts, constants.ts, asset-url.ts, event-planner-state.ts
 │   │   │   ├── i18n.ts + i18n/       # EN/TH lookup engine + locale modules (en, en-overrides, th)
 │   │   │   ├── servant-info/         # formatters, effect-diff, effect-tokens, markdown-export, capture-trim
 │   │   │   └── workers/              # worker-client, combo-client + combo-worker, event-shop-client + event-shop-worker

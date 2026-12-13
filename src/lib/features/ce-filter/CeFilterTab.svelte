@@ -1,21 +1,27 @@
 <script lang="ts">
+  import type { Component } from "svelte";
   import { appState, tr } from "#stores/app.svelte";
   import { ceFilterState } from "#stores/ce-filter.svelte";
   import { CEById, getCeLocaleVersion } from "#stores/ce-data.svelte";
   import { ServantData, getDataVersion } from "#stores/data.svelte";
   import { assetUrl } from "#core/asset-url";
   import { DEBOUNCE_MS } from "#core/constants";
-  import FilterSettingsModal from "#ui/FilterSettingsModal.svelte";
-  import ServantPickerModal from "#ui/ServantPickerModal.svelte";
   import ComboCard from "./ComboCard.svelte";
-  import CePickerModal from "./CePickerModal.svelte";
-  import CeOverlapModal from "./CeOverlapModal.svelte";
   import "../../../styles/02-ce-filter.css";
 
   /* Matches the SSR placeholder grid so the first paint has no layout shift. */
   const BLANK_SLOTS = Array.from({ length: 30 }, (_, i) => i);
   /* Servant Select skeleton while the CE match matrix builds. */
   const COMBO_PLACEHOLDER_SLOTS = Array.from({ length: 6 }, (_, i) => i);
+
+  let CePicker: Component | null = $state(null);
+  let CeOverlap: Component | null = $state(null);
+  let ServantPicker: Component<any> | null = $state(null);
+  let FilterModal: Component<any> | null = $state(null);
+  let cePickerLoading = false;
+  let ceOverlapLoading = false;
+  let servantPickerLoading = false;
+  let filterModalLoading = false;
 
   let failedCEs = $state<string[]>([]);
   let failedServants = $state<string[]>([]);
@@ -203,6 +209,77 @@
     void ceFilterState.ensureLoaded().then(() => {
       ceFilterState.selectSingleCE(ceId);
     });
+  });
+
+  /* Modals are only needed once opened; fetch each on first open. The plain in-flight guards keep a
+     transient import failure retryable: the catch clears the guard and resets the store's open flag,
+     so the next click re-triggers the effect. */
+  $effect(() => {
+    if (ceFilterState.cePickerOpen && !CePicker && !cePickerLoading) {
+      cePickerLoading = true;
+      void import("./CePickerModal.svelte")
+        .then((m) => {
+          CePicker = m.default;
+        })
+        .catch((e) => {
+          console.warn("CePickerModal failed to load", e);
+          ceFilterState.cePickerOpen = false;
+        })
+        .finally(() => {
+          cePickerLoading = false;
+        });
+    }
+  });
+
+  $effect(() => {
+    if (ceFilterState.overlapOpen && !CeOverlap && !ceOverlapLoading) {
+      ceOverlapLoading = true;
+      void import("./CeOverlapModal.svelte")
+        .then((m) => {
+          CeOverlap = m.default;
+        })
+        .catch((e) => {
+          console.warn("CeOverlapModal failed to load", e);
+          ceFilterState.closeOverlap();
+        })
+        .finally(() => {
+          ceOverlapLoading = false;
+        });
+    }
+  });
+
+  $effect(() => {
+    if (ceFilterState.servantPickerOpen && !ServantPicker && !servantPickerLoading) {
+      servantPickerLoading = true;
+      void import("#ui/ServantPickerModal.svelte")
+        .then((m) => {
+          ServantPicker = m.default;
+        })
+        .catch((e) => {
+          console.warn("ServantPickerModal failed to load", e);
+          ceFilterState.servantPickerOpen = false;
+        })
+        .finally(() => {
+          servantPickerLoading = false;
+        });
+    }
+  });
+
+  $effect(() => {
+    if (ceFilterState.filterModalOpen && !FilterModal && !filterModalLoading) {
+      filterModalLoading = true;
+      void import("#ui/FilterSettingsModal.svelte")
+        .then((m) => {
+          FilterModal = m.default;
+        })
+        .catch((e) => {
+          console.warn("FilterSettingsModal failed to load", e);
+          ceFilterState.filterModalOpen = false;
+        })
+        .finally(() => {
+          filterModalLoading = false;
+        });
+    }
   });
 </script>
 
@@ -682,26 +759,34 @@
   </div>
 </div>
 
-<CePickerModal />
-<CeOverlapModal />
-<ServantPickerModal
-  open={ceFilterState.servantPickerOpen}
-  multi={true}
-  selected={ceFilterState.pickedServantIds}
-  onApplyMulti={(ids) => ceFilterState.setPickedServants(ids)}
-  onClose={() => (ceFilterState.servantPickerOpen = false)}
-/>
+{#if CePicker}
+  <CePicker />
+{/if}
+{#if CeOverlap}
+  <CeOverlap />
+{/if}
+{#if ServantPicker}
+  <ServantPicker
+    open={ceFilterState.servantPickerOpen}
+    multi={true}
+    selected={ceFilterState.pickedServantIds}
+    onApplyMulti={(ids) => ceFilterState.setPickedServants(ids)}
+    onClose={() => (ceFilterState.servantPickerOpen = false)}
+  />
+{/if}
 
-<FilterSettingsModal
-  open={ceFilterState.filterModalOpen}
-  prefix="cefilter"
-  filters={ceFilterState.filters}
-  {avail}
-  {countChips}
-  showMatchCount={true}
-  onApply={(next) => {
-    ceFilterState.filters = { ...next, matchCounts: next.matchCounts ?? [] };
-    ceFilterState.currentPage = 1;
-  }}
-  onClose={() => (ceFilterState.filterModalOpen = false)}
-/>
+{#if FilterModal}
+  <FilterModal
+    open={ceFilterState.filterModalOpen}
+    prefix="cefilter"
+    filters={ceFilterState.filters}
+    {avail}
+    {countChips}
+    showMatchCount={true}
+    onApply={(next) => {
+      ceFilterState.filters = { ...next, matchCounts: next.matchCounts ?? [] };
+      ceFilterState.currentPage = 1;
+    }}
+    onClose={() => (ceFilterState.filterModalOpen = false)}
+  />
+{/if}

@@ -156,6 +156,14 @@ export function refreshCELocale(): void {
 /* O(1) CE lookup by ID */
 export const CEById = new Map(CEList.map((ce) => [ce.id, ce]));
 
+/* O(1) lookup for a group CE's individual options, which live off the top-level list. */
+export const CEOptionById = new Map<string, CeOption>();
+for (const ce of CEList) {
+  if (ce.isGroup && Array.isArray(ce.options)) {
+    for (const opt of ce.options) CEOptionById.set(opt.id, opt);
+  }
+}
+
 /* Map legacy collectionNo to Atlas equip IDs (top-level and group options) */
 const cnoToId = (() => {
   const map = new Map<number, string>();

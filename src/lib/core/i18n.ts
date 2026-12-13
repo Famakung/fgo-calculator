@@ -366,7 +366,7 @@ export function readSavedLanguage(): "en" | "th" {
 
 /* Reveal the <head> bootstrap's zero-flash cloak. The hook owns the fail-safe timer,
    so the head script stays the single place that can hide the page. */
-function _clearI18nPending(): void {
+export function clearI18nPending(): void {
   if (typeof window === "undefined") return;
   const w = window as unknown as { __fgoClearI18nPending?: () => void };
   if (typeof w.__fgoClearI18nPending === "function") w.__fgoClearI18nPending();
@@ -375,7 +375,10 @@ function _clearI18nPending(): void {
 /* Load the locale bundle, persist the choice, paint `<html lang>` / `data-lang`, and notify every
    listener (data stores, navbar, changelog). The `finally` reveals the cloak even when the bundle
    fails, so a missing locale can never leave the page hidden. */
-export async function switchLanguage(lang: string): Promise<string> {
+export async function switchLanguage(
+  lang: string,
+  { clearPending = true }: { clearPending?: boolean } = {},
+): Promise<string> {
   const next = lang === "th" ? "th" : "en";
   try {
     await loadLocale(next);
@@ -397,6 +400,6 @@ export async function switchLanguage(lang: string): Promise<string> {
     if (typeof document !== "undefined" && document.documentElement && getLanguage() !== next) {
       document.documentElement.lang = getLanguage();
     }
-    _clearI18nPending();
+    if (clearPending) clearI18nPending();
   }
 }

@@ -121,12 +121,20 @@
 
   /* One in-flight import per lazy module; a failure logs and clears the guard so a later visit retries. */
   const _inFlight: Record<string, boolean> = {};
-  function loadTab(key: string, load: () => Promise<{ default: Component }>, assign: (c: Component) => void) {
+  function loadTab(
+    key: string,
+    load: () => Promise<{ default: Component }>,
+    assign: (c: Component) => void,
+    onError?: () => void,
+  ) {
     if (_inFlight[key]) return;
     _inFlight[key] = true;
     void load()
       .then((m) => assign(m.default))
-      .catch((e) => console.warn(`Failed to load ${key}:`, e))
+      .catch((e) => {
+        console.warn(`Failed to load ${key}:`, e);
+        onError?.();
+      })
       .finally(() => delete _inFlight[key]);
   }
 
@@ -137,6 +145,7 @@
         "changelog",
         () => import("#features/changelog/ChangelogModal.svelte"),
         (c) => (Changelog = c),
+        () => appState.closeChangelog(),
       );
     }
   });
