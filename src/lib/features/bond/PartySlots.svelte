@@ -249,7 +249,7 @@
           }}
         >
           {#if servant}
-            {#if failedIds.includes(`${i}:portrait`)}
+            {#if failedIds.includes(`${slot.servantId}:${ascension || "000"}`)}
               <div class="servant-slot-portrait-fallback">{servant.id}</div>
             {:else if servant.altImage && !servant.hasAscensions}
               <div class="servant-swap-wrap">
@@ -260,7 +260,7 @@
                   draggable="false"
                   loading="lazy"
                   decoding="async"
-                  onerror={() => markFailed(`${i}:portrait`)}
+                  onerror={() => markFailed(`${slot.servantId}:${ascension || "000"}`)}
                 />
                 <img
                   class="servant-slot-portrait servant-swap-b"
@@ -280,7 +280,7 @@
                 draggable="false"
                 loading="lazy"
                 decoding="async"
-                onerror={() => markFailed(`${i}:portrait`)}
+                onerror={() => markFailed(`${slot.servantId}:${ascension || "000"}`)}
               />
             {/if}
           {:else}
@@ -456,14 +456,15 @@
                       }
                     }}
                   >
-                    {#if chip.image && !failedIds.includes(`${i}:${position}:ce`)}
+                    {#if chip.image && !failedIds.includes(chip.image)}
+                      {@const chipImg = chip.image}
                       <img
                         class="ce-chip-img"
-                        src={assetUrl(chip.image)}
+                        src={assetUrl(chipImg)}
                         alt={chip.name}
                         loading="lazy"
                         decoding="async"
-                        onerror={() => markFailed(`${i}:${position}:ce`)}
+                        onerror={() => markFailed(chipImg)}
                       />
                     {:else}
                       <div class="ce-chip-fallback">{chip.idText}</div>

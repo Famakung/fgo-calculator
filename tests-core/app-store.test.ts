@@ -83,3 +83,24 @@ test("setLang switches to Thai and bumps langVersion", async () => {
   assert.equal(doc.documentElement.dataset.lang, "th");
   assert.ok(appState.langVersion > before);
 });
+
+test("initClient loads the saved Thai bundle before clearing the i18n cloak", async () => {
+  reset();
+  fakeLocalStorage.setItem("fgo_lang", "th");
+  const before = appState.langVersion;
+  let versionAtClear = -1;
+  (globalThis as any).__fgoClearI18nPending = () => {
+    versionAtClear = appState.langVersion;
+  };
+  try {
+    appState.initClient();
+    for (let i = 0; i < 50 && appState.langVersion === before; i++) await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(appState.lang, "th");
+    assert.equal(doc.documentElement.dataset.lang, "th");
+    assert.ok(appState.langVersion > before);
+    assert.ok(versionAtClear > before, "cloak cleared only after langVersion bumped");
+  } finally {
+    delete (globalThis as any).__fgoClearI18nPending;
+  }
+});

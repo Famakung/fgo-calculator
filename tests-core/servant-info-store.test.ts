@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { ServantData } from "#stores/data.svelte";
 import { INFO_CACHE_MAX, servantInfoState as st } from "#stores/servant-info.svelte";
 import { resolveSaintGraphIndex } from "#core/servant-info/formatters";
+import { setLanguage } from "#core/i18n";
 
 function jsonResponse(data: unknown): any {
   return { ok: true, status: 200, json: async () => data };
@@ -60,6 +61,41 @@ test("openById reports false for an unknown servant", async () => {
   const opened = await st.openById("nope-9999");
   assert.equal(opened, false);
   assert.equal(st.detailOpen, false);
+});
+
+test("a reload superseded before its fetch lands does not restore the stale form", async () => {
+  st._infoCache.clear();
+  ServantData.load({ "100": { name: "Alpha", collectionNo: 1 } });
+  (globalThis as any).fetch = async () => jsonResponse({ id: "100" });
+
+  await st.openById("100");
+  st.activeFormIndex = 5;
+
+  /* Force the reload to refetch, start it, then supersede it with a close + a later open's form pick. */
+  st._infoCache.clear();
+  st.reloadActiveForLanguage(0);
+  st.closeDetail();
+  st.activeFormIndex = 2;
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(st.activeFormIndex, 2, "the superseded reload must not clobber the newer form pick");
+});
+
+test("a rejected TH fetch caches the EN fallback under the en: key", async () => {
+  st._infoCache.clear();
+  setLanguage("th");
+  try {
+    (globalThis as any).fetch = async (url: string) => {
+      if (String(url).includes("servant_info_th/")) throw new Error("404");
+      return jsonResponse({ id: "100" });
+    };
+    const data = await st._fetchInfo("100");
+    assert.equal(data.id, "100");
+    assert.equal(st._infoCache.has("th:100"), false, "a transient TH failure must not pin EN under th:");
+    assert.equal(st._infoCache.has("en:100"), true);
+  } finally {
+    setLanguage("en");
+  }
 });
 
 test("resolveSaintGraphIndex lands on the dress entry and falls back to the first", () => {

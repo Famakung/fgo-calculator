@@ -27,11 +27,11 @@ Source under `src/lib/` follows a strict three-layer boundary, wired by `package
 
 | Layer | Key Modules | Responsibility |
 |-------|-------------|----------------|
-| **Domain (`#core`)** | `core/domain.ts` barrel, `core/domain/*`, `core/ce-matcher.ts`, `core/servant-filters.ts`, `core/schemas.ts`, `core/event-planner-state.ts`, `core/servant-info/*`, `core/constants.ts`, `core/asset-url.ts` | Pure calculation, validation, filtering, and sorting logic; no DOM access |
+| **Domain (`#core`)** | `core/domain.ts` barrel, `core/domain/*`, `core/ce-matcher.ts`, `core/servant-filters.ts`, `core/event-planner-state.ts`, `core/servant-info/*`, `core/constants.ts`, `core/asset-url.ts` | Pure calculation, validation, filtering, and sorting logic; no DOM access |
 | **State (`#stores`)** | `app.svelte.ts`, `bond.svelte.ts`, `ce-data.svelte.ts`, `ce-filter.svelte.ts`, `data.svelte.ts`, `event-planner.svelte.ts`, `servant-info.svelte.ts`, `modal-stack.svelte.ts` | Runes-based state classes exported as singletons (`appState`, `bondState`, `ceFilterState`, `eventPlannerState`, …); `localStorage` persistence, tab lifecycle, modal focus/Escape stack |
 | **Presentation (`#features`, `#ui`, `src/routes`)** | `routes/+page.svelte` shell, `features/<tab>/*.svelte`, `features/layout/Navbar.svelte`, `ui/Modal.svelte`, `ui/VirtualGrid.svelte`, `ui/ServantPickerModal.svelte`, `ui/FilterSettingsModal.svelte` | Component tree, event handlers, and modals. `#ui/Modal.svelte` renders nothing while closed (`{#if open}`), so a closed modal contributes zero DOM nodes |
 
-Generated data keeps its own path: the `#data` alias points at `src/scripts/data/` (gitignored, produced by `npm run data:sync`). The only hand-written files left under `src/scripts/` are `constants.js`, `i18n.js`, and the `i18n/` locale modules, which `scripts/validate_data.js` and `scripts/split_data_chunks.js` still import.
+Generated data keeps its own path: the `#data` alias points at `src/scripts/data/` (gitignored, produced by `npm run data:sync`). The only hand-written files left under `src/scripts/` are `constants.js` and the `i18n/` locale modules, which `scripts/validate_data.js` and `scripts/split_data_chunks.js` still import.
 
 ## SvelteKit Build, Vite 8, and Lazy Loading
 
@@ -85,6 +85,16 @@ Instead, the shipped site keeps the 1120px content rail and scales wide desktop 
 - `src/routes/+page.svelte` — tab shell, static tab imports, lazy modal loaders
 - `scripts/check_build_output.js` & `scripts/build_baseline.json` — `npm run check:build` bundle/HTML assertions over `dist/_app/immutable/`; `stripCodeAndComments()` removes comments, `<script>` and `<style>` bodies with one combined `CODE_AND_COMMENTS_RE` replace inside a `do { prev = s; s = s.replace(...) } while (s !== prev)` loop (a single replace call keeps the loop variable the same for CodeQL's `js/incomplete-multi-character-sanitization`, and the loop still catches reassembled sequences)
 - `tools/verify_render.js` — local Chromium render gate (static `dist/`, CLS + RAM/DOM telemetry); `tools/merge_code_only.sh` & `tests/merge-code-only.test.js` — `main` shipping gate
+
+## Post-Rewrite Fixes (2026-12-13)
+
+- **Detached SlotCard forms**: `features/servant-info/capture.ts` mounts each detached `SlotCard` with an `initialForm` prop, so the "Save all ascensions / forms" export renders every card in its own form instead of duplicating Form 0.
+- **Thai boot cloak**: `stores/app.svelte.ts::initClient()` no longer optimistically sets `lang = "th"`; it awaits `switchLanguage("th")`, bumps `langVersion`, and clears the i18n cloak one frame later. `ensureThaiLoaded()` is retryable (`_thLoad` resets on failure), and a TH fetch failure caches the EN fallback under `en:${svtId}` so it never poisons the `th:` key.
+- **Snapshot QP pruning**: `stores/event-planner.svelte.ts::_prefetchSnapshotJson()` runs `pruneQpOnlyCurrencies()` over a fetched snapshot so QP-only currency dumps drop out of `currencies` / `items` / `trades` / `farm` / `bonusCes`.
+- **Worker assertions**: `tools/verify_render.js` records `window.__workerMessages` and asserts both the CE combo worker and the event-shop worker ran in a real `Worker` and returned a `result`, and buckets worker warnings separately.
+- **`core/schemas.ts` removed**: `formatServantNo` takes a plain `string` id; the effect tokenizer lives once in `core/servant-info/effect-tokens.ts` and `capture.ts` walks its tokens instead of re-parsing.
+- **Lazy tab modals**: each tab shell now `import()`s its dialogs (`FilterSettingsModal`, `ServantPickerModal`, `CePickerModal`, `CeOverlapModal`, `AscensionModal`, `CeSelectorModal`, `EventShopModal`) on first open behind a retryable in-flight guard, so they leave the eager chunk. That re-splits the bundle, so `scripts/build_baseline.json` was re-captured with `node scripts/check_build_output.js --write` (the head's `modulepreload` list feeds `rawTextSha`).
+- **Lazy-modal retry + portrait fallback key**: every lazy `import()` now clears its in-flight guard *and* closes the store's open flag in `.catch()` — Svelte 5 skips identical `$state` writes, so a failed chunk previously left the modal wedged until reload. `PartySlots.svelte` records a broken normal portrait under the same `${servantId}:${ascension}` key the fallback branch reads, and `ChangelogModal.ceName` falls back to `CEOptionById`.
 
 ## See Also
 

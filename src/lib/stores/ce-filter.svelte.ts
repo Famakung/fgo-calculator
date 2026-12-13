@@ -260,7 +260,10 @@ export class CeFilterState {
     const effectiveIds = this._effectivePickedIds(entries);
     this.comboLoading = true;
     const { stale, result } = await computeSharedCEGroups(entries, effectiveIds);
-    if (stale || reqId !== this._comboReqId || !result) return;
+    if (stale || reqId !== this._comboReqId || !result) {
+      if (reqId === this._comboReqId) this.comboLoading = false;
+      return;
+    }
     this.comboGroups = result.groups || [];
     this.comboUnshared = result.unshared || [];
     this.comboTruncated = Boolean(result.truncated);
@@ -279,7 +282,10 @@ export class CeFilterState {
     this.overlapLoading = true;
     const allMatches = this._allCEMatchesCache || [];
     const { stale, result } = await computeServantOverlapGroups(allMatches, entry);
-    if (stale || reqId !== this._overlapReqId || !this.overlapOpen) return;
+    if (stale || reqId !== this._overlapReqId || !this.overlapOpen) {
+      if (reqId === this._overlapReqId) this.overlapLoading = false;
+      return;
+    }
     this.overlapGroups = result || [];
     this.overlapLoading = false;
   }

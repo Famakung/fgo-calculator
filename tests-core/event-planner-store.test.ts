@@ -142,6 +142,36 @@ test("a thin index load defers sanitize and keeps the saved plan until the full 
   assert.equal(hydrated.ceEquipLimit, 4);
 });
 
+test("a fetched snapshot prunes currencies whose only shop rows are QP-only dumps", async () => {
+  const st = fresh();
+  st.load(null, { events: [thinSnapshot(1)] });
+
+  const snap = fullSnapshot(1);
+  snap.currencies.push({ id: 900, name: "Materials", background: "bronze" });
+  snap.items.push({
+    id: 901,
+    name: "Materials",
+    cost: { itemId: 900, amount: 1 },
+    limitNum: 0,
+    purchaseType: "item",
+    icon: "event_shop/item_1.webp",
+  });
+  stubFetch({ "1": snap });
+  await st._fetchSnapshot(1);
+
+  const active = st.activeEvent();
+  assert.deepEqual(
+    active.currencies.map((c: any) => c.id),
+    [500],
+    "the QP-only currency is pruned",
+  );
+  assert.deepEqual(
+    active.items.map((i: any) => i.id),
+    [600],
+    "its QP-only shop row is pruned too",
+  );
+});
+
 test("hydrating a JP snapshot keeps the server's localized event metadata", async () => {
   const st = fresh();
   st.load(null, {

@@ -1,6 +1,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { ServantData, getDataVersion } from "#stores/data.svelte";
+import { loadLocale, setLanguage } from "#core/i18n";
 
 test("miss paths return one shared empty set", () => {
   const a = ServantData.getNpTagSet("does-not-exist");
@@ -30,4 +31,15 @@ test("refreshLocale bumps the reactive data version", () => {
   ServantData.refreshLocale();
   assert.ok(getDataVersion() > before);
   assert.equal(ServantData.getServant("300")?.name, "Gamma");
+});
+
+test("getAscensionLabel localizes the first three ascensions", async () => {
+  await loadLocale("th");
+  setLanguage("th");
+  try {
+    assert.equal(ServantData.getAscensionLabel("100", "000"), "ยกระดับร่างวิญญาณขั้นที่ 1");
+  } finally {
+    setLanguage("en");
+  }
+  assert.equal(ServantData.getAscensionLabel("100", "000"), "1st Ascension");
 });

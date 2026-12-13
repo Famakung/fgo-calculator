@@ -5,13 +5,15 @@
   import { ServantData, getDataVersion } from "#stores/data.svelte";
   import { ServantFilters, ServantSort } from "#core/servant-filters";
   import { assetUrl } from "#core/asset-url";
-  import FilterSettingsModal from "#ui/FilterSettingsModal.svelte";
   import "../../../styles/04-servant-info.css";
 
   /* Matches the SSR placeholder grid so the first paint has no layout shift. */
   const BLANK_SLOTS = Array.from({ length: 30 }, (_, i) => i);
 
   let DetailModal: Component | null = $state(null);
+  let FilterModal: Component<any> | null = $state(null);
+  let filterModalLoading = false;
+  let detailModalLoading = false;
   let failedIds = $state<string[]>([]);
 
   /* The index is a plain (non-reactive) array, so `getDataVersion()` is what makes this recompute
@@ -93,10 +95,37 @@
 
   /* The detail modal is a big module (capture engine + modern-screenshot); fetch it on first open. */
   $effect(() => {
-    if (st.detailOpen && !DetailModal) {
-      void import("./ServantDetailModal.svelte").then((m) => {
-        DetailModal = m.default;
-      });
+    if (st.detailOpen && !DetailModal && !detailModalLoading) {
+      detailModalLoading = true;
+      void import("./ServantDetailModal.svelte")
+        .then((m) => {
+          DetailModal = m.default;
+        })
+        .catch((e) => {
+          console.warn("ServantDetailModal failed to load", e);
+          st.closeDetail();
+        })
+        .finally(() => {
+          detailModalLoading = false;
+        });
+    }
+  });
+
+  /* The filter dialog is only needed once its button opens it; fetch it on first open. */
+  $effect(() => {
+    if (st.filterModalOpen && !FilterModal && !filterModalLoading) {
+      filterModalLoading = true;
+      void import("#ui/FilterSettingsModal.svelte")
+        .then((m) => {
+          FilterModal = m.default;
+        })
+        .catch((e) => {
+          console.warn("FilterSettingsModal failed to load", e);
+          st.filterModalOpen = false;
+        })
+        .finally(() => {
+          filterModalLoading = false;
+        });
     }
   });
 
@@ -273,15 +302,21 @@
   </div>
 </div>
 
-<FilterSettingsModal
-  open={st.filterModalOpen}
-  prefix="servantInfo"
-  filters={st.filters}
-  showNpFilters={true}
-  onApply={(next) =>
-    st.applyFilters({ ...next, npTypeFilters: next.npTypeFilters ?? [], npEffectFilters: next.npEffectFilters ?? [] })}
-  onClose={() => (st.filterModalOpen = false)}
-/>
+{#if FilterModal}
+  <FilterModal
+    open={st.filterModalOpen}
+    prefix="servantInfo"
+    filters={st.filters}
+    showNpFilters={true}
+    onApply={(next) =>
+      st.applyFilters({
+        ...next,
+        npTypeFilters: next.npTypeFilters ?? [],
+        npEffectFilters: next.npEffectFilters ?? [],
+      })}
+    onClose={() => (st.filterModalOpen = false)}
+  />
+{/if}
 
 {#if DetailModal}
   <DetailModal />

@@ -133,8 +133,9 @@ class ServantInfoState {
       return data;
     } catch (err) {
       if (lang !== "en") {
+        /* A transient TH failure must not pin English under the Thai cache key for the session. */
         const data = await fetchJsonWithRetry(dataUrl(`servant_info/${encodeURIComponent(svtId)}.json`));
-        this._cacheSet(cacheKey, data);
+        this._cacheSet(`en:${svtId}`, data);
         return data;
       }
       throw err;
@@ -200,8 +201,10 @@ class ServantInfoState {
     if (!this.detailOpen || !this.detailServant) return;
     this.preserveScrollTop = currentScrollTop;
     const formIdx = this.activeFormIndex;
-    void this.openDetail(this.detailServant, this.detailOpener, { preserveOpen: true }).then(() => {
-      this.activeFormIndex = formIdx;
+    const p = this.openDetail(this.detailServant, this.detailOpener, { preserveOpen: true });
+    const reqId = this._activeReqId;
+    void p.then(() => {
+      if (reqId === this._activeReqId && this.detailOpen) this.activeFormIndex = formIdx;
     });
   }
 

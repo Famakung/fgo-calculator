@@ -7,7 +7,7 @@
  * player keeps their tab, theme and language.
  */
 import { ACTIVE_TAB_KEY, THEME_STORAGE_KEY, VALID_TABS } from "#core/constants";
-import { readSavedLanguage, switchLanguage, t } from "#core/i18n";
+import { readSavedLanguage, clearI18nPending, getLanguage, switchLanguage, t } from "#core/i18n";
 
 export type TabId = "servantinfo" | "cefilter" | "bond" | "event";
 export type Theme = "light" | "dark";
@@ -77,8 +77,20 @@ function applyTabAttribute(tab: TabId): void {
    refresh clears the `data-i18n-pending` cloak as early as possible without loading twice. */
 let _thLoad: Promise<string> | null = null;
 function ensureThaiLoaded(): Promise<string> {
-  if (!_thLoad) _thLoad = switchLanguage("th");
+  if (!_thLoad) {
+    _thLoad = switchLanguage("th", { clearPending: false }).catch((err) => {
+      _thLoad = null;
+      throw err;
+    });
+  }
   return _thLoad;
+}
+
+/* Reveal the cloak one frame after the localized first paint, so the Thai text is on screen before
+   the bootstrap's fail-safe is disarmed. */
+function clearI18nPendingAfterPaint(): void {
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => clearI18nPending());
+  else clearI18nPending();
 }
 
 class AppState {
@@ -99,19 +111,29 @@ class AppState {
     const doc = document.documentElement;
     this.activeTab = readSavedTab();
     this.theme = readSavedTheme();
-    this.lang = readSavedLanguage();
+    const savedLang = readSavedLanguage();
+    this.lang = getLanguage() === "th" ? "th" : "en";
     this.changelogUnread = readChangelogUnread();
     applyTabAttribute(this.activeTab);
     doc.dataset.theme = this.theme;
     doc.dataset.lang = this.lang;
-    if (this.lang === "th") {
+    if (savedLang === "th") {
       void ensureThaiLoaded()
         .then(() => {
           this.lang = "th";
           doc.dataset.lang = "th";
           this.langVersion += 1;
         })
-        .catch((e) => console.warn("Failed to load Thai locale:", e));
+        .catch((e) => {
+          this.lang = "en";
+          doc.dataset.lang = "en";
+          console.warn("Failed to load Thai locale:", e);
+        })
+        .finally(() => {
+          clearI18nPendingAfterPaint();
+        });
+    } else {
+      clearI18nPending();
     }
   }
 
@@ -195,7 +217,7 @@ export const appState = new AppState();
 /* Start the saved Thai bundle load during script evaluation, in parallel with hydration, so the
    language cloak lifts sooner. `initClient()` awaits the same promise and bumps the reactive
    `langVersion` once it lands. */
-if (typeof window !== "undefined" && readSavedLanguage() === "th") void ensureThaiLoaded();
+if (typeof window !== "undefined" && readSavedLanguage() === "th") void ensureThaiLoaded().catch(() => {});
 
 /* Reactive translation: reading `langVersion` makes any template that calls `tr()` re-run once the
    locale bundle finishes loading. */

@@ -15,6 +15,7 @@ import {
   resolveAscensionName,
   resolveCostumeLabel,
   resolveServantName,
+  t,
 } from "#core/i18n";
 
 function _resolveOptionNames(rawOptionNames: any, rawOriginalOptionNames: any): Record<string, string> {
@@ -477,12 +478,12 @@ export const ServantData = {
   },
 
   getAscensionLabel(id: any, key: any): string {
-    const LABELS: Record<string, string> = {
-      "000": "1st Ascension",
-      "001": "2nd Ascension",
-      "002": "3rd Ascension",
+    const LABEL_KEYS: Record<string, string> = {
+      "000": "servantInfo.modal.ascension1",
+      "001": "servantInfo.modal.ascension2",
+      "002": "servantInfo.modal.ascension3",
     };
-    if (LABELS[key]) return LABELS[key];
+    if (LABEL_KEYS[key]) return t(LABEL_KEYS[key]);
     const servant = this.getServant(id);
     if (servant && servant.optionLabels && servant.optionLabels[key]) {
       return servant.optionLabels[key];

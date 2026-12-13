@@ -21,7 +21,7 @@ export default tseslint.config(
   },
   {
     // The core layer, the stores and the UI / feature layers consume untyped Atlas-derived JSON, so
-    // `any` is the honest boundary type until later phases thread `schemas.ts` through every caller.
+    // `any` is the honest boundary type at the data boundary.
     files: [
       "src/lib/core/**/*.ts",
       "src/lib/stores/**/*.ts",

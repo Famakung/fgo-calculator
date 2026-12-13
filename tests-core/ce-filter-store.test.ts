@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { CEData } from "#stores/ce-data.svelte";
 import { CeFilterState } from "#stores/ce-filter.svelte";
 import { ServantData } from "#stores/data.svelte";
+import { cancelComboCompute } from "#core/workers/combo-client";
 import { fakeLocalStorage, doc } from "./setup-dom";
 
 const KEY = "fgo_ce_filter_data";
@@ -143,6 +144,36 @@ test("cold refresh on the servant sub-tab computes combos from stored picks", as
   await waitForCombos(s);
   assert.deepEqual(s.pickedServantIds, ["001", "002"]);
   assert.ok(s.comboGroups.length > 0);
+});
+
+test("recomputeCombos clears comboLoading when its worker result is cancelled", async () => {
+  const s = fresh();
+  s._allCEMatchesCache = sharedEntries();
+  const p = s.recomputeCombos();
+  assert.equal(s.comboLoading, true);
+  cancelComboCompute();
+  await p;
+  assert.equal(s.comboLoading, false, "a cancelled run must not wedge the loading flag");
+});
+
+test("recomputeCombos clears comboLoading when superseded", async () => {
+  const s = fresh();
+  s._allCEMatchesCache = sharedEntries();
+  const p1 = s.recomputeCombos();
+  const p2 = s.recomputeCombos();
+  await Promise.all([p1, p2]);
+  assert.equal(s.comboLoading, false);
+});
+
+test("openOverlap clears overlapLoading when its worker result is cancelled", async () => {
+  const s = fresh();
+  const rows = sharedEntries();
+  s._allCEMatchesCache = rows;
+  const p = s.openOverlap(rows[0]);
+  assert.equal(s.overlapLoading, true);
+  cancelComboCompute();
+  await p;
+  assert.equal(s.overlapLoading, false, "a cancelled run must not wedge the loading flag");
 });
 
 test("closeOverlap releases the groups and cancels the worker", () => {

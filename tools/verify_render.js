@@ -86,11 +86,24 @@ function createStaticServer() {
 
 /* ---------------------------------------------------------------- collectors */
 
-const bucket = { consoleErrors: [], pageErrors: [], failedRequests: [], badResponses: [], csp: [] };
+const bucket = {
+  consoleErrors: [],
+  pageErrors: [],
+  failedRequests: [],
+  badResponses: [],
+  csp: [],
+  workerWarnings: [],
+  /* Worker traffic is collected into `bucket` because each check runs on its own page and the
+     long-lived suite page reloads several times, which would wipe a page-local array. */
+  workerMessages: [],
+};
 
 async function instrument(page) {
   page.on("console", (m) => {
     if (m.type() === "error") bucket.consoleErrors.push(m.text());
+    if (m.type() === "warning" && /Worker (postMessage failed|error|computation error|message error|creation failed)/i.test(m.text())) {
+      bucket.workerWarnings.push(m.text());
+    }
   });
   page.on("pageerror", (e) => bucket.pageErrors.push(e.message));
   page.on("requestfailed", (r) => {
@@ -103,6 +116,7 @@ async function instrument(page) {
   });
 
   await page.exposeFunction("__reportCspViolation", (v) => bucket.csp.push(v));
+  await page.exposeFunction("__recordWorkerMessage", (m) => bucket.workerMessages.push(m));
   await page.evaluateOnNewDocument(() => {
     window.__cls = 0;
     try {
@@ -144,7 +158,11 @@ async function instrument(page) {
     const NativeWorker = self.Worker;
     self.Worker = function (url, opts) {
       const worker = new NativeWorker(url, opts);
-      worker.addEventListener("message", (e) => window.__workerMessages.push(e.data));
+      worker.addEventListener("message", (e) => {
+        const msg = { url: String(url), type: e.data?.type };
+        window.__workerMessages.push(msg);
+        window.__recordWorkerMessage?.(msg)?.catch?.(() => {});
+      });
       return worker;
     };
     const report = window.__reportCspViolation;
@@ -1436,6 +1454,17 @@ try {
   ok(bucket.csp.length === 0, `CSP violations: ${JSON.stringify(bucket.csp.slice(0, 3))}`);
   ok(bucket.failedRequests.length === 0, `failed requests: ${bucket.failedRequests.slice(0, 3).join(" | ")}`);
   ok(bucket.badResponses.length === 0, `HTTP >=400 responses: ${bucket.badResponses.slice(0, 3).join(" | ")}`);
+
+  const workerMsgs = [...bucket.workerMessages, ...(await page.evaluate(() => window.__workerMessages || []))];
+  ok(
+    workerMsgs.some((m) => m.url.includes("combo-worker") && m.type === "result"),
+    "the CE combo worker ran in a real Worker and returned a result",
+  );
+  ok(
+    workerMsgs.some((m) => m.url.includes("event-shop-worker") && m.type === "result"),
+    "the event-shop worker ran in a real Worker and returned a result",
+  );
+  ok(bucket.workerWarnings.length === 0, `worker warnings: ${bucket.workerWarnings.slice(0, 3).join(" | ")}`);
 
   const telemetry = {
     bootNodes: bootCounters.nodes,
