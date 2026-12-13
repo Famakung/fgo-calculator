@@ -19,6 +19,7 @@
   --accent-light: #eef2ff;
   --shadow: 0 4px 24px rgb(0 0 0 / 6%);
   --shadow-sm: 0 2px 8px rgb(0 0 0 / 4%);
+  --dropdown-shadow: 0 12px 32px rgb(0 0 0 / 16%);
   --radius: 16px;
   --radius-sm: 10px;
   --success: #16a34a;
@@ -56,6 +57,7 @@ html[data-theme="dark"] {
   --accent-light: #1e1b4b;
   --shadow: 0 4px 24px rgb(0 0 0 / 50%);
   --shadow-sm: 0 2px 8px rgb(0 0 0 / 35%);
+  --dropdown-shadow: 0 12px 32px rgb(0 0 0 / 65%);
   --success: #22c55e;
   --warning: #f97316;
   --error: #ef4444;
@@ -129,6 +131,11 @@ select {
   color: var(--text);
   white-space: nowrap;
 }
+.navbar-controls-desktop {
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
 .theme-toggle,
 .changelog-toggle {
   display: inline-flex;
@@ -148,9 +155,10 @@ select {
     border-color 0.2s ease,
     color 0.2s ease;
 }
-/* Anchors the unread dot to the button corner. */
+/* Anchors the unread dot to the button corner; pushed right beside hamburger on mobile. */
 .changelog-toggle {
   position: relative;
+  margin-left: auto;
 }
 .theme-toggle:focus,
 .changelog-toggle:focus {
@@ -266,7 +274,8 @@ html[lang="th"] .lang-toggle-btn[data-lang-btn="th"] {
   width: 36px;
   height: 36px;
   padding: 6px;
-  margin-left: auto;
+  flex-shrink: 0;
+  margin-left: 0;
   background: transparent;
   border: 2px solid var(--border);
   border-radius: var(--radius-sm);
@@ -292,25 +301,29 @@ html[lang="th"] .lang-toggle-btn[data-lang-btn="th"] {
 .navbar-dropdown {
   display: none;
   position: absolute;
-  top: calc(100% + 4px);
+  top: calc(100% + 8px);
   left: 0;
   right: 0;
+  padding: 6px;
   background: var(--card);
   border: 2px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  box-shadow: var(--dropdown-shadow);
   z-index: 100;
   overflow: hidden;
 }
 .navbar-dropdown.open {
-  display: block;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .navbar-dropdown-item {
   display: block;
   width: 100%;
-  padding: 12px 16px;
+  padding: 11px 14px;
   background: transparent;
   border: none;
+  border-radius: var(--radius-sm);
   color: var(--text-secondary);
   font-size: 0.9rem;
   font-weight: 500;
@@ -322,6 +335,15 @@ html[lang="th"] .lang-toggle-btn[data-lang-btn="th"] {
   background: var(--accent-light);
   color: var(--accent);
   font-weight: 600;
+}
+.navbar-dropdown-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 8px 6px 2px;
+  border-top: 1px solid var(--border);
 }
 .tab-panel {
   display: none;
@@ -1045,15 +1067,6 @@ img:not([src]) {
   .navbar {
     gap: 6px;
   }
-  .lang-toggle {
-    padding: 2px;
-    gap: 1px;
-  }
-  .lang-toggle-btn {
-    min-width: 22px;
-    padding: 0 3px;
-    font-size: 0.7rem;
-  }
 }
 .bond-level-select {
   text-align: center;
@@ -1323,12 +1336,6 @@ img:not([src]) {
   }
 }
 @media (width >= 760px) {
-  .navbar-tabs {
-    display: flex;
-  }
-  .navbar-hamburger {
-    display: none;
-  }
   .card-inner {
     margin: 18.4px;
   }
@@ -1349,6 +1356,22 @@ img:not([src]) {
   }
 }
 @media (width >= 940px) {
+  .navbar-controls-desktop {
+    display: inline-flex;
+  }
+  .changelog-toggle {
+    margin-left: 0;
+  }
+  .navbar-tabs {
+    display: flex;
+  }
+  .navbar-hamburger {
+    display: none;
+  }
+  .navbar-dropdown,
+  .navbar-dropdown.open {
+    display: none;
+  }
   .card-inner {
     margin: 24.4px;
   }

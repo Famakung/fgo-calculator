@@ -41,7 +41,7 @@
     document.getElementById(`tab-${TABS[next].id}`)?.focus();
   }
 
-  /* The mobile dropdown closes on any click outside the navbar, and on Escape. */
+  /* The mobile dropdown closes on any click outside the navbar, on Escape, and when crossing to desktop. */
   $effect(() => {
     if (!menuOpen) return;
     const onDocClick = (e: MouseEvent) => {
@@ -50,20 +50,25 @@
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") closeMenu();
     };
+    const mql = window.matchMedia("(min-width: 940px)");
+    const onMedia = (e: MediaQueryListEvent) => {
+      if (e.matches) closeMenu();
+    };
     document.addEventListener("click", onDocClick);
     document.addEventListener("keydown", onKey);
+    mql.addEventListener("change", onMedia);
     return () => {
       document.removeEventListener("click", onDocClick);
       document.removeEventListener("keydown", onKey);
+      mql.removeEventListener("change", onMedia);
     };
   });
 </script>
 
-<nav class="navbar" bind:this={navEl}>
-  <span class="navbar-title">{tr("nav.title")}</span>
+{#snippet themeToggleBtn(withId: boolean)}
   <button
     class="theme-toggle"
-    id="themeToggle"
+    id={withId ? "themeToggle" : undefined}
     type="button"
     aria-label={tr("nav.toggleDarkMode")}
     data-i18n-aria-label="nav.toggleDarkMode"
@@ -102,9 +107,12 @@
       <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
     </svg>
   </button>
+{/snippet}
+
+{#snippet langToggleGroup(withId: boolean)}
   <div
     class="lang-toggle"
-    id="langToggle"
+    id={withId ? "langToggle" : undefined}
     role="group"
     aria-label={tr("nav.switchLang")}
     data-i18n-aria-label="nav.switchLang"
@@ -127,6 +135,14 @@
     >
       TH
     </button>
+  </div>
+{/snippet}
+
+<nav class="navbar" bind:this={navEl}>
+  <span class="navbar-title">{tr("nav.title")}</span>
+  <div class="navbar-controls-desktop">
+    {@render themeToggleBtn(true)}
+    {@render langToggleGroup(true)}
   </div>
   <button
     class="changelog-toggle"
@@ -195,6 +211,7 @@
       <button
         class="navbar-dropdown-item"
         class:active={appState.activeTab === tab.id}
+        type="button"
         data-tab={tab.id}
         data-i18n={tab.key}
         onclick={() => selectTab(tab.id)}
@@ -202,5 +219,9 @@
         {tr(tab.key)}
       </button>
     {/each}
+    <div class="navbar-dropdown-footer">
+      {@render themeToggleBtn(false)}
+      {@render langToggleGroup(false)}
+    </div>
   </div>
 </nav>

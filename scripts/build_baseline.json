@@ -11,7 +11,6 @@
     "chunks/B6zwbcPF",
     "chunks/B7eOKyUl",
     "chunks/BIYJG-Fb",
-    "chunks/BKECPPWT",
     "chunks/Bc5w6Ovs",
     "chunks/Beqi9dRN",
     "chunks/BjcoB77S",
@@ -33,6 +32,7 @@
     "chunks/DVQwfQWH",
     "chunks/DYQomLd6",
     "chunks/DauXZfpx",
+    "chunks/DpDiR440",
     "chunks/DqCuJ_4i",
     "chunks/DschGe3C",
     "chunks/DuRC70dM",
@@ -52,7 +52,7 @@
     "workers/event-shop-worker"
   ],
   "chunkBytes": {
-    "assets/2": 81152,
+    "assets/2": 81591,
     "chunks/0y4xzd_1": 25830,
     "chunks/3RRAEOCH": 49465,
     "chunks/6XIMPPg5": 8616,
@@ -61,7 +61,6 @@
     "chunks/B6zwbcPF": 3308,
     "chunks/B7eOKyUl": 2201,
     "chunks/BIYJG-Fb": 1296,
-    "chunks/BKECPPWT": 5329,
     "chunks/Bc5w6Ovs": 4979,
     "chunks/Beqi9dRN": 1320,
     "chunks/BjcoB77S": 22218,
@@ -83,6 +82,7 @@
     "chunks/DVQwfQWH": 12211,
     "chunks/DYQomLd6": 7593,
     "chunks/DauXZfpx": 18299,
+    "chunks/DpDiR440": 5354,
     "chunks/DqCuJ_4i": 1953,
     "chunks/DschGe3C": 1600,
     "chunks/DuRC70dM": 1092,
@@ -96,13 +96,13 @@
     "entry/start": 574,
     "nodes/0": 262,
     "nodes/1": 324,
-    "nodes/2": 113426,
+    "nodes/2": 114263,
     "workers/combo-worker": 6740,
     "workers/event-shop-worker": 57367,
     "locale/th": 53026
   },
   "chunkMinBytes": {
-    "assets/2": 20288,
+    "assets/2": 20397,
     "chunks/0y4xzd_1": 6457,
     "chunks/3RRAEOCH": 12366,
     "chunks/6XIMPPg5": 2154,
@@ -111,7 +111,6 @@
     "chunks/B6zwbcPF": 827,
     "chunks/B7eOKyUl": 550,
     "chunks/BIYJG-Fb": 324,
-    "chunks/BKECPPWT": 1332,
     "chunks/Bc5w6Ovs": 1244,
     "chunks/Beqi9dRN": 330,
     "chunks/BjcoB77S": 5554,
@@ -133,6 +132,7 @@
     "chunks/DVQwfQWH": 3052,
     "chunks/DYQomLd6": 1898,
     "chunks/DauXZfpx": 4574,
+    "chunks/DpDiR440": 1338,
     "chunks/DqCuJ_4i": 488,
     "chunks/DschGe3C": 400,
     "chunks/DuRC70dM": 273,
@@ -146,11 +146,11 @@
     "entry/start": 143,
     "nodes/0": 65,
     "nodes/1": 81,
-    "nodes/2": 28356,
+    "nodes/2": 28565,
     "workers/combo-worker": 1685,
     "workers/event-shop-worker": 14341,
     "locale/th": 13256
   },
-  "rawTextSha": "7a0c6a17d182dd71ae191f2f0788a490467f0df732c117aeb590c799d374c74e",
-  "normalisedTextSha": "25e596f03402524e0423d840141ad43eb0d107ea97ab15d8b54d0ab59a6c3023"
+  "rawTextSha": "8d7ced2e0fb503511db28c0cff5b7c74a753148c09588e6bdea54db2b3bcd87d",
+  "normalisedTextSha": "2eb689b8545ca6bf5b682d45e5153acb2e4c5d2ad74d03308ea3376c986dc01d"
 }
