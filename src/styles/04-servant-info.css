@@ -34,7 +34,6 @@
   width: auto;
   height: var(--servant-portrait-h);
   aspect-ratio: 142 / 155;
-  border-radius: 4px;
   object-fit: contain;
   flex-shrink: 0;
   background: transparent;
@@ -225,10 +224,9 @@
   display: block;
   width: 32px;
   height: 32px;
-  border-radius: 6px;
   object-fit: contain;
   flex-shrink: 0;
-  background: var(--card);
+  background: transparent;
 }
 .f-skill-icon[hidden] {
   display: none;
@@ -524,10 +522,8 @@
   width: 100%;
   max-width: 366px;
   aspect-ratio: 512 / 724;
-  border-radius: var(--radius-sm);
   border: 2px solid var(--border);
   background: var(--card);
-  overflow: hidden;
 }
 .f-sg-img {
   display: block;
