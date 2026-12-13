@@ -54,6 +54,11 @@ Generated data keeps its own path: the `#data` alias points at `src/scripts/data
 
 The navbar language pill (`features/layout/Navbar.svelte`) is a two-button `role="group"` whose active highlight is driven only by `html:not([lang="th"])` / `html[lang="th"]` in `00-core.css`, so the correct segment paints on the first frame with no JS.
 
+The navbar's mobile/desktop split lives in `00-core.css` at `@media (width >= 940px)` (raised from `760px`, where the four `.navbar-tabs` buttons overflowed the viewport between 760 and 905px and clipped the last tab):
+
+- **Mobile/tablet (`< 940px`)**: `.navbar-controls-desktop` and `.navbar-tabs` are hidden; `#changelogToggle` stays visible in the top bar beside the `.navbar-hamburger`, while the theme + EN/TH toggles live in `.navbar-dropdown-footer` inside `#navbarDropdown`. `Navbar.svelte` closes an open dropdown via `matchMedia("(min-width: 940px)")` when the viewport crosses to desktop.
+- **Desktop (`>= 940px`)**: `.navbar-controls-desktop` and `.navbar-tabs` render inline as a single row (inline theme/lang controls + 4 tabs) and the hamburger/dropdown are hidden.
+
 ## Desktop Scaling: Rejected Fluid Layout vs Shipped CSS Zoom
 
 > **Status note (`supersedes`):** The 2026-11-04 fluid 1600px layout proposal (`archive/2026-11-04-fluid-desktop-layout-design.md` and `-plan.md`) — which proposed `repeat(auto-fill, minmax(160px, 220px))`, a 12px font floor, stepped root `font-size`, and a `GridColumns` domain helper — was **rejected** by the owner and never built.
