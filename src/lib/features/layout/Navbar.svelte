@@ -50,7 +50,7 @@
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") closeMenu();
     };
-    const mql = window.matchMedia("(min-width: 760px)");
+    const mql = window.matchMedia("(min-width: 940px)");
     const onMedia = (e: MediaQueryListEvent) => {
       if (e.matches) closeMenu();
     };

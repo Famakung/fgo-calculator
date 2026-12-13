@@ -1336,22 +1336,6 @@ img:not([src]) {
   }
 }
 @media (width >= 760px) {
-  .navbar-controls-desktop {
-    display: inline-flex;
-  }
-  .changelog-toggle {
-    margin-left: 0;
-  }
-  .navbar-tabs {
-    display: flex;
-  }
-  .navbar-hamburger {
-    display: none;
-  }
-  .navbar-dropdown,
-  .navbar-dropdown.open {
-    display: none;
-  }
   .card-inner {
     margin: 18.4px;
   }
@@ -1372,6 +1356,22 @@ img:not([src]) {
   }
 }
 @media (width >= 940px) {
+  .navbar-controls-desktop {
+    display: inline-flex;
+  }
+  .changelog-toggle {
+    margin-left: 0;
+  }
+  .navbar-tabs {
+    display: flex;
+  }
+  .navbar-hamburger {
+    display: none;
+  }
+  .navbar-dropdown,
+  .navbar-dropdown.open {
+    display: none;
+  }
   .card-inner {
     margin: 24.4px;
   }
