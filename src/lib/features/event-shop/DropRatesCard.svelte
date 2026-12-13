@@ -5,6 +5,7 @@
   import CurrencyIcon from "./CurrencyIcon.svelte";
   import DropLine from "./DropLine.svelte";
   import { refreshSlidingNames } from "./sliding-names";
+  import { tr } from "#stores/app.svelte";
 
   /* Everything the Event tab shows instead of the legacy drop-rate model: one card per shop
      currency (its own 64px art header, its own quest dropdown, the picked quest's name, REC line,
@@ -12,7 +13,7 @@
      conditional 3-in-1 card when some quest drops every shop currency. Raid mode swaps the cards
      for one per raid boss. The legacy base/primary/secondary row and grid stay as the fallback
      when no event snapshot exists at all. */
-  const NO_DROP_MESSAGE = "No drop data yet";
+  const NO_DROP_MESSAGE = $derived(tr("eventShop.noDropData"));
 
   let gridEl = $state<HTMLDivElement | null>(null);
 
@@ -157,12 +158,12 @@
 
 <div class="card">
   <div class="card-inner">
-    <div class="card-title">Drop Rates per Run</div>
+    <div class="card-title" data-i18n="eventShop.dropRatesTitle">{tr("eventShop.dropRatesTitle")}</div>
 
     {#if eventPlannerState.indexAttempted && !activeEvent && !loading}
       <div class="base-row">
         <div class="base-item">
-          <label class="base-label" for="baseDrop">Base</label>
+          <label class="base-label" for="baseDrop" data-i18n="eventShop.base">{tr("eventShop.base")}</label>
           <input
             type="number"
             class="input-field base-input"
@@ -176,7 +177,9 @@
           />
         </div>
         <div class="base-item">
-          <label class="base-label" for="primaryMultiplier">Primary %</label>
+          <label class="base-label" for="primaryMultiplier" data-i18n="eventShop.primaryPct">
+            {tr("eventShop.primaryPct")}
+          </label>
           <input
             type="number"
             class="input-field base-input"
@@ -190,7 +193,9 @@
           />
         </div>
         <div class="base-item">
-          <label class="base-label" for="secondaryMultiplier">Secondary %</label>
+          <label class="base-label" for="secondaryMultiplier" data-i18n="eventShop.secondaryPct">
+            {tr("eventShop.secondaryPct")}
+          </label>
           <input
             type="number"
             class="input-field base-input"
@@ -207,8 +212,8 @@
       <div class="quest-drops-grid grid" id="questDropsGrid">
         {#each legacyDrops as drops (drops.questTier)}
           <div class="quest-drops-item" data-tier={drops.questTier}>
-            <div class="quest-drops-title">
-              {drops.questTier.charAt(0).toUpperCase() + drops.questTier.slice(1)} Quest
+            <div class="quest-drops-title" data-i18n="eventShop.tierQuest">
+              {tr("eventShop.tierQuest", { tier: tr(`eventShop.tier.${drops.questTier}`) })}
             </div>
             {#each [drops.primary, drops.secondary] as line (line.tier)}
               <div class="drop-line">
@@ -253,7 +258,7 @@
                         checked={isEnded}
                         onchange={(e) => eventPlannerState.setRaidEnded(boss.bossId, e.currentTarget.checked)}
                       />
-                      <span>Raid Ended</span>
+                      <span data-i18n="eventShop.raidEnded">{tr("eventShop.raidEnded")}</span>
                     </label>
                   </div>
                   <div class="farm-card-title" class:farm-card-title--icons={dropped.length !== 1}>
@@ -265,7 +270,7 @@
                     <select
                       class="select-field farm-quest-select"
                       id={`raidQuestSelect_${boss.bossId}`}
-                      aria-label={`Difficulty for ${boss.bossName}`}
+                      aria-label={tr("eventShop.difficultyForAria", { name: boss.bossName })}
                       value={String(quest.questId)}
                       disabled={isEnded}
                       onchange={(e) => eventPlannerState.setRaidQuest(boss.bossId, Number(e.currentTarget.value))}
@@ -278,7 +283,7 @@
                       <span class="farm-quest-name-text">{boss.bossName}</span>
                     </div>
                     {#if quest.recommendLv}
-                      <div class="farm-stat">REC Lv. {quest.recommendLv}</div>
+                      <div class="farm-stat" data-i18n="bond.recLv">{tr("bond.recLv")} {quest.recommendLv}</div>
                     {/if}
                     {#if dropped.length > 1}
                       <div class="farm-combo-drops">
@@ -310,7 +315,7 @@
                   <select
                     class="select-field farm-quest-select"
                     id={`farmQuestSelect_${currency.id}`}
-                    aria-label={`Farm quest for ${currency.name}`}
+                    aria-label={tr("eventShop.farmQuestForAria", { name: currency.name })}
                     value={String(quest.questId)}
                     onchange={(e) => eventPlannerState.setCurrencyQuest(currency.id, Number(e.currentTarget.value))}
                   >
@@ -336,7 +341,7 @@
                   </span>
                 </div>
                 {#if quest && quest.recommendLv}
-                  <div class="farm-stat">REC Lv. {quest.recommendLv}</div>
+                  <div class="farm-stat" data-i18n="bond.recLv">{tr("bond.recLv")} {quest.recommendLv}</div>
                 {/if}
                 {#if quest}
                   <DropLine {currency} drop={quest.drops?.[String(currency.id)]} />
@@ -347,7 +352,9 @@
               </div>
               {#if !mappedIds.has(String(currency.id))}
                 <div class="material-input-box">
-                  <label class="material-input-box-label" for={`farmHeld${currency.id}`}>Held</label>
+                  <label class="material-input-box-label" for={`farmHeld${currency.id}`} data-i18n="eventShop.held">
+                    {tr("eventShop.held")}
+                  </label>
                   <input
                     class="material-input-box-field"
                     type="number"
@@ -371,9 +378,10 @@
                     type="button"
                     aria-haspopup="dialog"
                     aria-label={`${currency.name} shop items`}
+                    data-i18n="eventShop.shopItemsBtn"
                     onclick={() => eventPlannerState.openShopModal(currency.id)}
                   >
-                    Shop Items
+                    {tr("eventShop.shopItemsBtn")}
                   </button>
                 {/if}
               {/if}
@@ -393,7 +401,7 @@
                 <select
                   class="select-field farm-quest-select"
                   id="farmQuestSelect"
-                  aria-label="Farm quest for every shop currency"
+                  aria-label={tr("eventShop.farmQuestAllAria")}
                   value={String(comboQuest.questId)}
                   onchange={(e) => eventPlannerState.setFarmQuest(Number(e.currentTarget.value))}
                 >
@@ -405,7 +413,7 @@
                   <span class="farm-quest-name-text">{comboQuest.questName}</span>
                 </div>
                 {#if comboQuest.recommendLv}
-                  <div class="farm-stat">REC Lv. {comboQuest.recommendLv}</div>
+                  <div class="farm-stat" data-i18n="bond.recLv">{tr("bond.recLv")} {comboQuest.recommendLv}</div>
                 {/if}
                 <div class="farm-combo-drops">
                   {#each currencies as currency (currency.id)}
@@ -423,7 +431,7 @@
                 <select
                   class="select-field farm-quest-select"
                   name={`farm-quest-placeholder-${tier}`}
-                  aria-label="Farm quest"
+                  aria-label={tr("eventShop.farmQuestAria")}
                   disabled
                 ></select>
                 <div class="farm-stat farm-quest-name"></div>
@@ -443,7 +451,7 @@
               <select
                 class="select-field farm-quest-select"
                 name="farm-quest-placeholder-combo"
-                aria-label="Farm quest"
+                aria-label={tr("eventShop.farmQuestAria")}
                 disabled
               ></select>
               <div class="farm-stat farm-quest-name"></div>

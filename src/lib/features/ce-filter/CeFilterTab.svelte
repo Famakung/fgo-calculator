@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { appState } from "#stores/app.svelte";
+  import { appState, tr } from "#stores/app.svelte";
   import { ceFilterState } from "#stores/ce-filter.svelte";
   import { CEById, getCeLocaleVersion } from "#stores/ce-data.svelte";
   import { ServantData, getDataVersion } from "#stores/data.svelte";
@@ -126,20 +126,20 @@
     if (!indexReady || ceFilterState.comboLoading) return "";
     const picked = ceFilterState.pickedServantIds.length;
     const groupCount = ceFilterState.comboGroups.length;
-    if (picked === 1) return "Add one more servant to see which Craft Essences they share.";
+    if (picked === 1) return tr("ceFilter.comboNeedMore");
     if (groupCount > 0 || ceFilterState.comboTruncated) return "";
-    return picked === 0
-      ? "No CE is usable by two or more servants."
-      : "No CE is usable by two or more of these servants.";
+    return picked === 0 ? tr("ceFilter.comboEmpty") : tr("ceFilter.comboEmptySelected");
   });
 
   const comboUnsharedText = $derived.by(() => {
     if (ceFilterState.pickedServantIds.length < 2 || ceFilterState.comboUnshared.length === 0) return "";
     const names = ceFilterState.comboUnshared.map((id) => ServantData.getServant(id)?.name || id);
-    return `No shared CE with: ${names.join(", ")}`;
+    return tr("ceFilter.comboUnshared", { names: names.join(", ") });
   });
 
-  const sortLabel = $derived(ceFilterState.sortOrder === "desc" ? "Sort descending" : "Sort ascending");
+  const sortLabel = $derived(
+    ceFilterState.sortOrder === "desc" ? tr("servantInfo.sortDesc") : tr("servantInfo.sortAsc"),
+  );
 
   function selectCEFromCombo(ceId: string) {
     if (!ceId) return;
@@ -215,9 +215,10 @@
         class:active={ceFilterState.subTab === "ce"}
         data-subtab="ce"
         aria-pressed={ceFilterState.subTab === "ce"}
+        data-i18n="ceFilter.subtab.ce"
         onclick={() => ceFilterState.setSubTab("ce")}
       >
-        Craft Essence Select
+        {tr("ceFilter.subtab.ce")}
       </button>
       <button
         type="button"
@@ -225,34 +226,41 @@
         class:active={ceFilterState.subTab === "servant"}
         data-subtab="servant"
         aria-pressed={ceFilterState.subTab === "servant"}
+        data-i18n="ceFilter.subtab.servant"
         onclick={() => ceFilterState.setSubTab("servant")}
       >
-        Servant Select
+        {tr("ceFilter.subtab.servant")}
       </button>
     </div>
 
     <div class="cefilter-subpanel" data-subpanel="ce" hidden={ceFilterState.subTab !== "ce"}>
-      <div class="card-title">Craft Essences</div>
+      <div class="card-title" data-i18n="ceFilter.craftEssences">{tr("ceFilter.craftEssences")}</div>
       <div class="cefilter-controls">
         <button
           class="cefilter-add-btn"
           id="cefilterAddBtn"
           type="button"
+          data-i18n="ceFilter.addCe"
           onclick={() => (ceFilterState.cePickerOpen = true)}
         >
-          Add Craft Essence
+          {tr("ceFilter.addCe")}
         </button>
         <button
           class="cefilter-add-btn cefilter-add-btn--clear"
           id="cefilterClearBtn"
           type="button"
+          data-i18n="ceFilter.clearAllCount"
           hidden={ceFilterState.selectedCEs.length === 0}
           onclick={() => ceFilterState.clearCEs()}
         >
-          {ceFilterState.selectedCEs.length > 0 ? `Clear all (${ceFilterState.selectedCEs.length})` : "Clear all"}
+          {ceFilterState.selectedCEs.length > 0
+            ? tr("ceFilter.clearAllCount", { count: ceFilterState.selectedCEs.length })
+            : tr("ceFilter.clearAll")}
         </button>
         <div class="cefilter-mode-row" bind:this={modeRowEl}>
-          <label class="cefilter-mode-label" for="cefilterMode">Match Mode:</label>
+          <label class="cefilter-mode-label" for="cefilterMode" data-i18n="ceFilter.matchMode">
+            {tr("ceFilter.matchMode")}
+          </label>
           <select
             class="select-field"
             id="cefilterMode"
@@ -262,9 +270,9 @@
               (e.currentTarget as HTMLSelectElement).blur();
             }}
           >
-            <option value="all">Match All (AND)</option>
-            <option value="any">Match Any (OR)</option>
-            <option value="custom">Custom Match</option>
+            <option value="all" data-i18n="ceFilter.mode.all">{tr("ceFilter.mode.all")}</option>
+            <option value="any" data-i18n="ceFilter.mode.any">{tr("ceFilter.mode.any")}</option>
+            <option value="custom" data-i18n="ceFilter.mode.custom">{tr("ceFilter.mode.custom")}</option>
           </select>
           <div id="cefilterCustomCount" class="cefilter-custom-count" class:visible={customVisible}>
             {#if customVisible}
@@ -309,7 +317,7 @@
               <button
                 class="cefilter-chip-remove flex-row"
                 type="button"
-                aria-label={`Remove ${ce.name}`}
+                aria-label={tr("ceFilter.removeAria", { name: ce.name })}
                 onclick={() => ceFilterState.toggleCE(ceId)}
               >
                 ✕
@@ -321,26 +329,28 @@
     </div>
 
     <div class="cefilter-subpanel" data-subpanel="servant" hidden={ceFilterState.subTab !== "servant"}>
-      <div class="card-title">Servants</div>
+      <div class="card-title" data-i18n="servantInfo.title">{tr("servantInfo.title")}</div>
       <div class="cefilter-controls">
         <button
           class="cefilter-add-btn"
           id="cefilterServantAddBtn"
           type="button"
+          data-i18n="ceFilter.addServant"
           onclick={() => (ceFilterState.servantPickerOpen = true)}
         >
-          Add Servant
+          {tr("ceFilter.addServant")}
         </button>
         <button
           class="cefilter-add-btn cefilter-add-btn--clear"
           id="cefilterServantClearBtn"
           type="button"
+          data-i18n="ceFilter.clearAllCount"
           hidden={ceFilterState.pickedServantIds.length === 0}
           onclick={() => ceFilterState.clearPickedServants()}
         >
           {ceFilterState.pickedServantIds.length > 0
-            ? `Clear all (${ceFilterState.pickedServantIds.length})`
-            : "Clear all"}
+            ? tr("ceFilter.clearAllCount", { count: ceFilterState.pickedServantIds.length })
+            : tr("ceFilter.clearAll")}
         </button>
       </div>
       <div class="cefilter-chips" id="cefilterServantChips">
@@ -384,7 +394,7 @@
               <button
                 class="cefilter-chip-remove flex-row"
                 type="button"
-                aria-label={`Remove ${s.name}`}
+                aria-label={tr("ceFilter.removeAria", { name: s.name })}
                 onclick={() => ceFilterState.removePickedServant(id)}
               >
                 ✕
@@ -401,15 +411,16 @@
   <div class="card-inner">
     <div class="cefilter-subpanel" data-subpanel="ce" hidden={ceFilterState.subTab !== "ce"}>
       <div class="card-title cefilter-results-header">
-        <span>Servants</span>
+        <span data-i18n="servantInfo.title">{tr("servantInfo.title")}</span>
       </div>
       <div class="cefilter-search-container">
         <input
           type="text"
           class="search-filter cefilter-search-input"
           id="cefilterSearchInput"
-          aria-label="Search servants by ID or name"
-          placeholder="Search by ID or name..."
+          aria-label={tr("servantInfo.searchAria")}
+          placeholder={tr("servantInfo.searchPlaceholder")}
+          data-i18n-placeholder="servantInfo.searchPlaceholder"
           autocomplete="off"
           value={ceFilterState.searchQuery}
           oninput={onSearchInput}
@@ -422,15 +433,16 @@
           class:active={hasActiveFilters}
           id="cefilterFilterBtn"
           aria-haspopup="dialog"
-          aria-label="Open filter settings modal"
+          aria-label={tr("servantInfo.filterBtnAria")}
+          data-i18n="servantInfo.filterBtn"
           onclick={() => (ceFilterState.filterModalOpen = true)}
         >
-          Filter
+          {tr("servantInfo.filterBtn")}
         </button>
         <select
           class="select-field cefilter-sort-select"
           id="cefilterSortBy"
-          aria-label="Sort by"
+          aria-label={tr("servantInfo.sortByAria")}
           value={ceFilterState.sortBy}
           onchange={(e) => {
             ceFilterState.sortBy = (e.currentTarget as HTMLSelectElement).value as "id" | "rarity" | "class";
@@ -438,9 +450,9 @@
             (e.currentTarget as HTMLSelectElement).blur();
           }}
         >
-          <option value="id">ID</option>
-          <option value="rarity">Rarity</option>
-          <option value="class">Class</option>
+          <option value="id" data-i18n="servantInfo.sort.id">{tr("servantInfo.sort.id")}</option>
+          <option value="rarity" data-i18n="servantInfo.sort.rarity">{tr("servantInfo.sort.rarity")}</option>
+          <option value="class" data-i18n="servantInfo.sort.class">{tr("servantInfo.sort.class")}</option>
         </select>
         <button
           type="button"
@@ -463,7 +475,7 @@
           <button
             type="button"
             class="cefilter-page-btn"
-            aria-label="Previous page"
+            aria-label={tr("servantInfo.prevPage")}
             disabled={page <= 1}
             onclick={() => (ceFilterState.currentPage = page - 1)}
           >
@@ -473,7 +485,7 @@
           <button
             type="button"
             class="cefilter-page-btn"
-            aria-label="Next page"
+            aria-label={tr("servantInfo.nextPage")}
             disabled={page >= totalPages}
             onclick={() => (ceFilterState.currentPage = page + 1)}
           >
@@ -494,7 +506,7 @@
               </div>
             {/each}
           {:else if pageSlice.length === 0}
-            <div class="servant-info-empty">No servants match.</div>
+            <div class="servant-info-empty" data-i18n="ceFilter.noMatch">{tr("ceFilter.noMatch")}</div>
           {:else}
             {#each pageSlice as entry, idx (`${entry.servant.id}:${(entry.matchedAscensions ?? []).join(",")}`)}
               {@const d = ServantData.resolveEntryDisplay(entry, entry.matchingCEs)}
@@ -509,7 +521,7 @@
                     class:cefilter-portrait-clickable={entry.matchingCEs.length > 0}
                     role="button"
                     tabindex={entry.matchingCEs.length > 0 ? 0 : -1}
-                    aria-label={`Show shared Craft Essences for ${entry.servant.name}`}
+                    aria-label={tr("ceFilter.showSharedAria", { name: entry.servant.name })}
                     aria-disabled={entry.matchingCEs.length === 0}
                     onclick={() => openOverlap(entry)}
                     onkeydown={(e) => onPortraitKey(e, entry)}
@@ -604,7 +616,7 @@
 
     <div class="cefilter-subpanel" data-subpanel="servant" hidden={ceFilterState.subTab !== "servant"}>
       <div class="card-title cefilter-results-header">
-        <span>Shared Craft Essences</span>
+        <span data-i18n="ceFilter.sharedTitle">{tr("ceFilter.sharedTitle")}</span>
       </div>
 
       {#snippet comboPagination(id: string)}
@@ -616,7 +628,7 @@
           <button
             type="button"
             class="cefilter-page-btn"
-            aria-label="Previous page"
+            aria-label={tr("servantInfo.prevPage")}
             disabled={ceFilterState.comboGroups.length === 0 || comboPage <= 1}
             onclick={() => (ceFilterState.comboPage = comboPage - 1)}
           >
@@ -628,7 +640,7 @@
           <button
             type="button"
             class="cefilter-page-btn"
-            aria-label="Next page"
+            aria-label={tr("servantInfo.nextPage")}
             disabled={ceFilterState.comboGroups.length === 0 || comboPage >= comboTotalPages}
             onclick={() => (ceFilterState.comboPage = comboPage + 1)}
           >
@@ -664,7 +676,7 @@
         {comboUnsharedText}
       </div>
       <div class="cefilter-combo-truncated" id="cefilterComboTruncated" hidden={!ceFilterState.comboTruncated}>
-        Too many combinations — remove a servant.
+        {tr("ceFilter.comboTruncated")}
       </div>
     </div>
   </div>

@@ -5,6 +5,7 @@
   import { CEList, getCeLocaleVersion } from "#stores/ce-data.svelte";
   import { assetUrl } from "#core/asset-url";
   import { DEBOUNCE_MS } from "#core/constants";
+  import { tr } from "#stores/app.svelte";
 
   let searchQuery = $state("");
   let failedIds = $state<string[]>([]);
@@ -76,12 +77,12 @@
   onClose={() => bondState.closeCePicker()}
 >
   <div class="servant-modal-header">
-    <span class="ascension-modal-title" id="ceModalTitle">Select Craft Essence</span>
+    <span class="ascension-modal-title" id="ceModalTitle" data-i18n="bond.selectCe">{tr("bond.selectCe")}</span>
     <button
       class="servant-modal-close"
       id="ceModalClose"
       type="button"
-      aria-label="Close"
+      aria-label={tr("filter.close")}
       onclick={() => bondState.closeCePicker()}
     >
       ✕
@@ -92,7 +93,7 @@
     <div class="filter" class:collapsed={filterCollapsed}>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class="filter-header" onclick={() => (filterCollapsed = !filterCollapsed)}>
-        <span>Filters</span>
+        <span data-i18n="bond.filters">{tr("bond.filters")}</span>
         <span class="filter-arrow">▼</span>
       </div>
       <div class="filter-content">
@@ -100,8 +101,9 @@
           type="text"
           class="search-filter"
           name="bond-ce-search"
-          aria-label="Search craft essences by ID or name"
-          placeholder="Search by ID or name..."
+          aria-label={tr("ceFilter.ceSearchAria")}
+          placeholder={tr("servantInfo.searchPlaceholder")}
+          data-i18n-placeholder="servantInfo.searchPlaceholder"
           autocomplete="off"
           value={searchQuery}
           oninput={onSearchInput}
@@ -166,7 +168,7 @@
         class="servant-modal-close"
         id="ceSubModalClose"
         type="button"
-        aria-label="Close"
+        aria-label={tr("filter.close")}
         onclick={() => bondState.closeCeSubPicker()}
       >
         ✕

@@ -19,6 +19,7 @@ import {
 import { Validator, SlotCEs, Quest, computeBondPartyResults } from "#core/domain";
 import { CEById, CEData, TraitNames } from "#stores/ce-data.svelte";
 import { ServantData } from "#stores/data.svelte";
+import { t } from "#core/i18n";
 
 export type BondSlotType = "normal" | "support";
 export type QuestFamily = "fq" | "rb" | "gd";
@@ -677,7 +678,7 @@ export class BondState {
     const apPerRun = Quest.apPerRun({ questMain: this.questMain, raidAp: this.raidAp }, this.customAp);
 
     if (bondPerRun <= 0) {
-      alert("Please select a quest or enter bond points per run.");
+      alert(t("bond.alertNeedQuest"));
       return;
     }
 
@@ -689,7 +690,7 @@ export class BondState {
         if (!slot.servantId) continue;
         const servant = ServantData.getServant(slot.servantId);
         if (!servant || Quest.matchesClass(servant.traits, this.questClass)) continue;
-        alert(`${servant.name} cannot join a Grand Duel ${group ? group.name : ""} party.`);
+        alert(t("bond.alertGrandDuel", { name: servant.name, group: group ? group.name : "" }));
         return;
       }
     }
@@ -733,7 +734,7 @@ export class BondState {
         const servant = ServantData.getServant(slot.servantId);
         const asc = ServantData.getDefaultAscension(slot.servantId, slot.ascension);
         const name = servant ? ServantData.getAscensionName(slot.servantId, asc) : "";
-        alert(`Please enter bond required for ${name || "servant in slot " + (i + 1)}.`);
+        alert(t("bond.alertNeedBondFor", { name: name || t("bond.slotN", { n: i + 1 }) }));
         return;
       }
     }
@@ -780,7 +781,7 @@ export class BondState {
     }
 
     if (serializableSlots.length === 0) {
-      alert("Please select servants and enter bond required.");
+      alert(t("bond.alertNeedServants"));
       return;
     }
 
@@ -797,7 +798,7 @@ export class BondState {
 
     const slotResults = result?.slotResults || [];
     if (slotResults.length === 0) {
-      alert("Please select servants and enter bond required.");
+      alert(t("bond.alertNeedServants"));
       return;
     }
 

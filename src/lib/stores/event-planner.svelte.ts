@@ -30,6 +30,7 @@ import {
 } from "#core/event-planner-state";
 import { dataUrl } from "#core/asset-url";
 import { fetchJsonWithRetry } from "#stores/data.svelte";
+import { t } from "#core/i18n";
 import { computeFarmPlan, computeLegacyRuns, cancelEventShopCompute } from "#core/workers/event-shop-client";
 
 /* Full event snapshots are megabytes of shop payload, so only the last few stay resident; the rest
@@ -640,7 +641,7 @@ export class EventPlannerState {
     this.calculating = false;
     if (!result) return;
     if (result.error) {
-      alert(result.error);
+      alert(t("eventShop.errorDropRatesLow"));
       return;
     }
     if (result.warning) console.warn(result.warning);

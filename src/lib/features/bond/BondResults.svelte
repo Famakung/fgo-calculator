@@ -4,6 +4,7 @@
   import { assetUrl } from "#core/asset-url";
   import { getDataVersion } from "#stores/data.svelte";
   import { getCeLocaleVersion } from "#stores/ce-data.svelte";
+  import { tr } from "#stores/app.svelte";
 
   let resultsEl = $state<HTMLElement | null>(null);
   let failedIds = $state<string[]>([]);
@@ -127,21 +128,21 @@
                 <img
                   class="bond-result-ce-maxbond-icon"
                   src={assetUrl(ce.isMaxBond ? "icons/bond_icon.webp" : "icons/fp_icon.webp")}
-                  alt={ce.isMaxBond ? "Bond ≥15" : "Frontline Support"}
-                  title={ce.isMaxBond ? "Bond ≥15 (+25%)" : "Frontline Support"}
+                  alt={ce.isMaxBond ? tr("bond.bond15") : tr("bond.frontlineSupport")}
+                  title={ce.isMaxBond ? tr("bond.bond15PctTitle") : tr("bond.frontlineSupport")}
                   onerror={() => markFailed(`${ceKey}:icon`)}
                 />
               {/if}
             </div>
           {:else if ce.isFlatBonus}
             {#if failedIds.includes(ceKey)}
-              <div class="bond-result-ce-fallback">+{ce.flatBonus} pts</div>
+              <div class="bond-result-ce-fallback">{tr("bond.pts", { n: ce.flatBonus })}</div>
             {:else}
               <img
                 class="bond-result-ce-img"
                 src={assetUrl(ce.thumbImage)}
                 alt={ce.name}
-                title={`${ce.name} +${ce.flatBonus} pts`}
+                title={`${ce.name} ${tr("bond.pts", { n: ce.flatBonus })}`}
                 loading="lazy"
                 decoding="async"
                 onerror={() => markFailed(ceKey)}
@@ -154,8 +155,8 @@
               <img
                 class="bond-result-ce-img"
                 src={assetUrl(ce.thumbImage || ce.image)}
-                alt={ce.name}
-                title={`${ce.name} +${ce.bonus}%`}
+                alt={ce.id === "frontline" ? tr("bond.frontline") : ce.name}
+                title={`${ce.id === "frontline" ? tr("bond.frontline") : ce.name} +${ce.bonus}%`}
                 loading="lazy"
                 decoding="async"
                 onerror={() => markFailed(ceKey)}
@@ -165,7 +166,7 @@
         {/each}
 
         {#if !afterTeapot && sr.teapotRuns > 0}
-          {@const paid = `${sr.teapotRuns} ${sr.teapotRuns === 1 ? "run" : "runs"}`}
+          {@const paid = `${sr.teapotRuns} ${sr.teapotRuns === 1 ? tr("bond.runSingular") : tr("bond.runPlural")}`}
           {@const teapotKey = `${phase}:${sr.index}:teapot`}
           {#if failedIds.includes(teapotKey)}
             <div class="bond-result-ce-fallback">×2</div>
@@ -173,10 +174,8 @@
             <img
               class="bond-result-ce-img"
               src={assetUrl("icons/teapot.webp")}
-              alt="Stargazer's Teapot"
-              title={sr.teapotOut
-                ? `Stargazer's Teapot: ×2 bond for ${paid}, then the ordinary rate`
-                : "Stargazer's Teapot: ×2 bond"}
+              alt={tr("bond.teapot")}
+              title={sr.teapotOut ? tr("bond.teapotTitleOut", { paid }) : tr("bond.teapotTitle")}
               loading="lazy"
               decoding="async"
               onerror={() => markFailed(teapotKey)}
@@ -192,7 +191,7 @@
         : bondState.resultBondPerRun.toLocaleString()}
     </div>
 
-    <div class="bond-result-runs">{runs} {runs === 1 ? "run" : "runs"}</div>
+    <div class="bond-result-runs">{runs} {runs === 1 ? tr("bond.runSingular") : tr("bond.runPlural")}</div>
 
     {#if bondState.resultApPerRun > 0 && runs > 0}
       <div class="bond-result-ap">{apTotal.toLocaleString()} AP</div>
@@ -201,7 +200,7 @@
           <img
             class="bond-result-fruit-img"
             src={assetUrl("icons/100_bordered.webp")}
-            alt="Golden Fruit"
+            alt={tr("bond.goldenFruit")}
             loading="lazy"
             decoding="async"
             onerror={() => markFailed(`${phase}:${sr.index}:fruit`)}
@@ -214,8 +213,11 @@
     {#if showLevels}
       <div class="bond-result-levels">
         {#each phaseRows as row, ri (ri)}
-          <div class="bond-result-level-label">Bond Lv.{row.from}→{row.to}</div>
-          <div class="bond-result-level-runs">{row.runs} {row.runs === 1 ? "run" : "runs"}</div>
+          <div class="bond-result-level-label">{tr("bond.bondLvRange", { from: row.from, to: row.to })}</div>
+          <div class="bond-result-level-runs">
+            {row.runs}
+            {row.runs === 1 ? tr("bond.runSingular") : tr("bond.runPlural")}
+          </div>
         {/each}
       </div>
     {/if}
@@ -225,7 +227,7 @@
 <div class="results" id="bondResults" class:visible={bondState.resultsVisible} bind:this={resultsEl}>
   <div class="card results-card">
     <div class="card-inner">
-      <div class="card-title">Bond Quest Runs</div>
+      <div class="card-title" data-i18n="bond.resultsTitle">{tr("bond.resultsTitle")}</div>
       <div id="bondResultContent">
         {#if slotResults.length > 0}
           <div class="bond-result-servant-grid">
@@ -237,7 +239,7 @@
           {#if teapotOut}
             <div class="bond-teapot-exhaust">
               <div class="bond-teapot-badge">
-                <span>Out of Stargazer's Teapot</span>
+                <span data-i18n="bond.outOfTeapot">{tr("bond.outOfTeapot")}</span>
                 {#if !failedIds.includes("exhaust-teapot")}
                   <img
                     src={assetUrl("icons/teapot.webp")}

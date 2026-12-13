@@ -5,6 +5,7 @@
   import { ceFilterState } from "#stores/ce-filter.svelte";
   import { ServantData, getDataVersion } from "#stores/data.svelte";
   import { ServantFilters } from "#core/servant-filters";
+  import { tr } from "#stores/app.svelte";
 
   const localeTick = $derived(getDataVersion());
 
@@ -52,9 +53,7 @@
   });
 
   const emptyNote = $derived(
-    (ceFilterState.overlapGroups || []).length > 0
-      ? "No other servants match selected filter."
-      : "No other servants share these CEs.",
+    (ceFilterState.overlapGroups || []).length > 0 ? tr("ceFilter.overlapNoFilterMatch") : tr("ceFilter.overlapEmpty"),
   );
 </script>
 
@@ -77,7 +76,7 @@
       class="servant-modal-close"
       id="ceOverlapClose"
       type="button"
-      aria-label="Close"
+      aria-label={tr("filter.close")}
       onclick={() => ceFilterState.closeOverlap()}
     >
       ✕
@@ -90,10 +89,11 @@
       class:active={hasActiveOverlapFilters}
       id="ceOverlapFilterBtn"
       aria-haspopup="dialog"
-      aria-label="Open filter settings modal"
+      aria-label={tr("servantInfo.filterBtnAria")}
+      data-i18n="servantInfo.filterBtn"
       onclick={() => (ceFilterState.overlapFilterModalOpen = true)}
     >
-      Filter
+      {tr("servantInfo.filterBtn")}
     </button>
   </div>
   <div class="ceoverlap-scroll">

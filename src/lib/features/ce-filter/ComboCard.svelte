@@ -1,6 +1,7 @@
 <script lang="ts">
   import { CEById } from "#stores/ce-data.svelte";
   import { ServantData } from "#stores/data.svelte";
+  import { tr } from "#stores/app.svelte";
   import { assetUrl } from "#core/asset-url";
 
   const {
@@ -36,7 +37,7 @@
           <button
             type="button"
             class="cefilter-combo-ce"
-            aria-label={`Select ${ce.name} in Craft Essence Select`}
+            aria-label={tr("ceFilter.selectCeAria", { name: ce.name })}
             title={ce.name}
             onclick={(e) => {
               e.stopPropagation();

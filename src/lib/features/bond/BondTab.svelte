@@ -1,6 +1,6 @@
 <script lang="ts">
   import { bondState } from "#stores/bond.svelte";
-  import { appState } from "#stores/app.svelte";
+  import { appState, tr } from "#stores/app.svelte";
   import { assetUrl } from "#core/asset-url";
   import { Quest } from "#core/domain";
   import ServantPickerModal from "#ui/ServantPickerModal.svelte";
@@ -29,7 +29,7 @@
 
   <div class="card">
     <div class="card-inner">
-      <div class="card-title">Party Setup</div>
+      <div class="card-title" data-i18n="bond.partySetup">{tr("bond.partySetup")}</div>
       <PartySlots />
 
       <div class="bond-card-actions">
@@ -37,14 +37,14 @@
           <img
             class="bond-max-ap-img"
             src={assetUrl("icons/100_bordered.webp")}
-            alt="Max AP"
+            alt={tr("bond.maxAp")}
             width="142"
             height="155"
             loading="lazy"
             decoding="async"
           />
           <div class="bond-input-box bond-max-ap-box">
-            <label class="bond-input-box-label" for="maxApInput">Max AP</label>
+            <label class="bond-input-box-label" for="maxApInput" data-i18n="bond.maxAp"> {tr("bond.maxAp")}</label>
             <input
               class="bond-input-box-field bond-max-ap-input"
               id="maxApInput"
@@ -69,14 +69,16 @@
           <img
             class="bond-teapot-img"
             src={assetUrl("icons/teapot.webp")}
-            alt="Stargazer's Teapot"
+            alt={tr("bond.teapot")}
             width="142"
             height="155"
             loading="lazy"
             decoding="async"
           />
           <div class="bond-input-box bond-teapot-box">
-            <label class="bond-input-box-label" for="teapotCountInput">Stargazer's Teapot</label>
+            <label class="bond-input-box-label" for="teapotCountInput" data-i18n="bond.teapot">
+              {tr("bond.teapot")}
+            </label>
             <input
               class="bond-input-box-field bond-teapot-input"
               id="teapotCountInput"
@@ -99,7 +101,7 @@
             <input
               type="checkbox"
               id="teapotToggle"
-              aria-label="Use Stargazer's Teapot"
+              aria-label={tr("bond.useTeapotAria")}
               checked={bondState.teapotOn}
               onchange={(e) => bondState.setTeapotOn(e.currentTarget.checked)}
             />
@@ -107,8 +109,14 @@
           </label>
         </div>
 
-        <button class="calculate-btn" id="bondCalculateBtn" type="button" onclick={() => bondState.calculate()}>
-          Calculate Quest Runs
+        <button
+          class="calculate-btn"
+          id="bondCalculateBtn"
+          type="button"
+          data-i18n="bond.calculateBtn"
+          onclick={() => bondState.calculate()}
+        >
+          {tr("bond.calculateBtn")}
         </button>
       </div>
     </div>
