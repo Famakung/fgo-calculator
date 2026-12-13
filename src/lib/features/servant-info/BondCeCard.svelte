@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { IMAGE_VERSION } from "$core/constants";
-  import { assetUrl } from "$core/asset-url";
-  import { tr } from "$stores/app.svelte";
-  import { EMPTY_EFFECTS_FALLBACK } from "$core/servant-info/formatters";
+  import { IMAGE_VERSION } from "#core/constants";
+  import { assetUrl } from "#core/asset-url";
+  import { tr } from "#stores/app.svelte";
+  import { EMPTY_EFFECTS_FALLBACK } from "#core/servant-info/formatters";
   import EffectsList from "./EffectsList.svelte";
   import { attachSlotCapture, type CaptureCtx } from "./capture";
 

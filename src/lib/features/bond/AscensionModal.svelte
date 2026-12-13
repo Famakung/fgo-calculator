@@ -1,8 +1,8 @@
 <script lang="ts">
-  import Modal from "$ui/Modal.svelte";
-  import { bondState } from "$stores/bond.svelte";
-  import { ServantData, getDataVersion } from "$stores/data.svelte";
-  import { assetUrl } from "$core/asset-url";
+  import Modal from "#ui/Modal.svelte";
+  import { bondState } from "#stores/bond.svelte";
+  import { ServantData, getDataVersion } from "#stores/data.svelte";
+  import { assetUrl } from "#core/asset-url";
 
   /* The servant whose ascension is being picked; null while the modal is closed. */
   const target = $derived(bondState.ascensionTarget);

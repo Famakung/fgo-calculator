@@ -5,15 +5,15 @@
  * with every `DOMFactory` call replaced by a plain value the Svelte components render. No DOM, no
  * HTML sink, so the same functions feed both the live modal and the offscreen capture clone.
  */
-import { IMAGE_VERSION } from "$core/constants";
-import { assetUrl } from "$core/asset-url";
+import { IMAGE_VERSION } from "#core/constants";
+import { assetUrl } from "#core/asset-url";
 import {
   resolveAscensionName,
   resolveCostumeLabel,
   resolveServantName,
   t,
   translateAscensionStageLabel,
-} from "$core/i18n";
+} from "#core/i18n";
 import {
   EMPTY_EFFECTS_FALLBACK,
   formatNumber,
@@ -25,13 +25,13 @@ import {
   parseSkillOptions,
   resolveSaintGraphIndex,
   translateOptionLabel,
-} from "$core/servant-info/formatters";
+} from "#core/servant-info/formatters";
 import {
   annotateRankUpEffects,
   getCooldownRankUpTiers,
   getTargetStageForAscensionForm,
   getVariantByTier,
-} from "$core/servant-info/effect-diff";
+} from "#core/servant-info/effect-diff";
 
 export {
   formatNumber,

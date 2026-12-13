@@ -4,17 +4,17 @@
  * Ported from the legacy `src/scripts/ce-filter-app.js`, `ce-servant-select.js` and
  * `ce-filter/results-render.js`. Owns both sub-tabs (Craft Essence Select and Servant Select), the
  * Filter Settings draft, and the CE overlap modal. The CE match matrix is computed once from
- * `$core/ce-matcher` after the servant index and traits load, and kept in a plain non-reactive
+ * `#core/ce-matcher` after the servant index and traits load, and kept in a plain non-reactive
  * cache (`_allCEMatchesCache`) so the ~500 entries are never wrapped in a Svelte proxy; a
  * `matrixVersion` counter is what tells reactive consumers the cache is ready.
  */
-import { CLASS_GROUPS, CEFILTER_STORAGE_KEY } from "$core/constants";
-import { Validator } from "$core/domain";
-import { computeCEMatchMatrix } from "$core/ce-matcher";
-import { ServantFilters, ServantSort } from "$core/servant-filters";
-import { cancelComboCompute, computeServantOverlapGroups, computeSharedCEGroups } from "$core/workers/combo-client";
-import { CEById, CEData, TraitCEs, TraitNames } from "$stores/ce-data.svelte";
-import { ServantData } from "$stores/data.svelte";
+import { CLASS_GROUPS, CEFILTER_STORAGE_KEY } from "#core/constants";
+import { Validator } from "#core/domain";
+import { computeCEMatchMatrix } from "#core/ce-matcher";
+import { ServantFilters, ServantSort } from "#core/servant-filters";
+import { cancelComboCompute, computeServantOverlapGroups, computeSharedCEGroups } from "#core/workers/combo-client";
+import { CEById, CEData, TraitCEs, TraitNames } from "#stores/ce-data.svelte";
+import { ServantData } from "#stores/data.svelte";
 
 export type CeMode = "all" | "any" | "custom";
 export type CeSubTab = "ce" | "servant";

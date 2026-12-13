@@ -4,13 +4,13 @@
   import { resolve } from "$app/paths";
   import "../styles/00-core.css";
   import "../styles/05-modals.css";
-  import Navbar from "$features/layout/Navbar.svelte";
-  import ServantInfoTab from "$features/servant-info/ServantInfoTab.svelte";
-  import CeFilterTab from "$features/ce-filter/CeFilterTab.svelte";
-  import BondTab from "$features/bond/BondTab.svelte";
-  import EventShopTab from "$features/event-shop/EventShopTab.svelte";
-  import { appState, type TabId } from "$stores/app.svelte";
-  import { setBaseUrl, setDataVersion, assetUrl } from "$core/asset-url";
+  import Navbar from "#features/layout/Navbar.svelte";
+  import ServantInfoTab from "#features/servant-info/ServantInfoTab.svelte";
+  import CeFilterTab from "#features/ce-filter/CeFilterTab.svelte";
+  import BondTab from "#features/bond/BondTab.svelte";
+  import EventShopTab from "#features/event-shop/EventShopTab.svelte";
+  import { appState, type TabId } from "#stores/app.svelte";
+  import { setBaseUrl, setDataVersion, assetUrl } from "#core/asset-url";
 
   const { data }: { data: PageData } = $props();
 
@@ -135,7 +135,7 @@
     if (appState.changelogOpen && !Changelog) {
       loadTab(
         "changelog",
-        () => import("$features/changelog/ChangelogModal.svelte"),
+        () => import("#features/changelog/ChangelogModal.svelte"),
         (c) => (Changelog = c),
       );
     }

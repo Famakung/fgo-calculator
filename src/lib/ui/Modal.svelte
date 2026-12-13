@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
-  import { bindModalScrollLock, modalStack } from "$stores/modal-stack.svelte";
+  import { bindModalScrollLock, modalStack } from "#stores/modal-stack.svelte";
 
   const {
     open,

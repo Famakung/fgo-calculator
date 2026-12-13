@@ -1,6 +1,6 @@
 // Plain (non-translated) shared constants. This file is plain ESM so the Node build/validate
 // scripts (`validate_data.js`, `split_data_chunks.js`, `postbuild_svelte.js`) can import it
-// directly; the app reaches the same values through `$core/constants`, which re-exports this
+// directly; the app reaches the same values through `#core/constants`, which re-exports this
 // module and adds the i18n-dependent chip rows (they need `t`, so they stay in `core`).
 export const TIERS = ["bronze", "silver", "gold"];
 export const TIER_FIELDS = ["Need", "Have", "Bonus"];

@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { IMAGE_VERSION } from "$core/constants";
-  import { assetUrl } from "$core/asset-url";
-  import { resolveAscensionName, resolveServantName } from "$core/i18n";
-  import { servantInfoState as st } from "$stores/servant-info.svelte";
-  import { formatServantNo, getFormDisplayLabel, getRarityStars } from "$core/servant-info/formatters";
+  import { IMAGE_VERSION } from "#core/constants";
+  import { assetUrl } from "#core/asset-url";
+  import { resolveAscensionName, resolveServantName } from "#core/i18n";
+  import { servantInfoState as st } from "#stores/servant-info.svelte";
+  import { formatServantNo, getFormDisplayLabel, getRarityStars } from "#core/servant-info/formatters";
 
   const { svt, baseServant = null }: { svt: any; baseServant?: any } = $props();
 

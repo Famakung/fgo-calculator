@@ -1,11 +1,11 @@
 <script lang="ts">
-  import Modal from "$ui/Modal.svelte";
-  import { appState, tr } from "$stores/app.svelte";
-  import { fetchJsonWithRetry, ServantData, getDataVersion } from "$stores/data.svelte";
-  import { getCeLocaleVersion } from "$stores/ce-data.svelte";
-  import { assetUrl, dataUrl } from "$core/asset-url";
-  import { IMAGE_VERSION } from "$core/constants";
-  import { getLanguage, resolveCeName } from "$core/i18n";
+  import Modal from "#ui/Modal.svelte";
+  import { appState, tr } from "#stores/app.svelte";
+  import { fetchJsonWithRetry, ServantData, getDataVersion } from "#stores/data.svelte";
+  import { getCeLocaleVersion } from "#stores/ce-data.svelte";
+  import { assetUrl, dataUrl } from "#core/asset-url";
+  import { IMAGE_VERSION } from "#core/constants";
+  import { getLanguage, resolveCeName } from "#core/i18n";
 
   interface ChangelogEntry {
     type: string;
@@ -154,7 +154,7 @@
       const [log, , ceModule] = await Promise.all([
         fetchJsonWithRetry(dataUrl("data/changelog.json")),
         ServantData.loadIndex().catch(() => null),
-        import("$data/craft_essences.js").catch(() => null),
+        import("#data/craft_essences.js").catch(() => null),
       ]);
       ceData = (ceModule as { CE_DATA?: Record<string, { name?: string }> } | null)?.CE_DATA || null;
       entries = (log?.entries as ChangelogEntry[]) || [];

@@ -2,15 +2,15 @@
  * Craft Essence data store (Svelte 5 runes).
  *
  * Ported from the legacy `src/scripts/ce-data.js`. Parses the generated `CE_DATA` map into the
- * display list the Bond Gain CE tab reads, resolves CE / series names through `$core/i18n`, and
+ * display list the Bond Gain CE tab reads, resolves CE / series names through `#core/i18n`, and
  * re-resolves every name when the locale changes. `getCeLocaleVersion()` bumps after each locale
  * refresh so reactive consumers re-render; the list itself stays non-reactive for the same reason
  * `ServantData.servants` does.
  */
-import { CE_DATA } from "$data/craft_essences.js";
-import { TRAIT_DATA } from "$data/traits.js";
-import { IMAGE_VERSION } from "$core/constants";
-import { onLanguageChange, resolveCeName, resolveSeriesName } from "$core/i18n";
+import { CE_DATA } from "#data/craft_essences.js";
+import { TRAIT_DATA } from "#data/traits.js";
+import { IMAGE_VERSION } from "#core/constants";
+import { onLanguageChange, resolveCeName, resolveSeriesName } from "#core/i18n";
 
 /* Trait names lookup */
 export const TraitNames: Record<string, string> = TRAIT_DATA || {};

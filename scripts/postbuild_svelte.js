@@ -4,7 +4,7 @@
  *
  * Post-build step for the SvelteKit static build. Runs after `vite build`:
  *   1. Stamps `__FGO_SW_VERSION__` / `__FGO_MEDIA_VERSION__` into `dist/sw.js`
- *      (data manifest version + IMAGE_VERSION, matching the old Astro hook).
+ *      (data manifest version + IMAGE_VERSION, matching the pre-rewrite hook).
  *   2. Injects the auto-hash CSP `<meta>` into `dist/index.html` via
  *      `scripts/csp_meta.js`. Fail-closed: throws when the charset meta is
  *      missing or no inline script was hashed.

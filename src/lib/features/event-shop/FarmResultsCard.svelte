@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { TIERS } from "$core/constants";
-  import { eventPlannerState } from "$stores/event-planner.svelte";
+  import { TIERS } from "#core/constants";
+  import { eventPlannerState } from "#stores/event-planner.svelte";
   import CurrencyIcon from "./CurrencyIcon.svelte";
   import CeIcon from "./CeIcon.svelte";
   import { refreshSlidingNames } from "./sliding-names";

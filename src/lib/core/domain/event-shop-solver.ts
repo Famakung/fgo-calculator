@@ -1,6 +1,43 @@
-// @ts-nocheck: Phase 0 verbatim port of the legacy JS solver; tighten types in a later phase.
 import { Schema, Validator } from "./schema";
 import { EventShop, count, isMainDrop, mainDropCurrencyId } from "./event-shop-helpers";
+import type {
+  CascadeState,
+  CeComboItem,
+  CeLpContext,
+  CeOwned,
+  CeQuest,
+  CeRelevant,
+  EventBonusCe,
+  EventCeBonus,
+  EventDrop,
+  EventFarm,
+  EventTrade,
+  ExactKernel,
+  FarmPlanParams,
+  FarmPlanResult,
+  FarmPlay,
+  FarmTable,
+  FarmTrade,
+  FixedBaseState,
+  FixedPair,
+  GreedyStart,
+  GreedyState,
+  KernelEdge,
+  LpBound,
+  LpMeta,
+  LpResult,
+  MixResult,
+  NormalizedCe,
+  ParetoOption,
+  ParetoState,
+  PlanQuest,
+  QuestCombo,
+  SearchBudget,
+  SimplexResult,
+  TradeEdge,
+  TradeEdgeUnit,
+  TradeRow,
+} from "./event-shop-types";
 
 /* Trade-aware minimum-play farm plan (Amendment L5). Inputs are all keyed by String(currencyId):
      totals come from EventShop.totals, held/bonus from the plan (Amendment H currency keys), farm
@@ -51,13 +88,13 @@ export function farmPlan({
   ceOwned = {},
   ceEquipLimit = Schema.ceEquipLimit.default,
   useAllQuests = false,
-} = {}) {
+}: FarmPlanParams = {}): FarmPlanResult {
   const { deficits, heldSurplus } = planDeficits(totals, held, farm);
   const keys = Object.keys(deficits);
   if (!keys.length || allCovered(deficits)) return emptyFarmPlan(keys);
   const chain = tradeChain(trades);
   const order = cascadeOrder(keys, chain);
-  const table = {
+  const table: FarmTable = {
     deficits,
     heldSurplus,
     keys,
@@ -76,7 +113,7 @@ export function farmPlan({
   const quests = planQuests(farm, bonus);
   if (!quests.length) return infeasibleFarmPlan();
   const selection = !useAllQuests && currencyQuest && typeof currencyQuest === "object" ? currencyQuest : {};
-  const coveringIds = new Set(
+  const coveringIds = new Set<string>(
     EventShop.allCoveringQuests(farm, currencyIds === null ? keys : currencyIds).map((quest) => String(quest.questId)),
   );
   table.quests = quests;
@@ -117,12 +154,12 @@ const CURRENCY_MICRO = 10000;
 
 /* One figure snapped to the micro grid: the oracle's Math.round(x × 10^4), the same reading of
    the same 4-decimal data. Inputs are count()-clean numbers; junk reads 0 and pays nothing. */
-function micro(value) {
+function micro(value: number) {
   return Math.round(count(value) * CURRENCY_MICRO);
 }
 
 /* Micro-units back to currency units for the plan's reported figures. */
-function unitsOf(microValue) {
+function unitsOf(microValue: number) {
   return roundPlanFigure(count(microValue) / CURRENCY_MICRO);
 }
 
@@ -130,12 +167,16 @@ function unitsOf(microValue) {
    everything with a best quest, and everything any farm quest drops. Sorted by numeric id so every
    tie-break below walks the same order on every machine. Deficits are snapped to the micro grid
    (the oracle's rounding of the same figures), so every later comparison is exact integer math. */
-function planDeficits(totals, held, farm) {
+function planDeficits(
+  totals: Record<string, number>,
+  held: Record<string, number>,
+  farm: EventFarm,
+): { deficits: Record<string, number>; heldSurplus: Record<string, number> } {
   const keys = new Set(Object.keys(totals || {}));
   for (const key of Object.keys((farm && farm.best) || {})) keys.add(key);
   for (const quest of (farm && farm.quests) || []) for (const key of Object.keys(quest.drops || {})) keys.add(key);
-  const deficits = {};
-  const heldSurplus = {};
+  const deficits: Record<string, number> = {};
+  const heldSurplus: Record<string, number> = {};
   for (const key of [...keys].sort(numericKeys)) {
     const net = micro(count(totals[key]) - count((held || {})[key]));
     deficits[key] = Math.max(0, net);
@@ -148,34 +189,34 @@ function planDeficits(totals, held, farm) {
    LINE's bonus), snapped to the grid — the oracle's Math.round(dropExpected × 10^4) × (num + bonus)
    read of the same 4-decimal figure. Cards keep printing the plain dropPerRun float; the snap moves
    nothing they show (2-decimal print) and is exactly what the integer replay credits. */
-function planQuests(farm, bonus) {
+function planQuests(farm: EventFarm, bonus: Record<string, number>): PlanQuest[] {
   return ((farm && farm.quests) || [])
     .filter((quest) => quest)
     .map((quest) => {
-      const rates = {};
+      const rates: Record<string, number> = {};
       for (const [key, drop] of Object.entries(quest.drops || {}))
         rates[key] = micro(EventShop.dropPerRun(drop, bonus[key]));
       return { meta: quest, rates };
     });
 }
 
-function numericKeys(a, b) {
+function numericKeys(a: string, b: string) {
   return Number(a) - Number(b);
 }
 
-function allCovered(deficits) {
+function allCovered(deficits: Record<string, number>) {
   return Object.values(deficits).every((value) => value <= 0);
 }
 
-function emptyFarmPlan(keys) {
+function emptyFarmPlan(keys: string[]): FarmPlanResult {
   return { plays: [], trades: [], yields: zeroMap(keys), farmed: zeroMap(keys), surplus: zeroMap(keys), totalPlays: 0 };
 }
 
-function infeasibleFarmPlan() {
+function infeasibleFarmPlan(): FarmPlanResult {
   return { plays: [], trades: [], yields: {}, farmed: {}, surplus: {}, totalPlays: null };
 }
 
-function zeroMap(keys) {
+function zeroMap(keys: string[]): Record<string, number> {
   const map = {};
   for (const key of keys) map[key] = 0;
   return map;
@@ -186,8 +227,8 @@ function zeroMap(keys) {
    so the cascade's floor division sees the same integers it does. Bad rows (no figures,
    self-conversion) simply never join the chain; a malformed cycle survives in cascadeOrder without
    ever double-spending. */
-function tradeChain(trades) {
-  const chain = {};
+function tradeChain(trades: EventTrade[]): Record<string, TradeEdge[]> {
+  const chain: Record<string, TradeEdge[]> = {};
   for (const trade of Array.isArray(trades) ? trades : []) {
     const fromKey = tradeKey(trade && trade.fromId);
     const toKey = tradeKey(trade && trade.toId);
@@ -207,7 +248,7 @@ function tradeChain(trades) {
 /* Trade ids arrive from event data; a non-numeric one like "__proto__" must never reach the chain
    index, where reading `chain["__proto__"]` returns Object.prototype. Anything that is not a finite
    number becomes a null key and tradeChain skips the trade. */
-function tradeKey(id) {
+function tradeKey(id: unknown): string | null {
   if (id === undefined || id === null || id === "") return null;
   return Number.isFinite(Number(id)) ? String(id) : null;
 }
@@ -222,11 +263,11 @@ function tradeKey(id) {
    micro-units (trades in whole counts) — short is what farming and trades together still did not
    cover, the search's signal. `table` carries { deficits, chain, keys, order } — the immutable
    inputs of one farmPlan call, all in micro-units. */
-export function cascadeYields(table, yields) {
-  const inUnits = {};
-  const final = {};
-  const short = {};
-  const trades: any[] = [];
+export function cascadeYields(table: FarmTable, yields: Record<string, number>): CascadeState {
+  const inUnits: Record<string, number> = {};
+  const final: Record<string, number> = {};
+  const short: Record<string, number> = {};
+  const trades: FarmTrade[] = [];
   for (const key of table.order) {
     const avail = count((table.heldSurplus || {})[key]) + count(yields[key]) + count(inUnits[key]);
     let free = avail - count(table.deficits[key]);
@@ -248,8 +289,8 @@ export function cascadeYields(table, yields) {
 /* Bottom-up chain order via Kahn's algorithm, ids ascending at every choice point. A cyclic trade
    graph (invalid data the validator rejects) leaves its cycle nodes for last, where inbound units
    are simply lost — an uncovered shortfall, never a wrongly counted surplus. */
-function cascadeOrder(keys, chain) {
-  const indegree = {};
+function cascadeOrder(keys: string[], chain: Record<string, TradeEdge[]>): string[] {
+  const indegree: Record<string, number> = {};
   const nodes = new Set(keys);
   for (const [fromKey, outs] of Object.entries(chain)) {
     nodes.add(fromKey);
@@ -259,11 +300,11 @@ function cascadeOrder(keys, chain) {
     }
   }
   const all = [...nodes].sort(numericKeys);
-  const queue = all.filter((key) => !indegree[key]);
+  const queue: string[] = all.filter((key) => !indegree[key]);
   const queued = new Set(queue);
-  const order: any[] = [];
+  const order: string[] = [];
   while (queue.length) {
-    const key = queue.shift();
+    const key = queue.shift()!;
     order.push(key);
     for (const out of chain[key] || []) {
       indegree[out.toKey] -= 1;
@@ -297,7 +338,13 @@ function cascadeOrder(keys, chain) {
    shortcut: one property this does not chase — a branching chain (several sources into one currency) is
    trimmed row by row, so its trade count can sit above the true global minimum. Shipped events are
    linear bronze→silver→gold chains, where each row lands on its own exact minimum. */
-function minCoverTrades(rawYieldsMicro, deficitsMicro, chain, order, heldSurplusMicro = {}) {
+function minCoverTrades(
+  rawYieldsMicro: Record<string, number>,
+  deficitsMicro: Record<string, number>,
+  chain: Record<string, TradeEdge[]>,
+  order: string[],
+  heldSurplusMicro: Record<string, number> = {},
+): { trades: FarmTrade[]; final: Record<string, number> } {
   const rows = tradeRows(chain, order);
   if (!rows.length) return { trades: [], final: stacksAfter([], rawYieldsMicro, order, heldSurplusMicro) };
   spendSurplusUpChain(rawYieldsMicro, deficitsMicro, rows, heldSurplusMicro);
@@ -312,8 +359,8 @@ function minCoverTrades(rawYieldsMicro, deficitsMicro, chain, order, heldSurplus
 /* Every trade row the chain offers, in the order cascadeYields spends them: sources bottom-up, each
    source's targets id ascending. Working copies — the minimum-cover pass counts trades on them, so a
    shop that lists one pair twice still prices each row on its own figures. */
-function tradeRows(chain, order) {
-  const rows: any[] = [];
+function tradeRows(chain: Record<string, TradeEdge[]>, order: string[]): TradeRow[] {
+  const rows: TradeRow[] = [];
   for (const key of order) for (const entry of chain[key] || []) rows.push({ ...entry, fromKey: key, count: 0 });
   return rows;
 }
@@ -321,9 +368,14 @@ function tradeRows(chain, order) {
 /* Seed each row with the full cascade: every unit above a deficit pushed up the chain, the same
    floor(max(0, free) / costMicro) walk cascadeYields applies and the search's cascadeArrays already
    twins. A plan reaches the trim only after that cascade covered, so these rows are a covering set. */
-export function spendSurplusUpChain(rawYieldsMicro, deficitsMicro, rows, heldSurplusMicro = {}) {
-  const free = {};
-  const pushed = {};
+export function spendSurplusUpChain(
+  rawYieldsMicro: Record<string, number>,
+  deficitsMicro: Record<string, number>,
+  rows: TradeRow[],
+  heldSurplusMicro: Record<string, number> = {},
+): void {
+  const free: Record<string, number> = {};
+  const pushed: Record<string, number> = {};
   for (const row of rows) {
     if (free[row.fromKey] === undefined)
       free[row.fromKey] =
@@ -341,8 +393,13 @@ export function spendSurplusUpChain(rawYieldsMicro, deficitsMicro, rows, heldSur
    own trades cost — all in micro units, so the figure is the sum of one trade list, never a re-run of
    the cascade. Rows run bottom-up, so a node's arrivals come from rows that trade before its own spend,
    and a covered node (stack ≥ deficit ≥ 0) has the items to pay for the trades it makes. */
-function stacksAfter(rows, rawYieldsMicro, order, heldSurplusMicro = {}) {
-  const stacks = {};
+function stacksAfter(
+  rows: TradeRow[],
+  rawYieldsMicro: Record<string, number>,
+  order: string[],
+  heldSurplusMicro: Record<string, number> = {},
+): Record<string, number> {
+  const stacks: Record<string, number> = {};
   for (const key of order) stacks[key] = count(heldSurplusMicro[key]) + count(rawYieldsMicro[key]);
   for (const row of rows) stacks[row.toKey] = count(stacks[row.toKey]) + row.count * row.getMicro;
   for (const row of rows) stacks[row.fromKey] -= row.count * row.costMicro;
@@ -351,7 +408,7 @@ function stacksAfter(rows, rawYieldsMicro, order, heldSurplusMicro = {}) {
 
 /* Drop the trades the destination can spare: its own surplus above the deficit, in whole trades. The
    freed cost returns to the source's stack, so the surplus the cascade sent up stays in the bag. */
-function trimRowToCover(row, final, deficitsMicro) {
+function trimRowToCover(row: TradeRow, final: Record<string, number>, deficitsMicro: Record<string, number>) {
   const slack = count(final[row.toKey]) - count(deficitsMicro[row.toKey]);
   const removable = Math.min(row.count, Math.floor(Math.max(0, slack) / row.getMicro));
   if (removable <= 0) return;
@@ -362,7 +419,7 @@ function trimRowToCover(row, final, deficitsMicro) {
 
 /* The rows the trim left with trades, in the cascade's order, in the shape the results card resolves
    against the shop's ratios: { fromId, toId, count }. */
-function keptTrades(rows) {
+function keptTrades(rows: TradeRow[]): FarmTrade[] {
   return rows
     .filter((row) => row.count > 0)
     .map((row) => ({ fromId: Number(row.fromKey), toId: Number(row.toKey), count: row.count }));
@@ -371,18 +428,22 @@ function keptTrades(rows) {
 /* One full greedy walk over the selected quest pool: repeatedly farm the widest remaining
    post-cascade shortfall with that currency's selected quest (or best dropper in the pool) until
    nothing is short. */
-function greedyFarmPlan(table, pool, ceCombosByQuestId = null) {
+function greedyFarmPlan(
+  table: FarmTable,
+  pool: PlanQuest[],
+  ceCombosByQuestId: Map<string, CeComboItem[]> | null = null,
+): FarmPlanResult | null {
   const seed = greedyCandidate(table, pool);
   return seed ? finishFarmPlan(table, seed.runs, seed.state, seed.rawYields, ceCombosByQuestId) : null;
 }
 
-function greedyCandidate(table, pool) {
+function greedyCandidate(table: FarmTable, pool: PlanQuest[]): GreedyState | null {
   return greedyFromStart(table, pool, { runs: {}, rawYields: {}, totalPlays: 0, apTotal: 0 });
 }
 
-function greedyFromStart(table, pool, start) {
-  const runs = { ...start.runs };
-  const rawYields = { ...start.rawYields };
+function greedyFromStart(table: FarmTable, pool: PlanQuest[], start: GreedyStart): GreedyState | null {
+  const runs: Record<string, number> = { ...start.runs };
+  const rawYields: Record<string, number> = { ...start.rawYields };
   let totalPlays = start.totalPlays;
   let apTotal = start.apTotal;
   for (let guard = table.keys.length + 1; guard > 0; guard--) {
@@ -391,7 +452,7 @@ function greedyFromStart(table, pool, start) {
       const cascadeSurplus = roundSurplus(state.final, table.deficits, table.keys);
       return { runs, state, rawYields, totalPlays, cascadeSurplus, apTotal };
     }
-    const target = widestShortfall(state.short, table.keys);
+    const target = widestShortfall(state.short, table.keys)!;
     const options = pool.filter((quest) => count(quest.rates[target]) > 0);
     if (!options.length) return null;
     const pick = topUpQuest(options, target, table.selection[target]);
@@ -405,7 +466,7 @@ function greedyFromStart(table, pool, start) {
   return null;
 }
 
-function addQuestYields(yields, quest, runsOfQuest) {
+function addQuestYields(yields: Record<string, number>, quest: PlanQuest, runsOfQuest: number): void {
   for (const [key, rate] of Object.entries(quest.rates)) {
     yields[key] = count(yields[key]) + runsOfQuest * rate;
   }
@@ -413,14 +474,14 @@ function addQuestYields(yields, quest, runsOfQuest) {
 
 /* Shortfalls are micro integers: any positive one is real — there is no float noise left for an
    epsilon to hide. */
-function hasShortfall(short) {
+function hasShortfall(short: Record<string, number>): boolean {
   return Object.values(short).some((value) => value > 0);
 }
 
 /* The widest shortfall is the currency the next runs should chase — the plan's "largest remaining
    deficit first". Ties go to the lower currency id so the walk is deterministic. */
-function widestShortfall(short, keys) {
-  let best: any = null;
+function widestShortfall(short: Record<string, number>, keys: string[]): string | null {
+  let best: string | null = null;
   for (const key of keys) {
     const value = count(short[key]);
     if (value <= 0) continue;
@@ -435,7 +496,11 @@ function widestShortfall(short, keys) {
   return best;
 }
 
-function bestRateQuest(options, target, rateOf = defaultRateOf) {
+function bestRateQuest(
+  options: PlanQuest[],
+  target: string,
+  rateOf: (quest: PlanQuest, key: string) => number = defaultRateOf,
+): PlanQuest {
   return options.reduce((a, b) => {
     const rateA = rateOf(a, target);
     const rateB = rateOf(b, target);
@@ -444,7 +509,7 @@ function bestRateQuest(options, target, rateOf = defaultRateOf) {
   });
 }
 
-function defaultRateOf(quest, key) {
+function defaultRateOf(quest: PlanQuest, key: string): number {
   return count(quest.rates[key]);
 }
 
@@ -453,7 +518,12 @@ function defaultRateOf(quest, key) {
    nor an all-covering quest is ever a candidate — the scan prices every use of the priority quest
    through its run count, and card-4 quests are excluded from top-ups altogether (Amendment N2), so
    a selection naming one of them falls back exactly as an absent one does. */
-function topUpQuest(options, target, selectedId, rateOf = defaultRateOf) {
+function topUpQuest(
+  options: PlanQuest[],
+  target: string,
+  selectedId: number | string | null | undefined,
+  rateOf: (quest: PlanQuest, key: string) => number = defaultRateOf,
+): PlanQuest {
   const chosen =
     selectedId === null || selectedId === undefined
       ? null
@@ -461,8 +531,8 @@ function topUpQuest(options, target, selectedId, rateOf = defaultRateOf) {
   return chosen || bestRateQuest(options, target, rateOf);
 }
 
-function sumYields(runs, quests) {
-  const yields = {};
+function sumYields(runs: Record<string, number>, quests: PlanQuest[]): Record<string, number> {
+  const yields: Record<string, number> = {};
   for (const quest of quests) {
     const runsOfQuest = count(runs[String(quest.meta.questId)]);
     if (runsOfQuest <= 0) continue;
@@ -479,9 +549,15 @@ function sumYields(runs, quests) {
    the full cascade did — AP, and the cascade's own surplus (plan.surplus is what the player is shown,
    and must not steer which equal-run plan wins) — neither shows up in deepEqual, JSON, or the frozen
    output shape. */
-function finishFarmPlan(table, runs, state, rawYields = sumYields(runs, table.quests), ceCombosByQuestId = null) {
+function finishFarmPlan(
+  table: FarmTable,
+  runs: Record<string, number>,
+  state: CascadeState,
+  rawYields: Record<string, number> = sumYields(runs, table.quests),
+  ceCombosByQuestId: Map<string, CeComboItem[]> | null = null,
+): FarmPlanResult {
   const cover = minCoverTrades(rawYields, table.deficits, table.chain, table.order, table.heldSurplus);
-  const plan = {
+  const plan: FarmPlanResult = {
     plays: playsFromRuns(runs, table.quests, table.keys, ceCombosByQuestId),
     trades: cover.trades,
     yields: roundMap(cover.final, table.keys),
@@ -495,27 +571,31 @@ function finishFarmPlan(table, runs, state, rawYields = sumYields(runs, table.qu
   return plan;
 }
 
-function roundMap(finalMicro, keys) {
-  const yields = {};
+function roundMap(finalMicro: Record<string, number>, keys: string[]): Record<string, number> {
+  const yields: Record<string, number> = {};
   for (const key of keys) yields[key] = unitsOf(finalMicro[key]);
   return yields;
 }
 
 /* surplus = final − deficit per currency, in whole micro-units until the print conversion — an
    exact integer gap can be negative on paper only when the mix genuinely is short. */
-function roundSurplus(finalMicro, deficitsMicro, keys) {
-  const surplus = {};
+function roundSurplus(
+  finalMicro: Record<string, number>,
+  deficitsMicro: Record<string, number>,
+  keys: string[],
+): Record<string, number> {
+  const surplus: Record<string, number> = {};
   for (const key of keys) surplus[key] = Math.max(0, unitsOf(count(finalMicro[key]) - count(deficitsMicro[key])));
   return surplus;
 }
 
 /* Plan figures are shown to two decimals; keeping raw search floats would only let 1e-12 noise flip
    a tie-break. */
-function roundPlanFigure(value) {
+function roundPlanFigure(value: number): number {
   return Math.round(value * 1e6) / 1e6;
 }
 
-function runsAp(runs, quests) {
+function runsAp(runs: Record<string, number>, quests: PlanQuest[]): number {
   return quests.reduce((sum, quest) => sum + count(runs[String(quest.meta.questId)]) * count(quest.meta.ap), 0);
 }
 
@@ -523,7 +603,12 @@ function runsAp(runs, quests) {
    needs — the quest's own data-module figures, its run count, its main-drop currency (highest
    dropExpected×num on the plain figures, ties to the lower id) and whether it drops every shop
    currency (three icons, not one). */
-function playsFromRuns(runs, quests, keys, ceCombosByQuestId = null) {
+function playsFromRuns(
+  runs: Record<string, number>,
+  quests: PlanQuest[],
+  keys: string[],
+  ceCombosByQuestId: Map<string, CeComboItem[]> | null = null,
+): FarmPlay[] {
   return quests
     .filter((quest) => count(runs[String(quest.meta.questId)]) > 0)
     .map((quest) => ({
@@ -538,7 +623,11 @@ function playsFromRuns(runs, quests, keys, ceCombosByQuestId = null) {
     .sort((a, b) => b.runs - a.runs || a.questId - b.questId);
 }
 
-function currencyPoolPick(table, key, rateOf = defaultRateOf) {
+function currencyPoolPick(
+  table: FarmTable,
+  key: string,
+  rateOf: (quest: PlanQuest, key: string) => number = defaultRateOf,
+): PlanQuest | null {
   const topUpOptions = table.topUps.filter((quest) => rateOf(quest, key) > 0);
   const options = topUpOptions.length ? topUpOptions : table.quests.filter((quest) => rateOf(quest, key) > 0);
   if (!options.length) return null;
@@ -553,7 +642,11 @@ function currencyPoolPick(table, key, rateOf = defaultRateOf) {
 
 /* Best farm plan over the user's selected quests across the currency cards and optional all-drop
    card: compute the greedy incumbent over that selected pool, then run exact search bounded by it. */
-function bestFarmPlan(table, priorityQuestId, useAllQuests = false) {
+function bestFarmPlan(
+  table: FarmTable,
+  priorityQuestId: number | string | null,
+  useAllQuests = false,
+): FarmPlanResult | null {
   const candidatePool = useAllQuests ? table.quests : selectedPool(table, priorityQuestId);
   const pool = nondominatedQuests(candidatePool);
   return bestFarmPlanForPool(table, pool);
@@ -561,7 +654,11 @@ function bestFarmPlan(table, priorityQuestId, useAllQuests = false) {
 
 const LARGE_POOL_EXACT_NODES = 400000;
 
-function bestFarmPlanForPool(table, pool, ceCombosByQuestId = null) {
+function bestFarmPlanForPool(
+  table: FarmTable,
+  pool: PlanQuest[],
+  ceCombosByQuestId: Map<string, CeComboItem[]> | null = null,
+): FarmPlanResult | null {
   if (!pool.length) return null;
   const greedy = greedyFarmPlan(table, pool, ceCombosByQuestId);
   if (pool.length <= 4) {
@@ -575,8 +672,8 @@ function bestFarmPlanForPool(table, pool, ceCombosByQuestId = null) {
   );
 }
 
-function selectedPool(table, priorityQuestId) {
-  const picked = new Set();
+function selectedPool(table: FarmTable, priorityQuestId: number | string | null): PlanQuest[] {
+  const picked = new Set<PlanQuest>();
   for (const key of table.keys) {
     if (table.deficits[key] <= 0) continue;
     const quest = selectedCurrencyQuest(table, key);
@@ -587,11 +684,11 @@ function selectedPool(table, priorityQuestId) {
   return table.quests.filter((quest) => picked.has(quest));
 }
 
-function selectedCurrencyQuest(table, key) {
+function selectedCurrencyQuest(table: FarmTable, key: string): PlanQuest | null {
   return currencyPoolPick(table, key, defaultRateOf);
 }
 
-function selectedAllDropQuest(table, priorityQuestId) {
+function selectedAllDropQuest(table: FarmTable, priorityQuestId: number | string | null): PlanQuest | null {
   const id = priorityQuestId !== null && priorityQuestId !== undefined ? priorityQuestId : table.defaultAllDropId;
   if (id === null || id === undefined) return null;
   return table.quests.find((quest) => String(quest.meta.questId) === String(id)) || null;
@@ -599,13 +696,13 @@ function selectedAllDropQuest(table, priorityQuestId) {
 
 /* Exact minimum-play search over the user-selected quest pool, tie-broken by least surplus then least AP. */
 function exactFarmPlan(
-  table,
-  pool,
-  incumbent,
-  ceCombosByQuestId = null,
+  table: FarmTable,
+  pool: PlanQuest[],
+  incumbent: FarmPlanResult | null,
+  ceCombosByQuestId: Map<string, CeComboItem[]> | null = null,
   minTotalHint = 0,
   maxSearchNodes = MAX_EXACT_SEARCH_NODES,
-) {
+): FarmPlanResult | null {
   const kernel = buildExactKernel(table, pool);
   const bound = incumbent && incumbent.totalPlays !== null ? incumbent.totalPlays : MAX_PLAN_SCAN;
   const minTotal = Math.max(minTotalHint || 0, minExactTotal(kernel, bound));
@@ -620,7 +717,7 @@ function exactFarmPlan(
   return null;
 }
 
-function minExactTotal(kernel, bound) {
+function minExactTotal(kernel: ExactKernel, bound: number): number {
   let lo = 0;
   const cBest = kernel.cSuffixBest[0];
   for (let c = 0; c < kernel.cTargets.length; c++) {
@@ -635,25 +732,30 @@ function minExactTotal(kernel, bound) {
    other pays, and more for at least one line) can never lower the minimum play count: every run of
    it swappable for a run of the replacer, and the cascade is monotone in yields. Same rule and
    order as the oracle's pool filter, so the searched space and its tie-broken winner match. */
-function nondominatedQuests(pool) {
+function nondominatedQuests(pool: PlanQuest[]): PlanQuest[] {
   return pool.filter((b) => positiveRateKeys(b).length > 0 && !pool.some((a) => a !== b && dominatesQuest(a, b)));
 }
 
-function dominatesQuest(a, b) {
+function dominatesQuest(a: PlanQuest, b: PlanQuest): boolean {
   if (count(a.meta.ap) > count(b.meta.ap)) return false;
   const keysB = positiveRateKeys(b);
   if (!keysB.every((key) => count(a.rates[key]) >= b.rates[key])) return false;
   return keysB.some((key) => count(a.rates[key]) > b.rates[key]) || positiveRateKeys(a).length > keysB.length;
 }
 
-function positiveRateKeys(quest) {
+function positiveRateKeys(quest: PlanQuest): string[] {
   return Object.keys(quest.rates).filter((key) => count(quest.rates[key]) > 0);
 }
 
 /* One priced total: every composition of `total` runs across the pool, the front rows counted down
    and the last row absorbing the rest — the oracle's walk order — keeping the least-surplus,
    then least-AP covering mix. Each evaluated mix costs one budget node. */
-function searchExactTotal(kernel, total, budget, baseState = null) {
+function searchExactTotal(
+  kernel: ExactKernel,
+  total: number,
+  budget: SearchBudget,
+  baseState: FixedBaseState | null = null,
+): MixResult | null {
   const rowCount = kernel.rates.length;
   const yields = baseState ? baseState.yields.slice() : kernel.zeroYields.slice();
   const cYields = baseState ? baseState.cYields.slice() : kernel.cTargets.map(() => 0);
@@ -661,7 +763,7 @@ function searchExactTotal(kernel, total, budget, baseState = null) {
   const offset = baseState ? 1 : 0;
   const remainingTotal = baseState ? total - baseState.fixedCount : total;
   if (remainingTotal < 0) return null;
-  let best: any = null;
+  let best: MixResult | null = null;
   const walk = (row, left) => {
     if (row === rowCount - 1) {
       best = leafMix(kernel, yields, runs, row, left, budget, offset, best);
@@ -680,7 +782,7 @@ function searchExactTotal(kernel, total, budget, baseState = null) {
   return best;
 }
 
-function rowValueBounds(kernel, cYields, row, left) {
+function rowValueBounds(kernel: ExactKernel, cYields: number[], row: number, left: number): number[] {
   let lo = 0;
   let hi = left;
   const rateA = kernel.cRates[row];
@@ -707,13 +809,22 @@ function rowValueBounds(kernel, cYields, row, left) {
    <), least AP next, and the mix reached first keeps its tie (a leaf replaces only on a strict win).
    `best` in / `best` out keeps the walk allocation-free: a losing leaf never copies its runs, never
    builds a record, and never spends the AP loop. */
-function leafMix(kernel, yields, runs, row, left, budget, offset, best) {
+function leafMix(
+  kernel: ExactKernel,
+  yields: number[],
+  runs: number[],
+  row: number,
+  left: number,
+  budget: SearchBudget,
+  offset: number,
+  best: MixResult | null,
+): MixResult | null {
   runs[row] = offset + left;
   const base = kernel.rates[row];
   for (let position = 0; position < yields.length; position++) yields[position] += left * base[position];
   budget.nodes -= 1;
   const surplus = cascadeArrays(kernel, yields);
-  let next = best;
+  let next: MixResult | null = best;
   if (surplus !== null && (best === null || surplus <= best.surplus)) {
     let ap = 0;
     for (let position = 0; position < runs.length; position++) ap += runs[position] * kernel.ap[position];
@@ -724,7 +835,14 @@ function leafMix(kernel, yields, runs, row, left, budget, offset, best) {
   return next;
 }
 
-function applyRow(kernel, yields, cYields, row, value, sign) {
+function applyRow(
+  kernel: ExactKernel,
+  yields: number[],
+  cYields: number[],
+  row: number,
+  value: number,
+  sign: number,
+): void {
   const delta = sign * value;
   const base = kernel.rates[row];
   for (let position = 0; position < yields.length; position++) yields[position] += delta * base[position];
@@ -734,7 +852,13 @@ function applyRow(kernel, yields, cYields, row, value, sign) {
 
 /* Is a partial mix hopeless? Either a dual-cone trade-ratio inequality cannot be reached with the
    best remaining rates, or some currency deficit exceeds what reachable upstream sources can deliver. */
-function hopelessMix(kernel, row, remaining, yields, cYields) {
+function hopelessMix(
+  kernel: ExactKernel,
+  row: number,
+  remaining: number,
+  yields: number[],
+  cYields: number[] | null,
+): boolean {
   const cBest = kernel.cSuffixBest[row];
   const targets = kernel.cTargets;
   for (let c = 0; c < targets.length; c++) {
@@ -760,7 +884,12 @@ function hopelessMix(kernel, row, remaining, yields, cYields) {
    search's array twin only decides which mix wins, never what the plan reports. If the shared
    cascade sees a shortfall the twin somehow missed, the mix does not ship: greedy stays the
    answer rather than an unproven plan. */
-function finishExactPlan(table, pool, best, ceCombosByQuestId = null) {
+function finishExactPlan(
+  table: FarmTable,
+  pool: PlanQuest[],
+  best: MixResult,
+  ceCombosByQuestId: Map<string, CeComboItem[]> | null = null,
+): FarmPlanResult | null {
   const runs = {};
   pool.forEach((quest, row) => {
     if (best.runs[row] > 0) runs[String(quest.meta.questId)] = best.runs[row];
@@ -774,12 +903,12 @@ function finishExactPlan(table, pool, best, ceCombosByQuestId = null) {
 /* The search kernel: the table's cascade expressed over indexed arrays in the shared node order.
    Same per-node math as cascadeYields (micro floor division, spend-up-the-chain), minus the object
    churn, because one mix is evaluated per node. */
-function buildExactKernel(table, pool) {
+function buildExactKernel(table: FarmTable, pool: PlanQuest[]): ExactKernel {
   const nodes = table.order;
-  const indexOf = new Map(nodes.map((key, position) => [key, position]));
-  const edges = nodes.map((key) =>
+  const indexOf = new Map<string, number>(nodes.map((key, position) => [key, position]));
+  const edges: KernelEdge[][] = nodes.map((key) =>
     (table.chain[key] || []).map((trade) => ({
-      to: indexOf.get(trade.toKey),
+      to: indexOf.get(trade.toKey)!,
       cost: trade.costMicro,
       get: trade.getMicro,
     })),
@@ -803,7 +932,7 @@ function buildExactKernel(table, pool) {
     cTargets,
     cRates,
     cSuffixBest,
-    surplusPositions: table.keys.map((key) => indexOf.get(key)).filter((position) => position !== undefined),
+    surplusPositions: table.keys.map((key) => indexOf.get(key)!),
   };
 }
 
@@ -811,7 +940,7 @@ const CONSTRAINT_SCALE = 1000;
 const MAX_CONSTRAINT_NODES = 6;
 const SAFE_TARGET_LIMIT = Math.floor(Number.MAX_SAFE_INTEGER / 8);
 
-function gcdPair(a, b) {
+function gcdPair(a: number, b: number): number {
   let x = Math.abs(a);
   let y = Math.abs(b);
   while (y !== 0) {
@@ -822,12 +951,17 @@ function gcdPair(a, b) {
   return x;
 }
 
-function buildLinearConstraints(nodes, edges, deficits, rates) {
+function buildLinearConstraints(
+  nodes: string[],
+  edges: KernelEdge[][],
+  deficits: number[],
+  rates: number[][],
+): { cTargets: number[]; cRates: number[][]; cSuffixBest: number[][] } {
   const n = nodes.length;
   const limit = 1 << Math.min(n, MAX_CONSTRAINT_NODES);
-  const seen = new Set();
-  const weightsList: any[] = [];
-  const cTargets: any[] = [];
+  const seen = new Set<string>();
+  const weightsList: number[][] = [];
+  const cTargets: number[] = [];
   for (let mask = 1; mask < limit; mask++) {
     const w = new Array(n).fill(0);
     for (let i = 0; i < n && i < MAX_CONSTRAINT_NODES; i++) {
@@ -863,7 +997,7 @@ function buildLinearConstraints(nodes, edges, deficits, rates) {
 
 /* suffixBest[row] = the best per-run rate per currency among pool rows row..end — the spare-run
    bound hopelessMix spends. */
-function buildSuffixBest(rates, nodeCount) {
+function buildSuffixBest(rates: number[][], nodeCount: number): number[][] {
   const suffix = Array.from({ length: rates.length + 1 }, () => new Array(nodeCount).fill(0));
   for (let row = rates.length - 1; row >= 0; row--) {
     suffix[row] = suffix[row + 1].map((best, position) => Math.max(best, rates[row][position]));
@@ -873,7 +1007,7 @@ function buildSuffixBest(rates, nodeCount) {
 
 /* Everything that can end up AT a currency through the trade chain, itself included — the
    upstream set the reachability bound converts at full value. */
-function buildUpstream(nodes, edges) {
+function buildUpstream(nodes: string[], edges: KernelEdge[][]): number[][] {
   return nodes.map((_, position) => {
     const set = new Set([position]);
     let grew = true;
@@ -898,7 +1032,7 @@ function buildUpstream(nodes, edges) {
    trading every unit above the deficit up the chain. Returns the summed surplus of the table's own
    currencies, or null when any node is left short — an exact integer gap, no tolerance, so a mix
    this accepts is a mix the oracle's integer replay covers. */
-function cascadeArrays(kernel, yields) {
+function cascadeArrays(kernel: ExactKernel, yields: number[]): number | null {
   cascadeIntoArrays(kernel, yields);
   const { deficits, final, surplusPositions } = kernel;
   for (let position = 0; position < deficits.length; position++) {
@@ -912,7 +1046,7 @@ function cascadeArrays(kernel, yields) {
   return surplus;
 }
 
-function cascadeIntoArrays(kernel, yields) {
+function cascadeIntoArrays(kernel: ExactKernel, yields: number[]): void {
   const inflow = kernel.inflow.fill(0);
   for (let position = 0; position < kernel.nodes.length; position++) {
     const avail = yields[position] + inflow[position];
@@ -934,11 +1068,11 @@ function cascadeIntoArrays(kernel, yields) {
    FULL cascade's (Amendment R22 moved the reported plan.surplus to the minimum-cover figures; the search
    tie-break stays the cascade's, or equal-run plans would re-rank and every pinned play vector could
    move). */
-function betterPlan(current, candidate) {
+function betterPlan(current: FarmPlanResult | null, candidate: FarmPlanResult | null): FarmPlanResult | null {
   if (!candidate) return current;
   if (!current) return candidate;
   if (candidate.totalPlays !== current.totalPlays)
-    return candidate.totalPlays < current.totalPlays ? candidate : current;
+    return candidate.totalPlays! < current.totalPlays! ? candidate : current;
   const surplusDiff = surplusSum(tieBreakSurplus(candidate)) - surplusSum(tieBreakSurplus(current));
   if (Math.abs(surplusDiff) > SHORTFALL_EPS) return surplusDiff < 0 ? candidate : current;
   return (candidate.apTotal || 0) < (current.apTotal || 0) ? candidate : current;
@@ -946,11 +1080,11 @@ function betterPlan(current, candidate) {
 
 /* The figure betterPlan ranks on: the search's own cascade surplus, falling back to the reported one for
    any plan the optimizer assembled without it (empty and infeasible plans never enter the ranking). */
-function tieBreakSurplus(plan) {
+function tieBreakSurplus(plan: FarmPlanResult): Record<string, number> {
   return plan.cascadeSurplus || plan.surplus;
 }
 
-function surplusSum(surplus) {
+function surplusSum(surplus: Record<string, number>): number {
   return Object.values(surplus).reduce((sum, value) => sum + Math.max(0, value), 0);
 }
 
@@ -963,19 +1097,23 @@ const LARGE_CE_LEAF_EVALS = 80;
 const LARGE_POOL_SEED_EXACT_NODES = 300000;
 const LARGE_CE_LEAF_EXACT_NODES = 20000;
 
-function normalizeBonusCes(bonusCes, ceOwned, equipLimit) {
+function normalizeBonusCes(
+  bonusCes: EventBonusCe[],
+  ceOwned: Record<string, CeOwned>,
+  equipLimit: number,
+): NormalizedCe[] {
   const ownedMap = ceOwned && typeof ceOwned === "object" && !Array.isArray(ceOwned) ? ceOwned : {};
-  const normalized: any[] = [];
+  const normalized: NormalizedCe[] = [];
   for (const ce of Array.isArray(bonusCes) ? bonusCes : []) {
     if (!ce || ce.id === null || ce.id === undefined) continue;
     if (!ce.bonuses || typeof ce.bonuses !== "object" || Array.isArray(ce.bonuses)) continue;
     const key = String(ce.id);
     const entry = Object.hasOwn(ownedMap, key) ? ownedMap[key] : null;
-    const obj = entry && typeof entry === "object" && !Array.isArray(entry) ? entry : {};
+    const obj: Partial<CeOwned> = entry && typeof entry === "object" && !Array.isArray(entry) ? entry : {};
     const maxLB = Math.min(equipLimit, EventShop.clampCeOwned(obj.limitBreak));
     const maxNLB = Math.min(equipLimit, EventShop.clampCeOwned(obj.nonLimitBreak));
     if (maxLB <= 0 && maxNLB <= 0) continue;
-    const bonuses = {};
+    const bonuses: Record<string, EventCeBonus> = {};
     let hasBoost = false;
     for (const [cid, spec] of Object.entries(ce.bonuses)) {
       if (!spec || typeof spec !== "object" || Array.isArray(spec)) continue;
@@ -990,14 +1128,20 @@ function normalizeBonusCes(bonusCes, ceOwned, equipLimit) {
   return normalized;
 }
 
-function microRateWithCe(drop, flatBonusRaw, ceBonus) {
+function microRateWithCe(drop: EventDrop, flatBonusRaw: number, ceBonus: number): number {
   if (!drop) return 0;
   if (ceBonus <= 0) return micro(EventShop.dropPerRun(drop, flatBonusRaw));
   const flatBonus = Validator.validate(flatBonusRaw, Schema.tier.Bonus);
   return micro(count(drop.dropExpected) * (count(drop.num) + flatBonus + ceBonus));
 }
 
-function bestCeFarmPlan(table, priorityQuestId, normalizedCes, equipLimit, useAllQuests = false) {
+function bestCeFarmPlan(
+  table: FarmTable,
+  priorityQuestId: number | string | null,
+  normalizedCes: NormalizedCe[],
+  equipLimit: number,
+  useAllQuests = false,
+): FarmPlanResult | null {
   const maxRatesByQuestId = buildMaxRatesByQuest(table.quests, table.bonus, normalizedCes, equipLimit);
   const selected = useAllQuests
     ? table.quests.filter((quest) =>
@@ -1014,7 +1158,7 @@ function bestCeFarmPlan(table, priorityQuestId, normalizedCes, equipLimit, useAl
       meta: quest.meta,
       rates: combosByQuest[index][0].rates,
     }));
-    const ceCombos = new Map(
+    const ceCombos = new Map<string, CeComboItem[]>(
       selected.map((quest, index) => [String(quest.meta.questId), combosByQuest[index][0].ceCombo]),
     );
     return bestFarmPlanForPool(table, nondominatedQuests(fixedPool), ceCombos);
@@ -1024,16 +1168,16 @@ function bestCeFarmPlan(table, priorityQuestId, normalizedCes, equipLimit, useAl
 
 /* Currencies that can reach at least one positive deficit via the trade DAG; CEs boosting only
    non-useful currencies never shorten runs and must not win tie-breaks by inflating surplus. */
-function usefulCurrencySet(table) {
+function usefulCurrencySet(table: FarmTable): Set<string> {
   const nodes = table.order;
-  const indexOf = new Map(nodes.map((key, pos) => [key, pos]));
-  const edges = nodes.map((key) =>
+  const indexOf = new Map<string, number>(nodes.map((key, pos) => [key, pos]));
+  const edges: KernelEdge[][] = nodes.map((key) =>
     (table.chain[key] || [])
-      .map((trade) => ({ to: indexOf.get(trade.toKey), cost: trade.costMicro, get: trade.getMicro }))
+      .map((trade) => ({ to: indexOf.get(trade.toKey)!, cost: trade.costMicro, get: trade.getMicro }))
       .filter((edge) => edge.to !== undefined),
   );
   const upstream = buildUpstream(nodes, edges);
-  const useful = new Set();
+  const useful = new Set<string>();
   for (let pos = 0; pos < nodes.length; pos++) {
     if (count(table.deficits[nodes[pos]]) <= 0) continue;
     for (const src of upstream[pos]) useful.add(nodes[src]);
@@ -1041,10 +1185,15 @@ function usefulCurrencySet(table) {
   return useful;
 }
 
-function buildMaxRatesByQuest(quests, bonus, normalizedCes, equipLimit) {
-  const map = new Map();
+function buildMaxRatesByQuest(
+  quests: PlanQuest[],
+  bonus: Record<string, number>,
+  normalizedCes: NormalizedCe[],
+  equipLimit: number,
+): Map<string, Record<string, number>> {
+  const map = new Map<string, Record<string, number>>();
   for (const quest of quests) {
-    const maxRates = {};
+    const maxRates: Record<string, number> = {};
     for (const key of Object.keys(quest.meta.drops || {})) {
       maxRates[key] = maxQuestCurrencyRate(quest, key, bonus[key], normalizedCes, equipLimit);
     }
@@ -1053,10 +1202,16 @@ function buildMaxRatesByQuest(quests, bonus, normalizedCes, equipLimit) {
   return map;
 }
 
-function maxQuestCurrencyRate(quest, key, flatBonusRaw, normalizedCes, equipLimit) {
+function maxQuestCurrencyRate(
+  quest: PlanQuest,
+  key: string,
+  flatBonusRaw: number,
+  normalizedCes: NormalizedCe[],
+  equipLimit: number,
+): number {
   const drop = quest.meta.drops ? quest.meta.drops[key] : null;
   if (!drop || !(count(drop.dropExpected) > 0)) return 0;
-  const slots: any[] = [];
+  const slots: { boost: number; count: number }[] = [];
   for (const ce of normalizedCes) {
     const spec = ce.bonuses[key];
     if (!spec) continue;
@@ -1075,8 +1230,12 @@ function maxQuestCurrencyRate(quest, key, flatBonusRaw, normalizedCes, equipLimi
   return microRateWithCe(drop, flatBonusRaw, ceBonus);
 }
 
-function selectCePool(table, priorityQuestId, maxRatesByQuestId) {
-  const picked = new Set();
+function selectCePool(
+  table: FarmTable,
+  priorityQuestId: number | string | null,
+  maxRatesByQuestId: Map<string, Record<string, number>>,
+): PlanQuest[] {
+  const picked = new Set<PlanQuest>();
   const maxRateOf = (quest, key) => {
     const entry = maxRatesByQuestId.get(String(quest.meta.questId));
     return entry ? count(entry[key]) : 0;
@@ -1091,11 +1250,17 @@ function selectCePool(table, priorityQuestId, maxRatesByQuestId) {
   return table.quests.filter((quest) => picked.has(quest));
 }
 
-function buildQuestParetoCombos(quest, bonus, normalizedCes, equipLimit, usefulSet) {
+function buildQuestParetoCombos(
+  quest: PlanQuest,
+  bonus: Record<string, number>,
+  normalizedCes: NormalizedCe[],
+  equipLimit: number,
+  usefulSet: Set<string>,
+): QuestCombo[] {
   const drops = quest.meta.drops || {};
   const dropKeys = Object.keys(drops).filter((key) => drops[key] && count(drops[key].dropExpected) > 0);
   const usefulKeys = dropKeys.filter((key) => usefulSet.has(key));
-  const relevant: any[] = [];
+  const relevant: CeRelevant[] = [];
   for (const ce of normalizedCes) {
     const nlbVec = usefulKeys.map((key) => (ce.bonuses[key] ? ce.bonuses[key].nonLimitBreak : 0));
     const lbVec = usefulKeys.map((key) => (ce.bonuses[key] ? ce.bonuses[key].limitBreak : 0));
@@ -1104,20 +1269,28 @@ function buildQuestParetoCombos(quest, bonus, normalizedCes, equipLimit, usefulS
     }
   }
   if (!relevant.length) return [{ rates: { ...quest.rates }, ceCombo: [] }];
-  let states = [{ slots: 0, vec: usefulKeys.map(() => 0), vecSum: 0, lbTotal: 0, counts: relevant.map(() => [0, 0]) }];
+  let states: ParetoState[] = [
+    { slots: 0, vec: usefulKeys.map(() => 0), vecSum: 0, lbTotal: 0, counts: relevant.map(() => [0, 0]) },
+  ];
   for (let i = 0; i < relevant.length; i++) {
     states = expandParetoStep(states, relevant[i], i, usefulKeys.length, equipLimit);
   }
   states.sort(compareParetoState);
-  const pareto: any[] = [];
+  const pareto: ParetoState[] = [];
   for (const candidate of states) {
     if (!pareto.some((kept) => dominatesVec(kept.vec, candidate.vec))) pareto.push(candidate);
   }
   return pareto.map((state) => finalizeQuestCombo(drops, dropKeys, bonus, relevant, state));
 }
 
-function expandParetoStep(states, item, itemIdx, vecLen, equipLimit) {
-  const options: any[] = [];
+function expandParetoStep(
+  states: ParetoState[],
+  item: CeRelevant,
+  itemIdx: number,
+  vecLen: number,
+  equipLimit: number,
+): ParetoState[] {
+  const options: ParetoOption[] = [];
   for (let lb = 0; lb <= item.ce.maxLB; lb++) {
     for (let nlb = 0; nlb <= item.ce.maxNLB && lb + nlb <= equipLimit; nlb++) {
       const vec = new Array(vecLen);
@@ -1125,7 +1298,7 @@ function expandParetoStep(states, item, itemIdx, vecLen, equipLimit) {
       options.push({ slots: lb + nlb, lb, nlb, vec });
     }
   }
-  const byKey = new Map();
+  const byKey = new Map<string, ParetoState>();
   for (const st of states) {
     for (const opt of options) {
       const nextSlots = st.slots + opt.slots;
@@ -1152,7 +1325,7 @@ function expandParetoStep(states, item, itemIdx, vecLen, equipLimit) {
     }
   }
   const sorted = [...byKey.values()].sort(compareParetoState);
-  const pruned: any[] = [];
+  const pruned: ParetoState[] = [];
   for (const candidate of sorted) {
     if (!pruned.some((kept) => kept.slots <= candidate.slots && dominatesVec(kept.vec, candidate.vec))) {
       pruned.push(candidate);
@@ -1161,21 +1334,27 @@ function expandParetoStep(states, item, itemIdx, vecLen, equipLimit) {
   return pruned;
 }
 
-function dominatesVec(a, b) {
+function dominatesVec(a: number[], b: number[]): boolean {
   for (let i = 0; i < a.length; i++) {
     if (a[i] < b[i]) return false;
   }
   return true;
 }
 
-function compareParetoState(a, b) {
+function compareParetoState(a: ParetoState, b: ParetoState): number {
   if (b.vecSum !== a.vecSum) return b.vecSum - a.vecSum;
   if (a.slots !== b.slots) return a.slots - b.slots;
   if (b.lbTotal !== a.lbTotal) return b.lbTotal - a.lbTotal;
   return compareCeCounts(a.counts, b.counts);
 }
 
-function betterCePrefixCounts(prefixCounts, idx, lb, nlb, prevCounts) {
+function betterCePrefixCounts(
+  prefixCounts: number[][],
+  idx: number,
+  lb: number,
+  nlb: number,
+  prevCounts: number[][],
+): boolean {
   for (let i = 0; i < idx; i++) {
     const sa = prefixCounts[i][0] + prefixCounts[i][1];
     const sb = prevCounts[i][0] + prevCounts[i][1];
@@ -1188,7 +1367,7 @@ function betterCePrefixCounts(prefixCounts, idx, lb, nlb, prevCounts) {
   return lb > prevCounts[idx][0];
 }
 
-function compareCeCounts(a, b) {
+function compareCeCounts(a: number[][], b: number[][]): number {
   for (let i = 0; i < a.length; i++) {
     const sa = a[i][0] + a[i][1];
     const sb = b[i][0] + b[i][1];
@@ -1198,13 +1377,19 @@ function compareCeCounts(a, b) {
   return 0;
 }
 
-function finalizeQuestCombo(drops, dropKeys, bonus, relevant, state) {
-  const ceCombo: any[] = [];
+function finalizeQuestCombo(
+  drops: Record<string, EventDrop>,
+  dropKeys: string[],
+  bonus: Record<string, number>,
+  relevant: CeRelevant[],
+  state: ParetoState,
+): QuestCombo {
+  const ceCombo: CeComboItem[] = [];
   for (let i = 0; i < relevant.length; i++) {
     const [lb, nlb] = state.counts[i];
     if (lb > 0 || nlb > 0) ceCombo.push({ ceId: relevant[i].ce.id, limitBreak: lb, nonLimitBreak: nlb });
   }
-  const ceBonusByKey = {};
+  const ceBonusByKey: Record<string, number> = {};
   for (let i = 0; i < relevant.length; i++) {
     const [lb, nlb] = state.counts[i];
     if (lb <= 0 && nlb <= 0) continue;
@@ -1212,17 +1397,20 @@ function finalizeQuestCombo(drops, dropKeys, bonus, relevant, state) {
       ceBonusByKey[cid] = (ceBonusByKey[cid] || 0) + lb * spec.limitBreak + nlb * spec.nonLimitBreak;
     }
   }
-  const rates = {};
+  const rates: Record<string, number> = {};
   for (const key of dropKeys) rates[key] = microRateWithCe(drops[key], bonus[key], ceBonusByKey[key] || 0);
   return { rates, ceCombo };
 }
 
-function nondominatedCeQuests(pool, combosByQuest) {
+function nondominatedCeQuests(
+  pool: PlanQuest[],
+  combosByQuest: QuestCombo[][],
+): { pool: PlanQuest[]; combosByQuest: QuestCombo[][] } {
   const positiveCombos = combosByQuest.map((list) =>
     list.filter((combo) => Object.values(combo.rates).some((rate) => rate > 0)),
   );
-  const keptQuests: any[] = [];
-  const keptCombos: any[] = [];
+  const keptQuests: PlanQuest[] = [];
+  const keptCombos: QuestCombo[][] = [];
   for (let bIdx = 0; bIdx < pool.length; bIdx++) {
     if (!positiveCombos[bIdx].length) continue;
     const questB = pool[bIdx];
@@ -1240,19 +1428,25 @@ function nondominatedCeQuests(pool, combosByQuest) {
   return { pool: keptQuests, combosByQuest: keptCombos };
 }
 
-function dominatesComboRates(ratesA, ratesB) {
+function dominatesComboRates(ratesA: Record<string, number>, ratesB: Record<string, number>): boolean {
   const keysB = Object.keys(ratesB).filter((key) => count(ratesB[key]) > 0);
   if (!keysB.every((key) => count(ratesA[key]) >= count(ratesB[key]))) return false;
   const keysA = Object.keys(ratesA).filter((key) => count(ratesA[key]) > 0);
   return keysB.some((key) => count(ratesA[key]) > count(ratesB[key])) || keysA.length > keysB.length;
 }
 
-function solveCeBranchAndBound(table, rawPool, rawCombos) {
+function solveCeBranchAndBound(
+  table: FarmTable,
+  rawPool: PlanQuest[],
+  rawCombos: QuestCombo[][],
+): FarmPlanResult | null {
   const { pool, combosByQuest } = nondominatedCeQuests(rawPool, rawCombos);
   if (!pool.length) return null;
   if (combosByQuest.every((list) => list.length <= 1)) {
-    const fixedPool = pool.map((quest, idx) => ({ meta: quest.meta, rates: combosByQuest[idx][0].rates }));
-    const ceCombos = new Map(pool.map((quest, idx) => [String(quest.meta.questId), combosByQuest[idx][0].ceCombo]));
+    const fixedPool: PlanQuest[] = pool.map((quest, idx) => ({ meta: quest.meta, rates: combosByQuest[idx][0].rates }));
+    const ceCombos = new Map<string, CeComboItem[]>(
+      pool.map((quest, idx) => [String(quest.meta.questId), combosByQuest[idx][0].ceCombo]),
+    );
     return bestFarmPlanForPool(table, fixedPool, ceCombos);
   }
   const largePool = pool.length > 4;
@@ -1263,15 +1457,15 @@ function solveCeBranchAndBound(table, rawPool, rawCombos) {
   let nodeBudget = largePool ? LARGE_CE_BNB_NODES : MAX_CE_BNB_NODES;
   let leafBudget = largePool ? LARGE_CE_LEAF_EVALS : MAX_CE_LEAF_EVALS;
 
-  const branch = (fixedPairs, undecidedQs, precomputedLp) => {
+  const branch = (fixedPairs: FixedPair[], undecidedQs: number[], precomputedLp: LpBound | null) => {
     if (nodeBudget <= 0) return;
     nodeBudget--;
     const lp = precomputedLp || certifiedLpBound(ctx, fixedPairs, undecidedQs);
-    if (lp.lb === Infinity || (best && (largePool ? lp.lb >= best.totalPlays : lp.lb > best.totalPlays))) return;
+    if (lp.lb === Infinity || (best && (largePool ? lp.lb >= best.totalPlays! : lp.lb > best.totalPlays!))) return;
     if (!undecidedQs.length) {
       if (!fixedPairs.length || leafBudget <= 0) return;
       leafBudget--;
-      const activeQuests = fixedPairs.map(({ qi, ci }) => ({
+      const activeQuests: CeQuest[] = fixedPairs.map(({ qi, ci }) => ({
         meta: ctx.pool[qi].meta,
         rates: ctx.combosByQuest[qi][ci].rates,
         ceCombo: ctx.combosByQuest[qi][ci].ceCombo,
@@ -1294,11 +1488,16 @@ function solveCeBranchAndBound(table, rawPool, rawCombos) {
   return best;
 }
 
-function buildTradeEdges(table) {
+function buildTradeEdges(table: FarmTable): {
+  nodes: string[];
+  edges: TradeEdgeUnit[];
+  baseRhs: number[];
+  scale: number;
+} {
   const nodes = table.order;
-  const indexOf = new Map(nodes.map((key, pos) => [key, pos]));
+  const indexOf = new Map<string, number>(nodes.map((key, pos) => [key, pos]));
   const scale = 1 / CURRENCY_MICRO;
-  const edges: any[] = [];
+  const edges: TradeEdgeUnit[] = [];
   for (let fromPos = 0; fromPos < nodes.length; fromPos++) {
     for (const trade of table.chain[nodes[fromPos]] || []) {
       const toPos = indexOf.get(trade.toKey);
@@ -1318,7 +1517,7 @@ function buildTradeEdges(table) {
   return { nodes, edges, baseRhs, scale };
 }
 
-function solvePoolLp(table, pool, baseRunsCount = 0) {
+function solvePoolLp(table: FarmTable, pool: PlanQuest[], baseRunsCount = 0): LpResult {
   const { nodes, edges, baseRhs, scale } = buildTradeEdges(table);
   const m = nodes.length;
   const rhs = baseRhs.slice();
@@ -1351,11 +1550,16 @@ function solvePoolLp(table, pool, baseRunsCount = 0) {
   return { status: "ok", lb, primal: lp.primal };
 }
 
-function lpSeedCandidate(table, pool, baseRunsCount = 0, ceCombosByQuestId = null) {
+function lpSeedCandidate(
+  table: FarmTable,
+  pool: PlanQuest[],
+  baseRunsCount = 0,
+  ceCombosByQuestId: Map<string, CeComboItem[]> | null = null,
+): { lpLb: number; plan: FarmPlanResult | null } {
   const lp = solvePoolLp(table, pool, baseRunsCount);
   if (lp.status !== "ok") return { lpLb: lp.lb, plan: null };
-  const runs = {};
-  const rawYields = {};
+  const runs: Record<string, number> = {};
+  const rawYields: Record<string, number> = {};
   let totalPlays = 0;
   let apTotal = 0;
   for (let j = 0; j < pool.length; j++) {
@@ -1374,16 +1578,16 @@ function lpSeedCandidate(table, pool, baseRunsCount = 0, ceCombosByQuestId = nul
   };
 }
 
-function buildCeLpContext(table, pool, combosByQuest) {
+function buildCeLpContext(table: FarmTable, pool: PlanQuest[], combosByQuest: QuestCombo[][]): CeLpContext {
   const { nodes, edges, baseRhs, scale } = buildTradeEdges(table);
-  const lpRates = combosByQuest.map((list) =>
+  const lpRates: Float64Array[][] = combosByQuest.map((list) =>
     list.map((combo) => Float64Array.from(nodes, (key) => count(combo.rates[key]) * scale)),
   );
   return { table, pool, combosByQuest, nodes, edges, baseRhs, lpRates, allIndices: pool.map((_, idx) => idx) };
 }
 
-function seedCeIncumbent(ctx, root, largePool = false) {
-  const picked = new Map();
+function seedCeIncumbent(ctx: CeLpContext, root: LpBound, largePool = false): FarmPlanResult | null {
+  const picked = new Map<number, { ci: number; val: number }>();
   for (let j = 0; j < root.meta.length; j++) {
     const val = root.primal[j];
     if (val <= 1e-6) continue;
@@ -1400,49 +1604,55 @@ function seedCeIncumbent(ctx, root, largePool = false) {
     }));
     best = exactCeLeafPlan(ctx.table, lpQuests, root.lb, null, largePool, true);
   }
-  const mainTarget = widestShortfall(ctx.table.deficits, ctx.table.keys);
+  const mainTarget = widestShortfall(ctx.table.deficits, ctx.table.keys) as string;
   const greedyPool = ctx.pool.map((quest, qi) => {
     const chosen = ctx.combosByQuest[qi].reduce((a, b) =>
       count(b.rates[mainTarget]) > count(a.rates[mainTarget]) ? b : a,
     );
     return { meta: quest.meta, rates: chosen.rates, ceCombo: chosen.ceCombo };
   });
-  const ceCombos = new Map(greedyPool.map((q) => [String(q.meta.questId), q.ceCombo]));
+  const ceCombos = new Map<string, CeComboItem[]>(greedyPool.map((q) => [String(q.meta.questId), q.ceCombo]));
   const greedySeed = greedyFarmPlan(ctx.table, greedyPool, ceCombos);
   return betterPlan(best, greedySeed);
 }
 
-function pickBranchQuest(ctx, undecidedQs, lp) {
-  const totalW = new Map(undecidedQs.map((qi) => [qi, 0]));
-  const comboScores = new Map(undecidedQs.map((qi) => [qi, ctx.combosByQuest[qi].map((_, ci) => ({ ci, w: 0 }))]));
+function pickBranchQuest(
+  ctx: CeLpContext,
+  undecidedQs: number[],
+  lp: LpBound,
+): { pickQ: number; maxWeight: number; orderedCombos: { ci: number; w: number }[] } {
+  const totalW = new Map<number, number>(undecidedQs.map((qi) => [qi, 0]));
+  const comboScores = new Map<number, { ci: number; w: number }[]>(
+    undecidedQs.map((qi) => [qi, ctx.combosByQuest[qi].map((_, ci) => ({ ci, w: 0 }))]),
+  );
   for (let j = 0; j < lp.meta.length; j++) {
     const { qi, ci, fixed } = lp.meta[j];
     if (fixed) continue;
     const w = lp.primal[j];
-    totalW.set(qi, totalW.get(qi) + w);
-    comboScores.get(qi)[ci].w = w;
+    totalW.set(qi, totalW.get(qi)! + w);
+    comboScores.get(qi)![ci].w = w;
   }
   let pickQ = undecidedQs[0];
   let maxWeight = -1;
   for (const qi of undecidedQs) {
-    const w = totalW.get(qi);
+    const w = totalW.get(qi)!;
     if (w > maxWeight) {
       maxWeight = w;
       pickQ = qi;
     }
   }
   const orderedCombos = comboScores
-    .get(pickQ)
+    .get(pickQ)!
     .slice()
     .sort((a, b) => b.w - a.w || a.ci - b.ci);
   return { pickQ, maxWeight, orderedCombos };
 }
 
-function certifiedLpBound(ctx, fixedPairs, undecidedQs) {
+function certifiedLpBound(ctx: CeLpContext, fixedPairs: FixedPair[], undecidedQs: number[]): LpBound {
   const m = ctx.nodes.length;
   const rhs = ctx.baseRhs.slice();
-  const cols: any[] = [];
-  const meta: any[] = [];
+  const cols: Float64Array[] = [];
+  const meta: LpMeta[] = [];
   for (const { qi, ci } of fixedPairs) {
     const vec = ctx.lpRates[qi][ci];
     for (let i = 0; i < m; i++) rhs[i] -= vec[i];
@@ -1472,9 +1682,16 @@ function certifiedLpBound(ctx, fixedPairs, undecidedQs) {
   return { lb, primal: lp.primal, meta };
 }
 
-function certifiedDualDot(m, questCols, nQuestCols, edges, rawDual, rhs) {
+function certifiedDualDot(
+  m: number,
+  questCols: Float64Array[],
+  nQuestCols: number,
+  edges: TradeEdgeUnit[],
+  rawDual: Float64Array,
+  rhs: number[],
+): number {
   const y = rawDual.slice();
-  const edgesByFrom = Array.from({ length: m }, () => []);
+  const edgesByFrom: TradeEdgeUnit[][] = Array.from({ length: m }, () => []);
   for (const edge of edges) edgesByFrom[edge.fromPos].push(edge);
   for (let pos = m - 1; pos >= 0; pos--) {
     for (const edge of edgesByFrom[pos]) {
@@ -1496,7 +1713,13 @@ function certifiedDualDot(m, questCols, nQuestCols, edges, rawDual, rhs) {
 }
 
 /* Two-Phase Simplex for min c^T x s.t. A x >= rhs, x >= 0 over the currency DAG (<=6 rows). */
-function solveMinLp(m, questCols, edges, rhs, costs) {
+function solveMinLp(
+  m: number,
+  questCols: Float64Array[],
+  edges: TradeEdgeUnit[],
+  rhs: number[],
+  costs: Float64Array,
+): SimplexResult {
   const k = questCols.length + edges.length;
   if (m === 0) return { status: "ok", primal: new Float64Array(k), dual: new Float64Array(0) };
   const slackCols = new Int32Array(m);
@@ -1645,9 +1868,18 @@ function makeSimplexRunner(tableau, m, stride, bCol, firstArt, basis) {
   return { pivot, run };
 }
 
-function exactCeLeafPlan(table, activeQuests, minTotalHint, incumbent, largePool = false, isSeed = false) {
+function exactCeLeafPlan(
+  table: FarmTable,
+  activeQuests: CeQuest[],
+  minTotalHint: number,
+  incumbent: FarmPlanResult | null,
+  largePool = false,
+  isSeed = false,
+): FarmPlanResult | null {
   if (!activeQuests.length) return null;
-  const ceCombos = new Map(activeQuests.map((quest) => [String(quest.meta.questId), quest.ceCombo || []]));
+  const ceCombos = new Map<string, CeComboItem[]>(
+    activeQuests.map((quest) => [String(quest.meta.questId), quest.ceCombo || []]),
+  );
   const greedy = greedyCeLeafPlan(table, activeQuests, ceCombos);
   const lpSeed = largePool || activeQuests.length > 4 ? lpSeedCandidate(table, activeQuests, 1, ceCombos) : null;
   const seedPlan = lpSeed ? betterPlan(greedy, lpSeed.plan) : greedy;
@@ -1658,7 +1890,7 @@ function exactCeLeafPlan(table, activeQuests, minTotalHint, incumbent, largePool
     largePool &&
     !isSeed &&
     incumbent &&
-    Math.max(activeQuests.length, minTotalHint || 0, lpMin) >= incumbent.totalPlays
+    Math.max(activeQuests.length, minTotalHint || 0, lpMin) >= incumbent.totalPlays!
   ) {
     return seedPlan;
   }
@@ -1670,7 +1902,7 @@ function exactCeLeafPlan(table, activeQuests, minTotalHint, incumbent, largePool
     lpMin,
     minExactBaseTotal(kernel, baseState, bound),
   );
-  const upperTotal = largePool && !isSeed && incumbent ? Math.min(incumbent.totalPlays - 1, bound) : bound;
+  const upperTotal = largePool && !isSeed && incumbent ? Math.min(incumbent.totalPlays! - 1, bound) : bound;
   const budget = {
     nodes: largePool ? (isSeed ? LARGE_POOL_SEED_EXACT_NODES : LARGE_CE_LEAF_EXACT_NODES) : MAX_EXACT_SEARCH_NODES,
   };
@@ -1689,9 +1921,13 @@ function exactCeLeafPlan(table, activeQuests, minTotalHint, incumbent, largePool
   return winner;
 }
 
-function greedyCeLeafPlan(table, activeQuests, ceCombos) {
-  const runs = {};
-  const rawYields = {};
+function greedyCeLeafPlan(
+  table: FarmTable,
+  activeQuests: CeQuest[],
+  ceCombos: Map<string, CeComboItem[]>,
+): FarmPlanResult | null {
+  const runs: Record<string, number> = {};
+  const rawYields: Record<string, number> = {};
   let totalPlays = 0;
   let apTotal = 0;
   for (const quest of activeQuests) {

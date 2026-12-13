@@ -114,7 +114,7 @@ function atomicWriteFileSync(filePath, content) {
   }
 }
 
-// A crashed split can leave `<file>.tmp.<pid>` behind; Astro would copy it into dist/.
+// A crashed split can leave `<file>.tmp.<pid>` behind; Vite copies public/ into dist/.
 function removeStrayTempFiles(dir) {
   if (!fs.existsSync(dir)) return;
   for (const name of fs.readdirSync(dir)) {

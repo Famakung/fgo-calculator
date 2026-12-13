@@ -1,5 +1,5 @@
 import type { Handle } from "@sveltejs/kit/hooks";
-import { getBuildMeta } from "$lib/server/build-meta";
+import { getBuildMeta } from "#lib/server/build-meta";
 
 /**
  * Prerendered pages are static, so the build-id / data-version / changelog

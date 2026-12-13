@@ -1,10 +1,10 @@
 <script lang="ts">
-  import Modal from "$ui/Modal.svelte";
+  import Modal from "#ui/Modal.svelte";
   import ComboCard from "./ComboCard.svelte";
-  import FilterSettingsModal from "$ui/FilterSettingsModal.svelte";
-  import { ceFilterState } from "$stores/ce-filter.svelte";
-  import { ServantData, getDataVersion } from "$stores/data.svelte";
-  import { ServantFilters } from "$core/servant-filters";
+  import FilterSettingsModal from "#ui/FilterSettingsModal.svelte";
+  import { ceFilterState } from "#stores/ce-filter.svelte";
+  import { ServantData, getDataVersion } from "#stores/data.svelte";
+  import { ServantFilters } from "#core/servant-filters";
 
   const localeTick = $derived(getDataVersion());
 

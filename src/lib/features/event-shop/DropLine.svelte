@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { EventShop } from "$core/domain";
+  import { EventShop } from "#core/domain";
   import CurrencyIcon from "./CurrencyIcon.svelte";
 
   /* What one quest pays per run for one currency: [art+num] {dropExpected*100}%  {amount} / run —

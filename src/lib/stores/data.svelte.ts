@@ -2,12 +2,12 @@
  * Servant data store (Svelte 5 runes).
  *
  * Ported from the legacy `src/scripts/data.js`. It keeps the index, full traits and bond-growth
- * tables the pickers and calculators read, resolves names through `$core/i18n`, and re-resolves every
+ * tables the pickers and calculators read, resolves names through `#core/i18n`, and re-resolves every
  * name when the locale changes. `dataVersion` bumps after each load / locale refresh so reactive
  * consumers re-render.
  */
-import { IMAGE_VERSION } from "$core/constants";
-import { dataUrl } from "$core/asset-url";
+import { IMAGE_VERSION } from "#core/constants";
+import { dataUrl } from "#core/asset-url";
 import {
   getEnglishAscensionName,
   getEnglishServantName,
@@ -15,7 +15,7 @@ import {
   resolveAscensionName,
   resolveCostumeLabel,
   resolveServantName,
-} from "$core/i18n";
+} from "#core/i18n";
 
 function _resolveOptionNames(rawOptionNames: any, rawOriginalOptionNames: any): Record<string, string> {
   if (!rawOptionNames || typeof rawOptionNames !== "object") return {};

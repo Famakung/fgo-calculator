@@ -1,6 +1,14 @@
 {
   "private": true,
   "type": "module",
+  "imports": {
+    "#lib/*": "./src/lib/*",
+    "#core/*": "./src/lib/core/*",
+    "#stores/*": "./src/lib/stores/*",
+    "#ui/*": "./src/lib/ui/*",
+    "#features/*": "./src/lib/features/*",
+    "#data/*": "./src/scripts/data/*"
+  },
   "engines": {
     "node": ">=22.23.4"
   },

@@ -30,8 +30,6 @@ export default tseslint.config(
     ],
     rules: {
       "@typescript-eslint/no-explicit-any": "off",
-      // The heavy numeric solver keeps the legacy `@ts-nocheck` opt-out, now requiring a reason.
-      "@typescript-eslint/ban-ts-comment": ["error", { "ts-nocheck": "allow-with-description" }],
     },
   },
   {

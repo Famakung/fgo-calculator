@@ -18,8 +18,8 @@ import {
   STORAGE_KEY,
   TIERS,
   TIER_FIELDS,
-} from "$core/constants";
-import { Calculator, EventShop, Schema, Validator, STORAGE_SCHEMA_VERSION } from "$core/domain";
+} from "#core/constants";
+import { Calculator, EventShop, Schema, Validator, STORAGE_SCHEMA_VERSION } from "#core/domain";
 import {
   clampCurrencyBox,
   planOf,
@@ -27,10 +27,10 @@ import {
   sanitizeEventServer,
   snapshotEvents,
   snapshotServers,
-} from "$core/event-planner-state";
-import { dataUrl } from "$core/asset-url";
-import { fetchJsonWithRetry } from "$stores/data.svelte";
-import { computeFarmPlan, computeLegacyRuns, cancelEventShopCompute } from "$core/workers/event-shop-client";
+} from "#core/event-planner-state";
+import { dataUrl } from "#core/asset-url";
+import { fetchJsonWithRetry } from "#stores/data.svelte";
+import { computeFarmPlan, computeLegacyRuns, cancelEventShopCompute } from "#core/workers/event-shop-client";
 
 /* Full event snapshots are megabytes of shop payload, so only the last few stay resident; the rest
    fall back to their thin index stub until the player selects them again. */
@@ -68,9 +68,7 @@ function createLegacyState(): LegacyShopState {
   };
 }
 
-/* The `@ts-nocheck` shop helpers infer their array params from `[]` defaults (so `never[]`), which
-   rejects a real id list; `any` keeps every call site honest without widening the helpers. */
-function currencyIdsOf(event: any): any {
+function currencyIdsOf(event: any): (string | number)[] {
   return (event && Array.isArray(event.currencies) ? event.currencies : []).map((currency: any) => currency.id);
 }
 

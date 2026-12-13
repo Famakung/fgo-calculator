@@ -1,12 +1,12 @@
 <script lang="ts">
-  import { appState } from "$stores/app.svelte";
-  import { ceFilterState } from "$stores/ce-filter.svelte";
-  import { CEById, getCeLocaleVersion } from "$stores/ce-data.svelte";
-  import { ServantData, getDataVersion } from "$stores/data.svelte";
-  import { assetUrl } from "$core/asset-url";
-  import { DEBOUNCE_MS } from "$core/constants";
-  import FilterSettingsModal from "$ui/FilterSettingsModal.svelte";
-  import ServantPickerModal from "$ui/ServantPickerModal.svelte";
+  import { appState } from "#stores/app.svelte";
+  import { ceFilterState } from "#stores/ce-filter.svelte";
+  import { CEById, getCeLocaleVersion } from "#stores/ce-data.svelte";
+  import { ServantData, getDataVersion } from "#stores/data.svelte";
+  import { assetUrl } from "#core/asset-url";
+  import { DEBOUNCE_MS } from "#core/constants";
+  import FilterSettingsModal from "#ui/FilterSettingsModal.svelte";
+  import ServantPickerModal from "#ui/ServantPickerModal.svelte";
   import ComboCard from "./ComboCard.svelte";
   import CePickerModal from "./CePickerModal.svelte";
   import CeOverlapModal from "./CeOverlapModal.svelte";

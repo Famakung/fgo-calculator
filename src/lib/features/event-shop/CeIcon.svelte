@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { assetUrl } from "$core/asset-url";
-  import { IMAGE_VERSION } from "$core/constants";
+  import { assetUrl } from "#core/asset-url";
+  import { IMAGE_VERSION } from "#core/constants";
 
   /* A bonus CE's portrait: one img with the CE name as alt/title, or a rarity/id badge when the CE
      ships no icon or its image fails. */

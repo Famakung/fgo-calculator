@@ -1,6 +1,6 @@
-// @ts-nocheck: Phase 0 verbatim port of the legacy JS shop helpers; tighten types in a later phase.
 import { TIERS } from "../constants";
 import { Schema, Validator } from "./schema";
+import type { EventFarm, EventPlan, EventQuest, EventRaidBoss, EventSnapshot } from "./event-shop-types";
 
 /* ===...=== Event Shop Planner (domain) ===...=== */
 /* Require counts for one event-shop snapshot. Keys are String(item.id); values are purchases the
@@ -96,11 +96,11 @@ export const EventShop = {
     return count(drop.dropExpected) * (count(drop.num) + Validator.validate(bonus, Schema.tier.Bonus));
   },
 
-  hasDropData(quest, currencyIds = null) {
+  hasDropData(quest: EventQuest, currencyIds: Array<string | number> | null = null) {
     return hasDropData(quest, currencyIds);
   },
 
-  raidBossQuests(boss, currencyIds = null) {
+  raidBossQuests(boss: EventRaidBoss, currencyIds: Array<string | number> | null = null) {
     const quests = boss && Array.isArray(boss.quests) ? boss.quests : [];
     return quests.filter(
       (quest) => quest && quest.questId !== undefined && quest.questId !== null && hasDropData(quest, currencyIds),
@@ -136,7 +136,11 @@ export const EventShop = {
   },
 
   /* Restrict the 3-in-1 card's pick to all-covering quests so saved/set state matches the UI dropdown. */
-  sanitizedFarmQuest({ farm = {}, currencyIds = [], saved } = {}) {
+  sanitizedFarmQuest({
+    farm = {},
+    currencyIds = [],
+    saved,
+  }: { farm?: EventFarm; currencyIds?: Array<string | number>; saved?: unknown } = {}) {
     const covering = this.allCoveringQuests(farm, currencyIds);
     const id = Number(saved);
     const kept =
@@ -170,7 +174,17 @@ export const EventShop = {
      this event's farm list carries it, it drops this currency, is not all-covering, and (when a
      main-drop quest exists) is a main drop for this currency. Anything else re-defaults through
      defaultCurrencyQuest. null only when the currency has no non-all-covering dropper at all. */
-  sanitizedCurrencyQuest({ farm = {}, currencyIds = [], currencyKey, saved } = {}) {
+  sanitizedCurrencyQuest({
+    farm = {},
+    currencyIds = [],
+    currencyKey,
+    saved,
+  }: {
+    farm?: EventFarm;
+    currencyIds?: Array<string | number>;
+    currencyKey?: string | number;
+    saved?: unknown;
+  } = {}) {
     const key = String(currencyKey);
     const covering = new Set(this.allCoveringQuests(farm, currencyIds).map((quest) => quest.questId));
     const quests = Array.isArray(farm.quests) ? farm.quests : [];
@@ -201,14 +215,14 @@ export const EventShop = {
     return byRecommendLv(a, b);
   },
 
-  defaultRaidQuest(boss, currencyIds = null) {
+  defaultRaidQuest(boss: EventRaidBoss, currencyIds: Array<string | number> | null = null) {
     const quests = this.raidBossQuests(boss, currencyIds);
     if (!quests.length) return null;
     const ranked = [...quests].sort(byRecommendLv);
     return ranked[0].questId;
   },
 
-  sanitizedRaidQuest(boss, saved, currencyIds = null) {
+  sanitizedRaidQuest(boss: EventRaidBoss, saved?: unknown, currencyIds: Array<string | number> | null = null) {
     const quests = this.raidBossQuests(boss, currencyIds);
     if (!quests.length) return null;
     const isScalar = typeof saved === "number" || (typeof saved === "string" && saved.trim() !== "");
@@ -219,14 +233,14 @@ export const EventShop = {
     return this.defaultRaidQuest(boss, currencyIds);
   },
 
-  activeRaidQuests(snapshot, plan = {}) {
+  activeRaidQuests(snapshot: EventSnapshot | null | undefined, plan: Partial<EventPlan> = {}) {
     const raids = (snapshot && snapshot.farm && snapshot.farm.raids) || [];
     if (!Array.isArray(raids) || !raids.length) return [];
     const currencyIds = snapshotCurrencyIds(snapshot);
     const filterIds = currencyIds.length ? currencyIds : null;
     const savedMap = (plan && plan.raidQuest && typeof plan.raidQuest === "object" && plan.raidQuest) || {};
     const endedMap = (plan && plan.raidEnded && typeof plan.raidEnded === "object" && plan.raidEnded) || {};
-    const selected: any[] = [];
+    const selected: EventQuest[] = [];
     for (const boss of raids) {
       if (!boss || boss.bossId === undefined || boss.bossId === null) continue;
       const key = String(boss.bossId);
@@ -295,7 +309,7 @@ function isPlainObject(value) {
 
 const DEFERRED_PLAN_MAX_DEPTH = 10;
 
-function questBaseTotal(quest) {
+function questBaseTotal(quest: EventQuest) {
   return Object.values(quest.drops || {}).reduce((sum, drop) => sum + count(drop.dropExpected) * count(drop.num), 0);
 }
 
@@ -394,7 +408,7 @@ function hasPositiveDrop(drop) {
   return Boolean(drop && typeof drop === "object" && count(drop.dropExpected) > 0 && count(drop.num) > 0);
 }
 
-function hasDropData(quest, currencyIds = null) {
+function hasDropData(quest: EventQuest, currencyIds: Array<string | number> | null = null) {
   if (!quest || typeof quest !== "object" || !quest.drops || typeof quest.drops !== "object") return false;
   const keys = Array.isArray(currencyIds) ? currencyIds.map(String) : Object.keys(quest.drops);
   return keys.some((key) => Object.hasOwn(quest.drops, key) && hasPositiveDrop(quest.drops[key]));

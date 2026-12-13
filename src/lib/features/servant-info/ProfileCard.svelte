@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { tr } from "$stores/app.svelte";
-  import { servantInfoState as st } from "$stores/servant-info.svelte";
+  import { tr } from "#stores/app.svelte";
+  import { servantInfoState as st } from "#stores/servant-info.svelte";
   import {
     formatNumber,
     getFormDisplayLabel,
     getRarityStars,
     normalizeProfileForms,
-  } from "$core/servant-info/formatters";
-  import { getTargetStageForAscensionForm } from "$core/servant-info/effect-diff";
+  } from "#core/servant-info/formatters";
+  import { getTargetStageForAscensionForm } from "#core/servant-info/effect-diff";
   import { getMatchingFormIdxForStage } from "./detail-view";
   import { attachProfileMarkdownMenu } from "./capture";
 

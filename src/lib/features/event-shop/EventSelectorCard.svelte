@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { EVENT_SERVERS } from "$core/constants";
-  import { eventPlannerState } from "$stores/event-planner.svelte";
+  import { EVENT_SERVERS } from "#core/constants";
+  import { eventPlannerState } from "#stores/event-planner.svelte";
 
   /* Event names carry the line break the JP banner art uses; a <select> option is one line. The
      start month/year is appended so a past event reads as history ("· Oct 2025"), in Asia/Tokyo. */

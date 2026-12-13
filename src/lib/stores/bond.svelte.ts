@@ -15,10 +15,10 @@ import {
   GRAND_CLASSES,
   GRAND_DIFFICULTIES,
   QUEST_TIERS,
-} from "$core/constants";
-import { Validator, SlotCEs, Quest, computeBondPartyResults } from "$core/domain";
-import { CEById, CEData, TraitNames } from "$stores/ce-data.svelte";
-import { ServantData } from "$stores/data.svelte";
+} from "#core/constants";
+import { Validator, SlotCEs, Quest, computeBondPartyResults } from "#core/domain";
+import { CEById, CEData, TraitNames } from "#stores/ce-data.svelte";
+import { ServantData } from "#stores/data.svelte";
 
 export type BondSlotType = "normal" | "support";
 export type QuestFamily = "fq" | "rb" | "gd";

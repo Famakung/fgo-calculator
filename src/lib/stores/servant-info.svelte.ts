@@ -6,17 +6,17 @@
  * language switch or a reopen reuses the parsed JSON without re-fetching. Ported from the legacy
  * `ServantInfoGrid` controller in `src/scripts/servant-info-grid.js`.
  */
-import { DEBOUNCE_MS } from "$core/constants";
-import { dataUrl } from "$core/asset-url";
-import { getLanguage, getServantInfoUrl } from "$core/i18n";
-import { fetchJsonWithRetry, ServantData } from "$stores/data.svelte";
+import { DEBOUNCE_MS } from "#core/constants";
+import { dataUrl } from "#core/asset-url";
+import { getLanguage, getServantInfoUrl } from "#core/i18n";
+import { fetchJsonWithRetry, ServantData } from "#stores/data.svelte";
 
 export { DEBOUNCE_MS };
 
 /** Most recently viewed detail payloads kept in memory. */
 export const INFO_CACHE_MAX = 24;
 /** Longest search string accepted by the grid input. */
-export { MAX_SEARCH } from "$core/constants";
+export { MAX_SEARCH } from "#core/constants";
 
 export interface ServantInfoFilterState {
   classFilters: string[];

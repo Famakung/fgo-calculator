@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { Component } from "svelte";
-  import { appState, tr } from "$stores/app.svelte";
-  import { DEBOUNCE_MS, MAX_SEARCH, servantInfoState as st } from "$stores/servant-info.svelte";
-  import { ServantData, getDataVersion } from "$stores/data.svelte";
-  import { ServantFilters, ServantSort } from "$core/servant-filters";
-  import { assetUrl } from "$core/asset-url";
-  import FilterSettingsModal from "$ui/FilterSettingsModal.svelte";
+  import { appState, tr } from "#stores/app.svelte";
+  import { DEBOUNCE_MS, MAX_SEARCH, servantInfoState as st } from "#stores/servant-info.svelte";
+  import { ServantData, getDataVersion } from "#stores/data.svelte";
+  import { ServantFilters, ServantSort } from "#core/servant-filters";
+  import { assetUrl } from "#core/asset-url";
+  import FilterSettingsModal from "#ui/FilterSettingsModal.svelte";
   import "../../../styles/04-servant-info.css";
 
   /* Matches the SSR placeholder grid so the first paint has no layout shift. */

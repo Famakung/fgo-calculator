@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { bondState } from "$stores/bond.svelte";
-  import { BOND_CONSTANTS, QUEST_FAMILIES, QUEST_TIERS, GRAND_CLASSES, GRAND_DIFFICULTIES } from "$core/constants";
-  import { Quest } from "$core/domain";
+  import { bondState } from "#stores/bond.svelte";
+  import { BOND_CONSTANTS, QUEST_FAMILIES, QUEST_TIERS, GRAND_CLASSES, GRAND_DIFFICULTIES } from "#core/constants";
+  import { Quest } from "#core/domain";
 
   const families = QUEST_FAMILIES;
   const tiers = QUEST_TIERS;
