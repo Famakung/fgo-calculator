@@ -68,9 +68,7 @@ function createLegacyState(): LegacyShopState {
   };
 }
 
-/* The `@ts-nocheck` shop helpers infer their array params from `[]` defaults (so `never[]`), which
-   rejects a real id list; `any` keeps every call site honest without widening the helpers. */
-function currencyIdsOf(event: any): any {
+function currencyIdsOf(event: any): (string | number)[] {
   return (event && Array.isArray(event.currencies) ? event.currencies : []).map((currency: any) => currency.id);
 }
 

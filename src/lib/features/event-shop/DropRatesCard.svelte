@@ -23,9 +23,7 @@
   const plan = $derived(eventPlannerState.activePlan());
   const loading = $derived(eventPlannerState.loadingIndex);
   const currencies = $derived<any[]>(activeEvent?.currencies || []);
-  /* `@ts-nocheck` helper params default to `[]`, so their inferred type is `never[]`/`null`; `any`
-     keeps the id list flowing without widening the helpers. */
-  const currencyIds: any = $derived(currencies.map((currency: any) => currency.id));
+  const currencyIds = $derived(currencies.map((currency: any) => currency.id));
   const raids = $derived<any[]>(activeEvent?.farm?.raids || []);
   const covering = $derived(
     activeEvent ? EventShop.allCoveringQuests(activeEvent.farm, currencyIds).sort(EventShop.byRecommendLv) : [],
