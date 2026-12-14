@@ -115,10 +115,21 @@ def _wait_until_exports_ready(region, region_ts, api_base, wait_seconds, interva
     ready = exports_ready(region, region_ts, api_base=api_base)
     if ready or wait_seconds <= 0:
         return ready
-    deadline = time.monotonic() + wait_seconds
+    start = time.monotonic()
+    deadline = start + wait_seconds
+    print(
+        f"Waiting up to {int(round(wait_seconds))}s for {region} exports (polling every {interval}s)...",
+        file=sys.stderr,
+        flush=True,
+    )
     while time.monotonic() < deadline:
         time.sleep(min(interval, max(0.0, deadline - time.monotonic())))
         if exports_ready(region, region_ts, api_base=api_base):
+            print(
+                f"{region} exports ready after {int(round(time.monotonic() - start))}s.",
+                file=sys.stderr,
+                flush=True,
+            )
             return True
     return False
 
@@ -330,6 +341,7 @@ def main(argv=None):
     parser.add_argument("--shop-probe-file", default=DEFAULT_SHOP_PROBE_FILE)
     parser.add_argument("--wait-exports", type=int, default=0)
     parser.add_argument("--wait-interval", type=int, default=15)
+    parser.add_argument("--fail-on-wait-timeout", action="store_true")
     parser.add_argument("--data-hash", action="store_true")
     parser.add_argument("--data-dir", default=DEFAULT_DATA_DIR)
     parser.add_argument("--servant-info-dir", default=DEFAULT_SERVANT_INFO_DIR)
@@ -354,16 +366,28 @@ def main(argv=None):
     if status == "CHANGED":
         write_jp, write_na = latest[0], latest[1]
         if not args.force:
-            if latest[0] != stored[0] and jp_ts is not None and not _wait_until_exports_ready(
-                "JP", jp_ts, api_base, args.wait_exports, max(1, args.wait_interval)
-            ):
-                write_jp = stored[0]
-                print("JP exports still rebuilding (Last-Modified < /info timestamp); keeping previous JP baseline.", file=sys.stderr)
-            if latest[1] != stored[1] and na_ts is not None and not _wait_until_exports_ready(
-                "NA", na_ts, api_base, args.wait_exports, max(1, args.wait_interval)
-            ):
-                write_na = stored[1]
-                print("NA exports still rebuilding (Last-Modified < /info timestamp); keeping previous NA baseline.", file=sys.stderr)
+            wait_deadline = time.monotonic() + args.wait_exports if args.wait_exports > 0 else None
+            interval = max(1, args.wait_interval)
+            timed_out = []
+            if latest[0] != stored[0] and jp_ts is not None:
+                remaining = max(0.0, wait_deadline - time.monotonic()) if wait_deadline is not None else 0
+                if not _wait_until_exports_ready("JP", jp_ts, api_base, remaining, interval):
+                    write_jp = stored[0]
+                    timed_out.append("JP")
+                    print("JP exports still rebuilding (Last-Modified < /info timestamp); keeping previous JP baseline.", file=sys.stderr)
+            if latest[1] != stored[1] and na_ts is not None:
+                remaining = max(0.0, wait_deadline - time.monotonic()) if wait_deadline is not None else 0
+                if not _wait_until_exports_ready("NA", na_ts, api_base, remaining, interval):
+                    write_na = stored[1]
+                    timed_out.append("NA")
+                    print("NA exports still rebuilding (Last-Modified < /info timestamp); keeping previous NA baseline.", file=sys.stderr)
+            if args.fail_on_wait_timeout and timed_out:
+                print(
+                    f"Timed out waiting {args.wait_exports}s for {', '.join(timed_out)} exports to finish rebuilding.",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                return 1
             if stored[0] is not None and stored[1] is not None and write_jp == stored[0] and write_na == stored[1]:
                 # Every changed region is still rebuilding: keep the old baseline and skip the wasteful sync.
                 status = check_shop_probe(args.shop_probe_file, api_base=api_base) if args.check_shop else "UNCHANGED"

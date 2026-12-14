@@ -68,12 +68,13 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           FORCE_SYNC: ${{ github.event.inputs.force_sync }}
+          FORCE_DEPLOY: ${{ inputs.force_deploy == true }}
         run: |
           EXTRA_FLAGS=""
           if [ "$FORCE_SYNC" = "true" ]; then
             EXTRA_FLAGS="--force"
-          elif [ "$EVENT" = "workflow_dispatch" ]; then
-            EXTRA_FLAGS="--wait-exports 180 --wait-interval 5"
+          elif [ "$EVENT" = "workflow_dispatch" ] && [ "$FORCE_DEPLOY" != "true" ]; then
+            EXTRA_FLAGS="--wait-exports 1800 --wait-interval 15 --fail-on-wait-timeout"
           fi
           python3 scripts/check_data_version.py --check-shop $EXTRA_FLAGS
 

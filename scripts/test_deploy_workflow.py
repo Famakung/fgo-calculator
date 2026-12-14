@@ -356,9 +356,16 @@ def main():
     assert step_names.index("Collect image deltas") < step_names.index(
         "Check if generated data changed"
     ), "delta collect must run before the data-change check"
-    check_run = next(s for s in steps if s.get("name") == "Check Atlas data version")["run"]
+    check_step = next(s for s in steps if s.get("name") == "Check Atlas data version")
+    check_run = check_step["run"]
+    check_env = " ".join(str(v) for v in (check_step.get("env") or {}).values())
     assert "--check-shop" in check_run, "Check Atlas data version must pass --check-shop"
-    assert "--wait-interval 5" in check_run, "Check Atlas data version must pass --wait-interval 5"
+    assert "--wait-exports 1800" in check_run, "Check Atlas data version must pass --wait-exports 1800"
+    assert "--wait-interval 15" in check_run, "Check Atlas data version must pass --wait-interval 15"
+    assert "--fail-on-wait-timeout" in check_run, "Check Atlas data version must pass --fail-on-wait-timeout"
+    assert "force_deploy" in check_env and "FORCE_DEPLOY" in check_run, (
+        "Check Atlas data version must skip export wait on force_deploy"
+    )
     cat_run = next(s for s in steps if s.get("name") == "Check if generated data changed")["run"]
     assert "check_data_version.py --data-hash" in cat_run, "data-hash step must invoke check_data_version.py --data-hash"
     # force_deploy must not force a re-sync: the sync step's `--force` flag stays
