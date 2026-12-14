@@ -59,7 +59,17 @@ def start_server():
     return server, f"{base}/info", base
 
 
-def run_cli(url, version_file, force=False, check_shop=False, shop_probe_file=None, api_base=None, wait_exports=None, wait_interval=None):
+def run_cli(
+    url,
+    version_file,
+    force=False,
+    check_shop=False,
+    shop_probe_file=None,
+    api_base=None,
+    wait_exports=None,
+    wait_interval=None,
+    fail_on_wait_timeout=False,
+):
     """Run main() in-process, capture stdout, return (returncode, stdout)."""
     env = dict(os.environ)
     env["ATLAS_INFO_URL"] = url
@@ -77,6 +87,8 @@ def run_cli(url, version_file, force=False, check_shop=False, shop_probe_file=No
         argv.extend(["--wait-exports", str(wait_exports)])
     if wait_interval is not None:
         argv.extend(["--wait-interval", str(wait_interval)])
+    if fail_on_wait_timeout:
+        argv.append("--fail-on-wait-timeout")
     real_environ, real_stdout = os.environ, sys.stdout
     import io
     captured = io.StringIO()
@@ -427,6 +439,38 @@ def main():
         finally:
             m.exports_ready = real_ready
         assert rc == 0 and "CHECK=CHANGED" in out, out
+
+        # --- --fail-on-wait-timeout: exits 1 and preserves baseline on timeout, exits 0 when ready ---
+        vf = os.path.join(tmpdir, "wait_fail_timeout.txt")
+        with open(vf, "w") as f:
+            f.write("JP old999\nNA old888\n")
+        seen_regions = []
+
+        def never_ready(region, region_ts, api_base=None):
+            seen_regions.append(region)
+            return False
+
+        m.exports_ready = never_ready
+        try:
+            t0 = m.time.monotonic()
+            rc, out = run_cli(url, vf, api_base=api_base, wait_exports=1, wait_interval=1, fail_on_wait_timeout=True)
+            elapsed = m.time.monotonic() - t0
+        finally:
+            m.exports_ready = real_ready
+        assert rc == 1, f"expected rc=1 on wait timeout, got {rc}"
+        assert out == "", f"timeout failure must not emit CHECK output, got {out!r}"
+        assert open(vf).read() == "JP old999\nNA old888\n", "timeout failure must preserve baseline"
+        assert "JP" in seen_regions and "NA" in seen_regions, f"both regions should be probed: {seen_regions!r}"
+        assert elapsed < 1.8, f"shared deadline should cap combined wait to ~1s, took {elapsed:.2f}s"
+
+        calls = {"n": 0}
+        m.exports_ready = flaky_ready
+        try:
+            rc, out = run_cli(url, vf, api_base=api_base, wait_exports=5, wait_interval=1, fail_on_wait_timeout=True)
+        finally:
+            m.exports_ready = real_ready
+        assert rc == 0 and "CHECK=CHANGED" in out, out
+        assert open(vf).read() == "JP abc123\nNA def456\n", "ready exports under fail-on-wait-timeout must advance"
         Handler.body = b'{"JP": {"hash": "abc123"}, "NA": {"hash": "def456"}}'
         n += 1
 
