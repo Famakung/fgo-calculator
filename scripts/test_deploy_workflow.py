@@ -5,21 +5,24 @@ Pins scenarios of the build job (DO_WORK/DEPLOY gates):
   1. idle dispatch, no force (CHECK=UNCHANGED)      -> only the decide step may run after the version check
   2. dispatch, no force, CHECK=CHANGED, data dirty  -> sync through upload all run
   3. dispatch, no force, CHECK=CHANGED, data clean  -> sync + hash check run, build/upload skip
-  4. push (any CHECK)                               -> no step after the check may be blocked
+  4. push (CHECK=UNCHANGED, all caches hit)         -> sync-only steps skip; build/upload run
+  4b. push (CHECK=UNCHANGED, cache miss)            -> no step after the check may be blocked
   5. workflow_dispatch, force_sync (CHECK=CHANGED)  -> every step after the check runs
-  5b. workflow_dispatch, force_deploy (CHECK=UNCHANGED, cached data) -> build/upload still run, sync NOT forced
+  5b. workflow_dispatch, force_deploy (CHECK=UNCHANGED, cached data) -> build/upload still run, sync-only steps skip
   6. generated data dir is cached and not wiped; asset-cache key hashes sync_atlas_data.py (structural)
-  7. self-test job runs all suites unconditionally (structural)
+  7. self-test job runs all suites on push only (skips idle/data-only dispatch runs) (structural)
   8. baselines persist across asset-cache hits via a run-scoped
      cache/restore + cache/save pair (structural)
   9. trigger pin (structural): triggers are push [main] and workflow_dispatch
      (no schedule), with force_sync boolean-default-false intact
-  10. deploy job needs both build and self-test and never uses always() (structural)
+  10. deploy job needs both build and self-test, never uses always(), and allows skipped self-test only off push (structural)
   11. force_deploy boolean-default-false input and cancel-in-progress: false (structural)
   12. every *_delta_cache primary key hashes scripts/sync_atlas_data.py (plus its sibling
       scripts) alongside data_version.txt, with a versionless restore-keys prefix, so a
       sync-script edit that adds images without a version bump still rotates the delta key
       instead of desyncing from atlas_cache (structural)
+  13. Build step stages heavy static image dirs out of public/ before npm run build, restores
+      them via EXIT trap, and hardlinks them into dist/ (structural)
 """
 
 import os
@@ -31,6 +34,7 @@ WF = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".github", "
 
 VARS = {
     "steps.do_work.outputs.DO_WORK": "W",
+    "steps.need_sync.outputs.NEED_SYNC": "S",
     "steps.data_change.outputs.DEPLOY": "P",
     "steps.data_change.outputs.DATA_DIRTY": "D",
     "steps.data_version.outputs.CHECK": "C",
@@ -39,8 +43,16 @@ VARS = {
 
 MARKER = "Decide whether to do work"
 
+SYNC_ONLY_STEPS = (
+    "Restore Atlas Raw API Cache",
+    "Set up Python",
+    "Install Python dependencies",
+    "Sync latest game data from Atlas Academy",
+    "Collect image deltas",
+)
 
-def would_run(cond, G, C, D, W, P):
+
+def would_run(cond, G, C, D, W, P, S="false"):
     """Evaluate a step's `if` (or 'true' when absent) for a scenario. Conditions only use ==/!=, &&, ||, literals."""
     if not cond:
         return True
@@ -48,7 +60,7 @@ def would_run(cond, G, C, D, W, P):
     for key, var in sorted(VARS.items(), key=len, reverse=True):
         expr = expr.replace(key, var)
     expr = expr.replace("&&", " and ").replace("||", " or ")
-    return bool(eval(expr, {"__builtins__": {}}, {"G": G, "C": C, "D": D, "W": W, "P": P}))
+    return bool(eval(expr, {"__builtins__": {}}, {"G": G, "C": C, "D": D, "W": W, "P": P, "S": S}))
 
 
 def steps_after_check():
@@ -58,11 +70,12 @@ def steps_after_check():
     return [(s.get("name") or s.get("uses", "?"), s.get("if")) for s in steps[idx + 1 :]]
 
 
-def scenario_values(G, C, F, D, FD="false"):
-    """Derive W (DO_WORK) and P (DEPLOY) exactly as the workflow's bash computes them."""
+def scenario_values(G, C, F, D, FD="false", all_caches_hit=True):
+    """Derive W (DO_WORK), P (DEPLOY), and S (NEED_SYNC) exactly as the workflow's bash computes them."""
     W = "true" if (G == "push" or C != "UNCHANGED" or FD == "true") else "false"
     P = "true" if (G == "push" or F == "true" or FD == "true" or D == "true") else "false"
-    return W, P
+    S = "true" if (W == "true" and (C != "UNCHANGED" or not all_caches_hit)) else "false"
+    return W, P, S
 
 
 def trigger_pin(spec):
@@ -97,17 +110,22 @@ def main():
     n = 0
 
     # 1. idle dispatch, no force: nothing after the check runs except the marker
-    W, P = scenario_values("workflow_dispatch", "UNCHANGED", "false", "")
+    W, P, S = scenario_values("workflow_dispatch", "UNCHANGED", "false", "")
     for name, cond in steps_after_check():
         if name == MARKER:
             continue
-        assert not would_run(cond, "workflow_dispatch", "UNCHANGED", "", W, P), f"step {name!r} would run on an idle dispatch run: if={cond!r}"
+        assert not would_run(cond, "workflow_dispatch", "UNCHANGED", "", W, P, S), f"step {name!r} would run on an idle dispatch run: if={cond!r}"
     n += 1
 
     # 2. dispatch, no force, data changed, data dirty: sync through upload must all run
-    W, P = scenario_values("workflow_dispatch", "CHANGED", "false", "true")
+    W, P, S = scenario_values("workflow_dispatch", "CHANGED", "false", "true")
     for name in (
+        "Restore Atlas Raw API Cache",
+        "Set up Python",
+        "Install Python dependencies",
+        "Prepare image delta overlay",
         "Sync latest game data from Atlas Academy",
+        "Collect image deltas",
         "Check if generated data changed",
         "Split static data chunks",
         "Validate data integrity",
@@ -117,11 +135,11 @@ def main():
         "Upload Pages artifact",
     ):
         cond = next(c for nm, c in steps_after_check() if nm == name)
-        assert would_run(cond, "workflow_dispatch", "CHANGED", "true", W, P), f"step {name!r} is blocked when data changed and dirty"
+        assert would_run(cond, "workflow_dispatch", "CHANGED", "true", W, P, S), f"step {name!r} is blocked when data changed and dirty"
     n += 1
 
     # 3. dispatch, no force, data changed, data clean: sync + hash check run, node setup/install/build/upload skip
-    W, P = scenario_values("workflow_dispatch", "CHANGED", "false", "false")
+    W, P, S = scenario_values("workflow_dispatch", "CHANGED", "false", "false")
     for name, cond in steps_after_check():
         if name in (
             "Set up Node.js",
@@ -133,34 +151,49 @@ def main():
             "Verify build outputs",
             "Upload Pages artifact",
         ):
-            assert not would_run(cond, "workflow_dispatch", "CHANGED", "false", W, P), f"step {name!r} should skip when generated data is clean: if={cond!r}"
+            assert not would_run(cond, "workflow_dispatch", "CHANGED", "false", W, P, S), f"step {name!r} should skip when generated data is clean: if={cond!r}"
         else:
-            assert would_run(cond, "workflow_dispatch", "CHANGED", "false", W, P), f"step {name!r} should run when data changed (clean): if={cond!r}"
+            assert would_run(cond, "workflow_dispatch", "CHANGED", "false", W, P, S), f"step {name!r} should run when data changed (clean): if={cond!r}"
     n += 1
 
-    # 4. push, worst case (data clean, CHECK stale): nothing after the check is blocked
-    W, P = scenario_values("push", "UNCHANGED", "false", "false")
+    # 4. push with CHECK=UNCHANGED and all 7 data/image caches hit: sync-only steps skip,
+    #    while delta overlay, hash check, build, upload, and baseline save all run
+    W, P, S = scenario_values("push", "UNCHANGED", "false", "false", all_caches_hit=True)
     for name, cond in steps_after_check():
         if name == MARKER:
             continue
-        assert would_run(cond, "push", "UNCHANGED", "false", W, P), f"step {name!r} is blocked on a push: if={cond!r}"
+        if name in SYNC_ONLY_STEPS:
+            assert not would_run(cond, "push", "UNCHANGED", "false", W, P, S), f"sync-only step {name!r} should skip on cache-hit push: if={cond!r}"
+        else:
+            assert would_run(cond, "push", "UNCHANGED", "false", W, P, S), f"step {name!r} is blocked on a cache-hit push: if={cond!r}"
+    n += 1
+
+    # 4b. push with a cache miss (e.g. sync script edited): nothing after the check is blocked
+    W, P, S = scenario_values("push", "UNCHANGED", "false", "false", all_caches_hit=False)
+    for name, cond in steps_after_check():
+        if name == MARKER:
+            continue
+        assert would_run(cond, "push", "UNCHANGED", "false", W, P, S), f"step {name!r} is blocked on a cache-miss push: if={cond!r}"
     n += 1
 
     # 5. manual dispatch with force_sync: the check step passes --force, so real
     #    CI yields CHECK=CHANGED even when both hashes match — model that; every
     #    step after the check must run
-    W, P = scenario_values("workflow_dispatch", "CHANGED", "true", "false")
+    W, P, S = scenario_values("workflow_dispatch", "CHANGED", "true", "false")
     for name, cond in steps_after_check():
         if name == MARKER:
             continue
-        assert would_run(cond, "workflow_dispatch", "CHANGED", "false", W, P), f"step {name!r} is blocked on a forced dispatch: if={cond!r}"
+        assert would_run(cond, "workflow_dispatch", "CHANGED", "false", W, P, S), f"step {name!r} is blocked on a forced dispatch: if={cond!r}"
     n += 1
 
-    # 5b. manual dispatch with force_deploy: cached Atlas data is reused (the sync
-    #     is NOT forced), yet the build → upload path must run end to end.
-    W, P = scenario_values("workflow_dispatch", "UNCHANGED", "false", "false", FD="true")
+    # 5b. manual dispatch with force_deploy: cached Atlas data is reused (sync-only
+    #     steps skip when all 7 caches hit), yet overlay -> build -> upload must run.
+    W, P, S = scenario_values("workflow_dispatch", "UNCHANGED", "false", "false", FD="true", all_caches_hit=True)
+    for name in SYNC_ONLY_STEPS:
+        cond = next(c for nm, c in steps_after_check() if nm == name)
+        assert not would_run(cond, "workflow_dispatch", "UNCHANGED", "false", W, P, S), f"sync-only step {name!r} should skip on cache-hit force_deploy"
     for name in (
-        "Sync latest game data from Atlas Academy",
+        "Prepare image delta overlay",
         "Check if generated data changed",
         "Split static data chunks",
         "Validate data integrity",
@@ -170,7 +203,7 @@ def main():
         "Upload Pages artifact",
     ):
         cond = next(c for nm, c in steps_after_check() if nm == name)
-        assert would_run(cond, "workflow_dispatch", "UNCHANGED", "false", W, P), f"step {name!r} is blocked on a force_deploy dispatch: if={cond!r}"
+        assert would_run(cond, "workflow_dispatch", "UNCHANGED", "false", W, P, S), f"step {name!r} is blocked on a force_deploy dispatch: if={cond!r}"
     n += 1
 
     # 7. generated data dir is cached and NOT wiped, so the targeted drift path
@@ -195,7 +228,7 @@ def main():
     raw_cache_path = raw_cache_step["with"]["path"]
     raw_cache_key = raw_cache_step["with"]["key"]
     assert ".cache/atlas/" in raw_cache_path, ".cache/atlas/ missing from raw API cache"
-    assert raw_cache_step.get("if") == "steps.do_work.outputs.DO_WORK == 'true'", "raw API cache restore must skip on idle runs"
+    assert raw_cache_step.get("if") == "steps.need_sync.outputs.NEED_SYNC == 'true'", "raw API cache restore must gate on NEED_SYNC"
     assert "data_version.txt" in raw_cache_key, "raw API cache key must hash .ci-baselines/data_version.txt"
     assert "sync_atlas_data.py" not in raw_cache_key, "raw API cache key must not hash sync_atlas_data.py"
     assert "fetch_bordered_ces.py" not in raw_cache_key, "raw API cache key must not hash fetch_bordered_ces.py"
@@ -280,6 +313,11 @@ def main():
             f"{delta_name} restore-keys drifted: {delta_step['with'].get('restore-keys')!r}"
         )
 
+    need_sync_step = next(s for s in steps if s.get("name") == "Decide whether to sync")
+    need_sync_run = need_sync_step["run"]
+    need_sync_env = " ".join(str(v) for v in (need_sync_step.get("env") or {}).values())
+    assert need_sync_step.get("id") == "need_sync", "Decide whether to sync must set id: need_sync"
+    assert need_sync_step.get("if") == "steps.do_work.outputs.DO_WORK == 'true'", "Decide whether to sync must gate on DO_WORK"
     for guard in (
         "steps.data_version.outputs.CHECK",
         "steps.atlas_cache.outputs.cache-hit",
@@ -290,7 +328,12 @@ def main():
         "steps.buff_icon_cache.outputs.cache-hit",
         "steps.buff_icon_delta_cache.outputs.cache-hit",
     ):
-        assert guard in sync_run or guard in sync_env, f"sync skip guard missing {guard}"
+        assert guard in need_sync_run or guard in need_sync_env, f"need_sync guard missing {guard}"
+    for sync_only_name in SYNC_ONLY_STEPS:
+        step_obj = next(s for s in steps if s.get("name") == sync_only_name)
+        assert step_obj.get("if") == "steps.need_sync.outputs.NEED_SYNC == 'true'", (
+            f"{sync_only_name} must gate on NEED_SYNC: if={step_obj.get('if')!r}"
+        )
     assert "rm -f" not in sync_run, "sync still wipes generated data"
     assert cache_step.get("if") == "steps.do_work.outputs.DO_WORK == 'true'", "asset cache restore must skip on idle runs"
     assert "sync_atlas_data.py" in cache_key, "cache key must hash sync_atlas_data.py"
@@ -298,6 +341,12 @@ def main():
     assert "locales/**/*.json" in cache_key, "cache key must hash converter locale JSONs"
     assert "data_version.txt" in cache_key, "cache key must hash .ci-baselines/data_version.txt"
     step_names = [s.get("name") for s in steps]
+    assert step_names.index("Restore Buff Icon Delta Cache") < step_names.index(
+        "Decide whether to sync"
+    ), "need_sync must run after all 7 data/image cache restores"
+    assert step_names.index("Decide whether to sync") < step_names.index(
+        "Restore Atlas Raw API Cache"
+    ), "raw API cache restore must run after need_sync"
     assert step_names.index("Prepare image delta overlay") < step_names.index(
         "Sync latest game data from Atlas Academy"
     ), "delta overlay must run before the sync"
@@ -309,6 +358,7 @@ def main():
     ), "delta collect must run before the data-change check"
     check_run = next(s for s in steps if s.get("name") == "Check Atlas data version")["run"]
     assert "--check-shop" in check_run, "Check Atlas data version must pass --check-shop"
+    assert "--wait-interval 5" in check_run, "Check Atlas data version must pass --wait-interval 5"
     cat_run = next(s for s in steps if s.get("name") == "Check if generated data changed")["run"]
     assert "check_data_version.py --data-hash" in cat_run, "data-hash step must invoke check_data_version.py --data-hash"
     # force_deploy must not force a re-sync: the sync step's `--force` flag stays
@@ -317,10 +367,10 @@ def main():
     assert "force_deploy" not in sync_env, "sync step must not read force_deploy (it would force a full re-sync)"
     n += 1
 
-    # 7. self-test job runs all suites unconditionally
+    # 7. self-test job runs all suites on push only (skips idle/data-only dispatch runs)
     assert "self-test" in spec["jobs"], "self-test job missing from deploy.yml"
     st = spec["jobs"]["self-test"]
-    assert not st.get("if"), f"self-test should not be gated by if: {st.get('if')!r}"
+    assert st.get("if") == "github.event_name == 'push'", f"self-test should be push-only: {st.get('if')!r}"
     st_runs = " ".join(s["run"] for s in st["steps"] if s.get("run"))
     assert "Pillow" in st_runs, "self-test job must install Pillow"
     assert "npm run lint" in st_runs, "self-test job must run npm run lint"
@@ -351,12 +401,18 @@ def main():
     assert "test_node_cli.js" in st_runs, "self-test job does not run scripts/test_node_cli.js"
     n += 1
 
-    # 8. deploy is gated on both build and self-test; never an always() escape
+    # 8. deploy is gated on both build and self-test; never an always() escape;
+    #    allows skipped self-test only when event is not push
     deploy = spec["jobs"]["deploy"]
     needs = deploy["needs"]
     needs = [needs] if isinstance(needs, str) else needs
     assert "build" in needs and "self-test" in needs, f"deploy.needs must include build and self-test: {needs!r}"
-    assert "always()" not in (deploy.get("if") or ""), f"deploy.if must not use always(): {deploy.get('if')!r}"
+    deploy_if = deploy.get("if") or ""
+    assert "always()" not in deploy_if, f"deploy.if must not use always(): {deploy_if!r}"
+    assert "!failure() && !cancelled()" in deploy_if, f"deploy.if must guard against failure/cancel when self-test skips: {deploy_if!r}"
+    assert "github.event_name != 'push' && needs.self-test.result == 'skipped'" in deploy_if, (
+        f"deploy.if must allow skipped self-test only off push: {deploy_if!r}"
+    )
     n += 1
 
     # 9. the two baseline files live in .ci-baselines/ under their own
@@ -398,6 +454,17 @@ def main():
     assert concurrency.get("cancel-in-progress") is False, (
         "cancel-in-progress must be false (a mid-deploy cancel orphans Pages deployments)"
     )
+    n += 1
+
+    # 13. Build step stages heavy static image dirs out of public/ before npm run build
+    #     (avoiding a 1.6 GB double-copy), restores them on EXIT, and hardlinks into dist/.
+    build_run = next(s for s in steps if s.get("name") == "Build")["run"]
+    assert "trap restore_media EXIT" in build_run, "Build step must restore staged media dirs on EXIT"
+    assert "cp -al" in build_run, "Build step must hardlink staged media dirs into dist/"
+    for staged_dir in ("saint_graphs", "servants", "craft_essences", "event_shop"):
+        assert staged_dir in build_run, f"Build step missing staged media dir {staged_dir}"
+    for kept_dir in ("skill_icons", "buff_icons"):
+        assert kept_dir not in build_run, f"Build step must not stage {kept_dir} (ensure_data.js checks it)"
     n += 1
 
     print(f"{n} tests passed")

@@ -73,7 +73,7 @@ jobs:
           if [ "$FORCE_SYNC" = "true" ]; then
             EXTRA_FLAGS="--force"
           elif [ "$EVENT" = "workflow_dispatch" ]; then
-            EXTRA_FLAGS="--wait-exports 180"
+            EXTRA_FLAGS="--wait-exports 180 --wait-interval 5"
           fi
           python3 scripts/check_data_version.py --check-shop $EXTRA_FLAGS
 
@@ -117,17 +117,6 @@ jobs:
           key: fgo-atlas-cache-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/changelog_builder.py', 'scripts/fetch_bordered_ces.py', 'scripts/servant_info_converter/*.py', 'scripts/servant_info_converter/locales/**/*.json') }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
           restore-keys: |
             fgo-atlas-cache-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/changelog_builder.py', 'scripts/fetch_bordered_ces.py', 'scripts/servant_info_converter/*.py', 'scripts/servant_info_converter/locales/**/*.json') }}-
-
-      # Dedicated raw Atlas API cache: keyed only on game data version so Python edits reuse ETag-validated JSONs
-      # while game updates (rank ups, new costumes, new traits) still revalidate via If-None-Match (304/200).
-      - name: Restore Atlas Raw API Cache
-        if: steps.do_work.outputs.DO_WORK == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: .cache/atlas/
-          key: fgo-atlas-raw-v1-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
-          restore-keys: |
-            fgo-atlas-raw-v1-${{ runner.os }}-
 
       # Dedicated static image BASE cache: fixed key, so after the first run it is an
       # exact-key hit and actions/cache never re-saves the (large) blob. Bump the `vN`
@@ -211,20 +200,65 @@ jobs:
           key: fgo-buff-icons-delta-v2-${{ runner.os }}-${{ hashFiles('scripts/sync_atlas_data.py', 'scripts/servant_info_converter/*.py') }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
           restore-keys: fgo-buff-icons-delta-v2-${{ runner.os }}-
 
-      # Every step below is skipped when DO_WORK=false (idle poll / no-force dispatch)
-      - name: Set up Python
+      # Single source of truth for whether sync_atlas_data.py must run.
+      # When CHECK=UNCHANGED and all 7 data/image caches hit (typical code-only push or
+      # force_deploy), skip restoring the 146 MB raw API cache, setting up Python + Pillow,
+      # running the sync, and walking images for delta collect.
+      - name: Decide whether to sync
+        id: need_sync
         if: steps.do_work.outputs.DO_WORK == 'true'
+        env:
+          CHECK: ${{ steps.data_version.outputs.CHECK }}
+          ATLAS_HIT: ${{ steps.atlas_cache.outputs.cache-hit }}
+          STATIC_HIT: ${{ steps.static_img_cache.outputs.cache-hit }}
+          STATIC_DELTA_HIT: ${{ steps.static_img_delta_cache.outputs.cache-hit }}
+          SG_HIT: ${{ steps.saint_graph_cache.outputs.cache-hit }}
+          SG_DELTA_HIT: ${{ steps.saint_graph_delta_cache.outputs.cache-hit }}
+          BUFF_HIT: ${{ steps.buff_icon_cache.outputs.cache-hit }}
+          BUFF_DELTA_HIT: ${{ steps.buff_icon_delta_cache.outputs.cache-hit }}
+        run: |
+          if [ "$CHECK" = "UNCHANGED" ] \
+             && [ "$ATLAS_HIT" = "true" ] \
+             && [ "$STATIC_HIT" = "true" ] \
+             && [ "$STATIC_DELTA_HIT" = "true" ] \
+             && [ "$SG_HIT" = "true" ] \
+             && [ "$SG_DELTA_HIT" = "true" ] \
+             && [ "$BUFF_HIT" = "true" ] \
+             && [ "$BUFF_DELTA_HIT" = "true" ]; then
+            echo "NEED_SYNC=false" >> "$GITHUB_OUTPUT"
+            echo "Atlas data unchanged and all data/image caches hit — skipping sync."
+          else
+            echo "NEED_SYNC=true" >> "$GITHUB_OUTPUT"
+            echo "Sync required (check=$CHECK, hits=$ATLAS_HIT/$STATIC_HIT/$STATIC_DELTA_HIT/$SG_HIT/$SG_DELTA_HIT/$BUFF_HIT/$BUFF_DELTA_HIT)."
+          fi
+
+      # Dedicated raw Atlas API cache: keyed only on game data version so Python edits reuse ETag-validated JSONs
+      # while game updates (rank ups, new costumes, new traits) still revalidate via If-None-Match (304/200).
+      # Gated on NEED_SYNC so code-only pushes skip restoring and Post-saving 146 MB of raw JSON.
+      - name: Restore Atlas Raw API Cache
+        if: steps.need_sync.outputs.NEED_SYNC == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .cache/atlas/
+          key: fgo-atlas-raw-v1-${{ runner.os }}-${{ hashFiles('.ci-baselines/data_version.txt') }}
+          restore-keys: |
+            fgo-atlas-raw-v1-${{ runner.os }}-
+
+      # Python 3.12 + Pillow are only needed when sync_atlas_data.py runs; prepare and
+      # check_data_version.py use the runner's preinstalled stdlib python3.
+      - name: Set up Python
+        if: steps.need_sync.outputs.NEED_SYNC == 'true'
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: '3.12'
 
       - name: Install Python dependencies
-        if: steps.do_work.outputs.DO_WORK == 'true'
+        if: steps.need_sync.outputs.NEED_SYNC == 'true'
         run: "pip install --only-binary=:all: Pillow==13.0.0"
 
-      # Overlay the restored image deltas onto the working tree before the sync: the
-      # delta holds the files added after each base was saved, so the sync only fetches
-      # genuinely new files instead of re-downloading everything the base already has.
+      # Overlay the restored image deltas onto the working tree before the sync/build: the
+      # delta holds the files added after each base was saved, so both synced and sync-skipped
+      # builds see every delta image in public/.
       - name: Prepare image delta overlay
         if: steps.do_work.outputs.DO_WORK == 'true'
         run: |
@@ -237,23 +271,11 @@ jobs:
       # incremental path (append new / replace drifted entries) runs instead of a
       # full regen. A sync-script format change rotates the cache key and starts clean.
       - name: Sync latest game data from Atlas Academy
-        if: steps.do_work.outputs.DO_WORK == 'true'
+        if: steps.need_sync.outputs.NEED_SYNC == 'true'
         env:
           FORCE_SYNC: ${{ github.event.inputs.force_sync }}
-          CHECK: ${{ steps.data_version.outputs.CHECK }}
         run: |
           mkdir -p .ci-baselines
-          if [ "$CHECK" = "UNCHANGED" ] \
-             && [ "${{ steps.atlas_cache.outputs.cache-hit }}" = "true" ] \
-             && [ "${{ steps.static_img_cache.outputs.cache-hit }}" = "true" ] \
-             && [ "${{ steps.static_img_delta_cache.outputs.cache-hit }}" = "true" ] \
-             && [ "${{ steps.saint_graph_cache.outputs.cache-hit }}" = "true" ] \
-             && [ "${{ steps.saint_graph_delta_cache.outputs.cache-hit }}" = "true" ] \
-             && [ "${{ steps.buff_icon_cache.outputs.cache-hit }}" = "true" ] \
-             && [ "${{ steps.buff_icon_delta_cache.outputs.cache-hit }}" = "true" ]; then
-            echo "Atlas data unchanged and all data/image caches hit — skipping sync_atlas_data.py."
-            exit 0
-          fi
           FORCE_FLAG=""
           if [ "$FORCE_SYNC" = "true" ]; then FORCE_FLAG="--force"; fi
           python3 -u scripts/sync_atlas_data.py $FORCE_FLAG
@@ -261,7 +283,7 @@ jobs:
       # Stage the files the sync added (or, on a forced run, overwrote) into the delta
       # staging dirs so the delta cache steps save just those, not the whole base.
       - name: Collect image deltas
-        if: steps.do_work.outputs.DO_WORK == 'true'
+        if: steps.need_sync.outputs.NEED_SYNC == 'true'
         env:
           FORCE_SYNC: ${{ github.event.inputs.force_sync }}
         run: |
@@ -334,11 +356,41 @@ jobs:
         if: steps.data_change.outputs.DEPLOY == 'true'
         run: node scripts/validate_data.js
 
+      # Stage the four heavy static image dirs (~788 MB) out of public/ during `vite build`
+      # so SvelteKit does not byte-copy them twice (public/ -> .svelte-kit/ -> dist/), then
+      # move them back to public/ (so actions/cache Post steps still see them) and hardlink
+      # them into dist/ (zero-copy; upload-pages-artifact dereferences hardlinks).
+      # skill_icons/ and buff_icons/ stay in public/ because ensure_data.js checks them.
       - name: Build
         if: steps.data_change.outputs.DEPLOY == 'true'
         env:
           FGO_SKIP_SPLIT: "1"
-        run: npm run build
+        run: |
+          MEDIA_STAGE=".cache/build-media-stage"
+          MEDIA_DIRS="saint_graphs servants craft_essences event_shop"
+          mkdir -p "$MEDIA_STAGE"
+          restore_media() {
+            for d in $MEDIA_DIRS; do
+              if [ -d "$MEDIA_STAGE/$d" ] && [ ! -e "public/$d" ]; then
+                mv "$MEDIA_STAGE/$d" "public/$d"
+              fi
+            done
+            rmdir "$MEDIA_STAGE" 2>/dev/null || true
+          }
+          trap restore_media EXIT
+          for d in $MEDIA_DIRS; do
+            if [ -d "public/$d" ]; then
+              mv "public/$d" "$MEDIA_STAGE/$d"
+            fi
+          done
+          npm run build
+          restore_media
+          for d in $MEDIA_DIRS; do
+            if [ -d "public/$d" ]; then
+              rm -rf "dist/$d"
+              cp -al "public/$d" "dist/$d"
+            fi
+          done
 
       # Chunk layout, <head> order and visible page text are asserted against
       # scripts/build_baseline.json. The browser verifier (tools/verify_render.js)
@@ -356,6 +408,12 @@ jobs:
             echo "ERROR: dist/index.html not found after build"
             exit 1
           fi
+          for d in saint_graphs servants craft_essences event_shop; do
+            if [ ! -d "dist/$d" ]; then
+              echo "ERROR: dist/$d not found after build"
+              exit 1
+            fi
+          done
           echo "Build outputs verified"
 
       - name: Upload Pages artifact
@@ -379,9 +437,10 @@ jobs:
 
   deploy:
     needs: [build, self-test]
-    # Skip on clean dispatch runs (no build, no artifact) and hold until the
-    # self-test suites pass — deploy-pages would otherwise fail or ship untested.
-    if: needs.build.result == 'success' && needs.self-test.result == 'success' && needs.build.outputs.DEPLOY == 'true'
+    # Skip on clean dispatch runs (no build, no artifact) and hold until self-test passes
+    # on push runs (`!failure() && !cancelled()` lets workflow_dispatch proceed when
+    # self-test is skipped, while strictly blocking any failed or cancelled upstream job).
+    if: (!failure() && !cancelled()) && needs.build.result == 'success' && needs.build.outputs.DEPLOY == 'true' && (needs.self-test.result == 'success' || (github.event_name != 'push' && needs.self-test.result == 'skipped'))
     runs-on: ubuntu-24.04
     permissions:
       pages: write
@@ -396,10 +455,10 @@ jobs:
 
   # Runs the self-check suites (data-version gate, workflow gate model, servant
   # drift detection, and the scripts/ CLI + converter suites) plus JS lint and
-  # format, so a broken config, logic, or style lands red. `deploy` needs this
-  # job, so a red here blocks the ship while `validate_data.js` still guards data
-  # integrity on the build path.
+  # format on code pushes, so broken config, logic, or style lands red. Data-only
+  # workflow_dispatch runs reuse the already-tested main commit and skip this job.
   self-test:
+    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
