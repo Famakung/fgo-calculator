@@ -7,7 +7,6 @@
   import QuestSelector from "./QuestSelector.svelte";
   import PartySlots from "./PartySlots.svelte";
   import BondResults from "./BondResults.svelte";
-  import "../../../styles/01-bond.css";
 
   /* Modals are only needed once opened; fetch each on first open. The plain in-flight guards keep a
      transient import failure retryable: the catch clears the guard and resets the store's open flag,

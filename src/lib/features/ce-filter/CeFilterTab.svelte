@@ -7,7 +7,6 @@
   import { assetUrl } from "#core/asset-url";
   import { DEBOUNCE_MS } from "#core/constants";
   import ComboCard from "./ComboCard.svelte";
-  import "../../../styles/02-ce-filter.css";
 
   /* Matches the SSR placeholder grid so the first paint has no layout shift. */
   const BLANK_SLOTS = Array.from({ length: 30 }, (_, i) => i);
