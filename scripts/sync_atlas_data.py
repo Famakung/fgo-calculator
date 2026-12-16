@@ -1000,11 +1000,17 @@ def migrate_servant_image_folders(playable_by_cno: Dict[int, dict], dry_run: boo
     if not os.path.isdir(PUBLIC_SERVANTS_DIR):
         return
 
+    legacy_entries = {
+        entry for entry in os.listdir(PUBLIC_SERVANTS_DIR) if entry.isdigit() and int(entry) < 10000
+    }
+    if not legacy_entries:
+        return
+
     migrated = 0
 
     # 1. Servant 467 split portraits
     old_467 = os.path.join(PUBLIC_SERVANTS_DIR, "467")
-    if os.path.isdir(old_467):
+    if "467" in legacy_entries and os.path.isdir(old_467):
         if not dry_run:
             dir_505600 = os.path.join(PUBLIC_SERVANTS_DIR, "505600")
             dir_505700 = os.path.join(PUBLIC_SERVANTS_DIR, "505700")
@@ -1047,7 +1053,7 @@ def migrate_servant_image_folders(playable_by_cno: Dict[int, dict], dry_run: boo
         target_dir = os.path.join(PUBLIC_SERVANTS_DIR, str(long_id))
         candidates = [f"{cno:03d}", str(cno)]
         for cand in candidates:
-            if cand == str(long_id):
+            if cand == str(long_id) or cand not in legacy_entries:
                 continue
             old_dir = os.path.join(PUBLIC_SERVANTS_DIR, cand)
             if os.path.isdir(old_dir):
@@ -1534,6 +1540,8 @@ def _collect_servant_asset_urls(
     equip_by_id: Optional[Dict[int, dict]],
     *,
     skip_buff_icons: bool = False,
+    exclude_ids: Optional[Set[str]] = None,
+    include_skill_by_id: bool = True,
 ) -> Tuple[Dict[str, str], Dict[str, str], Dict[str, str], Dict[str, str]]:
     """Lightweight asset URL maps across all playable servants (never formats a payload)."""
     try:
@@ -1554,10 +1562,12 @@ def _collect_servant_asset_urls(
     face_urls: Dict[str, str] = {}
     skill_icon_urls: Dict[str, str] = {}
     buff_icon_urls: Dict[str, str] = {}
-    if not skip_buff_icons and skill_by_id:
+    if not skip_buff_icons and include_skill_by_id and skill_by_id:
         buff_icon_urls.update(extract_buff_icons({}, None, skill_by_id))
     for s in nice_servants:
         if not is_playable_servant(s):
+            continue
+        if exclude_ids and str(s.get("id")) in exclude_ids:
             continue
         _, s_sg, s_faces, _ = extract_saint_graphs(s, svt_by_id, include_faces=True)
         sg_urls.update(s_sg)
@@ -1566,6 +1576,15 @@ def _collect_servant_asset_urls(
         if not skip_buff_icons:
             buff_icon_urls.update(extract_buff_icons(s, svt_by_id, equip_by_id=equip_by_id))
     return sg_urls, face_urls, skill_icon_urls, buff_icon_urls
+
+
+def _file_sha256_prefix(path: str) -> str:
+    """16-hex SHA-256 prefix of a cache file, or '' when absent/unreadable."""
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()[:16]
+    except OSError:
+        return ""
 
 
 def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
@@ -1669,33 +1688,66 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
     # fingerprints so the *next* run diffs instead of re-exporting all ~475 servants again.
     seed_fingerprints = not args.dry_run and target_ids is None
     cur_converter_hash: Optional[str] = None
+    cur_inner_skills_hash = _file_sha256_prefix(inner_skills_path)
     cur_servants_fp: Dict[str, str] = {}
     effective_target_ids = target_ids
+    playable_svts = [s for s in nice_servants if is_playable_servant(s)]
+
+    abs_cache_dir = os.path.abspath(args.cache_dir)
+    equip_mem_key = (abs_cache_dir, "nice_equip_lang_en.json")
+    na_equip_mem_key = (abs_cache_dir, "na_basic_equip.json")
+    with _json_mem_lock:
+        lore_unchanged = lore_mem_key in _json_unchanged_keys
+        equip_unchanged = equip_mem_key in _json_unchanged_keys
+        na_equip_unchanged = na_equip_mem_key in _json_unchanged_keys
+
+    stored_fp = None
+    stored_servants: Dict[str, str] = {}
+    short_circuited_fp = False
     if incremental or seed_fingerprints:
         cur_converter_hash = compute_converter_fingerprint()
-        cur_servants_fp = {
-            str(s["id"]): compute_servant_input_fingerprint(
-                s, svt_by_id, equip_by_id, equip_na_names, skill_by_id
-            )
-            for s in nice_servants
-            if is_playable_servant(s)
-        }
-    if incremental:
-        stored_servants: Dict[str, str] = {}
-        try:
-            with open(fp_path, "r", encoding="utf-8") as f:
-                stored_fp = json.load(f)
-            if isinstance(stored_fp, dict) and stored_fp.get("converterHash") == cur_converter_hash:
-                stored_servants = stored_fp.get("servants") or {}
-        except Exception:
-            stored_servants = {}
-        effective_target_ids = {
-            sid
-            for sid, fp in cur_servants_fp.items()
-            if stored_servants.get(sid) != fp
-            or not _nonempty_file(os.path.join(PUBLIC_SERVANT_INFO_DIR, f"{sid}.json"))
-            or not _nonempty_file(os.path.join(PUBLIC_SERVANT_INFO_TH_DIR, f"{sid}.json"))
-        }
+        if incremental:
+            try:
+                with open(fp_path, "r", encoding="utf-8") as f:
+                    stored_fp = json.load(f)
+                if isinstance(stored_fp, dict) and stored_fp.get("converterHash") == cur_converter_hash:
+                    stored_servants = stored_fp.get("servants") or {}
+            except Exception:
+                stored_fp = None
+                stored_servants = {}
+            if (
+                lore_unchanged
+                and equip_unchanged
+                and na_equip_unchanged
+                and isinstance(stored_fp, dict)
+                and stored_fp.get("converterHash") == cur_converter_hash
+                and stored_fp.get("innerSkillsHash") == cur_inner_skills_hash
+                and stored_servants
+                and all(
+                    str(s["id"]) in stored_servants
+                    and _nonempty_file(os.path.join(PUBLIC_SERVANT_INFO_DIR, f"{s['id']}.json"))
+                    and _nonempty_file(os.path.join(PUBLIC_SERVANT_INFO_TH_DIR, f"{s['id']}.json"))
+                    for s in playable_svts
+                )
+            ):
+                cur_servants_fp = stored_servants
+                effective_target_ids = set()
+                short_circuited_fp = True
+        if not short_circuited_fp:
+            cur_servants_fp = {
+                str(s["id"]): compute_servant_input_fingerprint(
+                    s, svt_by_id, equip_by_id, equip_na_names, skill_by_id
+                )
+                for s in playable_svts
+            }
+            if incremental:
+                effective_target_ids = {
+                    sid
+                    for sid, fp in cur_servants_fp.items()
+                    if stored_servants.get(sid) != fp
+                    or not _nonempty_file(os.path.join(PUBLIC_SERVANT_INFO_DIR, f"{sid}.json"))
+                    or not _nonempty_file(os.path.join(PUBLIC_SERVANT_INFO_TH_DIR, f"{sid}.json"))
+                }
 
     # Incremental mode with an empty changed set: every on-disk export is current, so skip
     # inner-skill discovery and both export passes (assets are still self-healed below).
@@ -1761,9 +1813,17 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         os.makedirs(args.cache_dir, exist_ok=True)
         with open(inner_skills_path, "w", encoding="utf-8") as f:
             json.dump(inner_skills_cache, f, ensure_ascii=False, separators=(",", ":"))
-
-    with _json_mem_lock:
-        lore_unchanged = lore_mem_key in _json_unchanged_keys
+        cur_inner_skills_hash = _file_sha256_prefix(inner_skills_path)
+        if seed_fingerprints:
+            rehash_svts = (
+                [s for s in playable_svts if str(s["id"]) in effective_target_ids]
+                if effective_target_ids is not None
+                else playable_svts
+            )
+            for s in rehash_svts:
+                cur_servants_fp[str(s["id"])] = compute_servant_input_fingerprint(
+                    s, svt_by_id, equip_by_id, equip_na_names, skill_by_id
+                )
 
     def _write_fingerprints(errors: List[str]) -> None:
         """Atomically persist the converter hash plus per-servant input fingerprints."""
@@ -1773,7 +1833,11 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         atomic_write_text(
             fp_path,
             json.dumps(
-                {"converterHash": cur_converter_hash, "servants": next_servants_fp},
+                {
+                    "converterHash": cur_converter_hash,
+                    "innerSkillsHash": cur_inner_skills_hash,
+                    "servants": next_servants_fp,
+                },
                 ensure_ascii=False,
                 separators=(",", ":"),
             ),
@@ -1851,11 +1915,12 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
                 _seed_fingerprints_if_missing()
                 return
 
+    exported_en_ids: Set[str] = set()
     if not skip_exports:
         playable_count = (
             len(effective_target_ids)
             if effective_target_ids is not None
-            else sum(1 for s in nice_servants if s.get("type") in ("normal", "heroine") and s.get("collectionNo", 0) > 0)
+            else len(playable_svts)
         )
         print(f"Exporting {playable_count} servant info JSON file(s)...", flush=True, file=sys.stderr)
         res = export_all_servant_info(
@@ -1866,6 +1931,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
             equip_by_id=equip_by_id,
             equip_na_names=equip_na_names,
             dry_run=args.dry_run,
+            svt_by_id=svt_by_id,
         )
         print(f"Exported {res['exported']} servant info JSON file(s) to {PUBLIC_SERVANT_INFO_DIR}.", file=sys.stderr)
         if res["errors"]:
@@ -1880,26 +1946,39 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
             equip_na_names=equip_na_names,
             lang="th",
             dry_run=args.dry_run,
+            svt_by_id=svt_by_id,
+            collect_assets=False,
+            hydrate=False,
         )
         print(f"Exported {res_th['exported']} TH servant info JSON file(s) to {PUBLIC_SERVANT_INFO_TH_DIR}.", file=sys.stderr)
         if res_th["errors"]:
             for err in res_th["errors"]:
                 print(f"  [WARN][th] {err}", file=sys.stderr)
         res_errors = list(res["errors"]) + list(res_th["errors"])
-        sg_urls = res.get("saint_graph_urls", {})
-        face_urls = res.get("face_urls", {})
-        skill_icon_urls = res.get("skill_icon_urls", {})
-        buff_icon_urls = res.get("buff_icon_urls", {})
+        exported_en_ids = set(res.get("ids") or [])
+        sg_urls = dict(res.get("saint_graph_urls") or {})
+        face_urls = dict(res.get("face_urls") or {})
+        skill_icon_urls = dict(res.get("skill_icon_urls") or {})
+        buff_icon_urls = dict(res.get("buff_icon_urls") or {})
     else:
         res_errors = []
         sg_urls, face_urls, skill_icon_urls, buff_icon_urls = {}, {}, {}, {}
 
-    if incremental:
-        # Self-heal assets across every playable servant so a file missing from an earlier
-        # partial run is re-downloaded even when no payload changed.
-        sg_urls, face_urls, skill_icon_urls, buff_icon_urls = _collect_servant_asset_urls(
-            nice_servants, svt_by_id, skill_by_id, equip_by_id
+    if incremental and len(exported_en_ids) < len(playable_svts):
+        # Self-heal assets across unexported playable servants while reusing EN URLs already
+        # collected above instead of rescanning exported servants or skill_by_id.
+        rem_sg, rem_face, rem_skill, rem_buff = _collect_servant_asset_urls(
+            nice_servants,
+            svt_by_id,
+            skill_by_id,
+            equip_by_id,
+            exclude_ids=exported_en_ids or None,
+            include_skill_by_id=not bool(exported_en_ids),
         )
+        sg_urls.update(rem_sg)
+        face_urls.update(rem_face)
+        skill_icon_urls.update(rem_skill)
+        buff_icon_urls.update(rem_buff)
 
     if seed_fingerprints:
         _write_fingerprints(res_errors)
@@ -3506,6 +3585,38 @@ def _equip_event_bonuses(equip: dict, event_id: int, ind_to_currency: Dict[int, 
     }
 
 
+# Conservative concurrency cap for multi-region event-shop selection and snapshot builds
+# (Atlas API HTTP calls remain further bounded by atlas_http.request_semaphore).
+_EVENT_SHOP_MAX_WORKERS = 3
+
+
+def _index_event_drop_up_equips(equips: Optional[List[dict]]) -> Dict[int, List[dict]]:
+    """Pre-index equips that carry an eventDropUp skill by EventId once per sync."""
+    by_event: Dict[int, List[dict]] = {}
+    for equip in equips or []:
+        if not isinstance(equip, dict):
+            continue
+        eid = equip.get("id")
+        if not isinstance(eid, int) or eid <= 0:
+            continue
+        matched_events: Set[int] = set()
+        for skill in equip.get("skills") or []:
+            if not isinstance(skill, dict):
+                continue
+            for fn in skill.get("functions") or []:
+                if not isinstance(fn, dict) or fn.get("funcType") != "eventDropUp":
+                    continue
+                for sv in fn.get("svals") or []:
+                    if not isinstance(sv, dict):
+                        continue
+                    ev_id = sv.get("EventId")
+                    if isinstance(ev_id, int) and not isinstance(ev_id, bool) and ev_id > 0:
+                        matched_events.add(ev_id)
+        for ev_id in matched_events:
+            by_event.setdefault(ev_id, []).append(equip)
+    return by_event
+
+
 def _collect_bonus_ces(
     event_id: int,
     currency_ids: List[int],
@@ -3514,14 +3625,16 @@ def _collect_bonus_ces(
     names: Dict[str, Dict[int, dict]],
     force: bool = False,
     dry_run: bool = False,
+    equips_by_event: Optional[Dict[int, List[dict]]] = None,
 ) -> List[dict]:
     """Discover event bonus CEs boosting at least one shop currency, sorted (rarity, id)."""
     ind_to_currency = _currency_individuality_map(currency_ids, item_map)
-    if not ind_to_currency or not equips:
+    candidate_equips = equips_by_event.get(event_id, []) if equips_by_event is not None else equips
+    if not ind_to_currency or not candidate_equips:
         return []
     bonus_ces = []
     pending_icons = []
-    for equip in equips:
+    for equip in candidate_equips:
         if not isinstance(equip, dict):
             continue
         eid = equip.get("id")
@@ -3562,6 +3675,7 @@ def _collect_event_snapshot(
     equips: Optional[List[dict]] = None,
     force: bool = False,
     dry_run: bool = False,
+    equips_by_event: Optional[Dict[int, List[dict]]] = None,
 ) -> Optional[dict]:
     """One event's snapshot, or None when it has no shop to snapshot (the G1 non-empty filter)."""
     detail = _event_detail(cache_dir, event, force=force)
@@ -3615,6 +3729,7 @@ def _collect_event_snapshot(
             names,
             force=force,
             dry_run=dry_run,
+            equips_by_event=equips_by_event,
         ),
     }
 
@@ -3721,41 +3836,46 @@ def _collect_event_shops(
         region_selected["JP"] = events
         print(f"  Selected override event id {event_id} ({len(events)} match(es)).", flush=True, file=sys.stderr)
     else:
-        jp_events = _select_farm_events(cache_dir, basic, force=force)
-        region_selected["JP"] = jp_events
         jp_by_id = {e.get("id"): e for e in basic if isinstance(e, dict) and e.get("id")} if isinstance(basic, list) else {}
-        seen_ids = {e.get("id") for e in jp_events if e.get("id")}
-        events = list(jp_events)
         other_regions = EVENT_SERVERS[1:]
-        with ThreadPoolExecutor(max_workers=max(1, len(other_regions))) as executor:
+
+        def _select_other_region(region: str) -> List[dict]:
+            basic_region = get_cached_json(
+                cache_dir,
+                f"{region.lower()}_basic_event.json",
+                f"{API_BASE}/export/{region}/basic_event.json",
+                force,
+            )
+            region_jp_events = (
+                [e for e in basic_region if isinstance(e, dict) and e.get("id") in jp_by_id]
+                if isinstance(basic_region, list)
+                else []
+            )
+            return _select_farm_events(cache_dir, region_jp_events, force=force, jp_by_id=jp_by_id)
+
+        with ThreadPoolExecutor(max_workers=min(_EVENT_SHOP_MAX_WORKERS, len(EVENT_SERVERS))) as executor:
+            jp_fut = executor.submit(_select_farm_events, cache_dir, basic, force=force)
             region_futs = {
-                region: executor.submit(
-                    get_cached_json,
-                    cache_dir,
-                    f"{region.lower()}_basic_event.json",
-                    f"{API_BASE}/export/{region}/basic_event.json",
-                    force,
-                )
+                region: executor.submit(_select_other_region, region)
                 for region in other_regions
             }
-        for region in other_regions:
-            try:
-                basic_region = region_futs[region].result()
-                region_jp_events = (
-                    [e for e in basic_region if isinstance(e, dict) and e.get("id") in jp_by_id]
-                    if isinstance(basic_region, list)
-                    else []
-                )
-                region_events = _select_farm_events(cache_dir, region_jp_events, force=force, jp_by_id=jp_by_id)
-            except Exception as e:
-                print(f"  [WARN] {region} event list fetch failed, skipped: {e}", file=sys.stderr)
-                region_events = []
-            region_selected[region] = region_events
-            for ev in region_events:
-                eid = ev.get("id")
-                if eid and eid not in seen_ids:
-                    seen_ids.add(eid)
-                    events.append(jp_by_id.get(eid) or ev)
+            # JP failure must propagate uncaught (outage policy keeps previous event_shop.js).
+            jp_events = jp_fut.result()
+            region_selected["JP"] = jp_events
+            seen_ids = {e.get("id") for e in jp_events if e.get("id")}
+            events = list(jp_events)
+            for region in other_regions:
+                try:
+                    region_events = region_futs[region].result()
+                except Exception as e:
+                    print(f"  [WARN] {region} event list fetch failed, skipped: {e}", file=sys.stderr)
+                    region_events = []
+                region_selected[region] = region_events
+                for ev in region_events:
+                    eid = ev.get("id")
+                    if eid and eid not in seen_ids:
+                        seen_ids.add(eid)
+                        events.append(jp_by_id.get(eid) or ev)
         events.sort(key=lambda e: -(e.get("startedAt") or 0))
         region_counts = ", ".join(f"{r}:{len(region_selected.get(r, []))}" for r in EVENT_SERVERS)
         print(
@@ -3772,14 +3892,38 @@ def _collect_event_shops(
     item_map = load_nice_item_map(cache_dir, force=force)
     names = load_event_name_maps(cache_dir, item_map, force=force)
     equips = _load_equip_export(cache_dir, force=force)
+    equips_by_event = _index_event_drop_up_equips(equips)
+
+    def _snapshot_one(ev: dict) -> Tuple[Optional[dict], Optional[Exception]]:
+        try:
+            return (
+                _collect_event_snapshot(
+                    cache_dir,
+                    ev,
+                    item_map,
+                    names,
+                    equips=equips,
+                    force=force,
+                    dry_run=dry_run,
+                    equips_by_event=equips_by_event,
+                ),
+                None,
+            )
+        except Exception as exc:
+            return None, exc
+
+    if len(events) > 1:
+        with ThreadPoolExecutor(max_workers=min(_EVENT_SHOP_MAX_WORKERS, len(events))) as executor:
+            snapshot_futs = [executor.submit(_snapshot_one, ev) for ev in events]
+            outcomes = [fut.result() for fut in snapshot_futs]
+    else:
+        outcomes = [_snapshot_one(ev) for ev in events]
 
     snapshots, failures = [], 0
-    for event in events:
-        try:
-            snapshot = _collect_event_snapshot(cache_dir, event, item_map, names, equips=equips, force=force, dry_run=dry_run)
-        except Exception as e:
+    for event, (snapshot, err) in zip(events, outcomes):
+        if err is not None:
             failures += 1
-            print(f"  [WARN] Event {event.get('id')} shop fetch failed: {e}", file=sys.stderr)
+            print(f"  [WARN] Event {event.get('id')} shop fetch failed: {err}", file=sys.stderr)
             continue
         if snapshot:
             snapshots.append(snapshot)
@@ -3995,7 +4139,10 @@ def run_sync(args) -> None:
                 from changelog_builder import update_changelog
             except ImportError:
                 from scripts.changelog_builder import update_changelog
-            changelog = update_changelog(cache_dir=args.cache_dir)
+            lore_mem_key = (os.path.abspath(args.cache_dir), LORE_EXPORT_FILENAME)
+            with _json_mem_lock:
+                cached_servants = _json_mem_cache.get(lore_mem_key)
+            changelog = update_changelog(cache_dir=args.cache_dir, servants_raw=cached_servants)
             if changelog is not None:
                 print(
                     f"Changelog: {len(changelog['entries'])} entries (latest ts {changelog['latestTs']}).",

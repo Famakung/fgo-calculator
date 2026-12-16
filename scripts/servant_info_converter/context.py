@@ -15,6 +15,7 @@ class FetchContext:
         unnamed_outer_trigger=False,
         referenced_traits=None,
         buff_trait_freq=None,
+        _shared_cache=None,
     ):
         self.fetch = fetch
         self.fetch_inner_skill = fetch_inner_skill
@@ -28,9 +29,10 @@ class FetchContext:
         self.unnamed_outer_trigger = unnamed_outer_trigger
         self.referenced_traits = referenced_traits
         self.buff_trait_freq = buff_trait_freq
+        self._shared_cache = _shared_cache if _shared_cache is not None else {}
 
     def with_perspective(self, invert_perspective, triggered_actor_target=None):
-        return FetchContext(
+        child = FetchContext(
             fetch=self.fetch,
             fetch_inner_skill=self.fetch_inner_skill,
             counter_name=self.counter_name,
@@ -47,4 +49,9 @@ class FetchContext:
             unnamed_outer_trigger=self.unnamed_outer_trigger,
             referenced_traits=self.referenced_traits,
             buff_trait_freq=self.buff_trait_freq,
+            _shared_cache=self._shared_cache,
         )
+        cached = getattr(self, "_trait_graph_cache", None)
+        if cached is not None:
+            child._trait_graph_cache = cached
+        return child

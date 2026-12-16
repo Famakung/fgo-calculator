@@ -941,13 +941,15 @@ def update_changelog(
     fetch_changes_fn: Optional[Callable] = None,
     changes_log_records=None,
     fetch_raw_svt_fn: Optional[Callable] = None,
+    servants_raw=None,
 ) -> Optional[dict]:
     """Build and persist the changelog. Returns the written log dict, or None when unbuildable."""
     root = root_dir or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     cache = cache_dir or os.path.join(root, ".cache", "atlas")
     now = int(now_ts if now_ts is not None else time.time())
 
-    servants_raw = _read_json(os.path.join(cache, "nice_servant_lore_lang_en.json"))
+    if servants_raw is None:
+        servants_raw = _read_json(os.path.join(cache, "nice_servant_lore_lang_en.json"))
     if not isinstance(servants_raw, list) or not servants_raw:
         return None
 

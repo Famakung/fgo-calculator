@@ -259,13 +259,18 @@ jobs:
 
       # Overlay the restored image deltas onto the working tree before the sync/build: the
       # delta holds the files added after each base was saved, so both synced and sync-skipped
-      # builds see every delta image in public/.
+      # builds see every delta image in public/. When NEED_SYNC != true, collect will not run,
+      # so pass --skip-manifest to avoid walking thousands of base image files.
       - name: Prepare image delta overlay
         if: steps.do_work.outputs.DO_WORK == 'true'
+        env:
+          NEED_SYNC: ${{ steps.need_sync.outputs.NEED_SYNC }}
         run: |
-          python3 scripts/ci_cache_delta.py prepare --manifest /tmp/delta-base-static.txt --delta-dir .cache/delta/static_images --dirs public/servants public/craft_essences public/skill_icons public/event_shop
-          python3 scripts/ci_cache_delta.py prepare --manifest /tmp/delta-base-sg.txt --delta-dir .cache/delta/saint_graphs --dirs public/saint_graphs
-          python3 scripts/ci_cache_delta.py prepare --manifest /tmp/delta-base-buff.txt --delta-dir .cache/delta/buff_icons --dirs public/buff_icons
+          SKIP_FLAG=""
+          if [ "$NEED_SYNC" != "true" ]; then SKIP_FLAG="--skip-manifest"; fi
+          python3 scripts/ci_cache_delta.py prepare $SKIP_FLAG --manifest /tmp/delta-base-static.txt --delta-dir .cache/delta/static_images --dirs public/servants public/craft_essences public/skill_icons public/event_shop
+          python3 scripts/ci_cache_delta.py prepare $SKIP_FLAG --manifest /tmp/delta-base-sg.txt --delta-dir .cache/delta/saint_graphs --dirs public/saint_graphs
+          python3 scripts/ci_cache_delta.py prepare $SKIP_FLAG --manifest /tmp/delta-base-buff.txt --delta-dir .cache/delta/buff_icons --dirs public/buff_icons
 
       # Run sync: regenerates game data from Atlas API (using cached images & raw JSON).
       # The generated JS is NOT wiped here: it survives in the cache, so the
@@ -475,22 +480,47 @@ jobs:
       - run: "pip install --only-binary=:all: PyYAML==6.0.4 Pillow==13.0.0"
       - name: Run self-check suites
         run: |
-          python3 scripts/test_check_data_version.py
-          python3 scripts/test_deploy_workflow.py
-          python3 scripts/test_ci_cache_delta.py
-          python3 scripts/test_drift.py
-          python3 scripts/test_sync_event_shop.py
-          python3 scripts/test_sync_event_shop_adversarial.py
-          python3 scripts/test_image_webp_lossless.py
-          python3 scripts/test_repro_action_versions.py
-          python3 scripts/test_path_containment.py
-          python3 scripts/test_cli_utils.py
-          python3 scripts/test_sync_atlas_data_cli.py
-          python3 scripts/test_atlas_http.py
-          python3 scripts/test_servant_info_converter.py
-          python3 scripts/test_converter_locale.py
-          python3 scripts/test_changelog_builder.py
-          node --test scripts/test_node_cli.js
+          LOG_DIR="$(mktemp -d)"
+          trap 'rm -rf "$LOG_DIR"' EXIT
+          PIDS=()
+          LABELS=()
+          LOGS=()
+          run_suite() {
+            local label="$1"
+            shift
+            local log="$LOG_DIR/${#PIDS[@]}.log"
+            "$@" >"$log" 2>&1 &
+            PIDS+=("$!")
+            LABELS+=("$label")
+            LOGS+=("$log")
+          }
+          run_suite "test_check_data_version.py" python3 scripts/test_check_data_version.py
+          run_suite "test_deploy_workflow.py" python3 scripts/test_deploy_workflow.py
+          run_suite "test_ci_cache_delta.py" python3 scripts/test_ci_cache_delta.py
+          run_suite "test_drift.py" python3 scripts/test_drift.py
+          run_suite "test_sync_event_shop.py" python3 scripts/test_sync_event_shop.py
+          run_suite "test_sync_event_shop_adversarial.py" python3 scripts/test_sync_event_shop_adversarial.py
+          run_suite "test_image_webp_lossless.py" python3 scripts/test_image_webp_lossless.py
+          run_suite "test_repro_action_versions.py" python3 scripts/test_repro_action_versions.py
+          run_suite "test_path_containment.py" python3 scripts/test_path_containment.py
+          run_suite "test_cli_utils.py" python3 scripts/test_cli_utils.py
+          run_suite "test_sync_atlas_data_cli.py" python3 scripts/test_sync_atlas_data_cli.py
+          run_suite "test_atlas_http.py" python3 scripts/test_atlas_http.py
+          run_suite "test_servant_info_converter.py" python3 scripts/test_servant_info_converter.py
+          run_suite "test_converter_locale.py" python3 scripts/test_converter_locale.py
+          run_suite "test_changelog_builder.py" python3 scripts/test_changelog_builder.py
+          run_suite "test_node_cli.js" node --test scripts/test_node_cli.js
+          FAILED=0
+          for i in "${!PIDS[@]}"; do
+            if wait "${PIDS[$i]}"; then
+              echo "=== [PASS] ${LABELS[$i]} ==="
+            else
+              echo "=== [FAIL] ${LABELS[$i]} (exit $?) ==="
+              FAILED=1
+            fi
+            cat "${LOGS[$i]}"
+          done
+          exit "$FAILED"
       - name: Run JS lint, format and check
         env:
           PUPPETEER_SKIP_DOWNLOAD: "true"
@@ -501,12 +531,19 @@ jobs:
           # lacks. Each stub exports the names the app imports, typed `any` so the checker sees the
           # same shape the generated JS infers. Real data is generated and validated on the build
           # path, never here.
+          LOG_DIR="$(mktemp -d)"
           made_dir=""
           if [ ! -d src/scripts/data ]; then
             mkdir -p src/scripts/data
             made_dir="1"
           fi
           created=""
+          cleanup() {
+            rm -rf "$LOG_DIR"
+            if [ -n "$created" ]; then rm -f $created; fi
+            if [ -n "$made_dir" ]; then rmdir src/scripts/data 2>/dev/null || true; fi
+          }
+          trap cleanup EXIT
           stub() {
             file="src/scripts/data/$1.js"
             shift
@@ -522,8 +559,29 @@ jobs:
           stub traits TRAIT_DATA
           stub bond_growth BOND_TABLES BOND_TABLE_BY_SVT
           stub event_shop EVENT_SHOP_DATA
-          npm run lint
-          npm run format:check
-          npm run check
-          if [ -n "$created" ]; then rm -f $created; fi
-          if [ -n "$made_dir" ]; then rmdir src/scripts/data 2>/dev/null || true; fi
+          PIDS=()
+          LABELS=()
+          LOGS=()
+          run_js_check() {
+            local label="$1"
+            shift
+            local log="$LOG_DIR/${#PIDS[@]}.log"
+            "$@" >"$log" 2>&1 &
+            PIDS+=("$!")
+            LABELS+=("$label")
+            LOGS+=("$log")
+          }
+          run_js_check "npm run lint" npm run lint
+          run_js_check "npm run format:check" npm run format:check
+          run_js_check "npm run check" npm run check
+          FAILED=0
+          for i in "${!PIDS[@]}"; do
+            if wait "${PIDS[$i]}"; then
+              echo "=== [PASS] ${LABELS[$i]} ==="
+            else
+              echo "=== [FAIL] ${LABELS[$i]} (exit $?) ==="
+              FAILED=1
+            fi
+            cat "${LOGS[$i]}"
+          done
+          exit "$FAILED"

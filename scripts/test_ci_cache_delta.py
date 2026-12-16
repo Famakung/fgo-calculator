@@ -264,6 +264,30 @@ class CiCacheDeltaTests(unittest.TestCase):
         self.assertIn("escapes allowed --dirs", err.getvalue())
         self.assertFalse(Path(self._tmp.name, "public/other/evil.webp").exists())
 
+    def test_prepare_skip_manifest_overlays_delta_without_writing_manifest(self):
+        self._write("public/servants/a.webp", b"base")
+        self._write(".cache/delta/static_images/public/servants/c.webp", b"delta")
+        self._write(".cache/delta/static_images/.keep", b"")
+        manifest = os.path.join(self._tmp.name, "manifest.txt")
+
+        code, err = self._run(
+            [
+                "prepare",
+                "--skip-manifest",
+                "--manifest",
+                manifest,
+                "--delta-dir",
+                ".cache/delta/static_images",
+                "--dirs",
+                "public/servants",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("manifest skipped", err)
+        self.assertFalse(Path(manifest).exists())
+        self.assertEqual(Path(self._tmp.name, "public/servants/c.webp").read_bytes(), b"delta")
+        self.assertFalse(Path(self._tmp.name, "public/servants/.keep").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1498,6 +1498,28 @@ def check_run_sync_aborts_overlapped_shop_on_fatal_stage():
     return 1
 
 
+def check_event_drop_up_preindex_parity():
+    """Pre-indexed equips_by_event produces the exact same bonusCes as scanning the full list."""
+    item_map = {item["id"]: item for item in NICE_ITEM_MAP}
+    names = {"naEquips": {e["id"]: e for e in NA_EQUIP_MAP}}
+    equips_by_event = m._index_event_drop_up_equips(NICE_EQUIP_EXPORT)
+    assert set(equips_by_event.keys()) == {80639, 80457}, sorted(equips_by_event.keys())
+    with patch.object(m, "_event_icon_file", return_value="event_shop/equip_x.webp"):
+        direct = m._collect_bonus_ces(80639, [94164000, 94164001, 94164002], item_map, NICE_EQUIP_EXPORT, names, dry_run=True)
+        indexed = m._collect_bonus_ces(
+            80639,
+            [94164000, 94164001, 94164002],
+            item_map,
+            NICE_EQUIP_EXPORT,
+            names,
+            dry_run=True,
+            equips_by_event=equips_by_event,
+        )
+    assert direct == indexed, f"indexed bonusCes drifted: {indexed!r} != {direct!r}"
+    assert m._EVENT_SHOP_MAX_WORKERS in (3, 4), f"unexpected concurrency cap: {m._EVENT_SHOP_MAX_WORKERS}"
+    return 1
+
+
 def main():
     n = 0
     for check in (
@@ -1519,6 +1541,7 @@ def main():
         check_icon_candidates,
         check_shop_probe_write,
         check_bonus_ces,
+        check_event_drop_up_preindex_parity,
         check_raid_boss_extraction,
         check_multi_server_event_lists,
         check_qp_only_currencies_excluded,

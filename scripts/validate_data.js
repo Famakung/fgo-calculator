@@ -45,6 +45,25 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
   const errors = [];
   const warnings = [];
 
+  // Cache per-directory entry sets so repeated existence checks across thousands of icon/image refs
+  // collapse to one readdirSync per directory instead of ~25k stat syscalls.
+  const dirEntriesCache = new Map();
+  function getDirEntries(dir) {
+    if (dirEntriesCache.has(dir)) return dirEntriesCache.get(dir);
+    try {
+      const entries = new Set(fs.readdirSync(dir));
+      dirEntriesCache.set(dir, entries);
+      return entries;
+    } catch {
+      dirEntriesCache.set(dir, null);
+      return null;
+    }
+  }
+  function fileExists(filePath) {
+    const entries = getDirEntries(path.dirname(filePath));
+    return entries !== null && entries.has(path.basename(filePath));
+  }
+
   function checkAscending(arr, context) {
     for (let i = 1; i < arr.length; i++) {
       const prev = String(arr[i - 1]);
@@ -145,14 +164,14 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
 
     // Validate default face image
     const defaultImg = path.join(ROOT_DIR, "public", "servants", String(id), "000.webp");
-    if (!fs.existsSync(defaultImg)) {
+    if (!fileExists(defaultImg)) {
       errors.push(`${ctx}: Missing default image at public/servants/${id}/000.webp`);
     }
 
     // Validate unified dual-portrait for servant 467
     if (svt.altId) {
       const altImg = path.join(ROOT_DIR, "public", "servants", String(svt.altId), "000.webp");
-      if (!fs.existsSync(altImg)) {
+      if (!fileExists(altImg)) {
         errors.push(`${ctx}: Missing alt image for unified servant at public/servants/${svt.altId}/000.webp`);
       }
     }
@@ -170,7 +189,7 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
       }
       for (const stage of [...standard, ...custom]) {
         const ascImg = path.join(ROOT_DIR, "public", "servants", String(id), `${stage}.webp`);
-        if (!fs.existsSync(ascImg)) {
+        if (!fileExists(ascImg)) {
           errors.push(`${ctx}: Ascension stage "${stage}" image missing at public/servants/${id}/${stage}.webp`);
         }
       }
@@ -199,23 +218,34 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
 
   // 2c. Validate per-servant info JSONs (EN + TH) when present
   const servantKeys = Object.keys(SERVANT_DATA);
+  const servantInfoBuffers = {
+    servant_info: new Map(),
+    servant_info_th: new Map(),
+  };
+  const BUFF_ICON_RE = /\{\{icon:([^}]*)\}\}/g;
+  const VALID_ICON_STEM_RE = /^[A-Za-z0-9_-]+$/;
+  const SKILL_ICON_PATH_RE = /^skill_icons\/[A-Za-z0-9_.-]+\.webp$/;
   for (const infoSubdir of ["servant_info", "servant_info_th"]) {
     const relInfoDir = `public/${infoSubdir}`;
     const servantInfoDir = path.join(ROOT_DIR, "public", infoSubdir);
-    if (servantKeys.length > 0 && !fs.existsSync(servantInfoDir)) {
+    const infoEntries = getDirEntries(servantInfoDir);
+    if (servantKeys.length > 0 && infoEntries === null) {
       warnings.push(`${relInfoDir}/ not found; run 'npm run data:sync' to generate per-servant info JSON files`);
       continue;
     }
-    if (!fs.existsSync(servantInfoDir)) continue;
+    if (infoEntries === null) continue;
     console.error(`Validating ${relInfoDir} (${servantKeys.length} expected)...`);
     for (const [id, svt] of Object.entries(SERVANT_DATA)) {
-      const infoPath = path.join(servantInfoDir, `${id}.json`);
-      if (!fs.existsSync(infoPath)) {
+      const infoFilename = `${id}.json`;
+      const infoPath = path.join(servantInfoDir, infoFilename);
+      if (!infoEntries.has(infoFilename)) {
         errors.push(`Servant ${id}: Missing servant info JSON at ${relInfoDir}/${id}.json`);
         continue;
       }
       try {
-        const raw = fs.readFileSync(infoPath, "utf8");
+        const rawBuf = fs.readFileSync(infoPath);
+        servantInfoBuffers[infoSubdir].set(infoFilename, rawBuf);
+        const raw = rawBuf.toString("utf8");
         if (raw.includes("https://")) {
           errors.push(`Servant ${id}: ${relInfoDir}/${id}.json must not contain external https:// URLs`);
         }
@@ -249,16 +279,16 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
             if (!Array.isArray(effectsList)) return;
             for (const eff of effectsList) {
               if (typeof eff !== "string") continue;
-              const re = /\{\{icon:([^}]*)\}\}/g;
+              BUFF_ICON_RE.lastIndex = 0;
               let m;
-              while ((m = re.exec(eff)) !== null) {
+              while ((m = BUFF_ICON_RE.exec(eff)) !== null) {
                 const stem = m[1];
-                if (!/^[A-Za-z0-9_-]+$/.test(stem)) {
+                if (!VALID_ICON_STEM_RE.test(stem)) {
                   errors.push(`Servant ${id}: ${label} has invalid buff icon token ${JSON.stringify(m[0])}`);
                   continue;
                 }
                 const buffIconPath = path.join(ROOT_DIR, "public", "buff_icons", `${stem}.webp`);
-                if (!fs.existsSync(buffIconPath)) {
+                if (!fileExists(buffIconPath)) {
                   errors.push(`Servant ${id}: ${label} buff icon missing at public/buff_icons/${stem}.webp`);
                 }
               }
@@ -273,12 +303,12 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
             for (const [tierKey, variant] of Object.entries(slot.variantsByTier)) {
               if (!variant || typeof variant !== "object") continue;
               const checkSkillIcon = (iconVal, label) => {
-                if (typeof iconVal !== "string" || !/^skill_icons\/[A-Za-z0-9_.-]+\.webp$/.test(iconVal)) {
+                if (typeof iconVal !== "string" || !SKILL_ICON_PATH_RE.test(iconVal)) {
                   errors.push(`Servant ${id}: ${label} has invalid skill icon path ${JSON.stringify(iconVal)}`);
                   return;
                 }
                 const iconDiskPath = path.join(ROOT_DIR, "public", iconVal);
-                if (!fs.existsSync(iconDiskPath)) {
+                if (!fileExists(iconDiskPath)) {
                   errors.push(`Servant ${id}: ${label} skill icon missing at public/${iconVal}`);
                 }
               };
@@ -320,7 +350,7 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
                   return;
                 }
                 const cePath = path.join(ROOT_DIR, "public", "craft_essences", `${bce.id}.webp`);
-                if (!fs.existsSync(cePath)) {
+                if (!fileExists(cePath)) {
                   errors.push(`Servant ${id}: bondCEs[${i}] image missing at public/craft_essences/${bce.id}.webp`);
                 }
                 if (bce.altId !== undefined) {
@@ -328,7 +358,7 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
                     errors.push(`Servant ${id}: bondCEs[${i}].altId must be a positive integer different from id`);
                   } else {
                     const altPath = path.join(ROOT_DIR, "public", "craft_essences", `${bce.altId}.webp`);
-                    if (!fs.existsSync(altPath)) {
+                    if (!fileExists(altPath)) {
                       errors.push(
                         `Servant ${id}: bondCEs[${i}] alternate image missing at public/craft_essences/${bce.altId}.webp`,
                       );
@@ -395,13 +425,13 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
           errors.push(`${ctx}: Group option "${optId}" missing or invalid collectionNo (expected positive integer)`);
         }
         const optImg = path.join(ROOT_DIR, "public", "craft_essences", `${optId}.webp`);
-        if (!fs.existsSync(optImg)) {
+        if (!fileExists(optImg)) {
           errors.push(`${ctx}: Group option image missing at public/craft_essences/${optId}.webp`);
         }
       }
     } else {
       const ceImg = path.join(ROOT_DIR, "public", "craft_essences", `${id}.webp`);
-      if (!fs.existsSync(ceImg)) {
+      if (!fileExists(ceImg)) {
         errors.push(`${ctx}: Image missing at public/craft_essences/${id}.webp`);
       }
     }
@@ -412,7 +442,7 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
     if (entry.icon === null || entry.icon === undefined) return;
     const publicDir = path.join(ROOT_DIR, "public");
     const iconPath = path.join(publicDir, entry.icon);
-    if (!iconPath.startsWith(publicDir + path.sep) || !fs.existsSync(iconPath)) {
+    if (!iconPath.startsWith(publicDir + path.sep) || !fileExists(iconPath)) {
       errors.push(
         `Event Shop ${what} ${entry.id}: icon must be null or an existing file under public/ (got "${entry.icon}")`,
       );
@@ -771,16 +801,34 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
 
   // 5. Validate split static JSON chunks under public/data/ when present
   const splitDataDir = path.join(ROOT_DIR, "public", "data");
-  if (fs.existsSync(splitDataDir)) {
+  if (getDirEntries(splitDataDir) !== null) {
     console.error("Validating public/data/ split chunks...");
-    const readChunkJson = (rel) => {
+    const chunkRawCache = new Map();
+    const readChunkRaw = (rel) => {
+      if (chunkRawCache.has(rel)) return chunkRawCache.get(rel);
       const p = path.join(splitDataDir, rel);
-      if (!fs.existsSync(p)) {
+      if (!fileExists(p)) {
+        chunkRawCache.set(rel, undefined);
+        return undefined;
+      }
+      const raw = fs.readFileSync(p, "utf8");
+      chunkRawCache.set(rel, raw);
+      return raw;
+    };
+    const readChunkJson = (rel) => {
+      let raw;
+      try {
+        raw = readChunkRaw(rel);
+      } catch (e) {
+        errors.push(`Invalid public/data/${rel}: ${e.message}`);
+        return undefined;
+      }
+      if (raw === undefined) {
         errors.push(`public/data/${rel} is missing`);
         return undefined;
       }
       try {
-        return JSON.parse(fs.readFileSync(p, "utf8"));
+        return JSON.parse(raw);
       } catch (e) {
         errors.push(`Invalid public/data/${rel}: ${e.message}`);
         return undefined;
@@ -799,6 +847,8 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
       return true;
     };
 
+    const eventsDir = path.join(splitDataDir, "events");
+    const eventEntries = getDirEntries(eventsDir);
     const manifest = readChunkJson("manifest.json");
     if (manifest !== undefined) {
       if (!isPlainObject(manifest)) {
@@ -810,14 +860,14 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
           try {
             const chunks = {};
             for (const rel of MANIFEST_CHUNK_FILES) {
-              const p = path.join(splitDataDir, rel);
-              if (fs.existsSync(p)) chunks[rel] = fs.readFileSync(p, "utf8");
+              const raw = readChunkRaw(rel);
+              if (raw !== undefined) chunks[rel] = raw;
             }
-            const eventsDir = path.join(splitDataDir, "events");
-            if (fs.existsSync(eventsDir)) {
-              for (const fname of fs.readdirSync(eventsDir).sort()) {
+            if (eventEntries !== null) {
+              for (const fname of [...eventEntries].sort()) {
                 if (fname.endsWith(".json")) {
-                  chunks[`events/${fname}`] = fs.readFileSync(path.join(eventsDir, fname), "utf8");
+                  const raw = readChunkRaw(`events/${fname}`);
+                  if (raw !== undefined) chunks[`events/${fname}`] = raw;
                 }
               }
             }
@@ -826,6 +876,8 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
               chunks,
               servantInfoDir: path.join(ROOT_DIR, "public", "servant_info"),
               servantInfoThDir: path.join(ROOT_DIR, "public", "servant_info_th"),
+              servantInfoFiles: servantInfoBuffers.servant_info,
+              servantInfoThFiles: servantInfoBuffers.servant_info_th,
             });
             if (manifest.version !== expected) {
               errors.push(
@@ -911,7 +963,7 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
 
     // The changelog is written by the sync's changelog stage, so it is optional on a checkout that
     // has not synced yet; validate its shape only when present.
-    if (fs.existsSync(path.join(splitDataDir, "changelog.json"))) {
+    if (fileExists(path.join(splitDataDir, "changelog.json"))) {
       const changelog = readChunkJson("changelog.json");
       if (!isPlainObject(changelog)) {
         errors.push("public/data/changelog.json must be a JSON object");
@@ -927,11 +979,10 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
       }
     }
 
-    const eventsDir = path.join(splitDataDir, "events");
-    if (fs.existsSync(eventsDir)) {
-      for (const fname of fs.readdirSync(eventsDir)) {
+    if (eventEntries !== null) {
+      for (const fname of eventEntries) {
         if (!fname.endsWith(".json")) continue;
-        const snap = readChunkJson(path.join("events", fname));
+        const snap = readChunkJson(`events/${fname}`);
         if (snap === undefined) continue;
         if (!isPlainObject(snap) || !isPlainObject(snap.event)) {
           errors.push(`public/data/events/${fname} must be a JSON object with an event object`);

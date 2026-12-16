@@ -1,7 +1,3 @@
-import os
-from urllib.parse import urlparse
-
-
 def _skill_name(sk: dict) -> str:
     return sk.get("name") or sk.get("originalName") or ""
 
@@ -17,6 +13,7 @@ from .utils import (
     classify_costume_forms,
     detect_costume_form,
     append_chained_roll_tag,
+    url_file_stem,
 )
 from .context import FetchContext
 from .locale import get_active_locale
@@ -404,8 +401,7 @@ def _skill_icon_path(sk) -> str:
     raw = raw.strip()
     if raw.startswith("skill_icons/") and raw.endswith(".webp") and "://" not in raw:
         return raw
-    base = os.path.basename(urlparse(raw).path)
-    stem = os.path.splitext(base)[0]
+    stem = url_file_stem(raw)
     return f"skill_icons/{stem}.webp" if stem else ""
 
 
