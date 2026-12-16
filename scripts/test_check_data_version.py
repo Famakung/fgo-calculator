@@ -2,7 +2,6 @@
 
 import json
 import os
-import re
 import sys
 import threading
 import time as _real_time
@@ -134,28 +133,29 @@ def main():
 
     real_retry_delay = m.RETRY_DELAY_SECONDS
     real_time_mod = m.time
-    m.RETRY_DELAY_SECONDS = 0
-    m.time = _FakeClock()
-
-    # the baseline lives outside .cache/atlas so it can persist across asset-cache hits
-    assert m.DEFAULT_VERSION_FILE == os.path.join(".ci-baselines", "data_version.txt")
-    n += 1
-
-    # --- decide() truth table (jp, na) pair semantics ---
-    assert m.decide(("a", "b"), ("a", "b"), False) == "UNCHANGED"
-    assert m.decide(("b", "b"), ("a", "b"), False) == "CHANGED"   # JP-only change
-    assert m.decide(("a", "c"), ("a", "b"), False) == "CHANGED"   # NA-only change
-    assert m.decide(("a", None), ("a", "b"), False) == "UNKNOWN"  # NA fetch failed
-    assert m.decide(("a", "b"), (None, None), False) == "CHANGED" # first run / legacy file
-    assert m.decide(("a", "b"), ("a", "b"), True) == "CHANGED"    # force
-    assert m.decide((None, None), (None, None), True) == "UNKNOWN"
-    n += 1
-
-    server, url, api_base = start_server()
+    server = None
     tmpdir = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".tmp_version_tests")
-    os.makedirs(tmpdir, exist_ok=True)
 
     try:
+        m.RETRY_DELAY_SECONDS = 0
+        m.time = _FakeClock()
+
+        # the baseline lives outside .cache/atlas so it can persist across asset-cache hits
+        assert m.DEFAULT_VERSION_FILE == os.path.join(".ci-baselines", "data_version.txt")
+        n += 1
+
+        # --- decide() truth table (jp, na) pair semantics ---
+        assert m.decide(("a", "b"), ("a", "b"), False) == "UNCHANGED"
+        assert m.decide(("b", "b"), ("a", "b"), False) == "CHANGED"   # JP-only change
+        assert m.decide(("a", "c"), ("a", "b"), False) == "CHANGED"   # NA-only change
+        assert m.decide(("a", None), ("a", "b"), False) == "UNKNOWN"  # NA fetch failed
+        assert m.decide(("a", "b"), (None, None), False) == "CHANGED" # first run / legacy file
+        assert m.decide(("a", "b"), ("a", "b"), True) == "CHANGED"    # force
+        assert m.decide((None, None), (None, None), True) == "UNKNOWN"
+        n += 1
+
+        server, url, api_base = start_server()
+        os.makedirs(tmpdir, exist_ok=True)
         # --- unchanged keeps file ---
         vf = os.path.join(tmpdir, "unchanged.txt")
         with open(vf, "w") as f:
@@ -533,7 +533,8 @@ def main():
     finally:
         m.RETRY_DELAY_SECONDS = real_retry_delay
         m.time = real_time_mod
-        server.shutdown()
+        if server is not None:
+            server.shutdown()
         import shutil
         shutil.rmtree(tmpdir, ignore_errors=True)
 

@@ -10,7 +10,6 @@ Subcommands:
 """
 
 import json
-import os
 import re
 import string
 import sys
@@ -35,14 +34,6 @@ from scripts.servant_info_converter.locale import load_locale_data, use_locale
 
 LOCALES_DIR = ROOT / "scripts" / "servant_info_converter" / "locales"
 DEFAULT_ATLAS_DIR = ROOT / ".cache" / "atlas"
-
-
-def _empty_like(val: Any) -> Any:
-    if isinstance(val, dict):
-        return {k: _empty_like(v) for k, v in val.items()}
-    if isinstance(val, list):
-        return ["" for _ in val]
-    return ""
 
 
 def _merge_sync(en_val: Any, cur_val: Any) -> Any:

@@ -32,7 +32,6 @@ except ImportError:  # package context (e.g. python3 -m scripts.changelog_builde
 
 RETENTION_SECONDS = 90 * 86400
 LIVE_BASE_URL = "https://famakung.github.io/fgo-calculator/data"
-ENTRY_TYPES = ("new_servant", "skill_upgrade", "np_upgrade", "new_costume", "new_ce", "new_event")
 
 # The regions the Event Select serves; every one gets its own "new_event" rows, so a player on any
 # server sees that region's own event debut. Order matches sync_atlas_data's EVENT_SERVERS.

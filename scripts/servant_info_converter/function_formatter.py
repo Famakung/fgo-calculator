@@ -5,7 +5,6 @@ from .effect_map import (
     FuncTypeEntry,
     BuffTypeEntry,
     BUFF_TYPE_MAP,
-    TARGET_LABELS,
     BATTLE_POINT_NAMES,
     TRAIT_ID_LABELS,
     HP_REDUCE_LABELS,
@@ -163,17 +162,6 @@ def _join_or(items: list[str]) -> str:
     if len(items) == 2:
         return f"{items[0]} {or_word} {items[1]}"
     return ", ".join(items[:-1]) + f" {or_word} {items[-1]}"
-
-
-def _join_and(items: list[str]) -> str:
-    loc = get_active_locale()
-    and_word = loc.phrase("conj_and")
-    if len(items) <= 1:
-        return items[0] if items else ""
-    if len(items) == 2:
-        return f"{items[0]} {and_word} {items[1]}"
-    sep = f", {and_word} " if loc.oxford_comma else f" {and_word} "
-    return ", ".join(items[:-1]) + sep + items[-1]
 
 
 def _get_trigger_prefix(sv0, ctx=None) -> str:

@@ -6,13 +6,7 @@ module removes magic numbers that were previously duplicated inline. No imports 
 no regex live here on purpose.
 """
 
-# Core buff/debuff/meta trait markers.
-TRAIT_BUFF = 3004
-TRAIT_DEBUFF = 3005
-TRAIT_UNREMOVABLE = 3009
-TRAIT_FORCED = 3066
-TRAIT_UNREMOVABLE_FORCED = 3076
-TRAIT_TARGET_ANY = 5000
+# Sentinel placeholder trait ID emitted by Atlas for empty/unset trait slots.
 TRAIT_PLACEHOLDER = 9999
 
 # Trait group that Atlas uses to mark "animal-characteristic" enemies (the

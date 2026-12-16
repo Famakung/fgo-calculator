@@ -40,3 +40,11 @@ def log_warn(message):
 
 def log_error(message):
     print(f"error: {message}", file=sys.stderr)
+
+
+def assert_contained(path: str, base_dir: str) -> None:
+    """Reject a write whose resolved path escapes base_dir (remote-ID traversal guard)."""
+    base = os.path.realpath(base_dir)
+    resolved = os.path.realpath(path)
+    if resolved != base and not resolved.startswith(base + os.sep):
+        raise ValueError(f"refusing to write outside {base_dir}: {path}")

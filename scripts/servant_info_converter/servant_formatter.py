@@ -1,6 +1,6 @@
-"""Master servant presentation builder and markdown serializer.
+"""Master servant presentation builder.
 
-Implements the offline api -> formatted -> md data pipeline using in-memory
+Implements the offline api -> formatted data pipeline using in-memory
 servant and skill lookup dictionaries (zero per-servant HTTP requests).
 """
 
@@ -16,7 +16,6 @@ from .utils import (
     fmt_gender_blocks,
     fmt_profile_traits,
     fmt_trait_by_asc,
-    fmt,
     find_transform_svt_id,
     has_separate_saint_graph,
     is_costume_form_servant,
@@ -25,16 +24,10 @@ from .utils import (
 from .effect_map import TRAIT_ID_LABELS
 from .skill_formatter import (
     format_skills_structured,
-    skills_to_markdown,
     format_passives_structured,
-    passives_to_markdown,
     format_append_skills_structured,
-    append_skills_to_markdown,
 )
-from .np_formatter import (
-    format_np_structured,
-    np_to_markdown,
-)
+from .np_formatter import format_np_structured
 
 def _derive_transform_form_identity(data, transform_data) -> dict:
     """Per-form identity override for a transform servant, derived from Atlas fields.
@@ -249,51 +242,6 @@ def format_profile_structured(
     }
 
 
-def profile_to_markdown(profile: dict) -> list:
-    lines = [profile["name"], f"No.{profile['collectionNo']}"]
-    rarity_str = profile.get("rarityStr", "")
-    forms = profile.get("forms", [])
-
-    if profile.get("isMultiForm"):
-        lines.append(f"Rarity {rarity_str}")
-        for form in forms:
-            lines.append("")
-            clean_tag = form["label"][3:].strip() if form["label"].startswith("If ") else form["label"].strip()
-            lines.append(f"[{clean_tag}]")
-            lines.extend([
-                f"Class {form['className']}",
-                f"Alignment: {form['alignment']}",
-                f"Sub-Attribute: {form['subAttr']}",
-                f"Gender: {form['gender']}",
-                "",
-                "HP",
-                f"Base: {fmt(form['hpBase'])} Max: {fmt(form['hpMax'])}",
-                "ATK",
-                f"Base: {fmt(form['atkBase'])} Max: {fmt(form['atkMax'])}",
-                "",
-                f"Card {form['cardDeck']}",
-                *form["hits"],
-            ])
-    else:
-        form0 = forms[0] if forms else {}
-        lines.extend([
-            f"Class {form0.get('className', '')}",
-            f"Rarity {rarity_str}",
-            *profile.get("alignmentBlocks", []),
-            *profile.get("attributeBlocks", []),
-            *profile.get("genderBlocks", []),
-            "",
-            "HP",
-            f"Base: {fmt(form0.get('hpBase'))} Max: {fmt(form0.get('hpMax'))}",
-            "ATK",
-            f"Base: {fmt(form0.get('atkBase'))} Max: {fmt(form0.get('atkMax'))}",
-            "",
-            f"Card {form0.get('cardDeck', '')}",
-            *form0.get("hits", []),
-        ])
-    return lines
-
-
 def build_formatted_servant(
     data,
     availability="",
@@ -421,24 +369,3 @@ def build_formatted_servant(
         "slots": slots,
         "formConfig": form_config,
     }
-
-
-def formatted_to_md(formatted: dict) -> str:
-    lines = []
-    lines.extend(profile_to_markdown(formatted["profile"]))
-    lines.extend(skills_to_markdown(formatted["skills"]))
-    lines.extend(np_to_markdown(formatted["noblePhantasms"]))
-    lines.extend(passives_to_markdown(formatted["passives"]))
-    lines.extend(append_skills_to_markdown(formatted.get("appendSkills", [])))
-    return "\n".join(lines)
-
-
-def convert(data, availability="", ctx=None, svt_by_id=None, skill_by_id=None) -> str:
-    formatted = build_formatted_servant(
-        data,
-        availability=availability,
-        ctx=ctx,
-        svt_by_id=svt_by_id,
-        skill_by_id=skill_by_id,
-    )
-    return formatted_to_md(formatted)

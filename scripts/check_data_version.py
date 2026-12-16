@@ -69,12 +69,6 @@ def fetch_info(url):
     return (None, None, None, None)
 
 
-def fetch_latest(url):
-    """GET url, return (jp_hash, na_hash) — either may be None if absent from the body;
-    (None, None) on any network/parse failure. Two attempts, 3s between."""
-    return fetch_info(url)[:2]
-
-
 def _fetch_last_modified(url):
     """HEAD url. Return Last-Modified epoch seconds, None when a 200 response carries no
     Last-Modified header, or False when the request itself fails (after ATTEMPTS tries)."""

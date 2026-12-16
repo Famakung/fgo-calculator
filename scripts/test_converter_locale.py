@@ -192,8 +192,6 @@ class ConverterLocaleTests(unittest.TestCase):
         self.assertEqual(payload["bondCEs"][0]["effects"][0], "Increase ATK by 15%")
 
     def test_apply_servant_override_forms_options_and_profile(self):
-        from scripts.servant_info_converter.locale import load_servant_override
-
         payload = {
             "id": 800100,
             "name": "Mash Kyrielight",
