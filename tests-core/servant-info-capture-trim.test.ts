@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { findVerticalInkBounds, computeTrimmedHeight } from "#core/servant-info/capture-trim";
+import { findBandInkRow, findVerticalInkBounds, computeTrimmedHeight } from "#core/servant-info/capture-trim";
 
 // Pure pixel-buffer fixtures: rgba Uint8ClampedArray, one flat background plus explicit ink rows/pixels.
 function makePixels(width, height, bg) {
@@ -89,4 +89,16 @@ test("ink touching both edges clamps within [1, canvasHeight]", () => {
 
 test("inverted bounds fall back to full height", () => {
   assert.equal(computeTrimmedHeight(10, { top: 4, bottom: 2 }, 10), 10);
+});
+
+test("findBandInkRow scans top-down and bottom-up strips identically to findVerticalInkBounds", () => {
+  const width = 4;
+  const height = 10;
+  const data = makePixels(width, height, [17, 20, 27]);
+  [2, 5, 7].forEach((y) => paintRow(data, width, y, [220, 220, 220]));
+  assert.equal(findBandInkRow(data, width, height, 17, 20, 27, 2, false), 2);
+  assert.equal(findBandInkRow(data, width, height, 17, 20, 27, 2, true), 7);
+  const blank = makePixels(width, 4, [17, 20, 27]);
+  assert.equal(findBandInkRow(blank, width, 4, 17, 20, 27, 2, false), -1);
+  assert.equal(findBandInkRow(blank, width, 4, 17, 20, 27, 2, true), -1);
 });

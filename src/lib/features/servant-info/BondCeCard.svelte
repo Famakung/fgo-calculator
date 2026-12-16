@@ -27,7 +27,9 @@
 
   let cardEl = $state<HTMLElement | null>(null);
   $effect(() => {
-    if (cardEl) attachSlotCapture(cardEl, { type: "bondCE" }, captureCtx);
+    const el = cardEl;
+    if (!el) return;
+    return attachSlotCapture(el, { type: "bondCE" }, captureCtx);
   });
 </script>
 

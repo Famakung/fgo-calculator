@@ -84,9 +84,9 @@ export const CEFilterStore = {
 
 export class CeFilterState {
   subTab = $state<CeSubTab>("ce");
-  selectedCEs = $state<string[]>([]);
+  selectedCEs = $state.raw<string[]>([]);
   mode = $state<CeMode>("all");
-  matchCustomCounts = $state<number[]>([]);
+  matchCustomCounts = $state.raw<number[]>([]);
   searchQuery = $state("");
   sortBy = $state<CeSortKey>("id");
   sortOrder = $state<SortOrder>("asc");
@@ -97,19 +97,19 @@ export class CeFilterState {
   cePickerOpen = $state(false);
 
   /* Servant Select sub-tab */
-  pickedServantIds = $state<string[]>([]);
+  pickedServantIds = $state.raw<string[]>([]);
   servantPickerOpen = $state(false);
   comboCols = $state(3);
   comboPage = $state(1);
-  comboGroups = $state<any[]>([]);
-  comboUnshared = $state<string[]>([]);
+  comboGroups = $state.raw<any[]>([]);
+  comboUnshared = $state.raw<string[]>([]);
   comboTruncated = $state(false);
   comboLoading = $state(false);
 
   /* CE overlap modal */
   overlapOpen = $state(false);
-  overlapEntry = $state<any>(null);
-  overlapGroups = $state<any[]>([]);
+  overlapEntry = $state.raw<any>(null);
+  overlapGroups = $state.raw<any[]>([]);
   overlapLoading = $state(false);
   overlapFilters = $state<CeFilterSettings>(emptySettings());
   overlapFilterModalOpen = $state(false);
@@ -160,8 +160,20 @@ export class CeFilterState {
 
   /* --- Craft Essence Select -------------------------------------------------------------- */
 
+  _normalizeCeSelection(): void {
+    const count = this.selectedCEs.length;
+    if (count < 2 && this.mode !== "all") this.mode = "all";
+    if (this.mode !== "custom" || count < 2) {
+      if (this.matchCustomCounts.length > 0) this.matchCustomCounts = [];
+    } else {
+      const pruned = this.matchCustomCounts.filter((n) => n >= 1 && n <= count);
+      if (pruned.length !== this.matchCustomCounts.length) this.matchCustomCounts = pruned;
+    }
+  }
+
   setSelectedCEs(ids: string[]): void {
     this.selectedCEs = [...new Set((ids || []).filter((id) => CEById.has(id)))];
+    this._normalizeCeSelection();
     this.currentPage = 1;
     this._saveCEState();
   }
@@ -170,6 +182,7 @@ export class CeFilterState {
     if (!ceId) return;
     if (this.selectedCEs.includes(ceId)) this.selectedCEs = this.selectedCEs.filter((id) => id !== ceId);
     else this.selectedCEs = [...this.selectedCEs, ceId];
+    this._normalizeCeSelection();
     this.currentPage = 1;
     this._saveCEState();
   }
@@ -177,7 +190,7 @@ export class CeFilterState {
   clearCEs(): void {
     if (this.selectedCEs.length === 0) return;
     this.selectedCEs = [];
-    this.matchCustomCounts = [];
+    this._normalizeCeSelection();
     this.currentPage = 1;
     this._saveCEState();
   }
@@ -185,6 +198,7 @@ export class CeFilterState {
   setMode(mode: CeMode): void {
     if (!CE_MODES.includes(mode)) return;
     this.mode = mode;
+    if (mode !== "custom" && this.matchCustomCounts.length > 0) this.matchCustomCounts = [];
     this.currentPage = 1;
     this._saveCEState();
   }
@@ -418,12 +432,14 @@ export class CeFilterState {
   }
 
   /* Drop any active filter that the current CE selection left with no matching servant, so the modal
-     never shows a row as in force while every result is hidden by it. */
+     never shows a row as in force while every result is hidden by it. Batched into one write. */
   _pruneActiveFilters(avail: Record<string, Set<string>>): void {
+    let nextFilters: CeFilterSettings | null = null;
     const assign = (key: keyof CeFilterSettings, next: string[]) => {
       const cur = this.filters[key];
       if (cur.length === next.length && cur.every((v, i) => v === next[i])) return;
-      this.filters[key] = next;
+      if (!nextFilters) nextFilters = { ...this.filters };
+      nextFilters[key] = next;
     };
     if (avail.class?.size > 0) {
       const groups = new Set(CLASS_GROUPS.filter((g) => g.classes.some((id) => avail.class.has(id))).map((g) => g.key));
@@ -449,6 +465,7 @@ export class CeFilterState {
     prune("subAttrFilters", avail.subAttr);
     prune("genderFilters", avail.gender);
     prune("matchCounts", avail.count);
+    if (nextFilters) this.filters = nextFilters;
   }
 }
 

@@ -4,8 +4,8 @@
   import { eventPlannerState } from "#stores/event-planner.svelte";
   import CurrencyIcon from "./CurrencyIcon.svelte";
   import CeIcon from "./CeIcon.svelte";
-  import { refreshSlidingNames } from "./sliding-names";
-  import { tr } from "#stores/app.svelte";
+  import { scheduleSlidingNames } from "./sliding-names";
+  import { appState, tr } from "#stores/app.svelte";
 
   /* Shop Requirements: the three tier cards (bronze/silver/gold) the modal is reached from, then the
      bonus-CE grid and the calculate bar. In event mode the tier cards wear the active event's
@@ -20,9 +20,10 @@
   let ceGrid = $state<HTMLDivElement | null>(null);
 
   const activeEvent = $derived(eventPlannerState.activeEvent());
-  const plan = $derived(eventPlannerState.activePlan());
+  const plan = $derived(eventPlannerState._rawActivePlan());
+  const requires = $derived(plan.requires || {});
   const currencies = $derived<any[]>(activeEvent?.currencies || []);
-  const needs = $derived<any>(activeEvent ? EventShop.totals(activeEvent.items, plan.requires) : null);
+  const needs = $derived<any>(activeEvent ? EventShop.totals(activeEvent.items, requires) : null);
 
   /* One view per tier: the currency it maps to (or null), the name it shows, the plan's spend, and
      the plan's held figure. The legacy stub branch reads `legacyState` instead. */
@@ -101,12 +102,17 @@
     input.value = String(eventPlannerState.ceEquipLimit());
   }
 
-  /* Re-measure the sliding tier and CE names after every repaint. */
+  /* Re-measure the sliding tier and CE names only when the event snapshot or locale changes,
+     coalesced into one rAF batch (typing Held/LB/NLB never changes currency or CE labels). */
   $effect(() => {
-    void eventPlannerState.revision;
     void activeEvent;
-    if (materialsGrid) refreshSlidingNames(materialsGrid);
-    if (ceGrid) refreshSlidingNames(ceGrid);
+    void appState.langVersion;
+    const cleanMat = materialsGrid ? scheduleSlidingNames(materialsGrid) : null;
+    const cleanCe = ceGrid ? scheduleSlidingNames(ceGrid) : null;
+    return () => {
+      cleanMat?.();
+      cleanCe?.();
+    };
   });
 </script>
 

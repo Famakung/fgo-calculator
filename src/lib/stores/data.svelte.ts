@@ -38,6 +38,45 @@ function _resolveOptionLabels(rawOptionLabels: any, optionCostumeIds: any): Reco
   return out;
 }
 
+/* Shared Set-based deduplication for servant display/search names across initial load and locale
+   refresh, eliminating repeated linear `.includes()` scans and duplicate 3-digit collectionNo tokens. */
+function _buildServantNamesAndSearch(
+  id: string,
+  collectionNo: number,
+  name: string,
+  rawName: string,
+  originalName: string,
+  optionNames: Record<string, string>,
+  rawOptionNames: Record<string, any>,
+  rawOriginalOptionNames: Record<string, any>,
+): { allNames: string[]; _search: string } {
+  const nameSet = new Set<string>([name]);
+  const add = (val: unknown) => {
+    if (typeof val === "string" && val) nameSet.add(val);
+  };
+  add(getEnglishServantName(id));
+  if (rawName && rawName !== name) add(rawName);
+  add(originalName);
+  for (const n of Object.values(optionNames)) add(n);
+  for (const n of Object.values(rawOptionNames)) {
+    add(getEnglishAscensionName(n));
+    add(n);
+  }
+  for (const n of Object.values(rawOriginalOptionNames)) add(n);
+  const allNames = [...nameSet];
+
+  const searchSet = new Set<string>();
+  if (collectionNo > 0) {
+    const cnoStr = String(collectionNo);
+    searchSet.add(cnoStr);
+    const cnoPad = cnoStr.padStart(3, "0");
+    if (cnoPad !== cnoStr) searchSet.add(cnoPad);
+  }
+  if (id) searchSet.add(id);
+  for (const n of allNames) searchSet.add(n);
+  return { allNames, _search: [...searchSet].join("\n").toLowerCase() };
+}
+
 let BOND_TABLES_MAP: any = null;
 let BOND_TABLE_BY_SVT_MAP: any = null;
 
@@ -224,38 +263,27 @@ export const ServantData = {
           typeof data === "object" && data.originalOptionNames ? data.originalOptionNames : {};
         const optionNames = _resolveOptionNames(rawOptionNames, rawOriginalOptionNames);
 
-        // Pre-compute allNames (C4 optimization)
-        const allNames: string[] = [name || `Servant ${id}`];
-        const enName = getEnglishServantName(id);
-        if (enName && !allNames.includes(enName)) allNames.push(enName);
-        if (rawName && rawName !== name && !allNames.includes(rawName)) allNames.push(rawName);
-        if (originalName && !allNames.includes(originalName)) allNames.push(originalName);
-        Object.values(optionNames).forEach((n) => {
-          if (n && !allNames.includes(n)) allNames.push(n);
-        });
-        Object.values(rawOptionNames).forEach((n: any) => {
-          const enOpt = getEnglishAscensionName(n);
-          if (enOpt && !allNames.includes(enOpt)) allNames.push(enOpt);
-          if (n && !allNames.includes(n)) allNames.push(n);
-        });
-        Object.values(rawOriginalOptionNames).forEach((n: any) => {
-          if (n && !allNames.includes(n)) allNames.push(n);
-        });
+        const resolvedName = name || `Servant ${id}`;
+        const { allNames, _search } = _buildServantNamesAndSearch(
+          id,
+          collectionNo,
+          resolvedName,
+          rawName,
+          originalName,
+          optionNames,
+          rawOptionNames,
+          rawOriginalOptionNames,
+        );
 
         // Pre-compute traitSet (C2 optimization)
         const traitSet = new Set(traits);
-
-        // Pre-compute _search with collectionNo (unpadded and padded) + id + names
-        const cnoStr = collectionNo > 0 ? String(collectionNo) : "";
-        const cnoPad = collectionNo > 0 ? cnoStr.padStart(3, "0") : "";
-        const searchTokens = [cnoStr, cnoPad, id, ...allNames].filter(Boolean);
 
         const servant: any = {
           id,
           collectionNo,
           rawName,
           originalName,
-          name: name || `Servant ${id}`,
+          name: resolvedName,
           np,
           npSet: new Set(np),
           traits,
@@ -270,7 +298,7 @@ export const ServantData = {
           optionNames,
           ...(optionCostumeIds ? { optionCostumeIds } : {}),
           image: `servants/${id}/000.webp?v=${IMAGE_VERSION}`,
-          _search: searchTokens.join("\n").toLowerCase(),
+          _search,
         };
 
         if (altId && optionNames && optionNames["001"]) {
@@ -320,29 +348,21 @@ export const ServantData = {
       const optionLabels = servant.rawOptionLabels
         ? _resolveOptionLabels(servant.rawOptionLabels, servant.optionCostumeIds)
         : {};
-      const allNames: string[] = [name];
-      const enName = getEnglishServantName(servant.id);
-      if (enName && !allNames.includes(enName)) allNames.push(enName);
-      if (rawName && rawName !== name && !allNames.includes(rawName)) allNames.push(rawName);
-      if (servant.originalName && !allNames.includes(servant.originalName)) allNames.push(servant.originalName);
-      Object.values(optionNames).forEach((n) => {
-        if (n && !allNames.includes(n)) allNames.push(n);
-      });
-      Object.values(rawOptionNames).forEach((n: any) => {
-        const enOpt = getEnglishAscensionName(n);
-        if (enOpt && !allNames.includes(enOpt)) allNames.push(enOpt);
-        if (n && !allNames.includes(n)) allNames.push(n);
-      });
-      Object.values(rawOriginalOptionNames).forEach((n: any) => {
-        if (n && !allNames.includes(n)) allNames.push(n);
-      });
-      const cnoStr = servant.collectionNo > 0 ? String(servant.collectionNo) : "";
-      const cnoPad = servant.collectionNo > 0 ? cnoStr.padStart(3, "0") : "";
+      const { allNames, _search } = _buildServantNamesAndSearch(
+        servant.id,
+        servant.collectionNo,
+        name,
+        rawName,
+        servant.originalName || "",
+        optionNames,
+        rawOptionNames,
+        rawOriginalOptionNames,
+      );
       servant.name = name;
       servant.optionNames = optionNames;
       servant.optionLabels = optionLabels;
       servant.allNames = allNames;
-      servant._search = [cnoStr, cnoPad, servant.id, ...allNames].filter(Boolean).join("\n").toLowerCase();
+      servant._search = _search;
       if (servant.altId && optionNames["001"]) {
         servant.altName = optionNames["001"];
       }

@@ -82,6 +82,19 @@ function findRaidBoss(event: any, bossId: any): any {
   return raids.find((boss: any) => boss && String(boss.bossId) === key) || null;
 }
 
+const EMPTY_RAW_PLAN: Record<string, any> = Object.freeze({
+  requires: Object.freeze({}),
+  held: Object.freeze({}),
+  bonus: Object.freeze({}),
+  farmQuest: null,
+  currencyQuest: Object.freeze({}),
+  ceOwned: Object.freeze({}),
+  ceEquipLimit: 6,
+  questType: "free",
+  raidQuest: Object.freeze({}),
+  raidEnded: Object.freeze({}),
+});
+
 export class EventPlannerState {
   initialized = $state(false);
   loadingIndex = $state(false);
@@ -91,16 +104,18 @@ export class EventPlannerState {
   switchingEvent = $state(false);
   selectedServer = $state<string>(DEFAULT_EVENT_SERVER);
   selectedEventId = $state<number | null>(null);
-  plans = $state<Record<string, any>>({});
-  /* Bumped on every event/server/plan mutation so the plain (non-reactive) snapshot caches still
-     repaint the derived views. */
+  plans = $state.raw<Record<string, any>>({});
+  /* `revision` bumps on every event/server/plan mutation (used as the in-flight calc race guard);
+     `snapshotRevision` bumps only when the non-reactive `_events`/`_servers` snapshot cache or
+     selected server/event changes, so typing Held/CE counts does not invalidate `activeEvent()`. */
   revision = $state(0);
+  snapshotRevision = $state(0);
   calculating = $state(false);
   resultsVisible = $state(false);
-  farmResult = $state<FarmResult | null>(null);
-  legacyResult = $state<LegacyResult | null>(null);
+  farmResult = $state.raw<FarmResult | null>(null);
+  legacyResult = $state.raw<LegacyResult | null>(null);
   shopModalCurrencyId = $state<string | null>(null);
-  legacyState = $state<LegacyShopState>(createLegacyState());
+  legacyState = $state.raw<LegacyShopState>(createLegacyState());
 
   /* Plain non-reactive fields: the snapshot payloads are megabytes and the request counters only
      guard races, so wrapping them in a Svelte proxy would cost more than it gives. */
@@ -249,6 +264,7 @@ export class EventPlannerState {
         key
       ],
     };
+    this.snapshotRevision++;
     this.revision++;
     return snap;
   }
@@ -294,31 +310,39 @@ export class EventPlannerState {
     this.selectedServer = server;
     this.selectedEventId = selectedEventId;
     this.plans = sanitized.plans;
+    this.snapshotRevision++;
     this.revision++;
   }
 
   /* ===...=== Selection ===...=== */
 
   server(): string {
-    void this.revision;
+    void this.snapshotRevision;
     return this.selectedServer || DEFAULT_EVENT_SERVER;
   }
 
   /* Every shop snapshot the select can offer for the active server, newest event first. */
   events(): any[] {
-    void this.revision;
+    void this.snapshotRevision;
     return this._servers[this.server()] || [];
   }
 
   /* The snapshot the UI is working on: the selected event, or null when the list is empty. */
   activeEvent(): any {
-    void this.revision;
+    void this.snapshotRevision;
     return this.events().find((snap) => snap.event.id === this.selectedEventId) || null;
   }
 
-  /* The active event's plan. A never-touched event has an empty one — never null. */
+  /* The active event's plan (defensive clone for external callers and worker payloads). */
   activePlan(): any {
     return planOf({ plans: this.plans }, this.selectedEventId);
+  }
+
+  /* Read-only view of the active plan without cloning; preserves sub-object identity across
+     unrelated mutations (e.g. typing Held keeps `requires` and `currencyQuest` references stable). */
+  _rawActivePlan(): any {
+    if (this.selectedEventId === null) return EMPTY_RAW_PLAN;
+    return this.plans[String(this.selectedEventId)] || EMPTY_RAW_PLAN;
   }
 
   itemsFor(currencyId: any): any[] {
@@ -354,6 +378,7 @@ export class EventPlannerState {
     }
     this.selectedServer = next;
     this.selectedEventId = nextEventId;
+    this.snapshotRevision++;
     this.revision++;
     this._persist();
     this.resetResults();
@@ -372,6 +397,7 @@ export class EventPlannerState {
       if (reqId === this._selectReqId) this.switchingEvent = false;
     }
     this.selectedEventId = eventId;
+    this.snapshotRevision++;
     this.revision++;
     this._persist();
     this.resetResults();
@@ -396,29 +422,33 @@ export class EventPlannerState {
   applyRequires(partial: Record<string, any>): void {
     const event = this.activeEvent();
     if (!event) return;
-    const plan = this.activePlan();
-    this._mutatePlan({ requires: EventShop.mergeRequires(plan.requires, partial, event.items) });
+    const plan = this._rawActivePlan();
+    this._mutatePlan({ requires: EventShop.mergeRequires(plan.requires || {}, partial, event.items) });
     this.resetResults();
   }
 
   heldOf(currencyId: any): number {
-    return this.activePlan().held[String(currencyId)] || 0;
+    return (this._rawActivePlan().held || {})[String(currencyId)] || 0;
   }
 
   bonusOf(currencyId: any): number {
-    return this.activePlan().bonus[String(currencyId)] || 0;
+    return (this._rawActivePlan().bonus || {})[String(currencyId)] || 0;
   }
 
   setHeld(currencyId: any, value: any): void {
-    this._mutatePlan({ held: clampCurrencyBox(this.activePlan().held, currencyId, value, Schema.tier.Have) });
+    this._mutatePlan({
+      held: clampCurrencyBox(this._rawActivePlan().held || {}, currencyId, value, Schema.tier.Have),
+    });
   }
 
   setBonus(currencyId: any, value: any): void {
-    this._mutatePlan({ bonus: clampCurrencyBox(this.activePlan().bonus, currencyId, value, Schema.tier.Bonus) });
+    this._mutatePlan({
+      bonus: clampCurrencyBox(this._rawActivePlan().bonus || {}, currencyId, value, Schema.tier.Bonus),
+    });
   }
 
   ceOwnedOf(ceId: any): { limitBreak: number; nonLimitBreak: number } {
-    const entry = (this.activePlan().ceOwned || {})[String(ceId)];
+    const entry = (this._rawActivePlan().ceOwned || {})[String(ceId)];
     return {
       limitBreak: entry ? entry.limitBreak || 0 : 0,
       nonLimitBreak: entry ? entry.nonLimitBreak || 0 : 0,
@@ -431,13 +461,13 @@ export class EventPlannerState {
     if (!event) return;
     const key = String(ceId);
     if (!(event.bonusCes || []).some((ce: any) => String(ce.id) === key)) return;
-    const current = this.activePlan().ceOwned || {};
+    const current = this._rawActivePlan().ceOwned || {};
     const prev = current[key] || { limitBreak: 0, nonLimitBreak: 0 };
     this._mutatePlan({ ceOwned: { ...current, [key]: { ...prev, [kind]: EventShop.clampCeOwned(value) } } });
   }
 
   ceEquipLimit(): number {
-    return EventShop.clampCeEquipLimit(this.activePlan().ceEquipLimit);
+    return EventShop.clampCeEquipLimit(this._rawActivePlan().ceEquipLimit);
   }
 
   setCeEquipLimit(value: any): void {
@@ -466,7 +496,7 @@ export class EventPlannerState {
       currencyKey: key,
       saved: questId,
     } as any);
-    this._mutatePlan({ currencyQuest: { ...this.activePlan().currencyQuest, [key]: choice } });
+    this._mutatePlan({ currencyQuest: { ...(this._rawActivePlan().currencyQuest || {}), [key]: choice } });
     this.resetResults();
   }
 
@@ -477,7 +507,7 @@ export class EventPlannerState {
 
   questType(): "free" | "raid" {
     if (!this.questTypeCapable()) return "free";
-    return this.activePlan().questType === "raid" ? "raid" : "free";
+    return this._rawActivePlan().questType === "raid" ? "raid" : "free";
   }
 
   setQuestType(type: string): void {
@@ -492,7 +522,7 @@ export class EventPlannerState {
     const event = this.activeEvent();
     const boss = findRaidBoss(event, bossId);
     if (!boss) return null;
-    const savedMap = this.activePlan().raidQuest || {};
+    const savedMap = this._rawActivePlan().raidQuest || {};
     const key = String(boss.bossId);
     const saved = Object.hasOwn(savedMap, key) ? savedMap[key] : undefined;
     return EventShop.sanitizedRaidQuest(boss, saved, currencyIdsOf(event));
@@ -505,7 +535,7 @@ export class EventPlannerState {
     const choice = EventShop.sanitizedRaidQuest(boss, questId, currencyIdsOf(event));
     if (choice === null) return;
     const key = String(boss.bossId);
-    this._mutatePlan({ raidQuest: { ...this.activePlan().raidQuest, [key]: choice } });
+    this._mutatePlan({ raidQuest: { ...(this._rawActivePlan().raidQuest || {}), [key]: choice } });
     this.resetResults();
   }
 
@@ -513,7 +543,7 @@ export class EventPlannerState {
     const event = this.activeEvent();
     const boss = findRaidBoss(event, bossId);
     if (!boss) return false;
-    const savedMap = this.activePlan().raidEnded || {};
+    const savedMap = this._rawActivePlan().raidEnded || {};
     const key = String(boss.bossId);
     return Object.hasOwn(savedMap, key) && savedMap[key] === true;
   }
@@ -524,7 +554,7 @@ export class EventPlannerState {
     if (!boss) return;
     if (!EventShop.raidBossQuests(boss, currencyIdsOf(event)).length) return;
     const key = String(boss.bossId);
-    const next = { ...this.activePlan().raidEnded };
+    const next = { ...(this._rawActivePlan().raidEnded || {}) };
     if (ended) next[key] = true;
     else delete next[key];
     this._mutatePlan({ raidEnded: next });
@@ -532,14 +562,14 @@ export class EventPlannerState {
   }
 
   activeRaidQuests(): any[] {
-    return EventShop.activeRaidQuests(this.activeEvent(), this.activePlan());
+    return EventShop.activeRaidQuests(this.activeEvent(), this._rawActivePlan());
   }
 
   _mutatePlan(patch: Record<string, any>): void {
     if (this.selectedEventId === null) return;
-    const plans = { ...this.plans };
-    plans[String(this.selectedEventId)] = { ...this.activePlan(), ...patch };
-    this.plans = plans;
+    const key = String(this.selectedEventId);
+    const base = this.plans[key] || this.activePlan();
+    this.plans = { ...this.plans, [key]: { ...base, ...patch } };
     this.revision++;
     this._persist();
   }

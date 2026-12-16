@@ -188,3 +188,17 @@ test("closeOverlap releases the groups and cancels the worker", () => {
   assert.equal(s.overlapEntry, null);
   assert.deepEqual(s.overlapGroups, []);
 });
+
+test("CE selection mutators atomically normalize mode and matchCustomCounts", () => {
+  const s = fresh();
+  s.setSelectedCEs(["9308100", "9407480"]);
+  s.setMode("custom");
+  s.matchCustomCounts = [1, 2];
+
+  s.toggleCE("9407480");
+  assert.deepEqual(s.selectedCEs, ["9308100"]);
+  assert.equal(s.mode, "all", "dropping below 2 CEs resets mode to all atomically");
+  assert.deepEqual(s.matchCustomCounts, [], "dropping below 2 CEs clears custom counts");
+  const stored = JSON.parse(fakeLocalStorage.getItem(KEY) as string);
+  assert.equal(stored.ceMode, "all", "persisted storage reflects normalized mode in one write");
+});

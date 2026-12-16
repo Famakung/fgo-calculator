@@ -13,6 +13,7 @@ import type {
   EventFarm,
   EventTrade,
   ExactKernel,
+  ExactKernelBase,
   FarmPlanParams,
   FarmPlanResult,
   FarmPlay,
@@ -26,6 +27,7 @@ import type {
   LpBound,
   LpMeta,
   LpResult,
+  LpWorkspace,
   MixResult,
   NormalizedCe,
   ParetoOption,
@@ -764,12 +766,15 @@ function searchExactTotal(
   const remainingTotal = baseState ? total - baseState.fixedCount : total;
   if (remainingTotal < 0) return null;
   let best: MixResult | null = null;
-  const walk = (row, left) => {
+  const bounds: [number, number] = [0, 0];
+  const walk = (row: number, left: number) => {
     if (row === rowCount - 1) {
       best = leafMix(kernel, yields, runs, row, left, budget, offset, best);
       return;
     }
-    const [lo, hi] = rowValueBounds(kernel, cYields, row, left);
+    if (!rowValueBoundsInto(kernel, cYields, row, left, bounds)) return;
+    const lo = bounds[0];
+    const hi = bounds[1];
     for (let value = hi; value >= lo && budget.nodes > 0; value--) {
       runs[row] = offset + value;
       applyRow(kernel, yields, cYields, row, value, 1);
@@ -782,7 +787,13 @@ function searchExactTotal(
   return best;
 }
 
-function rowValueBounds(kernel: ExactKernel, cYields: number[], row: number, left: number): number[] {
+function rowValueBoundsInto(
+  kernel: ExactKernel,
+  cYields: number[],
+  row: number,
+  left: number,
+  out: [number, number],
+): boolean {
   let lo = 0;
   let hi = left;
   const rateA = kernel.cRates[row];
@@ -794,13 +805,15 @@ function rowValueBounds(kernel: ExactKernel, cYields: number[], row: number, lef
     if (diff > 0) {
       if (need > 0) lo = Math.max(lo, Math.ceil(need / diff));
     } else if (diff < 0) {
-      if (need > 0) return [1, 0];
+      if (need > 0) return false;
       hi = Math.min(hi, Math.floor(-need / -diff));
     } else if (need > 0) {
-      return [1, 0];
+      return false;
     }
   }
-  return [lo, hi];
+  out[0] = lo;
+  out[1] = hi;
+  return lo <= hi;
 }
 
 /* One priced leaf: fold the last row's runs into the running yields, charge one budget node, and
@@ -902,8 +915,9 @@ function finishExactPlan(
 
 /* The search kernel: the table's cascade expressed over indexed arrays in the shared node order.
    Same per-node math as cascadeYields (micro floor division, spend-up-the-chain), minus the object
-   churn, because one mix is evaluated per node. */
-function buildExactKernel(table: FarmTable, pool: PlanQuest[]): ExactKernel {
+   churn, because one mix is evaluated per node. Table-invariant data lives in ExactKernelBase so
+   CE branch-and-bound leaves build kernels without redoing constraint or upstream graph work. */
+function buildExactKernelBase(table: FarmTable): ExactKernelBase {
   const nodes = table.order;
   const indexOf = new Map<string, number>(nodes.map((key, position) => [key, position]));
   const edges: KernelEdge[][] = nodes.map((key) =>
@@ -913,26 +927,86 @@ function buildExactKernel(table: FarmTable, pool: PlanQuest[]): ExactKernel {
       get: trade.getMicro,
     })),
   );
-  const rates = pool.map((quest) => nodes.map((key) => count(quest.rates[key])));
   const deficits = nodes.map((key) => count(table.deficits[key]));
   const heldSurplus = nodes.map((key) => count((table.heldSurplus || {})[key]));
   const netDeficits = deficits.map((deficit, index) => deficit - heldSurplus[index]);
-  const { cTargets, cRates, cSuffixBest } = buildLinearConstraints(nodes, edges, netDeficits, rates);
+  const { weightsList, cTargets } = buildConstraintWeights(nodes, edges, netDeficits);
   return {
     nodes,
     zeroYields: heldSurplus,
     deficits,
-    inflow: nodes.map(() => 0),
-    final: nodes.map(() => 0),
+    inflow: new Array(nodes.length).fill(0),
+    final: new Array(nodes.length).fill(0),
     edges,
+    upstream: buildUpstream(nodes, edges),
+    weightsList,
+    cTargets,
+    surplusPositions: table.keys.map((key) => indexOf.get(key)!),
+  };
+}
+
+function projectRowConstraints(rowRates: number[], weightsList: number[][]): number[] {
+  const cCount = weightsList.length;
+  const out = new Array<number>(cCount);
+  const n = rowRates.length;
+  for (let c = 0; c < cCount; c++) {
+    const w = weightsList[c];
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += w[i] * rowRates[i];
+    out[c] = sum;
+  }
+  return out;
+}
+
+function buildExactKernel(table: FarmTable, pool: PlanQuest[]): ExactKernel {
+  const base = buildExactKernelBase(table);
+  const rates = pool.map((quest) => base.nodes.map((key) => count(quest.rates[key])));
+  const cRates = rates.map((rowRates) => projectRowConstraints(rowRates, base.weightsList));
+  return {
+    nodes: base.nodes,
+    zeroYields: base.zeroYields,
+    deficits: base.deficits,
+    inflow: base.inflow,
+    final: base.final,
+    edges: base.edges,
     rates,
     ap: pool.map((quest) => count(quest.meta.ap)),
-    suffixBest: buildSuffixBest(rates, nodes.length),
-    upstream: buildUpstream(nodes, edges),
-    cTargets,
+    suffixBest: buildSuffixBest(rates, base.nodes.length),
+    upstream: base.upstream,
+    cTargets: base.cTargets,
     cRates,
-    cSuffixBest,
-    surplusPositions: table.keys.map((key) => indexOf.get(key)!),
+    cSuffixBest: buildSuffixBest(cRates, base.cTargets.length),
+    surplusPositions: base.surplusPositions,
+  };
+}
+
+function buildExactKernelFromCtx(ctx: CeLpContext, fixedPairs: FixedPair[]): ExactKernel {
+  const base = ctx.kernelBase;
+  const len = fixedPairs.length;
+  const rates = new Array<number[]>(len);
+  const cRates = new Array<number[]>(len);
+  const ap = new Array<number>(len);
+  for (let i = 0; i < len; i++) {
+    const { qi, ci } = fixedPairs[i];
+    rates[i] = ctx.kernelRates[qi][ci];
+    cRates[i] = ctx.kernelCRates[qi][ci];
+    ap[i] = ctx.questAp[qi];
+  }
+  return {
+    nodes: base.nodes,
+    zeroYields: base.zeroYields,
+    deficits: base.deficits,
+    inflow: base.inflow,
+    final: base.final,
+    edges: base.edges,
+    rates,
+    ap,
+    suffixBest: buildSuffixBest(rates, base.nodes.length),
+    upstream: base.upstream,
+    cTargets: base.cTargets,
+    cRates,
+    cSuffixBest: buildSuffixBest(cRates, base.cTargets.length),
+    surplusPositions: base.surplusPositions,
   };
 }
 
@@ -951,12 +1025,11 @@ function gcdPair(a: number, b: number): number {
   return x;
 }
 
-function buildLinearConstraints(
+function buildConstraintWeights(
   nodes: string[],
   edges: KernelEdge[][],
   deficits: number[],
-  rates: number[][],
-): { cTargets: number[]; cRates: number[][]; cSuffixBest: number[][] } {
+): { weightsList: number[][]; cTargets: number[] } {
   const n = nodes.length;
   const limit = 1 << Math.min(n, MAX_CONSTRAINT_NODES);
   const seen = new Set<string>();
@@ -987,20 +1060,23 @@ function buildLinearConstraints(
     weightsList.push(w);
     cTargets.push(target);
   }
-  const cRates = rates.map((rowRates) => weightsList.map((w) => rowRates.reduce((sum, r, i) => sum + w[i] * r, 0)));
-  return {
-    cTargets,
-    cRates,
-    cSuffixBest: buildSuffixBest(cRates, cTargets.length),
-  };
+  return { weightsList, cTargets };
 }
 
 /* suffixBest[row] = the best per-run rate per currency among pool rows row..end — the spare-run
    bound hopelessMix spends. */
 function buildSuffixBest(rates: number[][], nodeCount: number): number[][] {
-  const suffix = Array.from({ length: rates.length + 1 }, () => new Array(nodeCount).fill(0));
-  for (let row = rates.length - 1; row >= 0; row--) {
-    suffix[row] = suffix[row + 1].map((best, position) => Math.max(best, rates[row][position]));
+  const len = rates.length;
+  const suffix = new Array<number[]>(len + 1);
+  suffix[len] = new Array(nodeCount).fill(0);
+  for (let row = len - 1; row >= 0; row--) {
+    const next = suffix[row + 1];
+    const cur = rates[row];
+    const arr = new Array<number>(nodeCount);
+    for (let position = 0; position < nodeCount; position++) {
+      arr[position] = cur[position] > next[position] ? cur[position] : next[position];
+    }
+    suffix[row] = arr;
   }
   return suffix;
 }
@@ -1465,12 +1541,7 @@ function solveCeBranchAndBound(
     if (!undecidedQs.length) {
       if (!fixedPairs.length || leafBudget <= 0) return;
       leafBudget--;
-      const activeQuests: CeQuest[] = fixedPairs.map(({ qi, ci }) => ({
-        meta: ctx.pool[qi].meta,
-        rates: ctx.combosByQuest[qi][ci].rates,
-        ceCombo: ctx.combosByQuest[qi][ci].ceCombo,
-      }));
-      best = betterPlan(best, exactCeLeafPlan(ctx.table, activeQuests, lp.lb, best, largePool));
+      best = betterPlan(best, exactCeLeafPlan(ctx, fixedPairs, lp.lb, best, largePool, false, lp));
       return;
     }
     const { pickQ, maxWeight, orderedCombos } = pickBranchQuest(ctx, undecidedQs, lp);
@@ -1479,7 +1550,10 @@ function solveCeBranchAndBound(
       for (const { ci } of orderedCombos) branch([...fixedPairs, { qi: pickQ, ci }], rest, null);
       branch(fixedPairs, rest, null);
     } else {
-      branch(fixedPairs, rest, null);
+      /* When every undecided column has exact 0 primal weight, dropping pickQ leaves the parent
+         LP's optimal primal & dual solution feasible and unchanged for the exclusion child. */
+      const reusedLp = maxWeight === 0 ? dropQuestFromLp(lp, pickQ) : null;
+      branch(fixedPairs, rest, reusedLp);
       for (const { ci } of orderedCombos) branch([...fixedPairs, { qi: pickQ, ci }], rest, null);
     }
   };
@@ -1517,6 +1591,42 @@ function buildTradeEdges(table: FarmTable): {
   return { nodes, edges, baseRhs, scale };
 }
 
+function buildEdgesByFrom(m: number, edges: TradeEdgeUnit[]): TradeEdgeUnit[][] {
+  const edgesByFrom: TradeEdgeUnit[][] = Array.from({ length: m }, () => []);
+  for (const edge of edges) edgesByFrom[edge.fromPos].push(edge);
+  return edgesByFrom;
+}
+
+function createLpWorkspace(m: number, initialCols = 16): LpWorkspace {
+  const maxStride = initialCols + 2 * m + 1;
+  return {
+    slackCols: new Int32Array(m),
+    artCols: new Int32Array(m),
+    rowType: new Int8Array(m),
+    basis: new Int32Array(m),
+    dual: new Float64Array(m),
+    dualY: new Float64Array(m),
+    rhs: new Array<number>(m),
+    costs: new Float64Array(initialCols),
+    tableau: new Float64Array((m + 2) * maxStride),
+  };
+}
+
+function dropQuestFromLp(lp: LpBound, dropQ: number): LpBound {
+  let keep = 0;
+  for (let j = 0; j < lp.meta.length; j++) if (lp.meta[j].qi !== dropQ) keep++;
+  const primal = new Float64Array(keep);
+  const meta = new Array<LpMeta>(keep);
+  let k = 0;
+  for (let j = 0; j < lp.meta.length; j++) {
+    if (lp.meta[j].qi === dropQ) continue;
+    primal[k] = lp.primal[j];
+    meta[k] = lp.meta[j];
+    k++;
+  }
+  return { lb: lp.lb, primal, meta };
+}
+
 function solvePoolLp(table: FarmTable, pool: PlanQuest[], baseRunsCount = 0): LpResult {
   const { nodes, edges, baseRhs, scale } = buildTradeEdges(table);
   const m = nodes.length;
@@ -1537,14 +1647,15 @@ function solvePoolLp(table: FarmTable, pool: PlanQuest[], baseRunsCount = 0): Lp
     };
   }
   const totalCols = nQuestCols + edges.length;
-  const costs = new Float64Array(totalCols);
-  costs.fill(1, 0, nQuestCols);
-  const lp = solveMinLp(m, cols, edges, rhs, costs);
+  const work = createLpWorkspace(m, totalCols);
+  work.costs.fill(1, 0, nQuestCols);
+  const lp = solveMinLp(m, cols, edges, rhs, work.costs, totalCols, work);
   if (lp.status === "infeasible") return { status: "infeasible", lb: Infinity, primal: new Float64Array(0) };
   if (lp.status !== "ok") {
     return { status: lp.status, lb: baseRunsCount * pool.length, primal: new Float64Array(nQuestCols) };
   }
-  const dualDot = certifiedDualDot(m, cols, nQuestCols, edges, lp.dual, rhs);
+  const edgesByFrom = buildEdgesByFrom(m, edges);
+  const dualDot = certifiedDualDot(m, cols, nQuestCols, edgesByFrom, lp.dual, rhs, work.dualY);
   const slack = 1e-9 * Math.max(1, Math.abs(dualDot));
   const lb = baseRunsCount * pool.length + Math.max(0, Math.ceil(dualDot - slack));
   return { status: "ok", lb, primal: lp.primal };
@@ -1558,32 +1669,65 @@ function lpSeedCandidate(
 ): { lpLb: number; plan: FarmPlanResult | null } {
   const lp = solvePoolLp(table, pool, baseRunsCount);
   if (lp.status !== "ok") return { lpLb: lp.lb, plan: null };
-  const runs: Record<string, number> = {};
-  const rawYields: Record<string, number> = {};
-  let totalPlays = 0;
-  let apTotal = 0;
-  for (let j = 0; j < pool.length; j++) {
-    const quest = pool[j];
-    const countRuns = baseRunsCount + Math.floor(Math.max(0, lp.primal[j] || 0));
-    if (countRuns <= 0) continue;
-    runs[String(quest.meta.questId)] = countRuns;
-    addQuestYields(rawYields, quest, countRuns);
-    totalPlays += countRuns;
-    apTotal += countRuns * count(quest.meta.ap);
-  }
-  const seed = greedyFromStart(table, pool, { runs, rawYields, totalPlays, apTotal });
+  const seed = greedyFromLpPrimal(table, pool, baseRunsCount, lp.primal);
   return {
     lpLb: lp.lb,
     plan: seed ? finishFarmPlan(table, seed.runs, seed.state, seed.rawYields, ceCombosByQuestId) : null,
   };
 }
 
+function greedyFromLpPrimal(
+  table: FarmTable,
+  pool: PlanQuest[],
+  baseRunsCount: number,
+  primal: Float64Array,
+): GreedyState | null {
+  const runs: Record<string, number> = {};
+  const rawYields: Record<string, number> = {};
+  let totalPlays = 0;
+  let apTotal = 0;
+  for (let j = 0; j < pool.length; j++) {
+    const quest = pool[j];
+    const countRuns = baseRunsCount + Math.floor(Math.max(0, primal[j] || 0));
+    if (countRuns <= 0) continue;
+    runs[String(quest.meta.questId)] = countRuns;
+    addQuestYields(rawYields, quest, countRuns);
+    totalPlays += countRuns;
+    apTotal += countRuns * count(quest.meta.ap);
+  }
+  return greedyFromStart(table, pool, { runs, rawYields, totalPlays, apTotal });
+}
+
 function buildCeLpContext(table: FarmTable, pool: PlanQuest[], combosByQuest: QuestCombo[][]): CeLpContext {
   const { nodes, edges, baseRhs, scale } = buildTradeEdges(table);
-  const lpRates: Float64Array[][] = combosByQuest.map((list) =>
-    list.map((combo) => Float64Array.from(nodes, (key) => count(combo.rates[key]) * scale)),
+  const kernelBase = buildExactKernelBase(table);
+  const kernelRates: number[][][] = combosByQuest.map((list) =>
+    list.map((combo) => kernelBase.nodes.map((key) => count(combo.rates[key]))),
   );
-  return { table, pool, combosByQuest, nodes, edges, baseRhs, lpRates, allIndices: pool.map((_, idx) => idx) };
+  const kernelCRates: number[][][] = kernelRates.map((list) =>
+    list.map((rowRates) => projectRowConstraints(rowRates, kernelBase.weightsList)),
+  );
+  const lpRates: Float64Array[][] = kernelRates.map((list) =>
+    list.map((rowRates) => Float64Array.from(rowRates, (r) => r * scale)),
+  );
+  const maxQuestCols = combosByQuest.reduce((sum, list) => sum + list.length, 0);
+  return {
+    table,
+    pool,
+    combosByQuest,
+    nodes,
+    edges,
+    edgesByFrom: buildEdgesByFrom(nodes.length, edges),
+    baseRhs,
+    lpRates,
+    allIndices: pool.map((_, idx) => idx),
+    kernelBase,
+    kernelRates,
+    kernelCRates,
+    questAp: pool.map((quest) => count(quest.meta.ap)),
+    lpWork: createLpWorkspace(nodes.length, maxQuestCols + edges.length),
+    totalW: new Float64Array(pool.length),
+  };
 }
 
 function seedCeIncumbent(ctx: CeLpContext, root: LpBound, largePool = false): FarmPlanResult | null {
@@ -1597,12 +1741,8 @@ function seedCeIncumbent(ctx: CeLpContext, root: LpBound, largePool = false): Fa
   }
   let best: any = null;
   if (picked.size > 0) {
-    const lpQuests = [...picked.entries()].map(([qi, { ci }]) => ({
-      meta: ctx.pool[qi].meta,
-      rates: ctx.combosByQuest[qi][ci].rates,
-      ceCombo: ctx.combosByQuest[qi][ci].ceCombo,
-    }));
-    best = exactCeLeafPlan(ctx.table, lpQuests, root.lb, null, largePool, true);
+    const lpPairs: FixedPair[] = [...picked.entries()].map(([qi, { ci }]) => ({ qi, ci }));
+    best = exactCeLeafPlan(ctx, lpPairs, root.lb, null, largePool, true, null);
   }
   const mainTarget = widestShortfall(ctx.table.deficits, ctx.table.keys) as string;
   const greedyPool = ctx.pool.map((quest, qi) => {
@@ -1621,36 +1761,39 @@ function pickBranchQuest(
   undecidedQs: number[],
   lp: LpBound,
 ): { pickQ: number; maxWeight: number; orderedCombos: { ci: number; w: number }[] } {
-  const totalW = new Map<number, number>(undecidedQs.map((qi) => [qi, 0]));
-  const comboScores = new Map<number, { ci: number; w: number }[]>(
-    undecidedQs.map((qi) => [qi, ctx.combosByQuest[qi].map((_, ci) => ({ ci, w: 0 }))]),
-  );
+  const totalW = ctx.totalW;
+  for (let i = 0; i < undecidedQs.length; i++) totalW[undecidedQs[i]] = 0;
   for (let j = 0; j < lp.meta.length; j++) {
-    const { qi, ci, fixed } = lp.meta[j];
-    if (fixed) continue;
-    const w = lp.primal[j];
-    totalW.set(qi, totalW.get(qi)! + w);
-    comboScores.get(qi)![ci].w = w;
+    const entry = lp.meta[j];
+    if (entry.fixed) continue;
+    totalW[entry.qi] += lp.primal[j];
   }
   let pickQ = undecidedQs[0];
   let maxWeight = -1;
-  for (const qi of undecidedQs) {
-    const w = totalW.get(qi)!;
+  for (let i = 0; i < undecidedQs.length; i++) {
+    const qi = undecidedQs[i];
+    const w = totalW[qi];
     if (w > maxWeight) {
       maxWeight = w;
       pickQ = qi;
     }
   }
-  const orderedCombos = comboScores
-    .get(pickQ)!
-    .slice()
-    .sort((a, b) => b.w - a.w || a.ci - b.ci);
+  const comboCount = ctx.combosByQuest[pickQ].length;
+  const orderedCombos: { ci: number; w: number }[] = new Array(comboCount);
+  for (let ci = 0; ci < comboCount; ci++) orderedCombos[ci] = { ci, w: 0 };
+  for (let j = 0; j < lp.meta.length; j++) {
+    const entry = lp.meta[j];
+    if (!entry.fixed && entry.qi === pickQ) orderedCombos[entry.ci].w = lp.primal[j];
+  }
+  orderedCombos.sort((a, b) => b.w - a.w || a.ci - b.ci);
   return { pickQ, maxWeight, orderedCombos };
 }
 
 function certifiedLpBound(ctx: CeLpContext, fixedPairs: FixedPair[], undecidedQs: number[]): LpBound {
   const m = ctx.nodes.length;
-  const rhs = ctx.baseRhs.slice();
+  const work = ctx.lpWork;
+  const rhs = work.rhs;
+  for (let i = 0; i < m; i++) rhs[i] = ctx.baseRhs[i];
   const cols: Float64Array[] = [];
   const meta: LpMeta[] = [];
   for (const { qi, ci } of fixedPairs) {
@@ -1668,15 +1811,23 @@ function certifiedLpBound(ctx: CeLpContext, fixedPairs: FixedPair[], undecidedQs
   }
   const nQuestCols = cols.length;
   if (nQuestCols === 0 && !ctx.edges.length) {
-    return { lb: rhs.some((val) => val > 1e-9) ? Infinity : fixedPairs.length, primal: new Float64Array(0), meta };
+    let infeasible = false;
+    for (let i = 0; i < m; i++) {
+      if (rhs[i] > 1e-9) {
+        infeasible = true;
+        break;
+      }
+    }
+    return { lb: infeasible ? Infinity : fixedPairs.length, primal: new Float64Array(0), meta };
   }
   const totalCols = nQuestCols + ctx.edges.length;
-  const costs = new Float64Array(totalCols);
-  costs.fill(1, 0, nQuestCols);
-  const lp = solveMinLp(m, cols, ctx.edges, rhs, costs);
+  if (work.costs.length < totalCols) work.costs = new Float64Array(totalCols);
+  work.costs.fill(1, 0, nQuestCols);
+  work.costs.fill(0, nQuestCols, totalCols);
+  const lp = solveMinLp(m, cols, ctx.edges, rhs, work.costs, totalCols, work);
   if (lp.status === "infeasible") return { lb: Infinity, primal: new Float64Array(0), meta };
   if (lp.status !== "ok") return { lb: fixedPairs.length, primal: new Float64Array(nQuestCols), meta };
-  const dualDot = certifiedDualDot(m, cols, nQuestCols, ctx.edges, lp.dual, rhs);
+  const dualDot = certifiedDualDot(m, cols, nQuestCols, ctx.edgesByFrom, lp.dual, rhs, work.dualY);
   const slack = 1e-9 * Math.max(1, Math.abs(dualDot));
   const lb = fixedPairs.length + Math.max(0, Math.ceil(dualDot - slack));
   return { lb, primal: lp.primal, meta };
@@ -1686,15 +1837,16 @@ function certifiedDualDot(
   m: number,
   questCols: Float64Array[],
   nQuestCols: number,
-  edges: TradeEdgeUnit[],
+  edgesByFrom: TradeEdgeUnit[][],
   rawDual: Float64Array,
   rhs: number[],
+  y: Float64Array,
 ): number {
-  const y = rawDual.slice();
-  const edgesByFrom: TradeEdgeUnit[][] = Array.from({ length: m }, () => []);
-  for (const edge of edges) edgesByFrom[edge.fromPos].push(edge);
+  for (let i = 0; i < m; i++) y[i] = rawDual[i];
   for (let pos = m - 1; pos >= 0; pos--) {
-    for (const edge of edgesByFrom[pos]) {
+    const out = edgesByFrom[pos];
+    for (let e = 0; e < out.length; e++) {
+      const edge = out[e];
       const req = (edge.getMicro / edge.costMicro) * y[edge.toPos] * (1 + 1e-11);
       if (req > y[pos]) y[pos] = req;
     }
@@ -1719,13 +1871,12 @@ function solveMinLp(
   edges: TradeEdgeUnit[],
   rhs: number[],
   costs: Float64Array,
+  totalCols: number,
+  work: LpWorkspace,
 ): SimplexResult {
   const k = questCols.length + edges.length;
-  if (m === 0) return { status: "ok", primal: new Float64Array(k), dual: new Float64Array(0) };
-  const slackCols = new Int32Array(m);
-  const artCols = new Int32Array(m);
-  const rowType = new Int8Array(m);
-  const basis = new Int32Array(m);
+  if (m === 0) return { status: "ok", primal: new Float64Array(k), dual: work.dual };
+  const { slackCols, artCols, rowType, basis, dual } = work;
   let nCols = k;
   for (let i = 0; i < m; i++) {
     if (rhs[i] <= 0) {
@@ -1748,25 +1899,30 @@ function solveMinLp(
   }
   const stride = nCols + 1;
   const bCol = nCols;
-  const tableau = new Float64Array((m + 2) * stride);
-  fillLpTableau(tableau, m, stride, bCol, questCols, edges, rhs, costs, slackCols, artCols, rowType);
-  const runner = makeSimplexRunner(tableau, m, stride, bCol, firstArt, basis);
+  const needed = (m + 2) * stride;
+  if (work.tableau.length < needed) work.tableau = new Float64Array(needed);
+  const tableau = work.tableau;
+  tableau.fill(0, 0, needed);
+  fillLpTableau(tableau, m, stride, bCol, questCols, edges, rhs, costs, totalCols, slackCols, artCols, rowType);
   if (firstArt < nCols) {
-    if (runner.run(m + 1, m + 2, nCols, false) !== "optimal") return { status: "failed" };
+    if (simplexRun(tableau, m, stride, bCol, firstArt, basis, m + 1, m + 2, nCols, false) !== "optimal") {
+      return { status: "failed" };
+    }
     if (-tableau[(m + 1) * stride + bCol] > 1e-6) return { status: "infeasible" };
     for (let i = 0; i < m; i++) {
       if (basis[i] < firstArt) continue;
       for (let j = 0; j < firstArt; j++) {
         if (Math.abs(tableau[i * stride + j]) > 1e-9) {
-          runner.pivot(i, j, m + 2);
+          simplexPivot(tableau, stride, bCol, basis, i, j, m + 2);
           break;
         }
       }
     }
   }
-  if (runner.run(m, m + 1, firstArt, true) !== "optimal") return { status: "failed" };
+  if (simplexRun(tableau, m, stride, bCol, firstArt, basis, m, m + 1, firstArt, true) !== "optimal") {
+    return { status: "failed" };
+  }
   const primal = new Float64Array(k);
-  const dual = new Float64Array(m);
   for (let i = 0; i < m; i++) {
     if (basis[i] < k) primal[basis[i]] = Math.max(0, tableau[i * stride + bCol]);
   }
@@ -1775,7 +1931,20 @@ function solveMinLp(
   return { status: "ok", primal, dual };
 }
 
-function fillLpTableau(tableau, m, stride, bCol, questCols, edges, rhs, costs, slackCols, artCols, rowType) {
+function fillLpTableau(
+  tableau: Float64Array,
+  m: number,
+  stride: number,
+  bCol: number,
+  questCols: Float64Array[],
+  edges: TradeEdgeUnit[],
+  rhs: number[],
+  costs: Float64Array,
+  totalCols: number,
+  slackCols: Int32Array,
+  artCols: Int32Array,
+  rowType: Int8Array,
+) {
   const nQuest = questCols.length;
   for (let i = 0; i < m; i++) {
     const off = i * stride;
@@ -1799,7 +1968,7 @@ function fillLpTableau(tableau, m, stride, bCol, questCols, edges, rhs, costs, s
   }
   const objRow = m * stride;
   const p1Row = (m + 1) * stride;
-  for (let j = 0; j < costs.length; j++) tableau[objRow + j] = costs[j];
+  for (let j = 0; j < totalCols; j++) tableau[objRow + j] = costs[j];
   for (let i = 0; i < m; i++) {
     if (rowType[i] !== 1) continue;
     tableau[p1Row + artCols[i]] = 1;
@@ -1808,111 +1977,218 @@ function fillLpTableau(tableau, m, stride, bCol, questCols, edges, rhs, costs, s
   }
 }
 
-function makeSimplexRunner(tableau, m, stride, bCol, firstArt, basis) {
-  const pivot = (r, c, activeRows) => {
-    const rOff = r * stride;
-    const inv = 1 / tableau[rOff + c];
-    for (let j = 0; j <= bCol; j++) tableau[rOff + j] *= inv;
-    tableau[rOff + c] = 1;
-    for (let i = 0; i < activeRows; i++) {
-      if (i === r) continue;
-      const iOff = i * stride;
-      const factor = tableau[iOff + c];
-      if (Math.abs(factor) < 1e-14) continue;
-      for (let j = 0; j <= bCol; j++) tableau[iOff + j] -= factor * tableau[rOff + j];
-      tableau[iOff + c] = 0;
-    }
-    basis[r] = c;
-  };
-  const run = (costIdx, activeRows, maxCol, forbidArt) => {
-    for (let iter = 0; iter < 600; iter++) {
-      const cOff = costIdx * stride;
-      const useBland = iter >= 40;
-      let enter = -1;
-      let bestRc = -1e-9;
-      for (let j = 0; j < maxCol; j++) {
-        if (forbidArt && j >= firstArt) continue;
-        const rc = tableau[cOff + j];
-        if (rc < -1e-9) {
-          if (useBland) {
-            enter = j;
-            break;
-          }
-          if (rc < bestRc) {
-            bestRc = rc;
-            enter = j;
-          }
+function simplexPivot(
+  tableau: Float64Array,
+  stride: number,
+  bCol: number,
+  basis: Int32Array,
+  r: number,
+  c: number,
+  activeRows: number,
+): void {
+  const rOff = r * stride;
+  const inv = 1 / tableau[rOff + c];
+  for (let j = 0; j <= bCol; j++) tableau[rOff + j] *= inv;
+  tableau[rOff + c] = 1;
+  for (let i = 0; i < activeRows; i++) {
+    if (i === r) continue;
+    const iOff = i * stride;
+    const factor = tableau[iOff + c];
+    if (Math.abs(factor) < 1e-14) continue;
+    for (let j = 0; j <= bCol; j++) tableau[iOff + j] -= factor * tableau[rOff + j];
+    tableau[iOff + c] = 0;
+  }
+  basis[r] = c;
+}
+
+function simplexRun(
+  tableau: Float64Array,
+  m: number,
+  stride: number,
+  bCol: number,
+  firstArt: number,
+  basis: Int32Array,
+  costIdx: number,
+  activeRows: number,
+  maxCol: number,
+  forbidArt: boolean,
+): string {
+  for (let iter = 0; iter < 600; iter++) {
+    const cOff = costIdx * stride;
+    const useBland = iter >= 40;
+    let enter = -1;
+    let bestRc = -1e-9;
+    for (let j = 0; j < maxCol; j++) {
+      if (forbidArt && j >= firstArt) continue;
+      const rc = tableau[cOff + j];
+      if (rc < -1e-9) {
+        if (useBland) {
+          enter = j;
+          break;
+        }
+        if (rc < bestRc) {
+          bestRc = rc;
+          enter = j;
         }
       }
-      if (enter === -1) return "optimal";
-      let leave = -1;
-      let minRatio = Infinity;
-      for (let i = 0; i < m; i++) {
-        const a = tableau[i * stride + enter];
-        if (a <= 1e-11) continue;
-        const ratio = Math.max(0, tableau[i * stride + bCol]) / a;
-        if (
-          leave === -1 ||
-          ratio < minRatio - 1e-12 ||
-          (Math.abs(ratio - minRatio) <= 1e-12 && basis[i] < basis[leave])
-        ) {
-          minRatio = ratio;
-          leave = i;
-        }
-      }
-      if (leave === -1) return "unbounded";
-      pivot(leave, enter, activeRows);
     }
-    return "timeout";
-  };
-  return { pivot, run };
+    if (enter === -1) return "optimal";
+    let leave = -1;
+    let minRatio = Infinity;
+    for (let i = 0; i < m; i++) {
+      const a = tableau[i * stride + enter];
+      if (a <= 1e-11) continue;
+      const ratio = Math.max(0, tableau[i * stride + bCol]) / a;
+      if (
+        leave === -1 ||
+        ratio < minRatio - 1e-12 ||
+        (Math.abs(ratio - minRatio) <= 1e-12 && basis[i] < basis[leave])
+      ) {
+        minRatio = ratio;
+        leave = i;
+      }
+    }
+    if (leave === -1) return "unbounded";
+    simplexPivot(tableau, stride, bCol, basis, leave, enter, activeRows);
+  }
+  return "timeout";
+}
+
+function mixBeatsIncumbent(total: number, surplusMicro: number, ap: number, incumbent: FarmPlanResult | null): boolean {
+  if (!incumbent || incumbent.totalPlays === null) return true;
+  if (total !== incumbent.totalPlays) return total < incumbent.totalPlays;
+  const surplusDiff = surplusMicro / CURRENCY_MICRO - surplusSum(tieBreakSurplus(incumbent));
+  if (Math.abs(surplusDiff) > SHORTFALL_EPS) return surplusDiff < 0;
+  return ap < (incumbent.apTotal || 0);
+}
+
+function greedyStateBeatsIncumbent(seed: GreedyState | null, incumbent: FarmPlanResult | null): boolean {
+  if (!seed) return false;
+  if (!incumbent || incumbent.totalPlays === null) return true;
+  if (seed.totalPlays !== incumbent.totalPlays) return seed.totalPlays < incumbent.totalPlays;
+  const surplusDiff = surplusSum(seed.cascadeSurplus) - surplusSum(tieBreakSurplus(incumbent));
+  if (Math.abs(surplusDiff) > SHORTFALL_EPS) return surplusDiff < 0;
+  return seed.apTotal < (incumbent.apTotal || 0);
+}
+
+function betterGreedyState(current: GreedyState | null, candidate: GreedyState | null): GreedyState | null {
+  if (!candidate) return current;
+  if (!current) return candidate;
+  if (candidate.totalPlays !== current.totalPlays) {
+    return candidate.totalPlays < current.totalPlays ? candidate : current;
+  }
+  const surplusDiff = surplusSum(candidate.cascadeSurplus) - surplusSum(current.cascadeSurplus);
+  if (Math.abs(surplusDiff) > SHORTFALL_EPS) return surplusDiff < 0 ? candidate : current;
+  return candidate.apTotal < current.apTotal ? candidate : current;
+}
+
+function materializeCeQuests(ctx: CeLpContext, fixedPairs: FixedPair[]): CeQuest[] {
+  return fixedPairs.map(({ qi, ci }) => ({
+    meta: ctx.pool[qi].meta,
+    rates: ctx.combosByQuest[qi][ci].rates,
+    ceCombo: ctx.combosByQuest[qi][ci].ceCombo,
+  }));
+}
+
+function buildCeCombosMap(activeQuests: CeQuest[]): Map<string, CeComboItem[]> {
+  return new Map<string, CeComboItem[]>(activeQuests.map((quest) => [String(quest.meta.questId), quest.ceCombo || []]));
 }
 
 function exactCeLeafPlan(
-  table: FarmTable,
-  activeQuests: CeQuest[],
+  ctx: CeLpContext,
+  fixedPairs: FixedPair[],
   minTotalHint: number,
   incumbent: FarmPlanResult | null,
   largePool = false,
   isSeed = false,
+  leafLp: LpBound | null = null,
 ): FarmPlanResult | null {
-  if (!activeQuests.length) return null;
-  const ceCombos = new Map<string, CeComboItem[]>(
-    activeQuests.map((quest) => [String(quest.meta.questId), quest.ceCombo || []]),
-  );
-  const greedy = greedyCeLeafPlan(table, activeQuests, ceCombos);
+  if (!fixedPairs.length) return null;
+  const table = ctx.table;
+  const kernel = buildExactKernelFromCtx(ctx, fixedPairs);
+  const baseState = buildFixedBaseState(kernel);
+  const hasIncumbent = !isSeed && incumbent !== null && incumbent.totalPlays !== null;
+
+  /* Fast leaf path when an incumbent already bounds totalPlays: skip greedyCeLeafPlan +
+     finishFarmPlan upfront, run exact search directly, and only materialize FarmPlanResult if the
+     winning mix strictly beats incumbent (falling back to greedy only on budget exhaustion or
+     large-pool tie-break). */
+  if (hasIncumbent) {
+    const incPlays = incumbent.totalPlays!;
+    const lpMin = leafLp ? leafLp.lb : 0;
+    const minTotal = Math.max(
+      baseState.fixedCount,
+      minTotalHint || baseState.fixedCount,
+      lpMin,
+      minExactBaseTotal(kernel, baseState, incPlays),
+    );
+    const upperTotal = largePool ? incPlays - 1 : incPlays;
+    const budget = { nodes: largePool ? LARGE_CE_LEAF_EXACT_NODES : MAX_EXACT_SEARCH_NODES };
+    for (let total = minTotal; total <= upperTotal; total++) {
+      const remaining = total - baseState.fixedCount;
+      if (!hopelessMix(kernel, 0, remaining, baseState.yields, baseState.cYields)) {
+        const mix = searchExactTotal(kernel, total, budget, baseState);
+        if (mix) {
+          if (!mixBeatsIncumbent(total, mix.surplus, mix.ap, incumbent)) return null;
+          const activeQuests = materializeCeQuests(ctx, fixedPairs);
+          return finishExactPlan(table, activeQuests, mix, buildCeCombosMap(activeQuests));
+        }
+      }
+      if (budget.nodes <= 0) break;
+    }
+    if (budget.nodes > 0 && !largePool) return null;
+    /* Budget exhausted (or largePool where upperTotal = incPlays - 1 may miss an equal-play
+       tie-break): evaluate lightweight greedy/LP-primal candidates and finish only if better. */
+    const activeQuests = materializeCeQuests(ctx, fixedPairs);
+    let seedState = greedyCeLeafState(table, activeQuests);
+    if (largePool || activeQuests.length > 4) {
+      const lpState = leafLp
+        ? greedyFromLpPrimal(table, activeQuests, 1, leafLp.primal)
+        : (() => {
+            const lp = solvePoolLp(table, activeQuests, 1);
+            return lp.status === "ok" ? greedyFromLpPrimal(table, activeQuests, 1, lp.primal) : null;
+          })();
+      seedState = betterGreedyState(seedState, lpState);
+    }
+    if (!greedyStateBeatsIncumbent(seedState, incumbent)) return null;
+    return finishFarmPlan(
+      table,
+      seedState!.runs,
+      seedState!.state,
+      seedState!.rawYields,
+      buildCeCombosMap(activeQuests),
+    );
+  }
+
+  const activeQuests = materializeCeQuests(ctx, fixedPairs);
+  const ceCombos = buildCeCombosMap(activeQuests);
+  const greedyState = greedyCeLeafState(table, activeQuests);
+  const greedy = greedyState
+    ? finishFarmPlan(table, greedyState.runs, greedyState.state, greedyState.rawYields, ceCombos)
+    : null;
   const lpSeed = largePool || activeQuests.length > 4 ? lpSeedCandidate(table, activeQuests, 1, ceCombos) : null;
   const seedPlan = lpSeed ? betterPlan(greedy, lpSeed.plan) : greedy;
   const localBest = betterPlan(incumbent, seedPlan);
   const bound = localBest && localBest.totalPlays !== null ? localBest.totalPlays : MAX_PLAN_SCAN;
   const lpMin = lpSeed ? lpSeed.lpLb : 0;
-  if (
-    largePool &&
-    !isSeed &&
-    incumbent &&
-    Math.max(activeQuests.length, minTotalHint || 0, lpMin) >= incumbent.totalPlays!
-  ) {
-    return seedPlan;
-  }
-  const kernel = buildExactKernel(table, activeQuests);
-  const baseState = buildFixedBaseState(kernel);
   const minTotal = Math.max(
     baseState.fixedCount,
     minTotalHint || baseState.fixedCount,
     lpMin,
     minExactBaseTotal(kernel, baseState, bound),
   );
-  const upperTotal = largePool && !isSeed && incumbent ? Math.min(incumbent.totalPlays! - 1, bound) : bound;
   const budget = {
     nodes: largePool ? (isSeed ? LARGE_POOL_SEED_EXACT_NODES : LARGE_CE_LEAF_EXACT_NODES) : MAX_EXACT_SEARCH_NODES,
   };
   let winner = seedPlan;
-  for (let total = minTotal; total <= upperTotal; total++) {
+  for (let total = minTotal; total <= bound; total++) {
     const remaining = total - baseState.fixedCount;
     if (!hopelessMix(kernel, 0, remaining, baseState.yields, baseState.cYields)) {
       const mix = searchExactTotal(kernel, total, budget, baseState);
       if (mix) {
-        winner = betterPlan(winner, finishExactPlan(table, activeQuests, mix, ceCombos));
+        if (mixBeatsIncumbent(total, mix.surplus, mix.ap, winner)) {
+          winner = betterPlan(winner, finishExactPlan(table, activeQuests, mix, ceCombos));
+        }
         break;
       }
     }
@@ -1921,11 +2197,7 @@ function exactCeLeafPlan(
   return winner;
 }
 
-function greedyCeLeafPlan(
-  table: FarmTable,
-  activeQuests: CeQuest[],
-  ceCombos: Map<string, CeComboItem[]>,
-): FarmPlanResult | null {
+function greedyCeLeafState(table: FarmTable, activeQuests: CeQuest[]): GreedyState | null {
   const runs: Record<string, number> = {};
   const rawYields: Record<string, number> = {};
   let totalPlays = 0;
@@ -1937,8 +2209,7 @@ function greedyCeLeafPlan(
     totalPlays += 1;
     apTotal += count(quest.meta.ap);
   }
-  const seed = greedyFromStart(table, activeQuests, { runs, rawYields, totalPlays, apTotal });
-  return seed ? finishFarmPlan(table, seed.runs, seed.state, seed.rawYields, ceCombos) : null;
+  return greedyFromStart(table, activeQuests, { runs, rawYields, totalPlays, apTotal });
 }
 
 function buildFixedBaseState(kernel) {

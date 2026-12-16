@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Component } from "svelte";
+  import { onMount, type Component } from "svelte";
   import { appState, tr } from "#stores/app.svelte";
   import { ceFilterState } from "#stores/ce-filter.svelte";
   import { CEById, getCeLocaleVersion } from "#stores/ce-data.svelte";
@@ -49,15 +49,17 @@
     ceFilterState._pruneActiveFilters(avail);
   });
 
-  const filtered = $derived.by(() => {
+  const matched = $derived.by(() => {
     let list = ceFilterState._applyFilters(base);
     const counts = ceFilterState.filters.matchCounts;
     if (counts.length > 0) {
       const set = new Set(counts.map(Number));
       list = list.filter((s: any) => set.has(s.matchingCEs.length));
     }
-    return ceFilterState.sortEntries(list);
+    return list;
   });
+
+  const filtered = $derived(ceFilterState.sortEntries(matched));
 
   const cols = $derived(ceFilterState.cols);
   const pageSize = $derived(cols * 5);
@@ -80,30 +82,22 @@
     if (ceFilterState.comboPage !== comboPage) ceFilterState.comboPage = comboPage;
   });
 
-  /* Legacy clears the count picks the moment the row is not shown (not "custom", or fewer than two
-     CEs) and drops any pick above the CE count, so the select never reads as in force while hidden. */
+  /* Store mutators (`setSelectedCEs`, `toggleCE`, `clearCEs`, `setMode`) normalize `mode` and
+     `matchCustomCounts` atomically; normalize any legacy stored `<2 CEs + non-all mode` once on mount. */
   const customVisible = $derived(ceFilterState.mode === "custom" && ceFilterState.selectedCEs.length >= 2);
   const customCounts = $derived(Array.from({ length: ceFilterState.selectedCEs.length }, (_, i) => i + 1));
-  $effect(() => {
-    if (!customVisible) {
-      if (ceFilterState.matchCustomCounts.length > 0) ceFilterState.matchCustomCounts = [];
-      return;
+  onMount(() => {
+    if (ceFilterState.selectedCEs.length < 2 && ceFilterState.mode !== "all") {
+      ceFilterState.setMode("all");
+    } else {
+      ceFilterState._normalizeCeSelection();
     }
-    const max = ceFilterState.selectedCEs.length;
-    const pruned = ceFilterState.matchCustomCounts.filter((n) => n >= 1 && n <= max);
-    if (pruned.length !== ceFilterState.matchCustomCounts.length) ceFilterState.matchCustomCounts = pruned;
   });
 
   /* The mode row is a legacy inline `display` flip; with a style-src CSP the element owns it via CSSOM. */
   let modeRowEl = $state<HTMLDivElement | null>(null);
   $effect(() => {
     if (modeRowEl) modeRowEl.style.display = ceFilterState.selectedCEs.length >= 2 ? "flex" : "none";
-  });
-
-  /* Under two picks the mode row is gone, so a stored "any"/"custom" would leave chips filtered by a
-     control the user cannot see; legacy forces it back to "all". */
-  $effect(() => {
-    if (ceFilterState.selectedCEs.length < 2 && ceFilterState.mode !== "all") ceFilterState.setMode("all");
   });
 
   const countChips = $derived.by(() => {
@@ -188,16 +182,31 @@
   let comboResultsEl = $state<HTMLDivElement | null>(null);
   function updateCols() {
     const w = window.innerWidth;
-    ceFilterState.cols = w >= 1120 ? 6 : w >= 940 ? 5 : w >= 760 ? 4 : w >= 580 ? 3 : 2;
-    const cw = comboResultsEl?.clientWidth ?? 0;
-    ceFilterState.comboCols =
+    const nextCols = w >= 1120 ? 6 : w >= 940 ? 5 : w >= 760 ? 4 : w >= 580 ? 3 : 2;
+    if (ceFilterState.cols !== nextCols) ceFilterState.cols = nextCols;
+    const cw = ceFilterState.subTab === "servant" ? (comboResultsEl?.clientWidth ?? 0) : 0;
+    const nextComboCols =
       cw > 16 ? Math.max(1, Math.floor((cw - 16 + 8) / (280 + 8))) : w >= 940 ? 3 : w >= 660 ? 2 : 1;
+    if (ceFilterState.comboCols !== nextComboCols) ceFilterState.comboCols = nextComboCols;
   }
   $effect(() => {
-    void ceFilterState.subTab;
     updateCols();
-    window.addEventListener("resize", updateCols);
-    return () => window.removeEventListener("resize", updateCols);
+    let raf: number | null = null;
+    const onResize = () => {
+      if (raf !== null) return;
+      raf = requestAnimationFrame(() => {
+        raf = null;
+        updateCols();
+      });
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      if (raf !== null) cancelAnimationFrame(raf);
+    };
+  });
+  $effect(() => {
+    if (ceFilterState.subTab === "servant") updateCols();
   });
 
   /* The changelog jump: clear whatever was picked and select exactly this one CE, then show the CE panel. */

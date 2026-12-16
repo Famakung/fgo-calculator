@@ -3,7 +3,7 @@
   import { eventPlannerState } from "#stores/event-planner.svelte";
   import CurrencyIcon from "./CurrencyIcon.svelte";
   import CeIcon from "./CeIcon.svelte";
-  import { refreshSlidingNames } from "./sliding-names";
+  import { scheduleSlidingNames } from "./sliding-names";
   import { tr } from "#stores/app.svelte";
 
   /* "Best Farm Runs" (event mode) and the legacy "Items Needed" block. Event mode paints the plan
@@ -104,11 +104,11 @@
   });
 
   $effect(() => {
-    void eventPlannerState.revision;
+    void eventPlannerState.resultsVisible;
     void farmResult;
     void legacyResult;
     const el = innerEl;
-    if (el) refreshSlidingNames(el);
+    if (el) return scheduleSlidingNames(el);
   });
 </script>
 

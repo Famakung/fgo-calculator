@@ -200,3 +200,19 @@ test("selectEventByServer switches the server and then selects the event", async
   assert.equal(st.selectedEventId, 3);
   assert.equal(st.activeEvent().event.id, 3);
 });
+
+test("plan box edits bump revision without invalidating snapshotRevision or untouched sub-maps", () => {
+  const st = fresh();
+  st.load(null, { events: [fullSnapshot(1)] });
+  const snapRevBefore = st.snapshotRevision;
+  const revBefore = st.revision;
+  const reqRefBefore = st._rawActivePlan().requires;
+  const cqRefBefore = st._rawActivePlan().currencyQuest;
+
+  st.setHeld(500, 12);
+  assert.equal(st.snapshotRevision, snapRevBefore, "typing Held does not bump snapshotRevision");
+  assert.equal(st.revision, revBefore + 1, "typing Held still bumps revision for calc race guard");
+  assert.equal(st.heldOf(500), 12);
+  assert.equal(st._rawActivePlan().requires, reqRefBefore, "untouched requires reference stays stable");
+  assert.equal(st._rawActivePlan().currencyQuest, cqRefBefore, "untouched currencyQuest reference stays stable");
+});

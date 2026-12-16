@@ -167,17 +167,10 @@
   });
 
   let cardEl = $state<HTMLElement | null>(null);
-  let attachedEl: HTMLElement | null = null;
   $effect(() => {
     const el = cardEl;
     if (!capture || !el) return;
-    if (el !== attachedEl) {
-      attachedEl = el;
-      attachSlotCapture(el, slot, viewState as CaptureCtx);
-    } else {
-      /* A language reload hands the card a fresh slot object; keep the capture engine pointing at it. */
-      (el as any)._slot = slot;
-    }
+    return attachSlotCapture(el, slot, viewState as CaptureCtx);
   });
 
   function optionBarsFor(): OptionBarView[] {
