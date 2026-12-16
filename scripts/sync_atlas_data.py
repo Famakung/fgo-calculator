@@ -38,19 +38,26 @@ from PIL import Image
 Image.MAX_IMAGE_PIXELS = 25_000_000
 
 try:
-    from atlas_http import DEFAULT_WORKERS, IMAGE_MAX_BYTES, PoliteRateLimiter, fetch_url, rate_limiter, request_semaphore
+    from atlas_http import DEFAULT_WORKERS, IMAGE_MAX_BYTES, fetch_url, rate_limiter
 except ImportError:
-    from scripts.atlas_http import DEFAULT_WORKERS, IMAGE_MAX_BYTES, PoliteRateLimiter, fetch_url, rate_limiter, request_semaphore
+    from scripts.atlas_http import DEFAULT_WORKERS, IMAGE_MAX_BYTES, fetch_url, rate_limiter
 
 try:
-    from cli_utils import CliArgumentParser, EX_ERROR, EX_OK
+    from check_data_version import _drops_digest
 except ImportError:
-    from scripts.cli_utils import CliArgumentParser, EX_ERROR, EX_OK
+    from scripts.check_data_version import _drops_digest
 
 try:
+    from cli_utils import CliArgumentParser, EX_ERROR, EX_OK, assert_contained as _assert_contained
+except ImportError:
+    from scripts.cli_utils import CliArgumentParser, EX_ERROR, EX_OK, assert_contained as _assert_contained
+
+try:
+    from servant_info_converter.export_servant_info import is_playable_servant
     from servant_info_converter.np_formatter import DAMAGE_FUNC_TYPES
     from servant_info_converter.utils import atomic_write_text, find_transform_svt_id
 except ImportError:
+    from scripts.servant_info_converter.export_servant_info import is_playable_servant
     from scripts.servant_info_converter.np_formatter import DAMAGE_FUNC_TYPES
     from scripts.servant_info_converter.utils import atomic_write_text, find_transform_svt_id
 
@@ -71,14 +78,6 @@ PUBLIC_BUFF_ICONS_DIR = os.path.join(BASE_DIR, "public", "buff_icons")
 PUBLIC_EVENT_SHOP_DIR = os.path.join(BASE_DIR, "public", "event_shop")
 
 _NUMERIC_ID_RE = re.compile(r"^\d+$")
-
-
-def _assert_contained(path: str, base_dir: str) -> None:
-    """Reject a write whose resolved path escapes base_dir (remote-ID traversal guard)."""
-    base = os.path.realpath(base_dir)
-    resolved = os.path.realpath(path)
-    if resolved != base and not resolved.startswith(base + os.sep):
-        raise ValueError(f"refusing to write outside {base_dir}: {path}")
 
 API_BASE = "https://api.atlasacademy.io"
 STATIC_BASE = "https://static.atlasacademy.io"
@@ -135,7 +134,6 @@ KNOWN_SPECIAL_TRAIT_IDS = {2654, 2780, 2821, 2883, 2801200}
 
 # Costumes whose individuality traits match the servant's base traits but still need stage tracking
 TRACKED_COSTUME_IDS = {"301330", "102830", "102840", "102850", "702830", "204330", "1101630", "4000130", "2301130", "600730"}
-CE_OVERRIDES = {}
 
 COSTUME_STAGE_KEYS = ["300", "400", "500"]
 
@@ -612,47 +610,53 @@ def download_face_icon(folder_id: str, long_id: int, stage: Union[int, str] = "0
     return False
 
 
+_SERVANT_ENTRY_START_RE = re.compile(r"""(?:^|\n)  (?:"([0-9]+(?:-[0-9]+)?)":|([0-9]+):)(?=\s*\{)""")
+
+
+def _parse_servant_data_entries(body: str) -> Dict[str, str]:
+    """Parse top-level (2-space indented) SERVANT_DATA entries into {key: entry text}.
+
+    Key forms per format_servant_js_entry: quoted when zero-padded ("001")
+    or dashed ("467-1"), unquoted otherwise (200). Entry text includes the trailing comma."""
+    entries: Dict[str, str] = {}
+    for m in _SERVANT_ENTRY_START_RE.finditer(body):
+        key = m.group(1) or m.group(2)
+        start = body.index("{", m.end())
+        depth = 0
+        end = start
+        for pos in range(start, len(body)):
+            ch = body[pos]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    end = pos + 1
+                    break
+        if end < len(body) and body[end] == ",":
+            end += 1
+        # Skip the leading newline consumed by the (?:^|\n) match anchor.
+        text_start = m.start() + 1 if body[m.start() : m.start() + 1] == "\n" else m.start()
+        entries[key] = body[text_start:end]
+    return entries
+
+
 def load_all_servant_stages() -> Dict[str, List[str]]:
     """Parse src/scripts/data/servants.js to find all expected ascension stages for each servant."""
     stages_by_id = {}
-    if not os.path.exists(SERVANTS_JS):
-        return stages_by_id
-
-    with open(SERVANTS_JS, "r", encoding="utf-8") as f:
-        text = f.read()
-
-    m = re.search(r"export\s+const\s+SERVANT_DATA\s*=\s*\{([\s\S]*)\};?\s*$", text)
-    body = m.group(1) if m else text
-
-    entry_starts = list(re.finditer(r"""(?:^|\n)\s*["\x27]?([0-9a-zA-Z\-_]+)["\x27]?\s*:\s*\{""", body))
-
-    for match in entry_starts:
-        sid = match.group(1)
-        start_pos = match.end() - 1
-        depth = 0
-        end_pos = start_pos
-        for pos in range(start_pos, len(body)):
-            if body[pos] == "{":
-                depth += 1
-            elif body[pos] == "}":
-                depth -= 1
-                if depth == 0:
-                    end_pos = pos + 1
-                    break
-        entry_text = body[start_pos:end_pos]
-
+    for sid, entry_text in _parse_servant_entries().items():
         has_ascensions = bool(re.search(r"""traits\s*:\s*\{[^}]*?["\x27]?[0-9]{3}["\x27]?\s*:""", entry_text))
-        stages = set(["000"])
+        stages = {"000"}
         if has_ascensions:
             stages.add("001")
             stages.add("002")
-            for opt_field in ["traits", "optionLabels", "optionNames"]:
+            for opt_field in ("traits", "optionLabels", "optionNames"):
                 fm = re.search(r"""(?:""" + opt_field + r""")\s*:\s*\{([\s\S]*?)\}""", entry_text)
                 if fm:
                     for st in re.findall(r"""["\x27]?([0-9]{3})["\x27]?\s*:""", fm.group(1)):
                         if st != "base":
                             stages.add(st)
-        stages_by_id[sid] = sorted(list(stages))
+        stages_by_id[sid] = sorted(stages)
 
     return stages_by_id
 
@@ -816,27 +820,7 @@ def update_servants_js_full(replace_entries: Dict[str, str], dry_run: bool = Fal
         return
     header, body, footer, tail = match.groups()
 
-    entries = {}
-    # Top-level entries only (two-space indent). Key forms per format_servant_js_entry:
-    # quoted when zero-padded ("001":) or dashed ("467-1":), unquoted otherwise (200:).
-    for m in re.finditer(r"""(?:^|\n)  (?:"([0-9]+(?:-[0-9]+)?)":|([0-9]+):)(?=\s*\{)""", body):
-        key = m.group(1) or m.group(2)
-        start = body.index("{", m.end())  # position of the entry's "{"
-        depth = 0
-        end = start
-        for pos in range(start, len(body)):
-            if body[pos] == "{":
-                depth += 1
-            elif body[pos] == "}":
-                depth -= 1
-                if depth == 0:
-                    end = pos + 1
-                    break
-        if end < len(body) and body[end] == ",":
-            end += 1
-        # Skip the leading newline consumed by the (?:^|\n) match anchor.
-        text_start = m.start() + 1 if body[m.start() : m.start() + 1] == "\n" else m.start()
-        entries[key] = body[text_start:end]
+    entries = _parse_servant_data_entries(body)
 
     replaced = [k for k in replace_entries if k in entries]
     if "505600" in replace_entries or "467" in replace_entries:
@@ -871,38 +855,13 @@ def update_servants_js_full(replace_entries: Dict[str, str], dry_run: bool = Fal
 
 
 def _parse_servant_entries() -> Dict[str, str]:
-    """Parse SERVANT_DATA into {key: entry text} (text includes the trailing comma).
-
-    Key forms per format_servant_js_entry: quoted when zero-padded ("001")
-    or dashed ("467-1"), unquoted otherwise (200). Only top-level (2-space
-    indent) entries match."""
+    """Parse SERVANT_DATA from servants.js into {key: entry text}."""
     if not os.path.exists(SERVANTS_JS):
         return {}
     with open(SERVANTS_JS, "r", encoding="utf-8") as f:
         text = f.read()
     m = re.search(r"export\s+const\s+SERVANT_DATA\s*=\s*\{([\s\S]*)\};?\s*$", text)
-    body = m.group(1) if m else text
-
-    entries = {}
-    for m in re.finditer(r"""(?:^|\n)  (?:"([0-9]+(?:-[0-9]+)?)":|([0-9]+):)(?=\s*\{)""", body):
-        key = m.group(1) or m.group(2)
-        start = body.index("{", m.end())  # position of the entry's "{"
-        depth = 0
-        end = start
-        for pos in range(start, len(body)):
-            if body[pos] == "{":
-                depth += 1
-            elif body[pos] == "}":
-                depth -= 1
-                if depth == 0:
-                    end = pos + 1
-                    break
-        if end < len(body) and body[end] == ",":
-            end += 1
-        # Skip the leading newline consumed by the (?:^|\n) match anchor.
-        text_start = m.start() + 1 if body[m.start() : m.start() + 1] == "\n" else m.start()
-        entries[key] = body[text_start:end]
-    return entries
+    return _parse_servant_data_entries(m.group(1) if m else text)
 
 
 def format_467_split(svt: dict, svt_by_id: Optional[Dict[int, dict]] = None) -> Dict[str, str]:
@@ -1096,12 +1055,7 @@ def sync_servants(args):
     existing_keys = load_existing_servant_keys()
     print(f"Current local dataset contains {len(existing_keys)} servants.", file=sys.stderr)
 
-    playable = [s for s in basic_data if s.get("type") in ("normal", "heroine")]
-    playable_by_cno = {}
-    for s in playable:
-        cno = s.get("collectionNo", 0)
-        if cno > 0:
-            playable_by_cno[cno] = s
+    playable_by_cno = {s["collectionNo"]: s for s in basic_data if is_playable_servant(s)}
 
     # Ensure image folders are migrated to Atlas IDs
     migrate_servant_image_folders(playable_by_cno, dry_run=args.dry_run)
@@ -1549,14 +1503,12 @@ def _collect_servant_asset_urls(
             extract_buff_icons,
             extract_saint_graphs,
             extract_skill_icons,
-            is_playable_servant,
         )
     except ImportError:
         from scripts.servant_info_converter.export_servant_info import (
             extract_buff_icons,
             extract_saint_graphs,
             extract_skill_icons,
-            is_playable_servant,
         )
     sg_urls: Dict[str, str] = {}
     face_urls: Dict[str, str] = {}
@@ -1598,7 +1550,6 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
             compute_converter_fingerprint,
             compute_servant_input_fingerprint,
             export_all_servant_info,
-            is_playable_servant,
         )
     except ImportError:
         from scripts.servant_info_converter.export_servant_info import (
@@ -1609,7 +1560,6 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
             compute_converter_fingerprint,
             compute_servant_input_fingerprint,
             export_all_servant_info,
-            is_playable_servant,
         )
 
     lore_mem_key = (os.path.abspath(args.cache_dir), "nice_servant_lore_lang_en.json")
@@ -1629,16 +1579,8 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
     target_ids = None
     if getattr(args, "ids", None):
         target_ids = set()
-        by_cno = {
-            s.get("collectionNo"): str(s.get("id"))
-            for s in nice_servants
-            if s.get("type") in ("normal", "heroine") and s.get("collectionNo", 0) > 0
-        }
-        by_id = {
-            str(s.get("id")): str(s.get("id"))
-            for s in nice_servants
-            if s.get("type") in ("normal", "heroine") and s.get("collectionNo", 0) > 0
-        }
+        by_cno = {s["collectionNo"]: str(s.get("id")) for s in nice_servants if is_playable_servant(s)}
+        by_id = {str(s.get("id")): str(s.get("id")) for s in nice_servants if is_playable_servant(s)}
         for raw_id in args.ids:
             s_raw = str(raw_id)
             if s_raw.isdigit() and int(s_raw) in by_cno:
@@ -1858,11 +1800,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
         and os.path.isdir(PUBLIC_SERVANT_INFO_DIR)
         and os.path.isdir(PUBLIC_SERVANT_INFO_TH_DIR)
     ):
-        expected_ids = [
-            str(s["id"])
-            for s in nice_servants
-            if s.get("type") in ("normal", "heroine") and s.get("collectionNo", 0) > 0
-        ]
+        expected_ids = [str(s["id"]) for s in playable_svts]
         if expected_ids and all(
             os.path.exists(os.path.join(PUBLIC_SERVANT_INFO_DIR, f"{sid}.json"))
             and os.path.exists(os.path.join(PUBLIC_SERVANT_INFO_TH_DIR, f"{sid}.json"))
@@ -1876,32 +1814,13 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
                 print(f"Servant info JSONs ({len(expected_ids)} files) are already up-to-date.", file=sys.stderr)
                 _seed_fingerprints_if_missing()
                 return
-            try:
-                from servant_info_converter.export_servant_info import (
-                    extract_buff_icons,
-                    extract_saint_graphs,
-                    extract_skill_icons,
-                )
-            except ImportError:
-                from scripts.servant_info_converter.export_servant_info import (
-                    extract_buff_icons,
-                    extract_saint_graphs,
-                    extract_skill_icons,
-                )
-            sg_urls: Dict[str, str] = {}
-            face_urls: Dict[str, str] = {}
-            skill_icon_urls: Dict[str, str] = {}
-            buff_icon_urls: Dict[str, str] = {}
-            if not skip_buff_icons and skill_by_id:
-                buff_icon_urls.update(extract_buff_icons({}, None, skill_by_id))
-            for s in nice_servants:
-                if s.get("type") in ("normal", "heroine") and s.get("collectionNo", 0) > 0:
-                    _, s_sg, s_faces, _ = extract_saint_graphs(s, svt_by_id, include_faces=True)
-                    sg_urls.update(s_sg)
-                    face_urls.update(s_faces)
-                    skill_icon_urls.update(extract_skill_icons(s, svt_by_id))
-                    if not skip_buff_icons:
-                        buff_icon_urls.update(extract_buff_icons(s, svt_by_id, equip_by_id=equip_by_id))
+            sg_urls, face_urls, skill_icon_urls, buff_icon_urls = _collect_servant_asset_urls(
+                nice_servants,
+                svt_by_id,
+                skill_by_id,
+                equip_by_id,
+                skip_buff_icons=skip_buff_icons,
+            )
             sg_ok = skip_sg or all(_nonempty_file(os.path.join(PUBLIC_SAINT_GRAPHS_DIR, fn)) for fn in sg_urls)
             faces_ok = skip_faces or all(_nonempty_file(os.path.join(PUBLIC_SERVANTS_DIR, rel)) for rel in face_urls)
             skill_icons_ok = skip_skill_icons or all(
@@ -2010,10 +1929,7 @@ def sync_bond_growth(cache_dir: str = os.path.join(BASE_DIR, ".cache", "atlas"),
     by_svt: Dict[str, str] = {}
     skipped = 0
     for s in basic_data:
-        if s.get("type") not in ("normal", "heroine"):
-            continue
-        cno = s.get("collectionNo", 0)
-        if cno <= 0:
+        if not is_playable_servant(s):
             continue
         totals = total_by_id.get(s.get("id"))
         if not isinstance(totals, list) or len(totals) != BOND_GROWTH_LEVELS or not all(isinstance(v, int) and v > 0 for v in totals):
@@ -2094,10 +2010,6 @@ def extract_bond_craft_essences(equips: List[dict], na_names: Optional[Dict[str,
 
         ce_id = str(ce.get("id"))
         cid_str = f"{cid:04d}"
-        if cid_str in CE_OVERRIDES and "bonus" in CE_OVERRIDES[cid_str]:
-            max_rate = CE_OVERRIDES[cid_str]["bonus"]
-        elif ce_id in CE_OVERRIDES and "bonus" in CE_OVERRIDES[ce_id]:
-            max_rate = CE_OVERRIDES[ce_id]["bonus"]
 
         traits = []
         match_all = False
@@ -2128,10 +2040,6 @@ def extract_bond_craft_essences(equips: List[dict], na_names: Optional[Dict[str,
         raw_name = ce.get("name", "").strip()
         if na_names and (ce_id in na_names or cid_str in na_names):
             raw_name = na_names.get(ce_id) or na_names.get(cid_str)
-        elif ce_id in CE_OVERRIDES and "name" in CE_OVERRIDES[ce_id]:
-            raw_name = CE_OVERRIDES[ce_id]["name"]
-        elif cid_str in CE_OVERRIDES and "name" in CE_OVERRIDES[cid_str]:
-            raw_name = CE_OVERRIDES[cid_str]["name"]
 
         prefix_match = re.match(r"^(.+?)(?:\s*[:：]\s*.+)?$", raw_name)
         base_title = prefix_match.group(1).strip() if prefix_match else raw_name
@@ -3732,19 +3640,6 @@ def _collect_event_snapshot(
             equips_by_event=equips_by_event,
         ),
     }
-
-
-def _drops_digest(drops: Optional[list]) -> str:
-    """16-hex-char SHA-256 of canonical (objectId, num) pairs with positive drops."""
-    canonical = sorted({
-        (
-            int(d.get("objectId") or 0),
-            int(d.get("num") or 0),
-        )
-        for d in (drops or [])
-        if isinstance(d, dict) and (d.get("dropExpected") or 0) > 0 and (d.get("num") or 0) > 0
-    })
-    return hashlib.sha256(json.dumps(canonical, separators=(",", ":")).encode("utf-8")).hexdigest()[:16]
 
 
 def _write_shop_probe(

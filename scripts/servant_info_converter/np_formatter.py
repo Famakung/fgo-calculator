@@ -511,32 +511,6 @@ def _extract_single_np_data(np_data, ctx=None) -> dict:
     }
 
 
-def _fmt_single_np(np_data, label="Noble Phantasm", ctx=None) -> list:
-    info = _extract_single_np_data(np_data, ctx=ctx)
-    return ["", label, *info["metaLines"], *info["effects"]]
-
-
-def _get_np_tier_from_title(title: str) -> int:
-    """Parse strengthen tier from a title string without regex."""
-    pos = title.find("[")
-    while pos != -1:
-        end = title.find("]", pos + 1)
-        if end == -1:
-            break
-        inner = title[pos + 1 : end].strip()
-        lower = inner.lower()
-        if lower == "strengthen":
-            return 1
-        if lower.endswith(" strengthen"):
-            prefix = lower[: -len(" strengthen")].strip()
-            digits = "".join(ch for ch in prefix if ch.isdigit())
-            if digits:
-                return int(digits)
-            return 1
-        pos = title.find("[", end + 1)
-    return 0
-
-
 def _normalize_noble_phantasms(nps):
     """Normalize variant Noble Phantasms (e.g. card changes from tdTypeChangeIDs)."""
     if not nps:
@@ -951,58 +925,3 @@ def format_np_structured(
     slot_obj["maxTier"] = max(slot_obj["tiers"]) if slot_obj["tiers"] else 0
     slot_obj["activeTier"] = slot_obj["maxTier"]
     return [slot_obj]
-
-
-def np_to_markdown(structured_nps: list) -> list:
-    lines = []
-    for slot in structured_nps:
-        tiers = sorted(slot.get("tiers", [0]))
-        for t in tiers:
-            var = slot["variantsByTier"].get(t) or slot["variantsByTier"].get(str(t))
-            forms = var.get("forms", [])
-            if forms:
-                lines.append("")
-                lines.append(var["rawTitle"])
-                for idx, f in enumerate(forms):
-                    options = f.get("options", [])
-                    if options:
-                        for opt_idx, opt in enumerate(options):
-                            if idx > 0 or opt_idx > 0:
-                                lines.append("")
-                            lbl_tag = f"[{f['label']}] [{opt['label']}]"
-                            name_tag = f" ({opt['name']})" if opt.get("name") else ""
-                            lines.append(f"{lbl_tag}{name_tag}")
-                            lines.extend(opt.get("metaLines", []))
-                            lines.extend(opt.get("effects", []))
-                    else:
-                        if idx > 0:
-                            lines.append("")
-                        f_lbl = f["label"]
-                        lbl_tag = f"[{f_lbl}]" if not f_lbl.startswith("[") else f_lbl
-                        name_tag = f" ({f['name']})" if f.get("name") else ""
-                        lines.append(f"{lbl_tag}{name_tag}")
-                        lines.extend(f.get("metaLines", []))
-                        lines.extend(f.get("effects", []))
-            else:
-                lines.append("")
-                lines.append(var["rawTitle"])
-                lines.extend(var.get("metaLines", []))
-                lines.extend(var.get("effects", []))
-    return lines
-
-
-def fmt_np(
-    nps,
-    svt_id,
-    ctx=None,
-    transform_nps=None,
-    transform_svt_id=None,
-) -> list:
-    structured = format_np_structured(
-        nps,
-        svt_id,
-        ctx=ctx,
-        transform_nps=transform_nps,
-        transform_svt_id=transform_svt_id,
-    )
-    return np_to_markdown(structured)

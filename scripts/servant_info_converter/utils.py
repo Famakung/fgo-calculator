@@ -710,75 +710,6 @@ def fmt_attribute(data):
     return ", ".join(parts)
 
 
-def get_ascension_profile_variants(data):
-    """Detect if a servant has differing traits (attribute, alignment, gender) across ascensions."""
-    base_attr_key = data.get("attribute", "")
-    base_attr = ATTR_LABELS.get(base_attr_key, base_attr_key.capitalize())
-    asc_attr_map = data.get("ascensionAdd", {}).get("attribute", {}).get("ascension", {})
-
-    attrs = {}
-    for a in (0, 1, 2, 3, 4):
-        raw = asc_attr_map.get(str(a))
-        attrs[a] = ATTR_LABELS.get(raw, raw.capitalize()) if raw else base_attr
-
-    indv_map = data.get("ascensionAdd", {}).get("individuality", {}).get("ascension", {})
-    base_align = _match_profile_traits(data.get("traits", []), "alignment")
-    base_gender = _match_profile_traits(data.get("traits", []), "gender")
-
-    aligns = {}
-    genders = {}
-    for a in (0, 1, 2, 3, 4):
-        t_list = indv_map.get(str(a), [])
-        m_align = _match_profile_traits(t_list, "alignment")
-        aligns[a] = tuple(sorted(t["id"] for t in (m_align or base_align)))
-        m_gender = _match_profile_traits(t_list, "gender")
-        genders[a] = tuple(sorted(t["id"] for t in (m_gender or base_gender)))
-
-    has_diff = (
-        len(set(attrs.values())) > 1
-        or len(set(aligns.values())) > 1
-        or len(set(genders.values())) > 1
-    )
-    if not has_diff:
-        return None
-
-    groups = {}
-    for a in (0, 1, 2, 3, 4):
-        key = (attrs[a], aligns[a], genders[a])
-        disp = _ASC_DISPLAY[a]
-        groups.setdefault(key, []).append(disp)
-
-    result = []
-    for (attr, align_ids, gender_ids), disp_list in sorted(
-        groups.items(), key=lambda item: min(item[1])
-    ):
-        asc_tag = fmt_asc_ordinal(sorted(set(disp_list)))
-
-        align_traits = [t for t in data.get("traits", []) if t["id"] in align_ids]
-        if not align_traits and indv_map:
-            for t_list in indv_map.values():
-                align_traits = [t for t in t_list if t["id"] in align_ids]
-                if align_traits:
-                    break
-        align_label = _join_trait_labels(align_traits, TRAIT_ID_LABELS)
-
-        gender_traits = [t for t in data.get("traits", []) if t["id"] in gender_ids]
-        if not gender_traits and indv_map:
-            for t_list in indv_map.values():
-                gender_traits = [t for t in t_list if t["id"] in gender_ids]
-                if gender_traits:
-                    break
-        gender_label = _join_trait_labels(gender_traits, GENDER_LABELS)
-
-        result.append({
-            "tag": asc_tag,
-            "attribute": attr,
-            "alignment": align_label,
-            "gender": gender_label,
-        })
-    return result
-
-
 def fmt_attribute_blocks(data):
     """Format Sub-Attribute line(s)."""
     base_key = data.get("attribute", "")
@@ -1030,10 +961,6 @@ def _join_trait_labels(traits, label_map):
         label_map.get(t["id"], t.get("name", "Unknown")) for t in sorted(traits, key=lambda x: x["id"])
     ]
     return "-".join(labels) if labels else "Unknown"
-
-
-def fmt(n):
-    return f"{n:,}"
 
 
 def fmt_val_range(v0, v9, divisor, is_pct):

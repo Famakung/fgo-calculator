@@ -238,7 +238,6 @@ TRAIT_ICON_MAP = {2004: 'bufficon_360',
 FUNC_TYPE_NO_BUFF = LocaleFuncMap(FUNC_TYPE_NO_BUFF_SPEC, FuncTypeEntry)
 BUFF_TYPE_MAP = LocaleBuffMap(BUFF_TYPE_SPEC, BuffTypeEntry)
 TARGET_LABELS = LocaleMap("targets")
-ENEMY_CASTER_TARGET_LABELS = LocaleMap("enemy_caster_targets")
 BATTLE_POINT_NAMES = LocaleMap("battle_points", int_keys=True)
 TRAIT_ID_LABELS = LocaleMap("traits", int_keys=True)
 NEGATIVE_TRAIT_LABELS = LocaleMap("negative_traits", int_keys=True)

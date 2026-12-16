@@ -373,27 +373,6 @@ def _fmt_skill_functions_to_lines(lines, sk, ctx=None):
         _fmt_single_skill_functions(lines, sk, ctx=ctx)
 
 
-def _get_tier_from_title(title: str) -> int:
-    """Parse strengthen tier from a title string without regex."""
-    pos = title.find("[")
-    while pos != -1:
-        end = title.find("]", pos + 1)
-        if end == -1:
-            break
-        inner = title[pos + 1 : end].strip()
-        lower = inner.lower()
-        if lower == "strengthen":
-            return 1
-        if lower.endswith(" strengthen"):
-            prefix = lower[: -len(" strengthen")].strip()
-            digits = "".join(ch for ch in prefix if ch.isdigit())
-            if digits:
-                return int(digits)
-            return 1
-        pos = title.find("[", end + 1)
-    return 0
-
-
 def _skill_icon_path(sk) -> str:
     raw = sk.get("icon") if isinstance(sk, dict) else sk
     if not isinstance(raw, str) or not raw.strip():
@@ -865,51 +844,6 @@ def format_skills_structured(
     return slots
 
 
-def skills_to_markdown(structured_skills: list) -> list:
-    lines = []
-    for slot in structured_skills:
-        tiers = sorted(slot.get("tiers", [0]))
-        for t in tiers:
-            var = slot["variantsByTier"].get(t) or slot["variantsByTier"].get(str(t))
-            lines.append("")
-            lines.append(var["rawTitle"])
-            forms = var.get("forms", [])
-            if forms:
-                for idx, f in enumerate(forms):
-                    if idx > 0:
-                        lines.append("")
-                    f_lbl = f["label"]
-                    lbl_tag = f"[{f_lbl}]" if not f_lbl.startswith("[") else f_lbl
-                    f_name = f.get("name", "")
-                    name_tag = f" ({f_name})" if f_name else ""
-                    lines.append(f"{lbl_tag}{name_tag}")
-                    if f.get("cooldown"):
-                        lines.append(f["cooldown"])
-                    lines.extend(f.get("effects", []))
-            else:
-                if var.get("cooldown"):
-                    lines.append(var["cooldown"])
-                lines.extend(var.get("effects", []))
-    return lines
-
-
-def fmt_skills(
-    skills,
-    svt_id,
-    ctx=None,
-    transform_skills=None,
-    transform_svt_id=None,
-) -> list:
-    structured = format_skills_structured(
-        skills,
-        svt_id,
-        ctx=ctx,
-        transform_skills=transform_skills,
-        transform_svt_id=transform_svt_id,
-    )
-    return skills_to_markdown(structured)
-
-
 def _fmt_passive_skill_list(passives, ctx=None) -> list:
     loc = get_active_locale()
     lines = []
@@ -1124,14 +1058,3 @@ def format_append_skills_structured(data, ctx=None) -> list:
         "activeTier": 0,
     }
     return [slot_obj]
-
-
-def append_skills_to_markdown(structured_append: list) -> list:
-    lines = []
-    for slot in structured_append:
-        var = slot["variantsByTier"].get(0) or slot["variantsByTier"].get("0")
-        if var and var.get("effects"):
-            lines.append("")
-            lines.append(var["rawTitle"])
-            lines.extend(var["effects"])
-    return lines

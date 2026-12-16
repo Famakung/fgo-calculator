@@ -729,9 +729,12 @@ def collect_referenced_inner_skills(
                     if isinstance(targets, list):
                         for tid in targets:
                             _resolve_and_walk(tid)
-        for key in ("skills", "noblePhantasms", "appendPassive"):
+        for key in ("skills", "noblePhantasms"):
             for sk in container.get(key) or []:
                 _walk_skill(sk, is_passive=False)
+        for ap in container.get("appendPassive") or []:
+            if isinstance(ap, dict):
+                _walk_skill(ap.get("skill", ap), is_passive=False)
         for sk in container.get("classPassive") or []:
             _walk_skill(sk, is_passive=True)
 

@@ -29,9 +29,9 @@ except ImportError:
     from scripts.atlas_http import DEFAULT_WORKERS, IMAGE_MAX_BYTES, fetch_url
 
 try:
-    from cli_utils import CliArgumentParser, EX_ERROR, EX_OK
+    from cli_utils import CliArgumentParser, EX_ERROR, EX_OK, assert_contained as _assert_contained
 except ImportError:
-    from scripts.cli_utils import CliArgumentParser, EX_ERROR, EX_OK
+    from scripts.cli_utils import CliArgumentParser, EX_ERROR, EX_OK, assert_contained as _assert_contained
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CE_DIR = os.path.join(BASE_DIR, "public", "craft_essences")
@@ -40,14 +40,6 @@ DEFAULT_CACHE_DIR = os.path.join(BASE_DIR, ".cache", "atlas")
 EXPORT_URL = "https://api.atlasacademy.io/export/JP/nice_equip_lang_en.json"
 
 _NUMERIC_ID_RE = re.compile(r"^\d+$")
-
-
-def _assert_contained(path: str, base_dir: str) -> None:
-    """Reject a write whose resolved path escapes base_dir (remote-ID traversal guard)."""
-    base = os.path.realpath(base_dir)
-    resolved = os.path.realpath(path)
-    if resolved != base and not resolved.startswith(base + os.sep):
-        raise ValueError(f"refusing to write outside {base_dir}: {path}")
 
 
 class CEFaceMap(dict):
