@@ -7,7 +7,6 @@
   import ShopRequirementsCard from "./ShopRequirementsCard.svelte";
   import FarmResultsCard from "./FarmResultsCard.svelte";
   import { observeEventPanelResize } from "./sliding-names";
-  import "../../../styles/03-event-shop.css";
 
   /* The shop-item editor modal is only needed once a currency's edit button opens it. */
   let EventShop: Component | null = $state(null);

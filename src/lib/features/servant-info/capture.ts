@@ -17,7 +17,6 @@ import {
   getFormDisplayLabel,
   parseSkillOptions,
 } from "#core/servant-info/formatters";
-import { buildServantMarkdown } from "#core/servant-info/markdown-export";
 import { computeTrimmedHeight, findVerticalInkBounds } from "#core/servant-info/capture-trim";
 import {
   buildNpTierEffectsHistory,
@@ -464,6 +463,7 @@ export function attachProfileMarkdownMenu(card: HTMLElement, svt: any, displayNa
 async function saveProfileAsMarkdown(svt: any, displayName: string): Promise<void> {
   setCaptureStatus("");
   try {
+    const { buildServantMarkdown } = await import("#core/servant-info/markdown-export");
     const blob = new Blob([buildServantMarkdown(svt, { displayName })], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -481,7 +481,15 @@ async function saveProfileAsMarkdown(svt: any, displayName: string): Promise<voi
 
 async function copyProfileAsMarkdown(svt: any, displayName: string): Promise<void> {
   setCaptureStatus("");
-  const markdown = buildServantMarkdown(svt, { displayName });
+  let markdown: string;
+  try {
+    const { buildServantMarkdown } = await import("#core/servant-info/markdown-export");
+    markdown = buildServantMarkdown(svt, { displayName });
+  } catch (err) {
+    console.error("Markdown export failed", err);
+    setCaptureStatus(t("servantInfo.capture.copyMarkdownError"));
+    return;
+  }
   if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
     try {
       await navigator.clipboard.writeText(markdown);

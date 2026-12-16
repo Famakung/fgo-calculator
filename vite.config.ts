@@ -13,6 +13,7 @@ export default defineConfig({
       adapter: adapter({ pages: "dist", assets: "dist", fallback: undefined, precompress: false, strict: true }),
       paths: { base: "/fgo-calculator" },
       files: { assets: "public" },
+      version: { pollInterval: 0 },
     }),
   ],
   server: { port: 3000 },

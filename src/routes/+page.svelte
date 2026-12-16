@@ -8,7 +8,7 @@
   import ServantInfoTab from "#features/servant-info/ServantInfoTab.svelte";
   import CeFilterTab from "#features/ce-filter/CeFilterTab.svelte";
   import BondTab from "#features/bond/BondTab.svelte";
-  import EventShopTab from "#features/event-shop/EventShopTab.svelte";
+  import EventShopSkeleton from "#features/event-shop/EventShopSkeleton.svelte";
   import { appState, type TabId } from "#stores/app.svelte";
   import { setBaseUrl, setDataVersion, assetUrl } from "#core/asset-url";
 
@@ -25,6 +25,7 @@
   const TABS: { id: TabId }[] = [{ id: "servantinfo" }, { id: "cefilter" }, { id: "bond" }, { id: "event" }];
 
   let Changelog: Component | null = $state(null);
+  let EventShopTab: Component | null = $state(null);
 
   let _staleRecovering = false;
   function recoverFromStaleChunk() {
@@ -105,6 +106,22 @@
     else window.addEventListener("load", register, { once: true });
   }
 
+  function loadEventTab(onDone?: () => void) {
+    if (EventShopTab) {
+      onDone?.();
+      return;
+    }
+    loadTab(
+      "event",
+      () => import("#features/event-shop/EventShopTab.svelte"),
+      (c) => {
+        EventShopTab = c;
+        onDone?.();
+      },
+      () => onDone?.(),
+    );
+  }
+
   /* Shell boot runs once per page load: a theme/tab/lang change must never re-run `initClient()` or
      stack another `vite:preloadError` / service-worker listener. */
   let _inited = false;
@@ -112,10 +129,12 @@
     if (_inited) return;
     _inited = true;
     appState.initClient();
-    /* One frame after hydration so every selector has settled; the boot script's 1500ms timer is the
-       fail-safe. Re-enables the transitions for user clicks. */
+    /* One frame after hydration (and active lazy-tab mount) so every selector has settled;
+       the boot script's 1500ms timer is the fail-safe. Re-enables transitions for user clicks. */
     const w = window as unknown as { __fgoClearPreHydrate?: () => void };
-    requestAnimationFrame(() => w.__fgoClearPreHydrate?.());
+    const clearPreHydrate = () => requestAnimationFrame(() => w.__fgoClearPreHydrate?.());
+    if (appState.activeTab === "event") loadEventTab(clearPreHydrate);
+    else clearPreHydrate();
     registerServiceWorker();
   });
 
@@ -137,6 +156,14 @@
       })
       .finally(() => delete _inFlight[key]);
   }
+
+  /* Fetch EventShopTab lazily on first activation or changelog jump; EventShopSkeleton owns SSR. */
+  $effect(() => {
+    if (!appState.clientReady) return;
+    if ((appState.activeTab === "event" || appState.pendingNav?.type === "event") && !EventShopTab) {
+      loadEventTab();
+    }
+  });
 
   /* The changelog module is fetched only the first time the bell opens it. */
   $effect(() => {
@@ -175,7 +202,11 @@
         {:else if tab.id === "bond"}
           <BondTab />
         {:else if tab.id === "event"}
-          <EventShopTab />
+          {#if EventShopTab}
+            <EventShopTab />
+          {:else}
+            <EventShopSkeleton />
+          {/if}
         {/if}
       </section>
     {/each}
