@@ -86,7 +86,7 @@ async function cacheFirst(request, cacheName, relPath = "", maxEntries = 0) {
           await Promise.all(keys.slice(0, keys.length - maxEntries).map((k) => cache.delete(k)));
         }
       }
-    } else if (response && response.status === 404 && relPath.startsWith("_app/")) {
+    } else if (response && response.status === 404 && relPath.startsWith("_app/immutable/")) {
       self.clients
         .matchAll({ type: "window" })
         .then((clients) => clients.forEach((c) => c.postMessage({ type: "FGO_STALE_CHUNK", url: request.url })))
@@ -177,7 +177,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (relPath.startsWith("_app/")) {
+  /* Absorb SvelteKit's unused unthrottled focus/visibility updated.check() after one fetch;
+     app.html's checker sends cache: "no-store", which bypasses this handler at line 169. */
+  if (relPath === "_app/version.json") {
+    event.respondWith(cacheFirst(request, APP_CACHE, relPath));
+    return;
+  }
+
+  if (relPath.startsWith("_app/immutable/")) {
     event.respondWith(cacheFirst(request, APP_CACHE, relPath));
     return;
   }

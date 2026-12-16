@@ -308,19 +308,21 @@ export function checkBuildOutput({
     assertions.push("missing dist/data/manifest.json");
   }
 
-  const buildIdPath = path.join(distDir, "build-id.json");
-  if (!fs.existsSync(buildIdPath)) {
-    assertions.push("missing dist/build-id.json");
+  const versionJsonPath = path.join(distDir, "_app", "version.json");
+  if (!fs.existsSync(versionJsonPath)) {
+    assertions.push("missing dist/_app/version.json");
   } else {
     try {
-      const parsed = JSON.parse(fs.readFileSync(buildIdPath, "utf8"));
-      const htmlMatch = pageHtml.match(/<html\b[^>]*\bdata-build-id=["']?(\d+)["']?/i);
-      const htmlBuildId = htmlMatch ? Number(htmlMatch[1]) : 0;
-      if (!Number.isFinite(parsed?.buildId) || parsed.buildId <= 0 || parsed.buildId !== htmlBuildId) {
-        assertions.push(`dist/build-id.json (${parsed?.buildId}) does not match dist/index.html data-build-id (${htmlBuildId})`);
+      const parsed = JSON.parse(fs.readFileSync(versionJsonPath, "utf8"));
+      const htmlMatch = pageHtml.match(/<html\b[^>]*\bdata-build-id=["']?([^"'\s>]+)["']?/i);
+      const htmlBuildId = htmlMatch ? htmlMatch[1] : "";
+      if (typeof parsed?.version !== "string" || !parsed.version || parsed.version !== htmlBuildId) {
+        assertions.push(
+          `dist/_app/version.json (${parsed?.version}) does not match dist/index.html data-build-id (${htmlBuildId})`,
+        );
       }
     } catch {
-      assertions.push("dist/build-id.json is not valid JSON");
+      assertions.push("dist/_app/version.json is not valid JSON");
     }
   }
 

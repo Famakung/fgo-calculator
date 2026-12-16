@@ -4,6 +4,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { version } from "$app/env";
 
 export interface BuildMeta {
   buildId: string;
@@ -33,7 +34,7 @@ function readChangelogTs(root: string): string {
 const root = process.cwd();
 
 export const buildMeta: BuildMeta = {
-  buildId: String(Date.now()),
+  buildId: version,
   dataVersion: readDataVersion(root),
   changelogTs: readChangelogTs(root),
 };

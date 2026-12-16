@@ -338,9 +338,11 @@
   font-size: 0.8rem;
   color: var(--warning);
 }
-#panel-event .base-row,
-#questDropsGrid {
-  display: none;
+#panel-event .base-row {
+  display: flex;
+}
+#panel-event #questDropsGrid {
+  display: grid;
 }
 .farm-card--pre .farm-stat {
   min-height: 1lh;

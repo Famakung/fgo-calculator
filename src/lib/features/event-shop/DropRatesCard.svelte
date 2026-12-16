@@ -468,14 +468,3 @@
     {/if}
   </div>
 </div>
-
-<style>
-  /* Legacy fallback mode: the shared 03-event-shop.css hides the base row and the legacy quest grid
-     whenever the Event tab stylesheet is loaded, so the fallback restores their shipped display. */
-  :global(#panel-event .base-row) {
-    display: flex;
-  }
-  :global(#panel-event #questDropsGrid) {
-    display: grid;
-  }
-</style>
