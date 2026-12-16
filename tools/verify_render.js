@@ -385,7 +385,13 @@ async function checkBondDragSwap(browser, baseUrl) {
   await page.waitForSelector("#main-content", { timeout: 30000 });
   await switchTab(page, "bond");
   ok(
-    await waitFor(page, () => document.querySelectorAll("#servantGrid [data-slot-index]").length > 0, 30000),
+    await waitFor(
+      page,
+      () =>
+        document.getElementById("servantGrid")?.dataset.hydrated === "1" &&
+        document.querySelectorAll("#servantGrid [data-slot-index]").length > 0,
+      30000,
+    ),
     "bond dnd: party slots never rendered",
   );
 
@@ -933,7 +939,10 @@ async function runSuite(page) {
 
   /* ---- Bond Calculator ---- */
   await switchTab(page, "bond");
-  ok(await waitFor(page, () => Boolean(document.querySelector("#servantGrid"))), "bond: party grid did not render");
+  ok(
+    await waitFor(page, () => document.getElementById("servantGrid")?.dataset.hydrated === "1", 30000),
+    "bond: party grid never hydrated",
+  );
   ok(
     await waitFor(page, () => document.querySelectorAll("#servantGrid [data-slot-index]").length > 0, 30000),
     "bond: party slots never rendered",

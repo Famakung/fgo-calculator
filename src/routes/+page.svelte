@@ -6,8 +6,8 @@
   import "../styles/05-modals.css";
   import Navbar from "#features/layout/Navbar.svelte";
   import ServantInfoTab from "#features/servant-info/ServantInfoTab.svelte";
-  import CeFilterTab from "#features/ce-filter/CeFilterTab.svelte";
-  import BondTab from "#features/bond/BondTab.svelte";
+  import CeFilterSkeleton from "#features/ce-filter/CeFilterSkeleton.svelte";
+  import BondSkeleton from "#features/bond/BondSkeleton.svelte";
   import EventShopSkeleton from "#features/event-shop/EventShopSkeleton.svelte";
   import { appState, type TabId } from "#stores/app.svelte";
   import { setBaseUrl, setDataVersion, assetUrl } from "#core/asset-url";
@@ -25,6 +25,8 @@
   const TABS: { id: TabId }[] = [{ id: "servantinfo" }, { id: "cefilter" }, { id: "bond" }, { id: "event" }];
 
   let Changelog: Component | null = $state(null);
+  let CeFilterTab: Component | null = $state(null);
+  let BondTab: Component | null = $state(null);
   let EventShopTab: Component | null = $state(null);
 
   let _staleRecovering = false;
@@ -106,6 +108,38 @@
     else window.addEventListener("load", register, { once: true });
   }
 
+  function loadCeFilterTab(onDone?: () => void) {
+    if (CeFilterTab) {
+      onDone?.();
+      return;
+    }
+    loadTab(
+      "cefilter",
+      () => import("#features/ce-filter/CeFilterTab.svelte"),
+      (c) => {
+        CeFilterTab = c;
+        onDone?.();
+      },
+      () => onDone?.(),
+    );
+  }
+
+  function loadBondTab(onDone?: () => void) {
+    if (BondTab) {
+      onDone?.();
+      return;
+    }
+    loadTab(
+      "bond",
+      () => import("#features/bond/BondTab.svelte"),
+      (c) => {
+        BondTab = c;
+        onDone?.();
+      },
+      () => onDone?.(),
+    );
+  }
+
   function loadEventTab(onDone?: () => void) {
     if (EventShopTab) {
       onDone?.();
@@ -133,7 +167,9 @@
        the boot script's 1500ms timer is the fail-safe. Re-enables transitions for user clicks. */
     const w = window as unknown as { __fgoClearPreHydrate?: () => void };
     const clearPreHydrate = () => requestAnimationFrame(() => w.__fgoClearPreHydrate?.());
-    if (appState.activeTab === "event") loadEventTab(clearPreHydrate);
+    if (appState.activeTab === "cefilter") loadCeFilterTab(clearPreHydrate);
+    else if (appState.activeTab === "bond") loadBondTab(clearPreHydrate);
+    else if (appState.activeTab === "event") loadEventTab(clearPreHydrate);
     else clearPreHydrate();
     registerServiceWorker();
   });
@@ -157,9 +193,15 @@
       .finally(() => delete _inFlight[key]);
   }
 
-  /* Fetch EventShopTab lazily on first activation or changelog jump; EventShopSkeleton owns SSR. */
+  /* Fetch lazy tab bodies on first activation or changelog jump; their skeletons own SSR. */
   $effect(() => {
     if (!appState.clientReady) return;
+    if ((appState.activeTab === "cefilter" || appState.pendingNav?.type === "ce") && !CeFilterTab) {
+      loadCeFilterTab();
+    }
+    if (appState.activeTab === "bond" && !BondTab) {
+      loadBondTab();
+    }
     if ((appState.activeTab === "event" || appState.pendingNav?.type === "event") && !EventShopTab) {
       loadEventTab();
     }
@@ -198,9 +240,17 @@
         {#if tab.id === "servantinfo"}
           <ServantInfoTab />
         {:else if tab.id === "cefilter"}
-          <CeFilterTab />
+          {#if CeFilterTab}
+            <CeFilterTab />
+          {:else}
+            <CeFilterSkeleton />
+          {/if}
         {:else if tab.id === "bond"}
-          <BondTab />
+          {#if BondTab}
+            <BondTab />
+          {:else}
+            <BondSkeleton />
+          {/if}
         {:else if tab.id === "event"}
           {#if EventShopTab}
             <EventShopTab />
