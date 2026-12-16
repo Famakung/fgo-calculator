@@ -12,7 +12,7 @@
   import ProfileCard from "./ProfileCard.svelte";
   import BondCeCard from "./BondCeCard.svelte";
   import SlotCard from "./SlotCard.svelte";
-  import { setCaptureStatusEl, type CaptureCtx } from "./capture";
+  import { closeCaptureMenu, setCaptureStatusEl, type CaptureCtx } from "./capture";
 
   const svt = $derived(st.detailData);
   const baseServant = $derived(st.detailServant);
@@ -108,7 +108,10 @@
   let statusEl = $state<HTMLElement | null>(null);
   $effect(() => {
     setCaptureStatusEl(statusEl);
-    return () => setCaptureStatusEl(null);
+    return () => {
+      closeCaptureMenu();
+      setCaptureStatusEl(null);
+    };
   });
 
   /* Language switch while open: re-fetch in the new locale, keep the current form and scroll offset. */

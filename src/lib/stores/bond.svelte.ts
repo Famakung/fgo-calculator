@@ -87,15 +87,15 @@ export class BondState {
   hydrated = $state<boolean>(false);
 
   resultsVisible = $state(false);
-  slotResults = $state<any[]>([]);
+  slotResults = $state.raw<any[]>([]);
   resultBondPerRun = $state(0);
   resultApPerRun = $state(0);
   resultTeapotStock = $state(0);
 
   servantPickerSlot = $state<number | null>(null);
-  ascensionTarget = $state<{ slotIndex: number; servant: any } | null>(null);
-  cePickerTarget = $state<{ slotIndex: number; position: number } | null>(null);
-  ceSubTarget = $state<{ slotIndex: number; position: number; groupCE: any } | null>(null);
+  ascensionTarget = $state.raw<{ slotIndex: number; servant: any } | null>(null);
+  cePickerTarget = $state.raw<{ slotIndex: number; position: number } | null>(null);
+  ceSubTarget = $state.raw<{ slotIndex: number; position: number; groupCE: any } | null>(null);
 
   /* Non-reactive coordination: the load is done once, and the selector-open counter drops a stale
      open that a fast second click raced. */

@@ -17,7 +17,7 @@ import {
   getFormDisplayLabel,
   parseSkillOptions,
 } from "#core/servant-info/formatters";
-import { computeTrimmedHeight, findVerticalInkBounds } from "#core/servant-info/capture-trim";
+import { computeTrimmedHeight, findBandInkRow, findVerticalInkBounds } from "#core/servant-info/capture-trim";
 import {
   buildNpTierEffectsHistory,
   findFormEntry,
@@ -31,6 +31,7 @@ import {
 
 const CAPTURE_FRAME_WIDTH = 616;
 const CAPTURE_HEIGHT_HEADROOM = 64;
+const TRIM_BAND_HEIGHT = 128;
 
 const CAPTURE_MENU_KEYS: Record<string, string> = {
   np: "servantInfo.capture.saveNp",
@@ -52,6 +53,10 @@ let _statusTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function setCaptureStatusEl(el: HTMLElement | null): void {
   _statusEl = el;
+  if (!el && _statusTimer) {
+    clearTimeout(_statusTimer);
+    _statusTimer = null;
+  }
 }
 
 export function setCaptureStatus(message: string): void {
@@ -260,12 +265,13 @@ export function openCaptureMenu(
    SLOT CAPTURE MENU (skill / np)
    ============================================ */
 
-export function attachSlotCapture(card: HTMLElement, slot: any, ctx: CaptureCtx): void {
+export function attachSlotCapture(card: HTMLElement, slot: any, ctx: CaptureCtx): () => void {
   card.tabIndex = -1;
   (card as any)._slot = slot;
   (card as any)._captureCtx = ctx;
-  card.addEventListener("contextmenu", (e) => {
-    const type = slot && slot.type;
+  const onContextMenu = (e: MouseEvent) => {
+    const liveSlot = (card as any)._slot;
+    const type = liveSlot && liveSlot.type;
     if (type === "skill" || type === "np") {
       const items = [
         {
@@ -314,7 +320,14 @@ export function attachSlotCapture(card: HTMLElement, slot: any, ctx: CaptureCtx)
       return;
     }
     openCaptureMenu(e, card);
-  });
+  };
+  card.addEventListener("contextmenu", onContextMenu);
+  return () => {
+    card.removeEventListener("contextmenu", onContextMenu);
+    if (_menuOwner === card) closeCaptureMenu();
+    delete (card as any)._slot;
+    delete (card as any)._captureCtx;
+  };
 }
 
 function getActiveSlotFormsInfo(card: HTMLElement, ctx: CaptureCtx) {
@@ -550,8 +563,8 @@ function prepareCaptureClone(clone: HTMLElement): void {
   if (!clone || typeof clone.querySelectorAll !== "function") return;
   const props = ["width", "inline-size", "height", "block-size"];
   clone.querySelectorAll<HTMLElement>("*").forEach((el) => {
-    if (el.tagName === "IMG" || !el.style) return;
-    props.forEach((p) => el.style.removeProperty(p));
+    if (el.tagName === "IMG" || !el.style || el.style.length === 0) return;
+    for (let i = 0; i < props.length; i++) el.style.removeProperty(props[i]);
   });
   clone.querySelectorAll<HTMLElement>(".f-option-btn").forEach((el) => el.style.setProperty("white-space", "nowrap"));
   freezeSwapLayers(clone);
@@ -588,6 +601,50 @@ function captureSurfaceColor(card: HTMLElement): string {
   return window.getComputedStyle(card).backgroundColor;
 }
 
+function findCanvasVerticalInkBounds(
+  ctx2d: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  tolerance = 2,
+): { top: number; bottom: number } {
+  if (width <= 0 || height <= 0) return { top: -1, bottom: -1 };
+  if (height <= TRIM_BAND_HEIGHT) {
+    const data = ctx2d.getImageData(0, 0, width, height).data;
+    return findVerticalInkBounds(data, width, height, tolerance);
+  }
+  let bgR = 0;
+  let bgG = 0;
+  let bgB = 0;
+  let top = -1;
+  for (let y = 0; y < height; y += TRIM_BAND_HEIGHT) {
+    const bandH = Math.min(TRIM_BAND_HEIGHT, height - y);
+    const data = ctx2d.getImageData(0, y, width, bandH).data;
+    if (y === 0) {
+      bgR = data[0];
+      bgG = data[1];
+      bgB = data[2];
+    }
+    const row = findBandInkRow(data, width, bandH, bgR, bgG, bgB, tolerance, false);
+    if (row >= 0) {
+      top = y + row;
+      break;
+    }
+  }
+  if (top < 0) return { top: -1, bottom: -1 };
+  let bottom = top;
+  for (let yEnd = height; yEnd > top; yEnd -= TRIM_BAND_HEIGHT) {
+    const bandTop = Math.max(top, yEnd - TRIM_BAND_HEIGHT);
+    const bandH = yEnd - bandTop;
+    const data = ctx2d.getImageData(0, bandTop, width, bandH).data;
+    const row = findBandInkRow(data, width, bandH, bgR, bgG, bgB, tolerance, true);
+    if (row >= 0) {
+      bottom = bandTop + row;
+      break;
+    }
+  }
+  return { top, bottom };
+}
+
 async function exportNodeAsPng(
   card: HTMLElement,
   node: HTMLElement,
@@ -619,8 +676,7 @@ async function exportNodeAsPng(
     try {
       const ctx2d = canvas.getContext("2d", { willReadFrequently: true });
       if (ctx2d) {
-        const imageData = ctx2d.getImageData(0, 0, canvas.width, canvas.height);
-        const bounds = findVerticalInkBounds(imageData.data, canvas.width, canvas.height);
+        const bounds = findCanvasVerticalInkBounds(ctx2d, canvas.width, canvas.height);
         const targetHeight = computeTrimmedHeight(canvas.height, bounds, canvas.height);
         if (targetHeight > 0 && targetHeight < canvas.height) {
           trimmed = document.createElement("canvas");

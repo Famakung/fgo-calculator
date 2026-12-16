@@ -217,6 +217,19 @@ export interface KernelEdge {
   get: number;
 }
 
+export interface ExactKernelBase {
+  nodes: string[];
+  zeroYields: number[];
+  deficits: number[];
+  inflow: number[];
+  final: number[];
+  edges: KernelEdge[][];
+  upstream: number[][];
+  weightsList: number[][];
+  cTargets: number[];
+  surplusPositions: number[];
+}
+
 export interface ExactKernel {
   nodes: string[];
   zeroYields: number[];
@@ -335,13 +348,32 @@ export type SimplexResult =
   | { status: "ok"; primal: Float64Array; dual: Float64Array }
   | { status: "infeasible" | "failed" };
 
+export interface LpWorkspace {
+  slackCols: Int32Array;
+  artCols: Int32Array;
+  rowType: Int8Array;
+  basis: Int32Array;
+  dual: Float64Array;
+  dualY: Float64Array;
+  rhs: number[];
+  costs: Float64Array;
+  tableau: Float64Array;
+}
+
 export interface CeLpContext {
   table: FarmTable;
   pool: PlanQuest[];
   combosByQuest: QuestCombo[][];
   nodes: string[];
   edges: TradeEdgeUnit[];
+  edgesByFrom: TradeEdgeUnit[][];
   baseRhs: number[];
   lpRates: Float64Array[][];
   allIndices: number[];
+  kernelBase: ExactKernelBase;
+  kernelRates: number[][][];
+  kernelCRates: number[][][];
+  questAp: number[];
+  lpWork: LpWorkspace;
+  totalW: Float64Array;
 }

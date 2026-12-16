@@ -63,23 +63,23 @@ class ServantInfoState {
   sortBy = $state<ServantSortKey>("id");
   sortOrder = $state<SortOrder>("desc");
   currentPage = $state(1);
-  filters = $state<ServantInfoFilterState>(emptyFilters());
+  filters = $state.raw<ServantInfoFilterState>(emptyFilters());
   filterModalOpen = $state(false);
   cols = $state(6);
 
   detailOpen = $state(false);
   detailLoading = $state(false);
   detailError = $state(false);
-  detailServant = $state<any>(null);
-  detailData = $state<any>(null);
-  detailOpener = $state<HTMLElement | null>(null);
+  detailServant = $state.raw<any>(null);
+  detailData = $state.raw<any>(null);
+  detailOpener = $state.raw<HTMLElement | null>(null);
   initialCostumeId = $state<string | null>(null);
   /* Shared across the hero, the Saint Graph carousel and every slot card, so a form or ascension pick
      anywhere moves all of them at once. */
   activeFormIndex = $state(0);
   activeAscensionStage = $state<string | null>(null);
-  activeSgEntry = $state<any>(null);
-  servantForms = $state<ServantFormRef[] | null>(null);
+  activeSgEntry = $state.raw<any>(null);
+  servantForms = $state.raw<ServantFormRef[] | null>(null);
   preserveScrollTop = $state<number | null>(null);
 
   /* Non-reactive: large parsed JSON must not be proxied, the request counter only guards races, and

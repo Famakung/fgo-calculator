@@ -4,8 +4,8 @@
   import { eventPlannerState } from "#stores/event-planner.svelte";
   import CurrencyIcon from "./CurrencyIcon.svelte";
   import DropLine from "./DropLine.svelte";
-  import { refreshSlidingNames } from "./sliding-names";
-  import { tr } from "#stores/app.svelte";
+  import { scheduleSlidingNames } from "./sliding-names";
+  import { appState, tr } from "#stores/app.svelte";
 
   /* Everything the Event tab shows instead of the legacy drop-rate model: one card per shop
      currency (its own 64px art header, its own quest dropdown, the picked quest's name, REC line,
@@ -21,7 +21,7 @@
   /* True once the full event snapshot (with currencies) has replaced the thin index stub, so the
      farm grid keeps its skeleton cards while `data/events/{id}.json` is still in flight. */
   const hasFullEvent = $derived(Boolean(activeEvent && Array.isArray(activeEvent.currencies)));
-  const plan = $derived(eventPlannerState.activePlan());
+  const plan = $derived(eventPlannerState._rawActivePlan());
   const loading = $derived(eventPlannerState.loadingIndex);
   const currencies = $derived<any[]>(activeEvent?.currencies || []);
   const currencyIds = $derived(currencies.map((currency: any) => currency.id));
@@ -146,13 +146,22 @@
     }
   });
 
-  /* Re-measure the sliding quest names after every repaint. */
+  /* Re-measure the sliding quest names only when the rendered quest names can actually change
+     (snapshot/quest-type/quest-selection/locale), coalesced into one rAF batch. */
+  const farmQuestPick = $derived(plan.farmQuest);
+  const currencyQuestPicks = $derived(plan.currencyQuest);
+  const raidQuestPicks = $derived(plan.raidQuest);
+  const raidEndedPicks = $derived(plan.raidEnded);
   $effect(() => {
-    void eventPlannerState.revision;
     void activeEvent;
     void eventPlannerState.questType();
+    void farmQuestPick;
+    void currencyQuestPicks;
+    void raidQuestPicks;
+    void raidEndedPicks;
+    void appState.langVersion;
     const grid = gridEl;
-    if (grid) refreshSlidingNames(grid);
+    if (grid) return scheduleSlidingNames(grid);
   });
 </script>
 

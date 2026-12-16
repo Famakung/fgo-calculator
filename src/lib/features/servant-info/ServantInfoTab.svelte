@@ -32,23 +32,28 @@
   const cols = $derived(st.cols);
   const pageSize = $derived(cols * 5);
 
-  const filtered = $derived.by(() => {
+  const matched = $derived.by(() => {
     if (!hasActivated) return [];
     const query = (st.searchQuery || "").toLowerCase().trim();
     const matcher = st.hasActiveFilters() ? ServantFilters.compile(st.filters) : null;
-    const list = servants.filter((s: any) => {
+    return servants.filter((s: any) => {
       if (query && !(s._search || "").includes(query)) return false;
       if (matcher && !matcher(ServantData.getAllTraitSet(s.id), ServantData.getNpTagSet(s.id))) return false;
       return true;
     });
-    return ServantSort.sorted(
-      list,
-      st.sortBy,
-      st.sortOrder,
-      (s: any) => s.collectionNo || s.id,
-      (s: any) => ServantData.getAllTraits(s.id),
-    );
   });
+
+  const filtered = $derived(
+    matched.length
+      ? ServantSort.sorted(
+          matched,
+          st.sortBy,
+          st.sortOrder,
+          (s: any) => s.collectionNo || s.id,
+          (s: any) => ServantData.getAllTraits(s.id),
+        )
+      : matched,
+  );
 
   const totalPages = $derived(Math.max(1, Math.ceil(filtered.length / pageSize)));
   const page = $derived(Math.min(Math.max(1, st.currentPage), totalPages));

@@ -50,17 +50,41 @@
     if (searchTimer) clearTimeout(searchTimer);
   });
 
+  /* Pre-intersect the selected CEs' matching entry sets once per selection change (smallest set
+     first), so each CE tile checks overlap in O(min(|entries|, |intersection|)) instead of scanning
+     every candidate entry against an array of selected IDs. */
+  const selectedIntersection = $derived.by<Set<number> | null>(() => {
+    void ceFilterState.matrixVersion;
+    if (tempSelected.size === 0) return null;
+    const index = ceFilterState._ceMatchEntriesIndex;
+    const sets: Set<number>[] = [];
+    for (const selId of tempSelected) {
+      const s = index[selId];
+      if (!s || s.size === 0) return new Set();
+      sets.push(s);
+    }
+    if (sets.length === 1) return sets[0];
+    sets.sort((a, b) => a.size - b.size);
+    const [smallest, ...rest] = sets;
+    const matched: number[] = [];
+    for (const idx of smallest) {
+      if (rest.every((s) => s.has(idx))) matched.push(idx);
+    }
+    return new Set(matched);
+  });
+
   /* A CE is dimmed when no servant is shared with every selected CE: no index entry on the CE itself
      dims it, and a selected CE with no index leaves nothing to overlap with. A selected CE is never dimmed. */
   function noMatch(ceId: string): boolean {
     if (tempSelected.has(ceId)) return false;
-    const selectedIds = [...tempSelected];
-    if (selectedIds.length === 0) return false;
-    const index = ceFilterState._ceMatchEntriesIndex;
-    const entries = index[ceId];
-    if (!entries) return true;
-    for (const idx of entries) {
-      if (selectedIds.every((selId) => index[selId]?.has(idx))) return false;
+    const intersection = selectedIntersection;
+    if (intersection === null) return false;
+    if (intersection.size === 0) return true;
+    const entries = ceFilterState._ceMatchEntriesIndex[ceId];
+    if (!entries || entries.size === 0) return true;
+    const [smaller, larger] = entries.size <= intersection.size ? [entries, intersection] : [intersection, entries];
+    for (const idx of smaller) {
+      if (larger.has(idx)) return false;
     }
     return true;
   }

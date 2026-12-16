@@ -27,9 +27,10 @@ const SLIDE_SECONDS_PER_PIXEL = 0.05;
 const RESLIDE_DEBOUNCE_MS = 100;
 const SLIDING_NAME_SELECTOR = `.${NAME_CLASS}, .${MATERIAL_NAME_CLASS}`;
 
-export function refreshSlidingNames(root: ParentNode | null): void {
-  const scope = root || document;
-  const names = [...scope.querySelectorAll<HTMLElement>(SLIDING_NAME_SELECTOR)];
+let pendingRaf: number | null = null;
+const pendingRoots = new Set<ParentNode>();
+
+function flushSlidingNames(names: HTMLElement[]): void {
   if (!names.length) return;
   for (const name of names) clearSlide(name);
   const overflowing: { name: HTMLElement; text: string; nameWidth: number }[] = [];
@@ -46,9 +47,52 @@ export function refreshSlidingNames(root: ParentNode | null): void {
   }
 }
 
+export function refreshSlidingNames(root: ParentNode | null): void {
+  const scope = root || (typeof document !== "undefined" ? document.getElementById("panel-event") || document : null);
+  if (!scope) return;
+  const names = [...scope.querySelectorAll<HTMLElement>(SLIDING_NAME_SELECTOR)];
+  flushSlidingNames(names);
+}
+
+/* Coalesce multiple card refreshes in the same frame into one rAF read/write batch so four sibling
+   grids never cause four interleaved forced layouts. Returns a cleanup that removes the root and
+   cancels the rAF when no roots remain pending. */
+export function scheduleSlidingNames(root: ParentNode | null): () => void {
+  if (!root) return () => {};
+  if (typeof requestAnimationFrame !== "function") {
+    refreshSlidingNames(root);
+    return () => {};
+  }
+  pendingRoots.add(root);
+  if (pendingRaf === null) {
+    pendingRaf = requestAnimationFrame(() => {
+      pendingRaf = null;
+      const roots = [...pendingRoots];
+      pendingRoots.clear();
+      const unique = new Set<HTMLElement>();
+      for (const scope of roots) {
+        if (scope instanceof Node && !scope.isConnected) continue;
+        for (const el of scope.querySelectorAll<HTMLElement>(SLIDING_NAME_SELECTOR)) {
+          if (el.isConnected) unique.add(el);
+        }
+      }
+      flushSlidingNames([...unique]);
+    });
+  }
+  return () => {
+    pendingRoots.delete(root);
+    if (pendingRoots.size === 0 && pendingRaf !== null) {
+      cancelAnimationFrame(pendingRaf);
+      pendingRaf = null;
+    }
+  };
+}
+
 /* Back to the single static span: unwrap the track's first copy (the updated name text lives
-   there), drop the duplicate, strip the state class and the duration property. */
+   there), drop the duplicate, strip the state class and the duration property. No-ops on static
+   nodes so non-overflowing names never pay a DOM write or force layout invalidation. */
 export function clearSlide(name: HTMLElement): void {
+  if (!name.classList.contains(SLIDING_CLASS) && !name.querySelector(`.${NAME_TRACK_CLASS}`)) return;
   name.classList.remove(SLIDING_CLASS);
   name.style.removeProperty(SLIDE_DURATION_PROPERTY);
   const inner = name.querySelector<HTMLElement>(`.${NAME_TEXT_CLASS}`);
@@ -83,11 +127,13 @@ function startLoop(name: HTMLElement, text: string, nameWidth: number): void {
    caller's `$effect` runs on unmount, so the observer, the listener and the debounce all go. */
 export function observeEventPanelResize(panel: HTMLElement | null): () => void {
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let cancelRaf: (() => void) | null = null;
   const schedule = () => {
     if (timer !== null) clearTimeout(timer);
     timer = setTimeout(() => {
       timer = null;
-      refreshSlidingNames(document);
+      cancelRaf?.();
+      cancelRaf = scheduleSlidingNames(panel || document.getElementById("panel-event") || document);
     }, RESLIDE_DEBOUNCE_MS);
   };
   const onResize = () => schedule();
@@ -106,7 +152,12 @@ export function observeEventPanelResize(panel: HTMLElement | null): () => void {
   }
 
   return () => {
-    if (timer !== null) clearTimeout(timer);
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+    cancelRaf?.();
+    cancelRaf = null;
     if (typeof window !== "undefined") window.removeEventListener("resize", onResize);
     observer?.disconnect();
   };

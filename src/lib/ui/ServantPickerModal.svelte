@@ -59,6 +59,8 @@
   let filterOpen = $state(false);
   let pickedIds = $state<string[]>([]);
   let failedIds = $state<string[]>([]);
+  const pickedSet = $derived(new Set(pickedIds));
+  const failedSet = $derived(new Set(failedIds));
 
   /* Legacy re-seeds the marks from the caller's list on every open, and keeps the search / sort / filters. */
   let wasOpen = false;
@@ -83,7 +85,8 @@
 
   const localeTick = $derived(getLocaleVersion());
 
-  const filtered = $derived.by(() => {
+  const matched = $derived.by(() => {
+    if (!open) return [];
     let result = servants;
     const query = searchQuery.toLowerCase().trim();
     if (query) {
@@ -95,9 +98,10 @@
       );
     }
     const matcher = ServantFilters.compile({ ...filters, lockedClasses });
-    result = result.filter((s: any) => matcher(ServantData.getAllTraitSet(s.id), null));
-    return ServantSort.sorted(result, sortBy, sortOrder);
+    return result.filter((s: any) => matcher(ServantData.getAllTraitSet(s.id), null));
   });
+
+  const filtered = $derived(matched.length ? ServantSort.sorted(matched, sortBy, sortOrder) : matched);
 
   /* A changed party lock drops filters picked under the old one, like the legacy picker's resetFilters. */
   let lockKey = "";
@@ -124,14 +128,12 @@
   const sortLabel = $derived(sortOrder === "desc" ? tr("servantInfo.sortDesc") : tr("servantInfo.sortAsc"));
 
   function markFailed(id: string) {
-    if (!failedIds.includes(id)) failedIds = [...failedIds, id];
+    if (!failedSet.has(id)) failedIds = [...failedIds, id];
   }
 
   function handleItemClick(servant: any) {
     if (multi) {
-      pickedIds = pickedIds.includes(servant.id)
-        ? pickedIds.filter((id) => id !== servant.id)
-        : [...pickedIds, servant.id];
+      pickedIds = pickedSet.has(servant.id) ? pickedIds.filter((id) => id !== servant.id) : [...pickedIds, servant.id];
       return;
     }
     /* A single-select caller that returns `true` keeps this modal open — the Bond tab stacks the
@@ -223,7 +225,7 @@
       <div class="servant-picker-listitem" role="listitem" aria-setsize={filtered.length} aria-posinset={index + 1}>
         <div
           class={multi
-            ? `servant-picker-item ce-filter-picker-item${pickedIds.includes(servant.id) ? " selected" : ""}`
+            ? `servant-picker-item ce-filter-picker-item${pickedSet.has(servant.id) ? " selected" : ""}`
             : "servant-picker-item"}
           role="button"
           tabindex="0"
@@ -238,7 +240,7 @@
           {#if multi}
             <div class="ce-filter-check">✓</div>
           {/if}
-          {#if failedIds.includes(servant.id)}
+          {#if failedSet.has(servant.id)}
             <div class="servant-slot-portrait-fallback">{servant.id}</div>
           {:else if servant.altImage}
             <div class="servant-swap-wrap">

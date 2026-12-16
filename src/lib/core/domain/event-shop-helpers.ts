@@ -349,6 +349,8 @@ function itemIndex(items) {
 
 /* A stored figure that is not a usable number is 0 — the same reading Validator gives an empty box. */
 export function count(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value || 0 : 0;
+  if (value === undefined || value === null) return 0;
   const num = parseFloat(value);
   return Number.isFinite(num) ? num : 0;
 }
