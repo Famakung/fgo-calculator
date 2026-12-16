@@ -33,15 +33,12 @@
         if (/^(localhost|127\.)/.test(location.hostname)) return;
         var currentBuild = Number(document.documentElement.getAttribute("data-build-id")) || 0;
         if (!currentBuild) return;
-        var url = location.pathname + location.search;
-        var CHECK_INTERVAL_MS = 60000;
+        var base = location.pathname.slice(0, location.pathname.lastIndexOf("/") + 1);
+        var url = base + "build-id.json";
+        var CHECK_INTERVAL_MS = 300000;
         var MIN_CHECK_GAP_MS = 30000;
         var lastCheckAt = 0;
         var inFlight = false;
-        function readBuildId(html) {
-          var m = html.match(/<html\b[^>]*\bdata-build-id=["']?(\d+)["']?/i);
-          return m ? Number(m[1]) : 0;
-        }
         function forceRefresh(remoteBuild) {
           try {
             if (sessionStorage.getItem("fgo_reloaded_build") === String(remoteBuild)) return;
@@ -97,11 +94,10 @@
           inFlight = true;
           fetch(url, { cache: "no-store" })
             .then(function (r) {
-              return r.ok ? r.text() : "";
+              return r.ok ? r.json() : null;
             })
-            .then(function (html) {
-              if (!html) return;
-              var remoteBuild = readBuildId(html);
+            .then(function (data) {
+              var remoteBuild = data && typeof data === "object" ? Number(data.buildId) || 0 : 0;
               if (remoteBuild > currentBuild) forceRefresh(remoteBuild);
             })
             .catch(function () {})
@@ -109,7 +105,11 @@
               inFlight = false;
             });
         }
-        check();
+        function scheduleInitialCheck() {
+          setTimeout(check, 5000);
+        }
+        if (document.readyState === "complete") scheduleInitialCheck();
+        else window.addEventListener("load", scheduleInitialCheck, { once: true });
         setInterval(check, CHECK_INTERVAL_MS);
         document.addEventListener("visibilitychange", function () {
           if (document.visibilityState === "visible") check();

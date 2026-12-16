@@ -39,12 +39,22 @@ function stampServiceWorker() {
   fs.writeFileSync(swPath, sw);
 }
 
+function emitBuildIdJson(html) {
+  const match = html.match(/<html\b[^>]*\bdata-build-id=["']?(\d+)["']?/i);
+  if (!match) {
+    throw new Error("postbuild_svelte: data-build-id not found in dist/index.html");
+  }
+  const buildId = Number(match[1]);
+  fs.writeFileSync(path.join(distDir, "build-id.json"), `${JSON.stringify({ buildId })}\n`);
+}
+
 function injectCsp() {
   const indexPath = path.join(distDir, "index.html");
   if (!fs.existsSync(indexPath)) {
     throw new Error("postbuild_svelte: dist/index.html not found");
   }
   const html = fs.readFileSync(indexPath, "utf8");
+  emitBuildIdJson(html);
   fs.writeFileSync(indexPath, injectCspMeta(html));
 }
 

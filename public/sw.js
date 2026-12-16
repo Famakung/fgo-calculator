@@ -52,12 +52,13 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-function getRelativePath(requestUrl) {
+function parseSameOriginRequest(requestUrl) {
   const scopePath = new URL(self.registration.scope).pathname;
   const url = new URL(requestUrl);
   if (url.origin !== self.location.origin) return null;
   if (!url.pathname.startsWith(scopePath)) return null;
-  return url.pathname.slice(scopePath.length).replace(/^\/+/, "");
+  const relPath = url.pathname.slice(scopePath.length).replace(/^\/+/, "").replace(/\/{2,}/g, "/");
+  return { url, relPath };
 }
 
 function isMediaAsset(relPath) {
@@ -167,8 +168,9 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   if (request.method !== "GET" || request.cache === "no-store") return;
 
-  const relPath = getRelativePath(request.url);
-  if (relPath === null) return;
+  const parsed = parseSameOriginRequest(request.url);
+  if (parsed === null) return;
+  const { url, relPath } = parsed;
 
   if (request.mode === "navigate") {
     event.respondWith(networkFirstNavigation(request));
@@ -191,6 +193,13 @@ self.addEventListener("fetch", (event) => {
   }
 
   if (isDataJson(relPath)) {
-    event.respondWith(staleWhileRevalidate(event, request, DATA_CACHE));
+    /* Versioned data/servant_info JSONs are content-addressed by ?v=<manifestHash> and live inside
+       the build-versioned DATA_CACHE (wiped on activate), so cacheFirst avoids redundant background
+       re-fetches; changelog.json and unversioned dev JSONs stay on staleWhileRevalidate. */
+    if (relPath !== "data/changelog.json" && Boolean(url.searchParams.get("v"))) {
+      event.respondWith(cacheFirst(request, DATA_CACHE, relPath));
+    } else {
+      event.respondWith(staleWhileRevalidate(event, request, DATA_CACHE));
+    }
   }
 });

@@ -1,4 +1,4 @@
-import { TIERS, MAX_ITERATIONS, EPSILON, BOND_CONSTANTS } from "../constants";
+import { TIERS, MAX_ITERATIONS, EPSILON, BOND_CONSTANTS } from "../plain-constants";
 import { Validator } from "./schema";
 import { TraitMatcher } from "../ce-matcher";
 

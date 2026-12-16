@@ -103,6 +103,9 @@ class AppState {
   changelogUnread = $state(false);
   changelogOpen = $state(false);
   pendingNav = $state<PendingNavigation>(null);
+  /* False until `initClient()` resolves the saved tab from localStorage, so child `$effect`s that
+     mount before parent `onMount` never kick off the SSR default tab's fetches on another tab. */
+  clientReady = $state(false);
 
   /* Re-read persisted state and paint `<html>` before the first tab renders. A saved Thai locale
      loads its bundle here so the first paint is already localized. */
@@ -135,6 +138,7 @@ class AppState {
     } else {
       clearI18nPending();
     }
+    this.clientReady = true;
   }
 
   setTab(tab: TabId): void {

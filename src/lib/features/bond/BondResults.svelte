@@ -2,7 +2,7 @@
   import { bondState } from "#stores/bond.svelte";
   import { Quest } from "#core/domain";
   import { assetUrl } from "#core/asset-url";
-  import { getDataVersion, ServantData } from "#stores/data.svelte";
+  import { getLocaleVersion, ServantData } from "#stores/data.svelte";
   import { getCeLocaleVersion, CEById, CEOptionById } from "#stores/ce-data.svelte";
   import { tr } from "#stores/app.svelte";
 
@@ -19,7 +19,7 @@
 
   /* Names are localized in place on the store objects; keying the cards on the locale generation
      repaints them when the language switches. */
-  const localeTick = $derived(getDataVersion() + getCeLocaleVersion());
+  const localeTick = $derived(getLocaleVersion() + getCeLocaleVersion());
 
   /* Re-resolve display names from the live data stores so a card rendered from a stored plan still
      picks up a language switch. `sr`/`ce` keep their snapshot strings as the fallback. */

@@ -2,7 +2,7 @@
   import type { Component } from "svelte";
   import { appState, tr } from "#stores/app.svelte";
   import { DEBOUNCE_MS, MAX_SEARCH, servantInfoState as st } from "#stores/servant-info.svelte";
-  import { ServantData, getDataVersion } from "#stores/data.svelte";
+  import { ServantData, getIndexVersion, getLocaleVersion } from "#stores/data.svelte";
   import { ServantFilters, ServantSort } from "#core/servant-filters";
   import { assetUrl } from "#core/asset-url";
   import "../../../styles/04-servant-info.css";
@@ -15,19 +15,25 @@
   let filterModalLoading = false;
   let detailModalLoading = false;
   let failedIds = $state<string[]>([]);
+  /* True once this tab has actually been active on the client: keeps hidden SSR placeholders intact
+     and prevents hidden-tab filtering or portrait fetches when the user lands on another tab. */
+  let hasActivated = $state(false);
 
-  /* The index is a plain (non-reactive) array, so `getDataVersion()` is what makes this recompute
-     after the load, a locale refresh, or the full-traits merge lands. */
+  /* The index is a plain (non-reactive) array, so reading index + locale versions makes this recompute
+     only when the index loads or names re-localize, never when traits or bond-growth load. */
   const servants = $derived.by(() => {
-    void getDataVersion();
+    void getIndexVersion();
+    void getLocaleVersion();
     return ServantData.servants;
   });
   const indexReady = $derived(servants.length > 0);
+  const gridReady = $derived(indexReady && hasActivated);
 
   const cols = $derived(st.cols);
   const pageSize = $derived(cols * 5);
 
   const filtered = $derived.by(() => {
+    if (!hasActivated) return [];
     const query = (st.searchQuery || "").toLowerCase().trim();
     const matcher = st.hasActiveFilters() ? ServantFilters.compile(st.filters) : null;
     const list = servants.filter((s: any) => {
@@ -54,8 +60,10 @@
   });
 
   $effect(() => {
+    if (!appState.clientReady) return;
     if (appState.activeTab !== "servantinfo" && appState.pendingNav?.type !== "servant") return;
-    void ServantData.loadFullTraits().catch(() => {});
+    hasActivated = true;
+    void ServantData.loadIndex().catch(() => {});
   });
 
   $effect(() => {
@@ -206,7 +214,7 @@
         >
           ‹
         </button>
-        <span class="cefilter-page-indicator">{indexReady ? `${page} / ${totalPages}` : "1 / –"}</span>
+        <span class="cefilter-page-indicator">{gridReady ? `${page} / ${totalPages}` : "1 / –"}</span>
         <button
           type="button"
           class="cefilter-page-btn"
@@ -221,8 +229,8 @@
 
     {@render pagination("servantInfoPaginationTop")}
 
-    <div class="cefilter-results-grid grid" id="servantInfoResults" data-hydrated={indexReady ? "1" : undefined}>
-      {#if !indexReady}
+    <div class="cefilter-results-grid grid" id="servantInfoResults" data-hydrated={gridReady ? "1" : undefined}>
+      {#if !gridReady}
         {#each BLANK_SLOTS as slot (slot)}
           <div class="cefilter-servant-card servant-info-card servant-info-card-placeholder" aria-hidden="true">
             <div class="servant-info-portrait-slot"></div>
@@ -232,9 +240,10 @@
       {:else if pageSlice.length === 0}
         <div class="servant-info-empty">{tr("servantInfo.emptySearch")}</div>
       {:else}
-        {#each pageSlice as s, idx (`${s.id}:${getDataVersion()}`)}
-          {@const isPriority = page === 1 && idx < cols}
-          {@const isEager = idx < cols * 2}
+        {#each pageSlice as s, idx (`${s.id}:${getLocaleVersion()}`)}
+          {@const isActive = appState.activeTab === "servantinfo"}
+          {@const isPriority = isActive && page === 1 && idx < cols}
+          {@const isEager = isActive && idx < cols * 2}
           <div
             class="cefilter-servant-card servant-info-card"
             role="button"

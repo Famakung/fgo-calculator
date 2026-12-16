@@ -78,7 +78,7 @@
 
   /* Servant index, traits and bond tables load once, then the saved party is restored from localStorage. */
   $effect(() => {
-    if (appState.activeTab !== "bond") return;
+    if (!appState.clientReady || appState.activeTab !== "bond") return;
     void bondState.ensureLoaded();
   });
 </script>

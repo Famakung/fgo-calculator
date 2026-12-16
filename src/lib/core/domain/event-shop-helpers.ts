@@ -1,4 +1,4 @@
-import { TIERS } from "../constants";
+import { TIERS } from "../plain-constants";
 import { Schema, Validator } from "./schema";
 import type { EventFarm, EventPlan, EventQuest, EventRaidBoss, EventSnapshot } from "./event-shop-types";
 

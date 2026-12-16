@@ -46,10 +46,22 @@ const RETRY_BACKOFF_MS = [300, 800];
 const EMPTY_SET: ReadonlySet<string> = new Set();
 
 let _dataVersion = $state(0);
+let _indexVersion = $state(0);
+let _localeVersion = $state(0);
 
 /** Reactive data generation counter; bumps when an index / traits / bond load or locale refresh lands. */
 export function getDataVersion(): number {
   return _dataVersion;
+}
+
+/** Reactive counter that bumps only when the servant index loads. */
+export function getIndexVersion(): number {
+  return _indexVersion;
+}
+
+/** Reactive counter that bumps only when servant names/labels refresh for a locale change. */
+export function getLocaleVersion(): number {
+  return _localeVersion;
 }
 
 function _bumpDataVersion(): void {
@@ -102,6 +114,7 @@ export const ServantData = {
       this._indexPromise = fetchJsonWithRetry(dataUrl("data/servants-index.json"))
         .then((map) => {
           this.load(map);
+          _indexVersion += 1;
           _bumpDataVersion();
           return this.servants;
         })
@@ -334,6 +347,7 @@ export const ServantData = {
         servant.altName = optionNames["001"];
       }
     }
+    _localeVersion += 1;
     _bumpDataVersion();
   },
 

@@ -3,7 +3,7 @@
   import { appState, tr } from "#stores/app.svelte";
   import { ceFilterState } from "#stores/ce-filter.svelte";
   import { CEById, getCeLocaleVersion } from "#stores/ce-data.svelte";
-  import { ServantData, getDataVersion } from "#stores/data.svelte";
+  import { ServantData, getLocaleVersion } from "#stores/data.svelte";
   import { assetUrl } from "#core/asset-url";
   import { DEBOUNCE_MS } from "#core/constants";
   import ComboCard from "./ComboCard.svelte";
@@ -35,7 +35,7 @@
 
   /* Locale refreshes re-resolve servant and CE names in place, so a read of both counters is what makes
      the rendered text recompute; the results grids are keyed on it so names inside them rebuild. */
-  const localeTick = $derived(getCeLocaleVersion() + getDataVersion());
+  const localeTick = $derived(getCeLocaleVersion() + getLocaleVersion());
 
   /* The matrix is a plain (non-reactive) cache; `matrixVersion` is what makes this recompute once built. */
   const matrix = $derived.by(() => {
@@ -179,6 +179,7 @@
   });
 
   $effect(() => {
+    if (!appState.clientReady) return;
     if (appState.activeTab !== "cefilter" && appState.pendingNav?.type !== "ce") return;
     void ceFilterState.ensureLoaded();
   });
@@ -587,8 +588,9 @@
           {:else}
             {#each pageSlice as entry, idx (`${entry.servant.id}:${(entry.matchedAscensions ?? []).join(",")}`)}
               {@const d = ServantData.resolveEntryDisplay(entry, entry.matchingCEs)}
-              {@const isPriority = page === 1 && idx < cols}
-              {@const isEager = idx < cols * 2}
+              {@const isActive = appState.activeTab === "cefilter"}
+              {@const isPriority = isActive && page === 1 && idx < cols}
+              {@const isEager = isActive && idx < cols * 2}
               <div class="cefilter-servant-card">
                 {#if failedServants.includes(entry.servant.id)}
                   <div class="servant-slot-portrait-fallback">{entry.servant.id}</div>
