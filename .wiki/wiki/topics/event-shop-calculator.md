@@ -8,7 +8,7 @@ sources:
   - raw/notes/plans/2026-11-11-event-shop-planner.md
   - raw/notes/plans/2026-11-12-event-shop-results-reorder.md
 created: 2026-11-24
-updated: 2026-12-13
+updated: 2026-12-16
 tags: [event-shop, event-planner, bonus-ces, optimizer, atlas-sync]
 aliases: [Event Shop Calculator, EventPlanner, Best Farm Runs, EVENT_SHOP_DATA]
 confidence: high
@@ -39,7 +39,7 @@ Step 3 of `scripts/sync_atlas_data.py` (`--skip-event-shop`, `--event-id N`) pro
 
 - **Endpoints & Naming**: Queries `basic_event.json`, `nice/JP/event/{id}?lang=en` (`shop`), `nice_item` (NA → JP-EN → JP via `resolve_item_name`, always using `item.icon`), `nice/JP/equip/{id}?lang=en` (`_collect_bonus_ces()` / `_equip_event_bonuses()` scanning `eventDropUp` `AddCount`), `nice/JP/war/{warId}?lang=en` (`afterClear` `repeatLast|repeat`), and `nice/JP/quest/{id}/{phase}?lang=en` (community `drops`: `dropExpected` stacks/run × `num` stack size; event points and QP excluded because they are not shop currencies). Costume icons resolve via `servantId = target // 100` → `costumeMaterials` (or `nice_servant_lore_lang_en.json` `profile.costume` when multiple keys exist).
 - **Farm-Event Pruning (Amendment J)**: Keeps **all** active `eventQuest` entries whose shop is non-empty AND ≥1 repeatable war quest reports community drops for ≥1 shop currency (pruning campaign exchanges without wars and memorial battles without drop submissions). It also keeps every ended farm event whose own `startedAt` falls inside `EVENT_SHOP_LOOKBACK_SECONDS` (90 days, the Changelog window) so each changelog row opens its shop; with nothing farmable in that window it scans newest-first (cap 30, `FARM_FALLBACK_SCAN_CAP`) and ships the latest past farm event alone. Total failure or empty scan still falls back to `{ events: [] }` (existing file preserved on transient outage).
-- **Settled Cache & CI Shop Probe**: Settled ended events (`finishedAt + 7 days < now`, `_is_settled_ended_event`) read on-disk cache via `_read_settled_cache()` with zero HTTP calls (`--force` bypasses); non-JP `basic_event.json` lists fetch concurrently. Writes `.ci-baselines/shop_probe.json` (`nextTransitionAt` + quest drop ETags) for `check_data_version.py --check-shop`.
+- **Settled Cache, Bounded Concurrency & CI Shop Probe**: Settled ended events (`finishedAt + 7 days < now`, `_is_settled_ended_event`) read on-disk cache via `_read_settled_cache()` with zero HTTP calls (`--force` bypasses). `_collect_event_shops()` pre-indexes `eventDropUp` equips by `EventId` once (`_index_event_drop_up_equips`) and runs multi-region event selection and event snapshot builds through pools capped at `_EVENT_SHOP_MAX_WORKERS = 3` while preserving JP error propagation, sequential `_latest_past_farm_event` scans, and deterministic output ordering. Writes `.ci-baselines/shop_probe.json` (`nextTransitionAt` + quest drop ETags) for `check_data_version.py --check-shop`.
 
 ## Farm & Bonus CE Optimization (`EventShop`)
 

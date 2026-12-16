@@ -1091,6 +1091,79 @@ class ServantInfoConverterTests(unittest.TestCase):
         # With no skill map there is nothing to reference: the legacy payload-only hash.
         self.assertNotEqual(base, compute_servant_input_fingerprint(svt, svt_by_id, equip_by_id, {}))
 
+    def test_servant_fingerprint_slims_unused_blobs_and_tracks_all_inner_skill_paths(self):
+        # Unused raw Atlas lore/material/extraPassive blobs must not alter the fingerprint,
+        # while converter-relevant fields (including profile.costume and battlePoints) must.
+        svt = _make_standard_servant()
+        svt["profile"] = {"comments": [{"comment": "v1"}], "costume": {"11": {"shortName": "Summer"}}}
+        svt["extraPassive"] = [{"id": 1}]
+        svt["skillMaterials"] = {"1": {"qp": 100}}
+        svt["battlePoints"] = [{"id": 1, "phases": [{"phase": 1}]}]
+        base = compute_servant_input_fingerprint(svt, {100100: svt})
+
+        svt_unused = json.loads(json.dumps(svt))
+        svt_unused["profile"]["comments"][0]["comment"] = "v2"
+        svt_unused["extraPassive"].append({"id": 2})
+        svt_unused["skillMaterials"]["1"]["qp"] = 999
+        self.assertEqual(base, compute_servant_input_fingerprint(svt_unused, {100100: svt_unused}))
+
+        svt_costume = json.loads(json.dumps(svt))
+        svt_costume["profile"]["costume"]["11"]["shortName"] = "Winter"
+        self.assertNotEqual(base, compute_servant_input_fingerprint(svt_costume, {100100: svt_costume}))
+
+        svt_bp = json.loads(json.dumps(svt))
+        svt_bp["battlePoints"][0]["phases"].append({"phase": 2})
+        self.assertNotEqual(base, compute_servant_input_fingerprint(svt_bp, {100100: svt_bp}))
+
+        # Structural inner-skill walker covers SkillID, *Function / MainOnly Value,
+        # delayFunction + additionalSkillId, CounterId (NP & skill), SkillRankUp,
+        # condBranchSkillInfo, passive guts pair, and bond CE.
+        svt_rich = _make_standard_servant()
+        svt_rich["bondEquip"] = 9309200
+        svt_rich["script"] = {"SkillRankUp": {"1001": [9001]}}
+        svt_rich["skills"] = [
+            {
+                "id": 1001,
+                "num": 1,
+                "script": {"condBranchSkillInfo": [{"skillId": 9002, "condValue": [1]}]},
+                "functions": [
+                    {"funcType": "addStateShort", "buffs": [{"type": "attackAfterFunctionMainOnly"}], "svals": [{"Value": 9003}]},
+                    {"funcType": "addStateShort", "buffs": [{"type": "delayFunction"}], "svals": [{"Value": 9004}]},
+                    {"funcType": "addStateShort", "buffs": [{"type": "counterFunction"}], "svals": [{"CounterId": 9005, "UseTreasureDevice": 1}]},
+                    {"funcType": "addStateShort", "buffs": [], "svals": [{"SkillID": 9006}]},
+                ],
+            }
+        ]
+        svt_rich["classPassive"] = [
+            {
+                "id": 2001,
+                "functions": [
+                    {"funcType": "addState", "buffs": [{"type": "guts"}], "svals": [{"Value": 1000}]},
+                    {"funcType": "addState", "buffs": [{"type": "guts"}], "svals": [{"Value": 9007}]},
+                ],
+            }
+        ]
+        skill_map = {
+            9001: {"id": 9001, "functions": []},
+            9002: {"id": 9002, "functions": []},
+            9003: {"id": 9003, "functions": []},
+            9004: {"id": 9004, "script": {"additionalSkillId": [9008]}, "functions": []},
+            "np:9005": {"id": 9005, "functions": []},
+            9006: {"id": 9006, "functions": []},
+            9007: {"id": 9007, "functions": []},
+            9008: {"id": 9008, "functions": []},
+            990364: {"id": 990364, "functions": []},
+            999999: {"id": 999999, "functions": []},
+        }
+        equip_map = {9309200: self._make_dead_function_equip()}
+        refs = export_mod.collect_referenced_inner_skills(
+            svt_rich, svt_by_id={100100: svt_rich}, skill_by_id=skill_map, equip_by_id=equip_map
+        )
+        self.assertEqual(
+            {r["id"] for r in refs},
+            {9001, 9002, 9003, 9004, 9005, 9006, 9007, 9008, 990364},
+        )
+
     def test_class_display_name_covers_nonstandard_beasts(self):
         self.assertEqual(export_mod._class_display_name("beastEresh"), "Beast")
         self.assertEqual(export_mod._class_display_name("unBeastOlgaMarie"), "Un-Beast")

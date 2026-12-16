@@ -29,11 +29,13 @@ def is_custom_trait(trait_id) -> bool:
 # Generic engine buff-category markers. These appear in buff `vals` as bookkeeping
 # (buff vs debuff, unremovable, forced, card/ailment categories) and carry no
 # servant-specific meaning, so they must never be surfaced as bracket tags.
-GENERIC_BUFF_CATEGORY_TRAITS = (
-    3004, 3005, 3006, 3007, 3008, 3009, 3010,
-    3011, 3012, 3013, 3014, 3015, 3018, 3019, 3021, 3022, 3023, 3024, 3025, 3026,
-    3027, 3030, 3031, 3032, 3039, 3040, 3041, 3043, 3049, 3052, 3058,
-    3067, 3083, 3086, 3089, 3090, 3099, 3102, 3103, 3110,
+GENERIC_BUFF_CATEGORY_TRAITS = frozenset(
+    (
+        3004, 3005, 3006, 3007, 3008, 3009, 3010,
+        3011, 3012, 3013, 3014, 3015, 3018, 3019, 3021, 3022, 3023, 3024, 3025, 3026,
+        3027, 3030, 3031, 3032, 3039, 3040, 3041, 3043, 3049, 3052, 3058,
+        3067, 3083, 3086, 3089, 3090, 3099, 3102, 3103, 3110,
+    )
 )
 
 # Trigger wrapper buff types dispatch through an inner skill; their bracketed

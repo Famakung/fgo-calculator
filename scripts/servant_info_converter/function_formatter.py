@@ -1,6 +1,4 @@
-import os
 from dataclasses import dataclass
-from urllib.parse import urlparse
 
 from .effect_map import (
     FUNC_TYPE_NO_BUFF,
@@ -43,6 +41,7 @@ from .utils import (
     insert_tval_into_target,
     fmt_trait_name,
     fmt_trait_tag,
+    url_file_stem,
     fmt_quest_field_target,
     fmt_quest_field_prefix,
     fmt_val_range,
@@ -101,6 +100,9 @@ class _CoreCtx:
 # ---------------------------------------------------------------------------
 
 
+_BUFF_ICON_TOKEN_CACHE: dict[str, str] = {}
+
+
 def _is_valid_icon_stem(stem: str) -> bool:
     return bool(stem) and all(c.isalnum() or c in "_-" for c in stem)
 
@@ -112,11 +114,13 @@ def _buff_icon_token(buff) -> str:
     url = buff.get("icon")
     if not isinstance(url, str) or not url:
         return ""
-    base = os.path.basename(urlparse(url).path)
-    stem = os.path.splitext(base)[0]
-    if _is_valid_icon_stem(stem):
-        return f"{{{{icon:{stem}}}}}"
-    return ""
+    cached = _BUFF_ICON_TOKEN_CACHE.get(url)
+    if cached is not None:
+        return cached
+    stem = url_file_stem(url)
+    token = f"{{{{icon:{stem}}}}}" if _is_valid_icon_stem(stem) else ""
+    _BUFF_ICON_TOKEN_CACHE[url] = token
+    return token
 
 
 def _insert_buff_icon_in_template(template: str, buff) -> str:
@@ -2714,11 +2718,19 @@ def _servant_trait_graph(ctx):
     cached = getattr(ctx, "_trait_graph_cache", None)
     if cached is not None:
         return cached
+    shared = getattr(ctx, "_shared_cache", None)
+    if isinstance(shared, dict):
+        shared_graph = shared.get("trait_graph")
+        if shared_graph is not None:
+            ctx._trait_graph_cache = shared_graph
+            return shared_graph
     svt_data = getattr(ctx, "svt_data", None)
     if not isinstance(svt_data, dict):
         return None, {}
     graph = build_servant_trait_graph(svt_data, getattr(ctx, "fetch_inner_skill", None))
     ctx._trait_graph_cache = graph
+    if isinstance(shared, dict):
+        shared["trait_graph"] = graph
     return graph
 
 

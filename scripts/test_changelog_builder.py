@@ -942,6 +942,32 @@ class UpdateChangelogTests(unittest.TestCase):
             self.assertEqual([e["id"] for e in costumes], ["new_costume:705500:705530"])
             self.assertEqual(costumes[0]["ts"], NOW - 3 * DAY)
 
+    def test_accepts_in_memory_servants_raw_without_disk_export(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, ".cache", "atlas"))
+            os.makedirs(os.path.join(d, "src", "scripts", "data"))
+            with open(os.path.join(d, "src", "scripts", "data", "craft_essences.js"), "w") as fh:
+                fh.write("export const CE_DATA = {};\n")
+            with open(os.path.join(d, "src", "scripts", "data", "event_shop.js"), "w") as fh:
+                fh.write('export const EVENT_SHOP_DATA = {"servers": {"JP": []}, "events": []};\n')
+
+            raw = [servant(100100, skills=[{"num": 1, "id": 1001}], noblePhantasms=[{"id": 2001}])]
+            result = m.update_changelog(
+                root_dir=d,
+                cache_dir=os.path.join(d, ".cache", "atlas"),
+                now_ts=NOW,
+                fetch_fn=lambda _url: None,
+                changes_log_records=[
+                    {
+                        "timestamp": NOW - DAY,
+                        "changes": {"svt": [{"id": 100100}], "ce": [], "skill": [{"id": 1001}], "np": [{"id": 2001}]},
+                    }
+                ],
+                servants_raw=raw,
+            )
+            self.assertIsNotNone(result)
+            self.assertEqual([e["id"] for e in result["entries"]], ["new_servant:100100:"])
+
 
 if __name__ == "__main__":
     unittest.main()

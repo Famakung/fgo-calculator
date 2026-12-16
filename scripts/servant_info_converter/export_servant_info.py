@@ -10,7 +10,6 @@ import os
 import sys
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Set, Tuple
-from urllib.parse import urlparse
 
 from .context import FetchContext
 from .locale import (
@@ -28,6 +27,7 @@ from .utils import (
     find_transform_svt_id,
     has_separate_saint_graph,
     hydrate_dynamic_registries,
+    url_file_stem,
 )
 
 try:
@@ -102,8 +102,7 @@ def _sg_sorted_keys(d: dict) -> List[str]:
 
 
 def _sg_file(url: str) -> str:
-    base = os.path.basename(urlparse(url).path)
-    return os.path.splitext(base)[0] + ".webp"
+    return url_file_stem(url) + ".webp"
 
 
 def _bordered_face_url(url: str) -> str:
@@ -382,8 +381,7 @@ def extract_skill_icons(
         url = sk.get("icon")
         if not isinstance(url, str) or not url.startswith(("https://", "http://")):
             continue
-        base = os.path.basename(urlparse(url).path)
-        stem = os.path.splitext(base)[0]
+        stem = url_file_stem(url)
         if stem:
             url_by_filename[f"{stem}.webp"] = url
     return url_by_filename
@@ -403,8 +401,7 @@ def _collect_buff_icons_from_entries(entries, url_by_filename: Dict[str, str]) -
                 url = buff.get("icon")
                 if not isinstance(url, str) or not url.startswith(("https://", "http://")):
                     continue
-                base = os.path.basename(urlparse(url).path)
-                stem = os.path.splitext(base)[0]
+                stem = url_file_stem(url)
                 if stem:
                     url_by_filename[f"{stem}.webp"] = url
 
@@ -579,33 +576,67 @@ def compute_converter_fingerprint() -> str:
     return hasher.hexdigest()[:16]
 
 
-class _RecordingSkillLookup(dict):
-    """skill_by_id view for the payload build that records every entry it resolves.
+# Bumped whenever the fingerprinted servant projection changes so stale caches invalidate.
+_FINGERPRINT_SCHEMA_VERSION = 2
 
-    The mirror of ``_TrackingSkills`` in ``collect_missing_inner_skill_ids`` (which records the ids
-    the build cannot resolve): both wrap the real lookup so the recording follows the build instead
-    of re-deriving where inner skills are referenced."""
+# Every top-level servant field read anywhere in scripts/servant_info_converter/*
+# (verified against runtime key access across all playable servants + static AST scan).
+# Drops unused bulk lore/voice/material/extraPassive blobs (~72% of raw JSON size).
+_FINGERPRINT_SVT_KEYS = (
+    "id",
+    "collectionNo",
+    "type",
+    "name",
+    "originalName",
+    "className",
+    "rarity",
+    "cost",
+    "hpBase",
+    "hpMax",
+    "atkBase",
+    "atkMax",
+    "cards",
+    "hitsDistribution",
+    "attribute",
+    "gender",
+    "traits",
+    "ascensionAdd",
+    "skills",
+    "classPassive",
+    "appendPassive",
+    "noblePhantasms",
+    "bondEquip",
+    "bondEquips",
+    "battlePoints",
+    "relateId",
+    "script",
+    "extraAssets",
+)
 
-    def __init__(self, mapping: Dict, resolved: Dict[str, dict]):
-        super().__init__(mapping)
-        self._resolved = resolved
 
-    def __contains__(self, key):
-        hit = super().__contains__(key)
-        if hit:
-            entry = super().__getitem__(key)
-            if isinstance(entry, dict) and entry.get("id") is not None:
-                self._resolved[str(entry["id"])] = entry
-        return hit
+def _slim_servant_for_fingerprint(svt: Optional[dict]) -> Optional[dict]:
+    """Project a servant dict down to converter-relevant fields (+ profile.costume)."""
+    if not isinstance(svt, dict):
+        return None
+    slim = {k: svt[k] for k in _FINGERPRINT_SVT_KEYS if k in svt}
+    profile = svt.get("profile")
+    if isinstance(profile, dict) and "costume" in profile:
+        slim["profile"] = {"costume": profile["costume"]}
+    return slim
 
-    def get(self, key, default=None):
-        if key in self:
-            return self[key]
-        if isinstance(key, str) and key.isdigit() and int(key) in self:
-            return self[int(key)]
-        if str(key) in self:
-            return self[str(key)]
-        return default
+
+def _lookup_skill_entry(skill_by_id: Dict, key):
+    """Resolve an int/str/np:id key against skill_by_id without copying the dict."""
+    if key in skill_by_id:
+        return skill_by_id[key]
+    if isinstance(key, str) and key.isdigit():
+        ik = int(key)
+        if ik in skill_by_id:
+            return skill_by_id[ik]
+    skey = str(key)
+    if skey in skill_by_id:
+        return skill_by_id[skey]
+    return None
 
 
 def collect_referenced_inner_skills(
@@ -616,22 +647,104 @@ def collect_referenced_inner_skills(
 ) -> List[dict]:
     """Inner-skill entries the servant's exported payload resolves, deduped by skill id and sorted.
 
-    Formats the servant's own skills and each bond equip's passives through the very lookup the
-    export uses, so a change to any inner skill that shapes the payload changes the fingerprint
-    rather than being missed as "not the servant's own data"."""
+    Walks all structural inner-skill dispatch paths (SkillID, *Function/npattackPrevBuff Value,
+    CounterId/UseTreasureDevice, SkillRankUp, condBranchSkillInfo, additionalSkillId, passive
+    guts heal-skill pairs, transform partner, and bond CEs) without running full formatting."""
     if not skill_by_id:
         return []
     resolved: Dict[str, dict] = {}
-    tracked = _RecordingSkillLookup(skill_by_id, resolved)
-    try:
-        build_formatted_servant(svt, svt_by_id=svt_by_id, skill_by_id=tracked)
-    except Exception:
-        pass
+    visited_objs: Set[int] = set()
+
+    def _resolve_and_walk(raw_key) -> None:
+        if raw_key is None or isinstance(raw_key, bool):
+            return
+        if isinstance(raw_key, int) and raw_key <= 0:
+            return
+        sk = _lookup_skill_entry(skill_by_id, raw_key)
+        if not isinstance(sk, dict) or sk.get("id") is None:
+            return
+        sid = str(sk["id"])
+        if sid in resolved:
+            return
+        resolved[sid] = sk
+        _walk_skill(sk)
+
+    def _walk_skill(sk, is_passive: bool = False) -> None:
+        if not isinstance(sk, dict):
+            return
+        oid = id(sk)
+        if oid in visited_objs:
+            return
+        visited_objs.add(oid)
+        script = sk.get("script")
+        if isinstance(script, dict):
+            for branch in script.get("condBranchSkillInfo") or []:
+                if isinstance(branch, dict):
+                    _resolve_and_walk(branch.get("skillId"))
+            for add_id in script.get("additionalSkillId") or []:
+                _resolve_and_walk(add_id)
+        fns = sk.get("functions") or []
+        for idx, fn in enumerate(fns):
+            if not isinstance(fn, dict):
+                continue
+            buffs = fn.get("buffs") or []
+            b0 = buffs[0] if buffs and isinstance(buffs[0], dict) else None
+            btype0 = str(b0.get("type") or "") if b0 else ""
+            has_func_buff = any(
+                isinstance(b, dict)
+                and (
+                    "Function" in str(b.get("type") or "")
+                    or b.get("type") == "npattackPrevBuff"
+                )
+                for b in buffs
+            )
+            svals = fn.get("svals") or []
+            for sv in svals:
+                if not isinstance(sv, dict):
+                    continue
+                if "SkillID" in sv:
+                    _resolve_and_walk(sv.get("SkillID"))
+                if has_func_buff:
+                    if btype0 == "counterFunction" and sv.get("CounterId"):
+                        cid = sv.get("CounterId")
+                        key = f"np:{cid}" if sv.get("UseTreasureDevice") else cid
+                        _resolve_and_walk(key)
+                    else:
+                        _resolve_and_walk(sv.get("Value"))
+            if is_passive and btype0 == "guts" and not b0.get("ckOpIndv") and idx > 0:
+                prev_fn = fns[idx - 1]
+                prev_buffs = (prev_fn.get("buffs") or []) if isinstance(prev_fn, dict) else []
+                if prev_buffs and isinstance(prev_buffs[0], dict) and prev_buffs[0].get("type") == "guts":
+                    sv0 = svals[0] if svals and isinstance(svals[0], dict) else {}
+                    _resolve_and_walk(sv0.get("Value"))
+
+    def _walk_container(container) -> None:
+        if not isinstance(container, dict):
+            return
+        script = container.get("script")
+        if isinstance(script, dict):
+            rankup = script.get("SkillRankUp")
+            if isinstance(rankup, dict):
+                for targets in rankup.values():
+                    if isinstance(targets, list):
+                        for tid in targets:
+                            _resolve_and_walk(tid)
+        for key in ("skills", "noblePhantasms", "appendPassive"):
+            for sk in container.get(key) or []:
+                _walk_skill(sk, is_passive=False)
+        for sk in container.get("classPassive") or []:
+            _walk_skill(sk, is_passive=True)
+
+    _walk_container(svt)
+    partner_id = find_transform_svt_id(svt)
+    if svt_by_id and partner_id:
+        partner = svt_by_id.get(partner_id)
+        if partner:
+            _walk_container(partner)
     for equip in _lookup_bond_equips(svt, equip_by_id):
-        try:
-            _fmt_passive_skill_list(equip.get("skills") or [], ctx=FetchContext(fetch_inner_skill=tracked.get))
-        except Exception:
-            pass
+        for sk in equip.get("skills") or []:
+            _walk_skill(sk, is_passive=True)
+
     return [resolved[k] for k in sorted(resolved)]
 
 
@@ -642,7 +755,7 @@ def compute_servant_input_fingerprint(
     equip_na_names: Optional[Dict[str, str]] = None,
     skill_by_id: Optional[Dict[int, dict]] = None,
 ) -> str:
-    """16-hex SHA-256 prefix over the servant inputs that shape its exported payload."""
+    """16-hex SHA-256 prefix over the converter-relevant servant inputs that shape its exported payload."""
     partner_id = find_transform_svt_id(svt)
     partner = (svt_by_id or {}).get(partner_id) if partner_id else None
     na_names = equip_na_names or {}
@@ -660,7 +773,13 @@ def compute_servant_input_fingerprint(
         svt, svt_by_id=svt_by_id, skill_by_id=skill_by_id, equip_by_id=equip_by_id
     )
     canonical = json.dumps(
-        [svt, partner, bond_equips, referenced_skills],
+        [
+            _FINGERPRINT_SCHEMA_VERSION,
+            _slim_servant_for_fingerprint(svt),
+            _slim_servant_for_fingerprint(partner),
+            bond_equips,
+            referenced_skills,
+        ],
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,
@@ -838,6 +957,9 @@ def export_all_servant_info(
     equip_na_names: Optional[Dict[str, str]] = None,
     dry_run: bool = False,
     lang: str = "en",
+    svt_by_id: Optional[Dict[int, dict]] = None,
+    collect_assets: bool = True,
+    hydrate: bool = True,
 ) -> dict:
     """Export per-servant formatted JSON files into output_dir/<id>.json."""
     with use_locale(lang):
@@ -851,6 +973,9 @@ def export_all_servant_info(
             equip_by_id=equip_by_id,
             equip_na_names=equip_na_names,
             dry_run=dry_run,
+            svt_by_id=svt_by_id,
+            collect_assets=collect_assets,
+            hydrate=hydrate,
         )
 
 
@@ -865,15 +990,20 @@ def _export_all_servant_info_impl(
     equip_by_id: Optional[Dict[int, dict]] = None,
     equip_na_names: Optional[Dict[str, str]] = None,
     dry_run: bool = False,
+    svt_by_id: Optional[Dict[int, dict]] = None,
+    collect_assets: bool = True,
+    hydrate: bool = True,
 ) -> dict:
-    svt_by_id = build_svt_by_id(nice_servants)
+    if svt_by_id is None:
+        svt_by_id = build_svt_by_id(nice_servants)
     if skill_by_id is None:
         skill_by_id = build_skill_by_id(nice_servants, nice_skills=nice_skills)
-    hydrate_dynamic_registries(
-        nice_servants,
-        skill_by_id.values(),
-        equip_by_id.values() if equip_by_id else None,
-    )
+    if hydrate:
+        hydrate_dynamic_registries(
+            nice_servants,
+            skill_by_id.values(),
+            equip_by_id.values() if equip_by_id else None,
+        )
 
     target_set: Optional[Set[str]] = (
         {str(tid) for tid in target_ids} if target_ids is not None else None
@@ -890,7 +1020,7 @@ def _export_all_servant_info_impl(
     face_urls: Dict[str, str] = {}
     skill_icon_urls: Dict[str, str] = {}
     buff_icon_urls: Dict[str, str] = {}
-    if skill_by_id:
+    if collect_assets and skill_by_id:
         _collect_buff_icons_from_entries(skill_by_id.values(), buff_icon_urls)
 
     for svt in nice_servants:
@@ -911,11 +1041,12 @@ def _export_all_servant_info_impl(
                 equip_na_names=equip_na_names,
                 _precomputed_sg=sg_tuple,
             )
-            _, sg_urls, svt_face_urls, _ = sg_tuple
-            saint_graph_urls.update(sg_urls)
-            face_urls.update(svt_face_urls)
-            skill_icon_urls.update(extract_skill_icons(svt, svt_by_id))
-            buff_icon_urls.update(extract_buff_icons(svt, svt_by_id, equip_by_id=equip_by_id))
+            if collect_assets:
+                _, sg_urls, svt_face_urls, _ = sg_tuple
+                saint_graph_urls.update(sg_urls)
+                face_urls.update(svt_face_urls)
+                skill_icon_urls.update(extract_skill_icons(svt, svt_by_id))
+                buff_icon_urls.update(extract_buff_icons(svt, svt_by_id, equip_by_id=equip_by_id))
             if not dry_run:
                 dest = out_path / f"{svt_id_str}.json"
                 serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))

@@ -5,6 +5,7 @@ import os
 import re
 import sys
 import threading
+import time as _real_time
 from email.utils import formatdate
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -104,8 +105,37 @@ def run_cli(
     return rc, captured.getvalue()
 
 
+class _FakeClock:
+    """Thread-safe virtual monotonic clock so retry/wait tests run instantly without losing deadline math."""
+
+    def __init__(self, start=1000.0):
+        self._now = float(start)
+        self._lock = threading.Lock()
+
+    def monotonic(self):
+        with self._lock:
+            return self._now
+
+    def sleep(self, dt):
+        dt = float(dt)
+        if dt > 0:
+            with self._lock:
+                self._now += dt
+
+    def time(self):
+        return _real_time.time()
+
+    def __getattr__(self, name):
+        return getattr(_real_time, name)
+
+
 def main():
     n = 0
+
+    real_retry_delay = m.RETRY_DELAY_SECONDS
+    real_time_mod = m.time
+    m.RETRY_DELAY_SECONDS = 0
+    m.time = _FakeClock()
 
     # the baseline lives outside .cache/atlas so it can persist across asset-cache hits
     assert m.DEFAULT_VERSION_FILE == os.path.join(".ci-baselines", "data_version.txt")
@@ -501,6 +531,8 @@ def main():
         assert "usage" in out.lower(), out
         n += 1
     finally:
+        m.RETRY_DELAY_SECONDS = real_retry_delay
+        m.time = real_time_mod
         server.shutdown()
         import shutil
         shutil.rmtree(tmpdir, ignore_errors=True)

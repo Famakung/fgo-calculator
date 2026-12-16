@@ -141,12 +141,33 @@ def _iter_function_lists(container):
             yield skill.get("functions", []) or []
 
 
+_URL_STEM_CACHE: dict[str, str] = {}
+
+
+def url_file_stem(url: str) -> str:
+    """Extract filename stem from a URL or path without urlparse/regex overhead (cached)."""
+    cached = _URL_STEM_CACHE.get(url)
+    if cached is not None:
+        return cached
+    s = url.split("?", 1)[0].split("#", 1)[0]
+    scheme_idx = s.find("://")
+    if scheme_idx >= 0:
+        path_start = s.find("/", scheme_idx + 3)
+        s = s[path_start:] if path_start >= 0 else ""
+    slash = s.rfind("/")
+    base = s[slash + 1 :] if slash >= 0 else s
+    dot = base.rfind(".")
+    stem = base[:dot] if dot > 0 else base
+    _URL_STEM_CACHE[url] = stem
+    return stem
+
+
 def _buff_stem(buff) -> str:
     """Icon stem of a buff's icon URL ('' when absent)."""
     if not isinstance(buff, dict):
         return ""
     icon = buff.get("icon") or ""
-    return icon.rsplit("/", 1)[-1].split(".")[0] if icon else ""
+    return url_file_stem(icon) if icon else ""
 
 
 def _sv_int(sv, key):

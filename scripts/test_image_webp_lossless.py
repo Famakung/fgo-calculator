@@ -19,6 +19,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import urllib.error
 from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import MagicMock, patch
 
@@ -344,7 +345,7 @@ class TestWebPLosslessVerification(unittest.TestCase):
         self.assertEqual(face_map["9310450"], "93104500")
 
     def test_ce_url_retry_and_fallback(self):
-        """Verify CE download tries bordered URL, retries on failure, then falls back to plain URL."""
+        """Verify CE download falls back to plain URL when bordered URL returns HTTP 404."""
         png_bytes, _ = create_test_image_bytes()
         attempted_urls = []
 
@@ -352,7 +353,7 @@ class TestWebPLosslessVerification(unittest.TestCase):
             url = req.full_url if hasattr(req, "full_url") else str(req)
             attempted_urls.append(url)
             if "bordered" in url:
-                raise Exception("404 Not Found")
+                raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
             resp = MagicMock()
             resp.read.return_value = png_bytes
             resp.__enter__.return_value = resp
@@ -370,6 +371,24 @@ class TestWebPLosslessVerification(unittest.TestCase):
         self.assertTrue(os.path.isfile(dest_file))
         with open(dest_file, "rb") as f:
             self.assertIn(b"VP8L", f.read())
+
+    def test_ce_non_404_does_not_fallback_to_plain(self):
+        """Transient 5xx/network errors on bordered URL must fail instead of saving plain PNG."""
+        attempted_urls = []
+
+        def mock_urlopen_fn(req, timeout=15):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            attempted_urls.append(url)
+            raise urllib.error.HTTPError(url, 503, "Service Unavailable", {}, None)
+
+        with patch("urllib.request.urlopen", side_effect=mock_urlopen_fn):
+            with patch("time.sleep"):
+                res = ce_sync.download_and_convert(("999998", "9999980", True, False))
+
+        self.assertFalse(res[1])
+        self.assertTrue(attempted_urls)
+        self.assertTrue(all("bordered" in u for u in attempted_urls))
+        self.assertFalse(os.path.exists(os.path.join(ce_sync.CE_DIR, "999998.webp")))
 
 
 class TestFetchBorderedCesCli(unittest.TestCase):

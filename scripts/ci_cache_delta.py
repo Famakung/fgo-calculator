@@ -77,18 +77,21 @@ def _resolve_dest(repo_root: Path, allowed_dirs, rel_posix: str) -> Path:
 def cmd_prepare(args) -> int:
     repo_root = Path.cwd().resolve()
     allowed_dirs = [(repo_root / d).resolve() for d in args.dirs]
-    manifest_path = Path(args.manifest)
-    manifest_path.parent.mkdir(parents=True, exist_ok=True)
 
     base_paths = []
-    for d in args.dirs:
-        root = repo_root / d
-        if not root.is_dir():
-            continue
-        for path in _iter_files(root):
-            base_paths.append(path.relative_to(repo_root).as_posix())
-    base_paths.sort()
-    manifest_path.write_text("\n".join(base_paths) + ("\n" if base_paths else ""), encoding="utf-8")
+    if not args.skip_manifest:
+        if not args.manifest:
+            _fail("--manifest is required unless --skip-manifest is set")
+        manifest_path = Path(args.manifest)
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        for d in args.dirs:
+            root = repo_root / d
+            if not root.is_dir():
+                continue
+            for path in _iter_files(root):
+                base_paths.append(path.relative_to(repo_root).as_posix())
+        base_paths.sort()
+        manifest_path.write_text("\n".join(base_paths) + ("\n" if base_paths else ""), encoding="utf-8")
 
     delta_dir = Path(args.delta_dir)
     if delta_dir.is_dir():
@@ -99,7 +102,10 @@ def cmd_prepare(args) -> int:
             dest = _resolve_dest(repo_root, allowed_dirs, rel_posix)
             _link_or_copy(path, dest)
 
-    print(f"Delta prepare ({args.delta_dir}): {len(base_paths)} base file(s) recorded.", file=sys.stderr)
+    if args.skip_manifest:
+        print(f"Delta prepare ({args.delta_dir}): manifest skipped (overlay only).", file=sys.stderr)
+    else:
+        print(f"Delta prepare ({args.delta_dir}): {len(base_paths)} base file(s) recorded.", file=sys.stderr)
     return EX_OK
 
 
@@ -154,7 +160,8 @@ def main(argv=None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     prepare = sub.add_parser("prepare", help="Record the base file set and overlay the restored delta.")
-    prepare.add_argument("--manifest", required=True)
+    prepare.add_argument("--manifest", default=None)
+    prepare.add_argument("--skip-manifest", action="store_true", help="Overlay delta files without walking base dirs or writing manifest.")
     prepare.add_argument("--delta-dir", required=True)
     prepare.add_argument("--dirs", nargs="+", required=True)
 

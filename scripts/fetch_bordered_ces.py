@@ -16,6 +16,7 @@ import re
 import shutil
 import sys
 import time
+import urllib.error
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image
 
@@ -118,10 +119,23 @@ def migrate_ce_images(data: list, dry_run: bool = False):
     """One-time migration renaming existing public/craft_essences/{cno}.webp to {ce_id}.webp."""
     if not os.path.isdir(CE_DIR):
         return
+    legacy_entries = {
+        entry
+        for entry in os.listdir(CE_DIR)
+        if entry.endswith(".webp") and entry[:-5].isdigit() and int(entry[:-5]) < 10000
+    }
+    if not legacy_entries:
+        return
     migrated = sum(
         1
         for ce in data
-        if ce.get("collectionNo", 0) > 0 and ce.get("id") and _migrate_single_ce(ce["collectionNo"], ce["id"], dry_run)
+        if ce.get("collectionNo", 0) > 0
+        and ce.get("id")
+        and (
+            f"{ce['collectionNo']:04d}.webp" in legacy_entries
+            or f"{ce['collectionNo']}.webp" in legacy_entries
+        )
+        and _migrate_single_ce(ce["collectionNo"], ce["id"], dry_run)
     )
     _cleanup_legacy_ce_files(dry_run)
     if migrated > 0:
@@ -208,21 +222,29 @@ def download_and_convert(item):
     if dry_run:
         return (ce_id, True, "DRY_RUN", bordered_url)
 
-    urls_to_try = [bordered_url, plain_url]
-    last_err = None
-
-    for url in urls_to_try:
+    # Only fall back to the plain PNG when Atlas returns HTTP 404 for the bordered asset;
+    # transient 5xx/timeouts must fail instead of silently saving an unbordered icon.
+    try:
+        img_data, _ = fetch_url(bordered_url, timeout=15, retries=3, max_bytes=IMAGE_MAX_BYTES)
+        source_url = bordered_url
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            return (ce_id, False, str(e), bordered_url)
         try:
-            img_data, _ = fetch_url(url, timeout=15, retries=3, max_bytes=IMAGE_MAX_BYTES)
-            img = Image.open(io.BytesIO(img_data)).convert("RGBA")
-            os.makedirs(CE_DIR, exist_ok=True)
-            img.save(dest_file, "WEBP", lossless=True, method=6)
+            img_data, _ = fetch_url(plain_url, timeout=15, retries=3, max_bytes=IMAGE_MAX_BYTES)
+            source_url = plain_url
+        except Exception as fallback_err:
+            return (ce_id, False, str(fallback_err), bordered_url)
+    except Exception as e:
+        return (ce_id, False, str(e), bordered_url)
 
-            return (ce_id, True, f"{img.size[0]}x{img.size[1]}", url)
-        except Exception as e:
-            last_err = e
-
-    return (ce_id, False, str(last_err), bordered_url)
+    try:
+        img = Image.open(io.BytesIO(img_data)).convert("RGBA")
+        os.makedirs(CE_DIR, exist_ok=True)
+        img.save(dest_file, "WEBP", lossless=True, method=6)
+        return (ce_id, True, f"{img.size[0]}x{img.size[1]}", source_url)
+    except Exception as e:
+        return (ce_id, False, str(e), source_url)
 
 
 def sync_ces(
