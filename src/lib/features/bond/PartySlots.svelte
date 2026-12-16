@@ -1,6 +1,6 @@
 <script lang="ts">
   import { bondState, type BondSlot } from "#stores/bond.svelte";
-  import { ServantData, getDataVersion } from "#stores/data.svelte";
+  import { ServantData, getLocaleVersion } from "#stores/data.svelte";
   import { CEById, getCeLocaleVersion } from "#stores/ce-data.svelte";
   import { assetUrl } from "#core/asset-url";
   import { BOND_CONSTANTS } from "#core/constants";
@@ -11,7 +11,7 @@
 
   /* Servant and essence names are localized in place on the store objects, so keying the slots on the
      locale generation makes an EN<->TH switch repaint them (the legacy rebuilt the whole grid). */
-  const localeTick = $derived(getDataVersion() + getCeLocaleVersion());
+  const localeTick = $derived(getLocaleVersion() + getCeLocaleVersion());
 
   let gridEl = $state<HTMLElement | null>(null);
   let failedIds = $state<string[]>([]);

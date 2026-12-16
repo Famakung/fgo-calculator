@@ -9,7 +9,7 @@ sources:
   - raw/notes/archive/2026-11-04-fluid-desktop-layout-design.md
   - raw/notes/archive/2026-11-04-fluid-desktop-layout-plan.md
 created: 2026-11-24
-updated: 2026-12-13
+updated: 2026-12-16
 tags: [architecture, sveltekit, svelte-5, vite-rolldown, bundling, lazy-loading, css-layout]
 aliases: [3-Layer Architecture, SvelteKit Bundling, Svelte 5 Runes]
 confidence: high
@@ -100,6 +100,9 @@ Instead, the shipped site keeps the 1120px content rail and scales wide desktop 
 - **`core/schemas.ts` removed**: `formatServantNo` takes a plain `string` id; the effect tokenizer lives once in `core/servant-info/effect-tokens.ts` and `capture.ts` walks its tokens instead of re-parsing.
 - **Lazy tab modals**: each tab shell now `import()`s its dialogs (`FilterSettingsModal`, `ServantPickerModal`, `CePickerModal`, `CeOverlapModal`, `AscensionModal`, `CeSelectorModal`, `EventShopModal`) on first open behind a retryable in-flight guard, so they leave the eager chunk. That re-splits the bundle, so `scripts/build_baseline.json` was re-captured with `node scripts/check_build_output.js --write` (the head's `modulepreload` list feeds `rawTextSha`).
 - **Lazy-modal retry + portrait fallback key**: every lazy `import()` now clears its in-flight guard *and* closes the store's open flag in `.catch()` — Svelte 5 skips identical `$state` writes, so a failed chunk previously left the modal wedged until reload. `PartySlots.svelte` records a broken normal portrait under the same `${servantId}:${ascension}` key the fallback branch reads, and `ChangelogModal.ceName` falls back to `CEOptionById`.
+- **Cold-load tab isolation & version counters (2026-12-16)**: `appState.clientReady` flips at the end of `initClient()` after `activeTab` resolves from storage, and all four tab fetch `$effect`s gate on it so child `$effect`s never fire the SSR default tab's fetches on another saved tab. `ServantInfoTab.svelte` loads `ServantData.loadIndex()` (never `loadFullTraits()`, since `servants-index.json` carries all core `00`–`04` traits) and gates its card grid on `hasActivated`, while `stores/data.svelte.ts` splits `getIndexVersion()` / `getLocaleVersion()` from `getDataVersion()` so traits/bond loads never tear down unrelated DOM cards.
+- **Worker & eager chunk trimming (2026-12-16)**: `core/plain-constants.ts` re-exports `src/scripts/constants.js` with zero `i18n` import so `schema.ts`, `bond.ts`, and `event-shop-helpers.ts` no longer drag `EN_MESSAGES` into `event-shop-worker` (57.4 KB → 37.8 KB); `core/workers/combo-client.ts` lazy-imports `ServantComboCalculator` inside its `fallback`.
+- **SW `cacheFirst` JSON & `build-id.json` polling (2026-12-16)**: `public/sw.js` parses the request URL once and serves `?v=`-versioned `data/` + `servant_info{,_th}/` JSONs via `cacheFirst` (keeping `data/changelog.json` and unversioned dev JSONs on SWR). `scripts/postbuild_svelte.js` emits `dist/build-id.json` (~26 B) from `dist/index.html`'s `data-build-id`, asserted by `scripts/check_build_output.js`, and `src/app.html` polls it after `load` + 5 s (5 min interval + `visibilitychange`/`pageshow`) instead of fetching the full 57.6 KB `index.html`.
 
 ## See Also
 

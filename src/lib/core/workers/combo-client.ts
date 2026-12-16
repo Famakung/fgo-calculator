@@ -1,4 +1,3 @@
-import { ServantComboCalculator } from "../domain";
 import { createWorkerClient } from "./worker-client";
 
 function serializeEntry(entry, idx) {
@@ -14,7 +13,8 @@ function serializeEntry(entry, idx) {
 
 const client = createWorkerClient({
   createWorker: () => new Worker(new URL("./combo-worker.ts", import.meta.url), { type: "module" }),
-  fallback: (type, payload) => {
+  fallback: async (type, payload) => {
+    const { ServantComboCalculator } = await import("../domain/combo");
     if (type === "sharedCEGroups") {
       return ServantComboCalculator.buildSharedCEGroups(payload.entries, payload.pickedIds);
     }

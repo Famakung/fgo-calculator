@@ -242,7 +242,7 @@ async function checkColdServantInfo(browser, baseUrl) {
   await page.goto(baseUrl, { waitUntil: "domcontentloaded", timeout: 60000 });
   await page.waitForSelector("#main-content", { timeout: 30000 });
   await sleep(2500);
-  const wasted = requested.filter((u) => /event-shop-index\.json|bond-growth\.json/.test(u));
+  const wasted = requested.filter((u) => /event-shop-index\.json|bond-growth\.json|servants-traits\.json/.test(u));
   ok(wasted.length === 0, `cold servantinfo: fetched another tab's data (${wasted.slice(0, 3).join(" | ")})`);
   const polish = await page.evaluate(() => {
     const pager = document.getElementById("cefilterComboPaginationTop");

@@ -3,11 +3,11 @@
   import ComboCard from "./ComboCard.svelte";
   import FilterSettingsModal from "#ui/FilterSettingsModal.svelte";
   import { ceFilterState } from "#stores/ce-filter.svelte";
-  import { ServantData, getDataVersion } from "#stores/data.svelte";
+  import { ServantData, getLocaleVersion } from "#stores/data.svelte";
   import { ServantFilters } from "#core/servant-filters";
   import { tr } from "#stores/app.svelte";
 
-  const localeTick = $derived(getDataVersion());
+  const localeTick = $derived(getLocaleVersion());
 
   const hasActiveOverlapFilters = $derived.by(() => {
     const f = ceFilterState.overlapFilters;

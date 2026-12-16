@@ -1,4 +1,4 @@
-import { TIERS, TIER_FIELDS } from "../constants";
+import { TIERS, TIER_FIELDS } from "../plain-constants";
 
 /* Version of the client persistence shape. Payloads write `_v: STORAGE_SCHEMA_VERSION`; a load
    accepts that value or an unversioned legacy payload, and refuses any other version. */

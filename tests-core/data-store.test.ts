@@ -1,6 +1,6 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { ServantData, getDataVersion } from "#stores/data.svelte";
+import { ServantData, getDataVersion, getIndexVersion, getLocaleVersion } from "#stores/data.svelte";
 import { loadLocale, setLanguage } from "#core/i18n";
 
 test("miss paths return one shared empty set", () => {
@@ -25,11 +25,15 @@ test("load builds byId/byCno and precomputed lookup sets", () => {
   assert.deepEqual([...ServantData.getNpTagSet("200")].sort(), ["aoe", "arts"]);
 });
 
-test("refreshLocale bumps the reactive data version", () => {
+test("refreshLocale bumps locale and data versions without bumping indexVersion", () => {
   ServantData.load({ "300": { name: "Gamma", collectionNo: 3 } });
-  const before = getDataVersion();
+  const beforeData = getDataVersion();
+  const beforeIndex = getIndexVersion();
+  const beforeLocale = getLocaleVersion();
   ServantData.refreshLocale();
-  assert.ok(getDataVersion() > before);
+  assert.ok(getDataVersion() > beforeData);
+  assert.ok(getLocaleVersion() > beforeLocale);
+  assert.equal(getIndexVersion(), beforeIndex);
   assert.equal(ServantData.getServant("300")?.name, "Gamma");
 });
 

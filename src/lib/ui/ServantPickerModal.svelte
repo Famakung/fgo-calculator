@@ -5,7 +5,7 @@
   import { DEBOUNCE_MS, MAX_SEARCH } from "#core/constants";
   import { assetUrl } from "#core/asset-url";
   import { ServantFilters, ServantSort } from "#core/servant-filters";
-  import { ServantData, getDataVersion } from "#stores/data.svelte";
+  import { ServantData, getIndexVersion, getLocaleVersion } from "#stores/data.svelte";
   import { tr } from "#stores/app.svelte";
 
   /* The six Filter Settings rows the picker keeps for the page: never saved, like the legacy picker. */
@@ -73,14 +73,15 @@
     wasOpen = open;
   });
 
-  /* The index is a plain (non-reactive) array, so `getDataVersion()` is what makes this recompute
-     after the load or a locale refresh lands. */
+  /* The index is a plain (non-reactive) array, so reading index + locale versions makes this recompute
+     after the load or a locale refresh lands without churning on unrelated traits/bond loads. */
   const servants = $derived.by(() => {
-    void getDataVersion();
+    void getIndexVersion();
+    void getLocaleVersion();
     return ServantData.servants;
   });
 
-  const localeTick = $derived(getDataVersion());
+  const localeTick = $derived(getLocaleVersion());
 
   const filtered = $derived.by(() => {
     let result = servants;

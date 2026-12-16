@@ -1,7 +1,7 @@
 <script lang="ts">
   import Modal from "#ui/Modal.svelte";
   import { appState, tr } from "#stores/app.svelte";
-  import { fetchJsonWithRetry, ServantData, getDataVersion } from "#stores/data.svelte";
+  import { fetchJsonWithRetry, ServantData, getIndexVersion, getLocaleVersion } from "#stores/data.svelte";
   import { CEById, CEOptionById, getCeLocaleVersion } from "#stores/ce-data.svelte";
   import { assetUrl, dataUrl } from "#core/asset-url";
   import { IMAGE_VERSION } from "#core/constants";
@@ -74,7 +74,7 @@
     return groups;
   }
 
-  const localeTick = $derived(appState.langVersion + getDataVersion() + getCeLocaleVersion());
+  const localeTick = $derived(appState.langVersion + getIndexVersion() + getLocaleVersion() + getCeLocaleVersion());
 
   const groups = $derived.by(() => {
     void localeTick;

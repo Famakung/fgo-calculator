@@ -20,11 +20,13 @@ test("setTab persists and paints the documentElement", () => {
   assert.equal(fakeLocalStorage.getItem("fgo_active_tab"), "event");
 });
 
-test("initClient hydrates the saved tab", () => {
+test("initClient hydrates the saved tab and flips clientReady", () => {
   reset();
+  appState.clientReady = false;
   fakeLocalStorage.setItem("fgo_active_tab", "bond");
   appState.initClient();
   assert.equal(appState.activeTab, "bond");
+  assert.equal(appState.clientReady, true);
   assert.equal(doc.documentElement.dataset.tab, "bond");
 });
 
