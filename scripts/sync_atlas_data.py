@@ -95,6 +95,9 @@ NA_BASIC_EQUIP_EXPORT_URL = f"{API_BASE}/export/NA/basic_equip.json"
 # Event shop icon sizing: faces render at the card frame, item icons stay native up to this cap
 EVENT_ICON_MAX_PX = 160
 FACE_ICON_SIZE = (142, 155)
+# Atlas CDN generates *_bordered.png a few minutes after JSON exports finish; wait instead of saving plain 128x128 PNGs.
+BORDERED_RETRY_ATTEMPTS = 12
+BORDERED_RETRY_INTERVAL = 30
 
 # Atlas bondGrowth is a 16-entry running total (levels 0..15); the app stores the step costs
 BOND_GROWTH_LEVELS = 16
@@ -555,6 +558,29 @@ def extract_servant_traits(svt_data: dict) -> Tuple[List[str], Dict[str, List[st
     return base_traits, ascension_diffs, option_labels, option_names, costume_battle_ids, original_option_names
 
 
+def _is_valid_bordered_face(path: str) -> bool:
+    """True when path is non-empty and not an unbordered/stretched face WebP (wrong size or opaque corners)."""
+    if not (os.path.exists(path) and os.path.getsize(path) > 0):
+        return False
+    try:
+        with Image.open(path) as img:
+            if img.size != FACE_ICON_SIZE or "A" not in img.getbands():
+                return False
+            rgba = img if img.mode == "RGBA" else img.convert("RGBA")
+            w, h = rgba.size
+            return (
+                min(
+                    rgba.getpixel((0, 0))[3],
+                    rgba.getpixel((w - 1, 0))[3],
+                    rgba.getpixel((0, h - 1))[3],
+                    rgba.getpixel((w - 1, h - 1))[3],
+                )
+                < 128
+            )
+    except Exception:
+        return True
+
+
 def download_face_icon(folder_id: str, long_id: int, stage: Union[int, str] = "000", dest_filename: Optional[str] = None, battle_chara_id: Optional[int] = None, force: bool = False, dry_run: bool = False) -> bool:
     """Download bordered face icon from Atlas Academy CDN and save as 142x155 WebP."""
     if not _NUMERIC_ID_RE.fullmatch(str(folder_id)):
@@ -565,7 +591,7 @@ def download_face_icon(folder_id: str, long_id: int, stage: Union[int, str] = "0
     dest_file = os.path.join(dest_dir, dest_filename or f"{stage_str}.webp")
     _assert_contained(dest_file, PUBLIC_SERVANTS_DIR)
 
-    if not force and os.path.exists(dest_file):
+    if not force and _is_valid_bordered_face(dest_file):
         return True
 
     if dry_run:
@@ -583,30 +609,32 @@ def download_face_icon(folder_id: str, long_id: int, stage: Union[int, str] = "0
         candidate_urls.extend([
             f"{STATIC_BASE}/JP/Faces/f_{battle_chara_id}0_bordered.png",
             f"{STATIC_BASE}/JP/Faces/f_{battle_chara_id}_bordered.png",
-            f"{STATIC_BASE}/JP/Faces/f_{battle_chara_id}0.png",
-            f"{STATIC_BASE}/JP/Faces/f_{battle_chara_id}.png",
         ])
     candidate_urls.extend([
         f"{STATIC_BASE}/JP/Faces/f_{base}{stage_str}_bordered.png",
-        f"{STATIC_BASE}/JP/Faces/f_{base}{stage_str}.png",
         f"{STATIC_BASE}/JP/Faces/f_{long_str}{stage_int}_bordered.png",
-        f"{STATIC_BASE}/JP/Faces/f_{long_str}{stage_int}.png",
         f"{STATIC_BASE}/JP/Faces/f_{long_str}0_bordered.png",
-        f"{STATIC_BASE}/JP/Faces/f_{long_str}0.png",
     ])
 
+    tmp_file = dest_file + ".tmp"
     for url in candidate_urls:
         try:
             raw_data, _ = fetch_url(url, timeout=10, retries=2, max_bytes=IMAGE_MAX_BYTES)
             img = Image.open(io.BytesIO(raw_data)).convert("RGBA")
-            if img.size != (142, 155):
-                img = img.resize((142, 155), Image.Resampling.LANCZOS)
-            img.save(dest_file, "WEBP", lossless=True, method=6)
+            if img.size != FACE_ICON_SIZE:
+                img = img.resize(FACE_ICON_SIZE, Image.Resampling.LANCZOS)
+            img.save(tmp_file, "WEBP", lossless=True, method=6)
+            os.replace(tmp_file, dest_file)
             return True
         except Exception:
+            if os.path.exists(tmp_file):
+                try:
+                    os.remove(tmp_file)
+                except OSError:
+                    pass
             continue
 
-    print(f"  [WARN] Failed to download face icon for {folder_id}/{stage_str} (long_id={long_id})", file=sys.stderr)
+    print(f"  [WARN] Failed to download bordered face icon for {folder_id}/{stage_str} (long_id={long_id})", file=sys.stderr)
     return False
 
 
@@ -1249,16 +1277,19 @@ def sync_servants(args):
                         file=sys.stderr,
                     )
                     last_log = now
-        if failed_tasks and not args.dry_run:
-            # Brief CDN propagation lag right after an Atlas update can 404 a brand-new servant's face.
+        attempt = 0
+        while failed_tasks and not args.dry_run and attempt < BORDERED_RETRY_ATTEMPTS:
+            attempt += 1
+            # Atlas CDN generates *_bordered.png a few minutes after JSON exports finish.
             print(
-                f"  Retrying {len(failed_tasks)} failed servant icon(s) after 15s...",
+                f"  Retrying {len(failed_tasks)} failed bordered servant icon(s) in {BORDERED_RETRY_INTERVAL}s (attempt {attempt}/{BORDERED_RETRY_ATTEMPTS})...",
                 flush=True,
                 file=sys.stderr,
             )
-            time.sleep(15)
+            time.sleep(BORDERED_RETRY_INTERVAL)
+            next_failed = []
             with ThreadPoolExecutor(max_workers=DEFAULT_WORKERS) as executor:
-                retry_futures = [
+                retry_map = {
                     executor.submit(
                         download_face_icon,
                         folder_id,
@@ -1267,12 +1298,15 @@ def sync_servants(args):
                         battle_chara_id=battle_id,
                         force=args.force,
                         dry_run=args.dry_run,
-                    )
+                    ): (folder_id, long_id, stage, battle_id)
                     for folder_id, long_id, stage, battle_id in failed_tasks
-                ]
-                for fut in as_completed(retry_futures):
+                }
+                for fut in as_completed(retry_map):
                     if fut.result():
                         ok += 1
+                    else:
+                        next_failed.append(retry_map[fut])
+            failed_tasks = next_failed
         print(f"Servant icons: {ok}/{total_icons} synchronized.", flush=True, file=sys.stderr)
 
     if new_entries:
@@ -1356,7 +1390,7 @@ def sync_servant_faces(face_urls: Dict[str, str], force: bool = False, dry_run: 
     todo = {
         rel: url
         for rel, url in (face_urls or {}).items()
-        if force or not _nonempty_file(os.path.join(PUBLIC_SERVANTS_DIR, rel))
+        if force or not _is_valid_bordered_face(os.path.join(PUBLIC_SERVANTS_DIR, rel))
     }
     if not todo:
         print(f"Servant faces ({len(face_urls or {})} files) are already up-to-date.", flush=True, file=sys.stderr)
@@ -1369,22 +1403,12 @@ def sync_servant_faces(face_urls: Dict[str, str], force: bool = False, dry_run: 
 
     def _one(item):
         rel, url = item
-        urls = [url]
-        if isinstance(url, str) and url.endswith("_bordered.png"):
-            urls.append(url[: -len("_bordered.png")] + ".png")
-        raw = None
-        last_exc = None
-        for cand_url in urls:
-            try:
-                raw, _ = fetch_url(cand_url, timeout=15, retries=2, max_bytes=IMAGE_MAX_BYTES)
-                if raw:
-                    break
+        try:
+            raw, _ = fetch_url(url, timeout=15, retries=2, max_bytes=IMAGE_MAX_BYTES)
+            if not raw:
                 raise ValueError("empty response")
-            except Exception as exc:
-                last_exc = exc
-                raw = None
-        if not raw:
-            print(f"Warning: servant face {rel} failed ({url}): {last_exc}", file=sys.stderr, flush=True)
+        except Exception as exc:
+            print(f"Warning: servant face {rel} failed ({url}): {exc}", file=sys.stderr, flush=True)
             return False
         dest = os.path.join(PUBLIC_SERVANTS_DIR, rel)
         _assert_contained(dest, PUBLIC_SERVANTS_DIR)
@@ -1413,12 +1437,15 @@ def sync_servant_faces(face_urls: Dict[str, str], force: bool = False, dry_run: 
     last_log = t0
     done = 0
     ok = 0
+    failed_items = []
     with ThreadPoolExecutor(max_workers=DEFAULT_WORKERS) as pool:
-        futures = [pool.submit(_one, item) for item in todo.items()]
-        for fut in as_completed(futures):
+        future_to_item = {pool.submit(_one, item): item for item in todo.items()}
+        for fut in as_completed(future_to_item):
             done += 1
             if fut.result():
                 ok += 1
+            else:
+                failed_items.append(future_to_item[fut])
             now = time.monotonic()
             if done == total or done % 50 == 0 or (now - last_log) >= 5.0:
                 elapsed = max(now - t0, 0.001)
@@ -1431,6 +1458,24 @@ def sync_servant_faces(face_urls: Dict[str, str], force: bool = False, dry_run: 
                     file=sys.stderr,
                 )
                 last_log = now
+    attempt = 0
+    while failed_items and attempt < BORDERED_RETRY_ATTEMPTS:
+        attempt += 1
+        print(
+            f"  Retrying {len(failed_items)} failed bordered servant face(s) in {BORDERED_RETRY_INTERVAL}s (attempt {attempt}/{BORDERED_RETRY_ATTEMPTS})...",
+            flush=True,
+            file=sys.stderr,
+        )
+        time.sleep(BORDERED_RETRY_INTERVAL)
+        next_failed = []
+        with ThreadPoolExecutor(max_workers=DEFAULT_WORKERS) as pool:
+            retry_map = {pool.submit(_one, item): item for item in failed_items}
+            for fut in as_completed(retry_map):
+                if fut.result():
+                    ok += 1
+                else:
+                    next_failed.append(retry_map[fut])
+        failed_items = next_failed
     print(f"Servant faces: {ok}/{total} saved to {PUBLIC_SERVANTS_DIR}.", flush=True, file=sys.stderr)
     return ok
 
@@ -1849,7 +1894,7 @@ def sync_servant_info(args, nice_servants: Optional[List[dict]] = None):
                 skip_buff_icons=skip_buff_icons,
             )
             sg_ok = skip_sg or all(_nonempty_file(os.path.join(PUBLIC_SAINT_GRAPHS_DIR, fn)) for fn in sg_urls)
-            faces_ok = skip_faces or all(_nonempty_file(os.path.join(PUBLIC_SERVANTS_DIR, rel)) for rel in face_urls)
+            faces_ok = skip_faces or all(_is_valid_bordered_face(os.path.join(PUBLIC_SERVANTS_DIR, rel)) for rel in face_urls)
             skill_icons_ok = skip_skill_icons or all(
                 _nonempty_file(os.path.join(PUBLIC_SKILL_ICONS_DIR, fn)) for fn in skill_icon_urls
             )

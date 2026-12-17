@@ -1624,9 +1624,14 @@ class ServantInfoConverterTests(unittest.TestCase):
             self.assertEqual(res["exported"], 1)
             self.assertEqual(set(res["face_urls"].keys()), set(face_urls.keys()))
 
-    def test_sync_servant_faces_incremental_fallback_and_resize(self):
+    def test_sync_servant_faces_bordered_retry_self_heal_and_resize(self):
+        bordered_img = Image.new("RGBA", (200, 200), (10, 20, 30, 255))
+        for cx in range(6):
+            for cy in range(6):
+                for px, py in ((cx, cy), (199 - cx, cy), (cx, 199 - cy), (199 - cx, 199 - cy)):
+                    bordered_img.putpixel((px, py), (0, 0, 0, 0))
         buf = io.BytesIO()
-        Image.new("RGBA", (200, 200), (10, 20, 30, 255)).save(buf, format="PNG")
+        bordered_img.save(buf, format="PNG")
         png_bytes = buf.getvalue()
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -1634,38 +1639,50 @@ class ServantInfoConverterTests(unittest.TestCase):
             existing = servants_dir / "100100" / "000.webp"
             existing.parent.mkdir(parents=True, exist_ok=True)
             existing.write_bytes(b"already-here")
+            # An existing stretched opaque-corner WebP must be healed even when force=False.
+            stretched = servants_dir / "100100" / "002.webp"
+            Image.new("RGBA", (142, 155), (104, 86, 172, 255)).save(stretched, "WEBP", quality=90, method=6)
 
             fetched = []
+            seen_001 = 0
 
             def fake_fetch_url(url, **kwargs):
+                nonlocal seen_001
                 fetched.append(url)
                 if url.endswith("f_1001001_bordered.png"):
-                    raise RuntimeError("404 Not Found")
+                    seen_001 += 1
+                    if seen_001 == 1:
+                        raise RuntimeError("404 Not Found")
                 return png_bytes, None
 
             face_urls = {
                 "100100/000.webp": "https://static.atlasacademy.io/JP/Faces/f_1001000_bordered.png",
                 "100100/001.webp": "https://static.atlasacademy.io/JP/Faces/f_1001001_bordered.png",
+                "100100/002.webp": "https://static.atlasacademy.io/JP/Faces/f_1001002_bordered.png",
                 "100100/c_100130.webp": "https://static.atlasacademy.io/JP/Faces/f_1001300_bordered.png",
             }
             with (
                 patch.object(sync_atlas_data, "PUBLIC_SERVANTS_DIR", str(servants_dir)),
                 patch.object(sync_atlas_data, "fetch_url", side_effect=fake_fetch_url),
+                patch.object(sync_atlas_data, "BORDERED_RETRY_INTERVAL", 0),
             ):
                 saved = sync_atlas_data.sync_servant_faces(face_urls)
 
-            self.assertEqual(saved, 2)
+            self.assertEqual(saved, 3)
             self.assertEqual(existing.read_bytes(), b"already-here")
             self.assertNotIn("https://static.atlasacademy.io/JP/Faces/f_1001000_bordered.png", fetched)
-            self.assertIn("https://static.atlasacademy.io/JP/Faces/f_1001001.png", fetched)
+            self.assertNotIn("https://static.atlasacademy.io/JP/Faces/f_1001001.png", fetched)
+            self.assertEqual(fetched.count("https://static.atlasacademy.io/JP/Faces/f_1001001_bordered.png"), 2)
+            self.assertIn("https://static.atlasacademy.io/JP/Faces/f_1001002_bordered.png", fetched)
 
-            for rel in ("100100/001.webp", "100100/c_100130.webp"):
+            for rel in ("100100/001.webp", "100100/002.webp", "100100/c_100130.webp"):
                 dest = servants_dir / rel
                 self.assertTrue(dest.exists())
                 self.assertFalse((servants_dir / (rel + ".tmp")).exists())
                 with Image.open(dest) as img:
                     self.assertEqual(img.format, "WEBP")
                     self.assertEqual(img.size, sync_atlas_data.FACE_ICON_SIZE)
+                self.assertTrue(sync_atlas_data._is_valid_bordered_face(str(dest)))
 
     def test_single_skill_clean_title_includes_name(self):
         svt = _make_standard_servant()
