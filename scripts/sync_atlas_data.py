@@ -401,7 +401,7 @@ def extract_servant_traits(svt_data: dict) -> Tuple[List[str], Dict[str, List[st
             tset.add("2780")
         if "0001" not in tset and "0002" not in tset:
             tset.add("0003")
-        if cno in (377, 417, 444):
+        if "beast" in str(svt_data.get("className", "")).lower():
             tset.add("0124")
         return tset
 
@@ -1219,8 +1219,9 @@ def sync_servants(args):
         last_log = t0
         done = 0
         ok = 0
+        failed_tasks = []
         with ThreadPoolExecutor(max_workers=DEFAULT_WORKERS) as executor:
-            futures = [
+            future_to_task = {
                 executor.submit(
                     download_face_icon,
                     folder_id,
@@ -1229,13 +1230,15 @@ def sync_servants(args):
                     battle_chara_id=battle_id,
                     force=args.force,
                     dry_run=args.dry_run,
-                )
+                ): (folder_id, long_id, stage, battle_id)
                 for folder_id, long_id, stage, battle_id in icon_tasks
-            ]
-            for fut in as_completed(futures):
+            }
+            for fut in as_completed(future_to_task):
                 done += 1
                 if fut.result():
                     ok += 1
+                else:
+                    failed_tasks.append(future_to_task[fut])
                 now = time.monotonic()
                 if done == total_icons or done % 50 == 0 or (now - last_log) >= 5.0:
                     elapsed = max(now - t0, 0.001)
@@ -1246,6 +1249,30 @@ def sync_servants(args):
                         file=sys.stderr,
                     )
                     last_log = now
+        if failed_tasks and not args.dry_run:
+            # Brief CDN propagation lag right after an Atlas update can 404 a brand-new servant's face.
+            print(
+                f"  Retrying {len(failed_tasks)} failed servant icon(s) after 15s...",
+                flush=True,
+                file=sys.stderr,
+            )
+            time.sleep(15)
+            with ThreadPoolExecutor(max_workers=DEFAULT_WORKERS) as executor:
+                retry_futures = [
+                    executor.submit(
+                        download_face_icon,
+                        folder_id,
+                        long_id,
+                        stage=stage,
+                        battle_chara_id=battle_id,
+                        force=args.force,
+                        dry_run=args.dry_run,
+                    )
+                    for folder_id, long_id, stage, battle_id in failed_tasks
+                ]
+                for fut in as_completed(retry_futures):
+                    if fut.result():
+                        ok += 1
         print(f"Servant icons: {ok}/{total_icons} synchronized.", flush=True, file=sys.stderr)
 
     if new_entries:

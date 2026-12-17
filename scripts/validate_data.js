@@ -104,8 +104,8 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
       errors.push(`${ctx}: Invalid servant entry`);
       continue;
     }
-    if (!/^\d{5,7}$/.test(id)) {
-      errors.push(`${ctx}: Key must be numeric Atlas svt ID (5-7 digits)`);
+    if (!/^\d{5,8}$/.test(id)) {
+      errors.push(`${ctx}: Key must be numeric Atlas svt ID (5-8 digits)`);
     }
     if (!svt.name || typeof svt.name !== "string") {
       errors.push(`${ctx}: Missing or invalid name`);

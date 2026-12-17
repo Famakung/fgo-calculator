@@ -65,7 +65,7 @@ export const EN_MESSAGES = {
   "term.class.foreigner": "Foreigner",
   "term.class.pretender": "Pretender",
   "term.class.beast": "Beast",
-  "term.class.unbeast": "Un-Beast",
+  "term.class.unbeast": "UnBeast",
 
   // === Class Groups ===
   "term.group.knight": "Three Knights",

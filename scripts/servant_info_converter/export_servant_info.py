@@ -25,6 +25,7 @@ from .utils import (
     atomic_write_text,
     classify_costume_forms,
     find_transform_svt_id,
+    format_class_display_name,
     has_separate_saint_graph,
     hydrate_dynamic_registries,
     url_file_stem,
@@ -430,13 +431,7 @@ def extract_buff_icons(
     return url_by_filename
 
 
-_CLASS_DISPLAY_NAMES = LocaleMap("class_display_names")
-
-
-def _class_display_name(className: str) -> str:
-    """Display name for an Atlas className; multi-word extras keep their space (Alter Ego)."""
-    raw = str(className or "unknown")
-    return _CLASS_DISPLAY_NAMES.get(raw, raw.capitalize())
+_class_display_name = format_class_display_name
 
 
 def _bond_equip_ids(svt: dict) -> List[int]:
@@ -869,7 +864,7 @@ def _build_servant_info_payload_impl(
         "collectionNo": cno,
         "name": name,
         "originalName": data.get("originalName", ""),
-        "className": str(data.get("className", "unknown")).capitalize(),
+        "className": _class_display_name(data.get("className")),
         "rarity": data.get("rarity", 0),
         "cost": data.get("cost", 0),
         "hpBase": data.get("hpBase"),

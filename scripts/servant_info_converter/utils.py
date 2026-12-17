@@ -353,7 +353,24 @@ NP_GAIN_CARD_KEY = {
 
 ATTR_LABELS = LocaleMap("attr_labels")
 GENDER_LABELS = LocaleMap("gender_labels", int_keys=True)
+CLASS_DISPLAY_NAMES = LocaleMap("class_display_names")
 _GENDER_TRAIT_IDS = frozenset((1, 2, 3))
+
+
+def format_class_display_name(class_name: str, default: str = "Unknown") -> str:
+    """Display name for an Atlas className; normalizes Beast/UnBeast variants and multi-word extras."""
+    if not class_name:
+        return default
+    raw = str(class_name)
+    mapped = CLASS_DISPLAY_NAMES.get(raw)
+    if mapped:
+        return mapped
+    low = raw.lower()
+    if low.startswith("unbeast"):
+        return CLASS_DISPLAY_NAMES.get("unBeast") or "UnBeast"
+    if low.startswith("beast"):
+        return CLASS_DISPLAY_NAMES.get("beast") or "Beast"
+    return raw.capitalize()
 
 
 def _match_profile_traits(traits, prefix):
