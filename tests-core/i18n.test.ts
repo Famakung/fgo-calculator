@@ -102,6 +102,7 @@ test("loadLocale('th') and setLanguageAndNotify() notify listeners and restore E
 
 test("name, costume, CE, series, option, and stage resolvers handle overrides and fallbacks", () => {
   assert.equal(resolveServantName("406000", "タマモアリア"), "Tamamo Aria");
+  assert.equal(resolveServantName("306500", "ジャンヌ・ダルク・オルタ・サンタ"), "Jeanne d'Arc Alter Santa");
   assert.equal(resolveServantName("999999", "Unknown"), "Unknown");
   assert.equal(resolveAscensionName("キューティ駒"), "Cutie Koma");
   assert.equal(resolveAscensionName("Altria"), "Altria");
@@ -254,6 +255,16 @@ test("resolveServantName composes standard 〔suffix〕 names and falls back for
       resolveServantName("999905", "Altria Pendragon (Saber)", "アルトリア・ペンドラゴン〔セイバー〕"),
       "อาเธอเรีย เพนดราก้อน (Saber)",
     );
+    // Dot-joined JP suffixes (no 〔...〕 brackets) compose with spaces, e.g. servant 488.
+    assert.equal(
+      resolveServantName("306500", "ジャンヌ・ダルク・オルタ・サンタ", "ジャンヌ・ダルク・オルタ・サンタ"),
+      "ฌาน ดาร์ก อัลเตอร์ ซานต้า",
+    );
+    assert.equal(
+      resolveServantName("999913", "Jeanne Alter (Santa)", "ジャンヌ・ダルク・オルタ〔サンタ〕"),
+      "ฌาน ดาร์ก อัลเตอร์ (ซานต้า)",
+    );
+    assert.equal(resolveServantName("999914", "Raw Name", "未知・オルタ"), "Raw Name");
     // A future servant debuting with a JP name that today exists only as an ascension/form
     // overwrite resolves too — that merge into TH_SERVANT_NAMES is the point of the refactor.
     assert.equal(resolveServantName("999910", "Tlaloc", "トラロック"), "ทลาล็อก");

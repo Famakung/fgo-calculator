@@ -151,6 +151,38 @@ class CiCacheDeltaTests(unittest.TestCase):
             Path(self._tmp.name, ".cache/delta/static_images/public/servants/a.webp").read_bytes(), b"v2"
         )
 
+    def test_collect_stages_auto_healed_base_file_without_force(self):
+        target = self._write("public/servants/a.webp", b"unbordered")
+        manifest = os.path.join(self._tmp.name, "manifest.txt")
+        self._run(
+            ["prepare", "--manifest", manifest, "--delta-dir", ".cache/delta/static_images", "--dirs", "public/servants"]
+        )
+
+        # Auto-heal overwrites a base-cache file during a normal (--force false) sync.
+        target.write_bytes(b"bordered")
+        newer = os.path.getmtime(manifest) + 10
+        os.utime(target, (newer, newer))
+        code, err = self._run(
+            [
+                "collect",
+                "--manifest",
+                manifest,
+                "--delta-dir",
+                ".cache/delta/static_images",
+                "--base-hit",
+                "true",
+                "--force",
+                "false",
+                "--dirs",
+                "public/servants",
+            ]
+        )
+        self.assertEqual(code, 0)
+        self.assertIn("1 file(s) staged", err)
+        self.assertEqual(
+            Path(self._tmp.name, ".cache/delta/static_images/public/servants/a.webp").read_bytes(), b"bordered"
+        )
+
     def test_two_run_cycle_keeps_staged_delta_files(self):
         manifest = os.path.join(self._tmp.name, "manifest.txt")
         delta = Path(self._tmp.name, ".cache/delta/static_images/public/servants")
