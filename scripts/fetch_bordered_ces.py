@@ -16,7 +16,6 @@ import re
 import shutil
 import sys
 import time
-import urllib.error
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from PIL import Image
 
@@ -40,6 +39,32 @@ DEFAULT_CACHE_DIR = os.path.join(BASE_DIR, ".cache", "atlas")
 EXPORT_URL = "https://api.atlasacademy.io/export/JP/nice_equip_lang_en.json"
 
 _NUMERIC_ID_RE = re.compile(r"^\d+$")
+FACE_ICON_SIZE = (142, 155)
+BORDERED_RETRY_ATTEMPTS = 12
+BORDERED_RETRY_INTERVAL = 30
+
+
+def _is_valid_bordered_face(path: str) -> bool:
+    """True when path is non-empty and not an unbordered CE WebP (wrong size or opaque corners)."""
+    if not (os.path.exists(path) and os.path.getsize(path) > 0):
+        return False
+    try:
+        with Image.open(path) as img:
+            if img.size != FACE_ICON_SIZE or "A" not in img.getbands():
+                return False
+            rgba = img if img.mode == "RGBA" else img.convert("RGBA")
+            w, h = rgba.size
+            return (
+                min(
+                    rgba.getpixel((0, 0))[3],
+                    rgba.getpixel((w - 1, 0))[3],
+                    rgba.getpixel((0, h - 1))[3],
+                    rgba.getpixel((w - 1, h - 1))[3],
+                )
+                < 128
+            )
+    except Exception:
+        return True
 
 
 class CEFaceMap(dict):
@@ -198,7 +223,6 @@ def load_active_ce_ids() -> list:
 def download_and_convert(item):
     ce_id, long_id, force, dry_run = item
     bordered_url = f"https://static.atlasacademy.io/JP/Faces/f_{long_id}_bordered.png"
-    plain_url = f"https://static.atlasacademy.io/JP/Faces/f_{long_id}.png"
 
     if not _NUMERIC_ID_RE.fullmatch(str(ce_id)):
         return (ce_id, False, f"unsafe ce id: {ce_id!r}", bordered_url)
@@ -208,35 +232,33 @@ def download_and_convert(item):
     except ValueError as exc:
         return (ce_id, False, str(exc), bordered_url)
 
-    if not force and os.path.exists(dest_file):
+    if not force and _is_valid_bordered_face(dest_file):
         return (ce_id, True, "EXISTS", bordered_url)
 
     if dry_run:
         return (ce_id, True, "DRY_RUN", bordered_url)
 
-    # Only fall back to the plain PNG when Atlas returns HTTP 404 for the bordered asset;
-    # transient 5xx/timeouts must fail instead of silently saving an unbordered icon.
+    # Never fall back to plain 128x128 PNG: Atlas generates *_bordered.png a few minutes
+    # after JSON exports finish, so 404s retry in sync_ces instead of caching unbordered art.
     try:
         img_data, _ = fetch_url(bordered_url, timeout=15, retries=3, max_bytes=IMAGE_MAX_BYTES)
-        source_url = bordered_url
-    except urllib.error.HTTPError as e:
-        if e.code != 404:
-            return (ce_id, False, str(e), bordered_url)
-        try:
-            img_data, _ = fetch_url(plain_url, timeout=15, retries=3, max_bytes=IMAGE_MAX_BYTES)
-            source_url = plain_url
-        except Exception as fallback_err:
-            return (ce_id, False, str(fallback_err), bordered_url)
     except Exception as e:
         return (ce_id, False, str(e), bordered_url)
 
+    tmp_file = dest_file + ".tmp"
     try:
         img = Image.open(io.BytesIO(img_data)).convert("RGBA")
         os.makedirs(CE_DIR, exist_ok=True)
-        img.save(dest_file, "WEBP", lossless=True, method=6)
-        return (ce_id, True, f"{img.size[0]}x{img.size[1]}", source_url)
+        img.save(tmp_file, "WEBP", lossless=True, method=6)
+        os.replace(tmp_file, dest_file)
+        return (ce_id, True, f"{img.size[0]}x{img.size[1]}", bordered_url)
     except Exception as e:
-        return (ce_id, False, str(e), source_url)
+        if os.path.exists(tmp_file):
+            try:
+                os.remove(tmp_file)
+            except OSError:
+                pass
+        return (ce_id, False, str(e), bordered_url)
 
 
 def sync_ces(
@@ -263,7 +285,7 @@ def sync_ces(
     else:
         items = [(cid, lid, force, dry_run) for cid, lid in sorted(items_map.items())]
 
-    missing_or_target = [it for it in items if force or not os.path.exists(os.path.join(CE_DIR, f"{it[0]}.webp"))]
+    missing_or_target = [it for it in items if force or not _is_valid_bordered_face(os.path.join(CE_DIR, f"{it[0]}.webp"))]
     if not missing_or_target and not force:
         print(f"All {len(items)} Craft Essence images exist on disk. No download needed.", file=sys.stderr)
         return True
@@ -271,20 +293,44 @@ def sync_ces(
     print(f"Processing {len(missing_or_target)} Craft Essences ({len(missing_or_target)} WebP files)...", file=sys.stderr)
     start_time = time.time()
     success_count = 0
-    fail_count = 0
+    failed_items = []
 
     with ThreadPoolExecutor(max_workers=workers) as executor:
         futures = {executor.submit(download_and_convert, item): item for item in missing_or_target}
         for i, future in enumerate(as_completed(futures), 1):
+            item = futures[future]
             ce_id, success, detail, url = future.result()
             if success:
                 success_count += 1
                 if i % 10 == 0 or i == len(missing_or_target):
                     print(f"[{i}/{len(missing_or_target)}] Done: {ce_id} ({detail})", file=sys.stderr)
             else:
-                fail_count += 1
+                failed_items.append(item)
                 print(f"[{i}/{len(missing_or_target)}] FAILED: {ce_id} from {url} - {detail}", file=sys.stderr)
 
+    attempt = 0
+    while failed_items and not dry_run and attempt < BORDERED_RETRY_ATTEMPTS:
+        attempt += 1
+        print(
+            f"Retrying {len(failed_items)} failed bordered CE icon(s) in {BORDERED_RETRY_INTERVAL}s (attempt {attempt}/{BORDERED_RETRY_ATTEMPTS})...",
+            file=sys.stderr,
+        )
+        time.sleep(BORDERED_RETRY_INTERVAL)
+        next_failed = []
+        with ThreadPoolExecutor(max_workers=workers) as executor:
+            retry_futures = {executor.submit(download_and_convert, item): item for item in failed_items}
+            for future in as_completed(retry_futures):
+                item = retry_futures[future]
+                ce_id, success, detail, url = future.result()
+                if success:
+                    success_count += 1
+                    print(f"[retry {attempt}] Done: {ce_id} ({detail})", file=sys.stderr)
+                else:
+                    next_failed.append(item)
+                    print(f"[retry {attempt}] FAILED: {ce_id} from {url} - {detail}", file=sys.stderr)
+        failed_items = next_failed
+
+    fail_count = len(failed_items)
     elapsed = time.time() - start_time
     print(f"CE Sync finished in {elapsed:.1f}s: {success_count} succeeded, {fail_count} failed.", file=sys.stderr)
     return fail_count == 0

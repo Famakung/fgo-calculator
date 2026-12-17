@@ -316,13 +316,21 @@ class TestWebPLosslessVerification(unittest.TestCase):
             ok = atlas_sync.download_face_icon("100100", 100100, stage=1)
             self.assertTrue(ok)
             self.assertGreaterEqual(len(calls), 2)
+            self.assertTrue(all("_bordered.png" in u for u in calls), f"unexpected non-bordered URL: {calls}")
 
         # All URLs fail
-        with patch("sync_atlas_data.fetch_url", side_effect=Exception("not found")):
+        fail_calls = []
+
+        def fail_all(url, *args, **kwargs):
+            fail_calls.append(url)
+            raise Exception("not found")
+
+        with patch("sync_atlas_data.fetch_url", side_effect=fail_all):
             dest_fail = os.path.join(atlas_sync.PUBLIC_SERVANTS_DIR, "999999", "001.webp")
             ok = atlas_sync.download_face_icon("999999", 999999, stage=1)
             self.assertFalse(ok)
             self.assertFalse(os.path.exists(dest_fail))
+            self.assertTrue(all("_bordered.png" in u for u in fail_calls))
 
     def test_load_ce_face_map_registers_male_alt_faces(self):
         """Male-master alternate faces in equip script.maleImage must land in the face map."""
@@ -344,33 +352,82 @@ class TestWebPLosslessVerification(unittest.TestCase):
         self.assertEqual(face_map["9310440"], "93104400")
         self.assertEqual(face_map["9310450"], "93104500")
 
-    def test_ce_url_retry_and_fallback(self):
-        """Verify CE download falls back to plain URL when bordered URL returns HTTP 404."""
-        png_bytes, _ = create_test_image_bytes()
+    def test_ce_404_does_not_fallback_to_plain_and_retries_in_sync_ces(self):
+        """HTTP 404 on bordered CE URL must never save plain 128x128 PNG; sync_ces retries bordered until ready."""
+        png_bytes, _ = create_test_image_bytes(size=(142, 155), pattern="transparent_border")
         attempted_urls = []
 
-        def mock_urlopen_fn(req, timeout=15):
+        def mock_urlopen_404(req, timeout=15):
             url = req.full_url if hasattr(req, "full_url") else str(req)
             attempted_urls.append(url)
-            if "bordered" in url:
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+        with patch("urllib.request.urlopen", side_effect=mock_urlopen_404):
+            res = ce_sync.download_and_convert(("999999", "9999990", True, False))
+
+        self.assertFalse(res[1])
+        self.assertEqual(res[0], "999999")
+        self.assertTrue(attempted_urls)
+        self.assertTrue(all("_bordered.png" in u for u in attempted_urls))
+        self.assertFalse(os.path.exists(os.path.join(ce_sync.CE_DIR, "999999.webp")))
+
+        # sync_ces retries the bordered URL and succeeds once Atlas publishes it.
+        retry_calls = []
+
+        def mock_urlopen_delayed(req, timeout=15):
+            url = req.full_url if hasattr(req, "full_url") else str(req)
+            retry_calls.append(url)
+            if len(retry_calls) == 1:
                 raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
             resp = MagicMock()
             resp.read.return_value = png_bytes
             resp.__enter__.return_value = resp
             return resp
 
-        with patch("urllib.request.urlopen", side_effect=mock_urlopen_fn):
-            with patch("time.sleep"):  # avoid sleeping during test
-                res = ce_sync.download_and_convert(("999999", "9999990", True, False))
+        with (
+            patch("urllib.request.urlopen", side_effect=mock_urlopen_delayed),
+            patch.object(ce_sync, "BORDERED_RETRY_INTERVAL", 0),
+        ):
+            ok = ce_sync.sync_ces(items_map={"999999": "9999990"}, force=False)
 
-        self.assertTrue(res[1])
-        self.assertEqual(res[0], "999999")
-        self.assertTrue(any("bordered" in u for u in attempted_urls))
-        self.assertTrue(any("bordered" not in u for u in attempted_urls))
+        self.assertTrue(ok)
+        self.assertEqual(len(retry_calls), 2)
+        self.assertTrue(all("_bordered.png" in u for u in retry_calls))
         dest_file = os.path.join(ce_sync.CE_DIR, "999999.webp")
         self.assertTrue(os.path.isfile(dest_file))
         with open(dest_file, "rb") as f:
             self.assertIn(b"VP8L", f.read())
+
+    def test_unbordered_faces_are_auto_healed_without_force(self):
+        """Opaque-corner stretched servant WebPs and 128x128 CE WebPs must be re-downloaded when force=False."""
+        bordered_bytes, _ = create_test_image_bytes(size=(142, 155), pattern="transparent_border")
+
+        # 1. Stretched unbordered servant icon (142x155, all 4 corners opaque)
+        svt_dest = os.path.join(atlas_sync.PUBLIC_SERVANTS_DIR, "306500", "000.webp")
+        os.makedirs(os.path.dirname(svt_dest), exist_ok=True)
+        Image.new("RGBA", (142, 155), (104, 86, 172, 255)).save(svt_dest, "WEBP", lossless=True, method=6)
+        self.assertFalse(atlas_sync._is_valid_bordered_face(svt_dest))
+
+        with patch("sync_atlas_data.fetch_url", return_value=(bordered_bytes, {})) as mock_svt_fetch:
+            ok = atlas_sync.download_face_icon("306500", 306500, stage=0, force=False)
+        self.assertTrue(ok)
+        mock_svt_fetch.assert_called_once()
+        self.assertTrue(atlas_sync._is_valid_bordered_face(svt_dest))
+
+        # 2. Unbordered 128x128 CE icon
+        ce_dest = os.path.join(ce_sync.CE_DIR, "9312730.webp")
+        os.makedirs(ce_sync.CE_DIR, exist_ok=True)
+        Image.new("RGBA", (128, 128), (172, 179, 188, 255)).save(ce_dest, "WEBP", lossless=True, method=6)
+        self.assertFalse(ce_sync._is_valid_bordered_face(ce_dest))
+
+        mock_resp = MagicMock()
+        mock_resp.read.return_value = bordered_bytes
+        mock_resp.__enter__.return_value = mock_resp
+        with patch("urllib.request.urlopen", return_value=mock_resp):
+            res = ce_sync.download_and_convert(("9312730", "93127300", False, False))
+        self.assertTrue(res[1])
+        self.assertEqual(res[2], "142x155")
+        self.assertTrue(ce_sync._is_valid_bordered_face(ce_dest))
 
     def test_ce_non_404_does_not_fallback_to_plain(self):
         """Transient 5xx/network errors on bordered URL must fail instead of saving plain PNG."""
