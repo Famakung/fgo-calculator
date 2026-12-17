@@ -19,7 +19,7 @@ export const SUPPORTED_LANGS = ["en", "th"];
 export const VALID_TABS = ["servantinfo", "cefilter", "bond", "event"];
 export const EVENT_SERVERS = ["JP", "NA", "CN", "TW", "KR"];
 export const DEFAULT_EVENT_SERVER = "JP";
-export const IMAGE_VERSION = "4";
+export const IMAGE_VERSION = "5";
 
 export const BOND_CONSTANTS = {
   MAX_BOND_NEEDED: 9999999,

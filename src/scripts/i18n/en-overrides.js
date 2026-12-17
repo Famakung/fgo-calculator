@@ -10,6 +10,7 @@ export const EN_SERVANT_NAMES = {
   2801400: "Himiko & Iyo",
   705500: "Matsunaga Hisahide",
   2501700: "Dynamite Rikyu",
+  306500: "Jeanne d'Arc Alter Santa",
 };
 
 export const EN_ASCENSION_NAMES = {

@@ -2437,11 +2437,13 @@ class ProfileTraitsTests(unittest.TestCase):
     def test_newly_translated_profile_traits_render_thai(self):
         from scripts.servant_info_converter.utils import fmt_profile_traits
 
-        svt = self._svt([2883, 2925, 2355, 2837, 10049])
+        svt = self._svt([2883, 2925, 2355, 2837, 10049, 10062])
+        with use_locale("en"):
+            self.assertIn("Santa", fmt_profile_traits(svt))
         with use_locale("th"):
             self.assertEqual(
                 fmt_profile_traits(svt),
-                ["อิลิยา", "วาลคีรี", "เซอร์แวนต์ Fate/stay night", "ซีรีส์ซากุระ", "ฌาน"],
+                ["อิลิยา", "วาลคีรี", "เซอร์แวนต์ Fate/stay night", "ซีรีส์ซากุระ", "ฌาน", "ซานต้า"],
             )
 
     def test_proper_noun_traits_match_servant_name_spellings(self):

@@ -5,8 +5,8 @@ The three image caches (static images, saint graphs, buff icons) are split into 
 fixed-key BASE blob holding the bulk of the files and a data_version-keyed DELTA
 blob holding only what a sync added since the base was saved. `prepare` records the
 base file set and overlays the restored delta onto the working tree before the sync;
-`collect` stages the newly added (or, under --force, newer) files back into the delta
-staging dir after the sync so the delta cache step saves just those.
+`collect` stages newly added or overwritten (newer than the manifest) files back into
+the delta staging dir after the sync so the delta cache step saves just those.
 
 Standard library only. Every destination is resolved with os.path.realpath and
 asserted to stay inside the repo root and inside one of the allowed --dirs.
@@ -143,7 +143,7 @@ def cmd_collect(args) -> int:
             continue
         for path in _iter_files(root):
             rel_posix = path.relative_to(repo_root).as_posix()
-            newer = args.force == "true" and os.path.getmtime(path) > manifest_mtime
+            newer = os.path.getmtime(path) > manifest_mtime
             if rel_posix in base_set and not newer:
                 continue
             dest = _resolve_dest(repo_root, allowed_dirs, rel_posix)

@@ -178,14 +178,28 @@ function _ownValue(map: Record<string, string> | undefined, key: unknown): strin
 }
 
 /* Compose "<base TH name> (<suffix TH>)" for a JP name ending in a standard 〔...〕 suffix,
-   e.g. `エミヤ〔オルタ〕` -> `เอมิยะ (อัลเตอร์)`. */
+   e.g. `エミヤ〔オルタ〕` -> `เอมิยะ (อัลเตอร์)`, or space-separated suffixes joined by `・`,
+   e.g. `ジャンヌ・ダルク・オルタ・サンタ` -> `ฌาน ดาร์ก อัลเตอร์ ซานต้า`. */
 function _composeJpSuffixName(jpKey: unknown, overrides: LocaleOverrides): string | undefined {
   if (typeof jpKey !== "string") return undefined;
   const match = jpKey.match(/^(.+)〔([^〕]+)〕$/);
-  if (!match) return undefined;
-  const base = _ownValue(overrides.servantsByJp, match[1]);
-  const suffix = _ownValue(overrides.servantJpSuffixes, match[2]);
-  return base && suffix ? `${base} (${suffix})` : undefined;
+  if (match) {
+    const suffix = _ownValue(overrides.servantJpSuffixes, match[2]);
+    if (!suffix) return undefined;
+    const base = _ownValue(overrides.servantsByJp, match[1]) || _composeJpSuffixName(match[1], overrides);
+    return base ? `${base} (${suffix})` : undefined;
+  }
+  const parts = jpKey.split("・");
+  if (parts.length < 2) return undefined;
+  const suffixes: string[] = [];
+  for (let i = parts.length - 1; i >= 1; i--) {
+    const suffix = _ownValue(overrides.servantJpSuffixes, parts[i]);
+    if (!suffix) break;
+    suffixes.unshift(suffix);
+    const base = _ownValue(overrides.servantsByJp, parts.slice(0, i).join("・"));
+    if (base) return `${base} ${suffixes.join(" ")}`;
+  }
+  return undefined;
 }
 
 /* EN: ID-keyed override, then the raw (EN) name. Non-EN: ID override, then the exact JP
