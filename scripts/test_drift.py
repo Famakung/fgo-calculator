@@ -233,6 +233,18 @@ def main():
     assert 'originalOptionNames: { "001": "フランチェスカ・プレラーティ" }' in split["505600"], split["505600"]
     n += 1
 
+    # P. Beast / UnBeast servants derive 0124 from className (not a hard-coded cno list)
+    for cls in ("beast", "beastEresh", "unBeastOlgaMarie", "unBeastFuture"):
+        svt_b = make_nice(999, 5, ["0002"])
+        svt_b["className"] = cls
+        base_b, _d, _ol, _on, _cb, _orig_b = m.extract_servant_traits(svt_b)
+        assert "0124" in base_b, f"Beast class {cls!r} missing 0124: {base_b}"
+    svt_s = make_nice(999, 5, ["0002", "0100"])
+    svt_s["className"] = "saber"
+    base_s, _d, _ol, _on, _cb, _orig_s = m.extract_servant_traits(svt_s)
+    assert "0124" not in base_s, f"Non-beast class wrongly got 0124: {base_s}"
+    n += 1
+
     print(f"{n} tests passed")
 
 

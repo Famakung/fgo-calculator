@@ -17,6 +17,7 @@ from .utils import (
     fmt_profile_traits,
     fmt_trait_by_asc,
     find_transform_svt_id,
+    format_class_display_name,
     has_separate_saint_graph,
     is_costume_form_servant,
     resolve_costume_forms,
@@ -101,7 +102,7 @@ def format_profile_structured(
         rarity_override=None,
         costume_id=None,
     ):
-        p_cls = svt_obj.get("className", "").capitalize()
+        p_cls = format_class_display_name(svt_obj.get("className") or "", default="")
         p_attr = attr_override or fmt_attribute(svt_obj)
         p_align = align_override or fmt_trait_by_asc(svt_obj, "alignment", TRAIT_ID_LABELS)
         p_gender = gender_override or fmt_trait_by_asc(svt_obj, "gender", GENDER_LABELS)

@@ -11,7 +11,7 @@ sources:
   - raw/notes/archive/2026-10-21-atlas-baseline-cache-fix.md
   - raw/notes/plans/2026-11-11-atlas-cron-slots.md
 created: 2026-11-24
-updated: 2026-12-16
+updated: 2026-12-17
 tags: [zero-commit, atlas-academy, github-actions, etag-caching, ci-pipeline, webp]
 aliases: [Atlas Sync Pipeline, CI Version Gate, Zero-Commit Architecture]
 confidence: high
@@ -72,7 +72,7 @@ Originally configured as `*/10 * * * *`, GitHub throttled the 10-minute cron to 
 
 ## Lossless WebP Asset Fetching and Verification
 
-- **Bordered-first rule & migration guards**: Asset fetchers request `{base}_bordered.png` first and fall back to plain `.png` only on HTTP 404 (`urllib.error.HTTPError` with `code == 404` in `fetch_bordered_ces.py`, `"HTTP Error 404"` in `sync_atlas_data.py`); transient 5xx/network errors fail without writing plain or partial files. Legacy `migrate_ce_images()` and `migrate_servant_image_folders()` short-circuit with one upfront `os.listdir` guard when no `<10000` legacy entries exist.
+- **Bordered-first rule & migration guards**: Asset fetchers request `{base}_bordered.png` first and fall back to plain `.png` only on HTTP 404 (`urllib.error.HTTPError` with `code == 404` in `fetch_bordered_ces.py`, `"HTTP Error 404"` in `sync_atlas_data.py`); transient 5xx/network errors fail without writing plain or partial files. Legacy `migrate_ce_images()` and `migrate_servant_image_folders()` short-circuit with one upfront `os.listdir` guard when no `<10000` legacy entries exist. In `sync_servants()`, failed servant face icon downloads retry once after a 15s delay to absorb brief Atlas CDN lag on new servant drops; Beast/UnBeast `0124` trait tagging derives from `"beast" in className.lower()` rather than a hardcoded collection-number tuple, and `validate_data.js` accepts 5–8 digit Atlas servant IDs.
 - **Incremental repair**: `_nonempty_file()` skips valid existing images while repairing missing or 0-byte files. Saint Graphs (`512×724`), skill icons, bordered faces/CEs (`142×155`), and event shop icons (`≤160px`) encode as WebP with `method=6` (`lossless=True` for lossless assets).
 - **CI & local verification**:
   - `npm run data:validate` (`scripts/validate_data.js`) checks trait sorting, 16-int `bond_growth.js` tables, `servant_info` schema/no-external-URL invariants, and image existence.

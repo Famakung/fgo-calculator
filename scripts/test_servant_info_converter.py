@@ -1166,7 +1166,19 @@ class ServantInfoConverterTests(unittest.TestCase):
 
     def test_class_display_name_covers_nonstandard_beasts(self):
         self.assertEqual(export_mod._class_display_name("beastEresh"), "Beast")
-        self.assertEqual(export_mod._class_display_name("unBeastOlgaMarie"), "Un-Beast")
+        self.assertEqual(export_mod._class_display_name("beastFuture"), "Beast")
+        self.assertEqual(export_mod._class_display_name("unBeastOlgaMarie"), "UnBeast")
+        self.assertEqual(export_mod._class_display_name("unBeastFuture"), "UnBeast")
+        for raw_cls, expected in (
+            ("beastEresh", "Beast"),
+            ("unBeastOlgaMarie", "UnBeast"),
+            ("alterEgo", "Alter Ego"),
+        ):
+            svt = _make_standard_servant()
+            svt["className"] = raw_cls
+            payload = build_servant_info_payload(svt, svt_by_id={100100: svt}, skill_by_id={})
+            self.assertEqual(payload["className"], expected)
+            self.assertEqual(payload["formatted"]["profile"]["forms"][0]["className"], expected)
 
     def test_export_all_writes_only_playable_servants_and_sync_integration(self):
         std = _make_standard_servant()
