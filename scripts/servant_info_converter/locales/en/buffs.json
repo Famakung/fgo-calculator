@@ -21,7 +21,7 @@
     "upDefenceNpdamage": "Increase NP Resistance by {val}",
     "downDefenceNpdamage": "Decrease NP Resistance by {val}",
     "buffRate": "Apply NP Strength Up Boost by {val}",
-    "downCriticalpoint": "Decrease Critical Hit Rate by {val}",
+    "downCriticalpoint": "Decrease Critical Star Drop Rate by {val}",
     "downCriticalRateDamageTaken": "Increase Critical Resistance by {val}",
     "upCriticalRateDamageTaken": "Decrease Critical Resistance by {val}",
     "downCriticalrate": "Decrease Critical Rate by {val}",

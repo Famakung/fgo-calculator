@@ -463,6 +463,9 @@ def apply_card_prefix(buff_type, template, card_prefix, icon_token=""):
 def is_demerit(fn, invert_perspective=False):
     target = fn.get("funcTargetType", "")
     team = fn.get("funcTargetTeam", "")
+    # Increasing an enemy's Charge is a player demerit even though target/team is enemy.
+    if not invert_perspective and fn.get("funcType") == "hastenNpturn" and target.startswith("enemy"):
+        return True
     # If the function itself targets the enemy team, it's not a demerit for the player.
     if team == "enemy":
         return False

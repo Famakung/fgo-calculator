@@ -751,11 +751,13 @@ def _format_inner_skill_parts(
         raw_team = raw_ifn.get("funcTargetTeam")
         ft = raw_ifn.get("funcType", "")
         tt = raw_ifn.get("funcTargetType", "")
-        if ft in ("displayBuffstring", "hastenNpturn", "hastenNpturnFromOtherUsedNpturn"):
+        if ft in ("displayBuffstring", "hastenNpturnFromOtherUsedNpturn"):
+            continue
+        if ft == "hastenNpturn" and (invert_perspective or not tt.startswith("enemy")):
             continue
         if ft == "delayNpturn" and not invert_perspective and tt in ("self", "ptOne", "ptAll"):
             continue
-        if raw_team == "enemy" and ft != "delayNpturn":
+        if _is_wrong_team_for_perspective(raw_ifn, invert_perspective=invert_perspective):
             continue
         if ft == "moveToLastSubmember":
             parts.append(get_active_locale().phrase("retreat_submember"))
@@ -763,8 +765,6 @@ def _format_inner_skill_parts(
             continue
 
         ifn = dict(raw_ifn)
-        if inherit_team and not invert_perspective and outer_fn.get("funcTargetTeam") != "enemy":
-            ifn["funcTargetTeam"] = outer_fn.get("funcTargetTeam")
 
         in_svals = ifn.get("svals", [])
         in_sv0, in_sv9 = _slice_inner_svals(in_svals, outer_sv0, outer_sv9, lv_key=lv_key)
@@ -1147,16 +1147,33 @@ def fmt_delay_fn(fn, ctx=None) -> str | None:
 # ---------------------------------------------------------------------------
 
 
-def _is_solo_enemy_down_crit(fn, buff_type, target_type, ctx) -> bool:
-    """Allow enemy-team downCriticalrate only when no downCriticalpoint or lossStar companion exists."""
-    if buff_type != "downCriticalrate" or target_type not in ("enemy", "enemyOne", "enemyAll"):
+def _is_wrong_team_for_perspective(fn, invert_perspective: bool = False) -> bool:
+    """Return True if fn's funcTargetTeam never fires under the current caster perspective.
+
+    In Atlas data, funcTargetTeam is the target's team:
+    - Player casting (invert=False): enemy* targets hit 'enemy'; self/pt*/noTarget hit 'player'.
+    - Enemy casting inverted inner state (invert=True): self/pt* hit 'enemy'; enemy* hit 'player'.
+    Exception: commandTypeSelfTreasureDevice keeps team='enemy' for NP card-type choices.
+    """
+    team = fn.get("funcTargetTeam", "")
+    if team not in ("player", "enemy"):
         return False
-    fns = getattr(ctx, "functions", None) or []
-    return bool(fns) and not any(
-        (f.get("buffs") and f["buffs"][0].get("type") == "downCriticalpoint")
-        or f.get("funcType") == "lossStar"
-        for f in fns
-    )
+    target_type = fn.get("funcTargetType", "")
+    if not invert_perspective and target_type == "commandTypeSelfTreasureDevice":
+        return False
+    is_opposing = target_type.startswith("enemy")
+    if invert_perspective:
+        is_caster_side = target_type == "self" or (
+            target_type.startswith("pt") and not target_type.startswith("ptAndEnemy")
+        )
+        if is_caster_side and team == "player":
+            return True
+        if is_opposing and team == "enemy":
+            return True
+        return False
+    if is_opposing:
+        return team == "player"
+    return team == "enemy"
 
 
 def _is_internal_hide_miss(func_type, buff_type, sv0) -> bool:
@@ -1338,43 +1355,28 @@ def _resolve_core_context(fn, sv_start=None, sv_end=None, ctx=None) -> _CoreCtx 
     buff_type_str = buffs[0].get("type", "") if buffs else ""
 
     invert = bool(ctx and ctx.invert_perspective)
-    team = fn.get("funcTargetTeam", "")
+    if _is_wrong_team_for_perspective(fn, invert_perspective=invert):
+        return None
 
     if invert:
         is_caster_side = target_type == "self" or (
             target_type.startswith("pt") and not target_type.startswith("ptAndEnemy")
         )
         is_opposing_side = target_type.startswith("enemy")
-        if is_caster_side and team == "player":
-            return None
-        if is_opposing_side and team == "enemy":
-            return None
         if func_type == "delayNpturn" and not is_caster_side:
             return None
         if func_type == "lossNp" and not is_opposing_side:
             return None
     else:
-        _ENEMY_TEAM_ALLOWED = {"delayNpturn"}
-        if team == "enemy" and func_type not in _ENEMY_TEAM_ALLOWED:
-            is_enemy_down_npturnval = (
-                buff_type_str == "downNpturnval"
-                and target_type in ("enemy", "enemyOne", "enemyAll")
-            )
-            if (
-                target_type != "commandTypeSelfTreasureDevice"
-                and not is_enemy_down_npturnval
-                and not _is_solo_enemy_down_crit(fn, buff_type_str, target_type, ctx)
-            ):
-                return None
-
         if func_type == "delayNpturn" and target_type in ("self", "ptOne", "ptAll"):
             return None
 
     sv0 = sv_start if sv_start is not None else (svals[0] if svals else {})
     if func_type == "displayBuffstring" and "CheckOverChargeStageRange" not in sv0:
         return None
+    if func_type == "hastenNpturn" and (invert or not target_type.startswith("enemy")):
+        return None
     if func_type in (
-        "hastenNpturn",
         "hastenNpturnFromOtherUsedNpturn",
         "moveToLastSubmember",
         "none",
@@ -2293,7 +2295,7 @@ def _handle_counter_function(core, buff):
         )
         counter_ctx.functions = counter_obj.get("functions", [])
         for cfn in counter_obj.get("functions", []):
-            if cfn.get("funcTargetTeam") == "enemy" and cfn.get("funcType") != "delayNpturn":
+            if _is_wrong_team_for_perspective(cfn, invert_perspective=core.invert):
                 continue
             if use_td:
                 c_svals = cfn.get("svals") or []

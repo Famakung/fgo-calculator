@@ -21,7 +21,7 @@
     "upDefenceNpdamage": "เพิ่มความต้านทานโฮกุ {val}",
     "downDefenceNpdamage": "ลดความต้านทานโฮกุ {val}",
     "buffRate": "มอบสถานะบูสต์ความแรงโฮกุ {val}",
-    "downCriticalpoint": "ลดอัตราการเกิดคริติคอล {val}",
+    "downCriticalpoint": "ลดอัตราดรอปดาวคริติคอล {val}",
     "downCriticalRateDamageTaken": "เพิ่มความต้านทานคริติคอล {val}",
     "upCriticalRateDamageTaken": "ลดความต้านทานคริติคอล {val}",
     "downCriticalrate": "ลดอัตราการเกิดคริติคอล {val}",
