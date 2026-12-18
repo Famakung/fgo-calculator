@@ -5,15 +5,14 @@
   import { ServantData, getIndexVersion, getLocaleVersion } from "#stores/data.svelte";
   import { ServantFilters, ServantSort } from "#core/servant-filters";
   import { assetUrl } from "#core/asset-url";
+  import ServantDetailModal from "./ServantDetailModal.svelte";
   import "../../../styles/04-servant-info.css";
 
   /* Matches the SSR placeholder grid so the first paint has no layout shift. */
   const BLANK_SLOTS = Array.from({ length: 30 }, (_, i) => i);
 
-  let DetailModal: Component | null = $state(null);
   let FilterModal: Component<any> | null = $state(null);
   let filterModalLoading = false;
-  let detailModalLoading = false;
   let failedIds = $state<string[]>([]);
   /* True once this tab has actually been active on the client: keeps hidden SSR placeholders intact
      and prevents hidden-tab filtering or portrait fetches when the user lands on another tab. */
@@ -104,24 +103,6 @@
     const { svtId, costumeId, openerEl } = nav;
     appState.clearPendingNav();
     void st.openById(svtId, openerEl ?? null, { costumeId: costumeId ?? null });
-  });
-
-  /* The detail modal is a big module (capture engine + modern-screenshot); fetch it on first open. */
-  $effect(() => {
-    if (st.detailOpen && !DetailModal && !detailModalLoading) {
-      detailModalLoading = true;
-      void import("./ServantDetailModal.svelte")
-        .then((m) => {
-          DetailModal = m.default;
-        })
-        .catch((e) => {
-          console.warn("ServantDetailModal failed to load", e);
-          st.closeDetail();
-        })
-        .finally(() => {
-          detailModalLoading = false;
-        });
-    }
   });
 
   /* The filter dialog is only needed once its button opens it; fetch it on first open. */
@@ -332,6 +313,6 @@
   />
 {/if}
 
-{#if DetailModal}
-  <DetailModal />
+{#if st.detailOpen}
+  <ServantDetailModal />
 {/if}

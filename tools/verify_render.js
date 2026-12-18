@@ -633,20 +633,39 @@ async function runSuite(page) {
     "servantinfo: language did not switch to Thai",
   );
 
+  // Record whether the eager modal shell shows `.servant-info-loading` immediately on 1st open
+  // before the lazy detail body chunk and servant JSON finish loading.
+  await page.evaluate(() => {
+    window.__sawFirstOpenLoading = false;
+    const obs = new MutationObserver(() => {
+      if (document.querySelector("#servantInfoModal .servant-info-loading")) {
+        window.__sawFirstOpenLoading = true;
+        obs.disconnect();
+      }
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+    window.__firstOpenObs = obs;
+  });
   await page.click("#servantInfoResults .servant-info-card:not(.servant-info-card-placeholder)");
   ok(
     await waitFor(page, () => Boolean(document.querySelector("#servantInfoModal"))),
     "servantinfo: detail modal did not open",
   );
   ok(
-    await waitFor(page, () => document.querySelectorAll("#servantInfoModalBody > *").length > 0),
+    await waitFor(page, () => document.querySelectorAll("#servantInfoModalBody .f-section-box").length > 0),
     "servantinfo: detail modal body stayed empty",
   );
+  const sawFirstOpenLoading = await page.evaluate(() => {
+    window.__firstOpenObs?.disconnect();
+    delete window.__firstOpenObs;
+    return Boolean(window.__sawFirstOpenLoading);
+  });
+  ok(sawFirstOpenLoading, "servantinfo: detail modal skipped loading state on first open");
   const detailTitle = await page.$eval("#servantInfoModalTitle", (el) => el.textContent.trim());
   ok(detailTitle.length > 0, "servantinfo: detail modal title is empty");
   ok(
     await waitFor(page, () =>
-      /[\u0E00-\u0E7F]/.test(document.getElementById("servantInfoModalBody")?.textContent || ""),
+      /[\u0E00-\u0E7F]/.test(document.querySelector("#servantInfoModalBody .f-section-box")?.textContent || ""),
     ),
     "servantinfo: detail modal did not re-render in Thai",
   );
