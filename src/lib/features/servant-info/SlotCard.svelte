@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { assetUrl } from "#core/asset-url";
   import { tr } from "#stores/app.svelte";
   import { servantInfoState as st } from "#stores/servant-info.svelte";
@@ -68,9 +69,11 @@
   $effect(() => {
     const f = currentFormIdx;
     const valid = getSupportedTiersForForm(slot, f, viewState);
-    const stored = slot.activeTierByForm ? slot.activeTierByForm[f] : undefined;
-    const next = stored !== undefined && valid.includes(stored) ? stored : valid.length > 0 ? Math.max(...valid) : 0;
-    if (next !== activeTier) activeTier = next;
+    untrack(() => {
+      const stored = slot.activeTierByForm ? slot.activeTierByForm[f] : undefined;
+      const next = stored !== undefined && valid.includes(stored) ? stored : valid.length > 0 ? Math.max(...valid) : 0;
+      if (next !== activeTier) activeTier = next;
+    });
   });
 
   /* Keep the slot object (read by the capture engine) in step with the rendered tier. */
@@ -148,6 +151,14 @@
   }
 
   function pickNpOption(idx: number) {
+    if (npView?.npOptions?.target === "form") {
+      if (npForm === idx) return;
+      npForm = idx;
+      npOption = 0;
+      effectOption = 0;
+      effectSub = 0;
+      return;
+    }
     if (npOption === idx) return;
     npOption = idx;
     effectOption = 0;
@@ -160,7 +171,7 @@
     if (!stage || !variant || !variant.forms || variant.forms.length <= 1) return;
     if (!variant.forms.some((f: any) => f.isAscension || /ascension/i.test(f.label || ""))) return;
     const i = getMatchingFormIdxForStage(variant.forms, stage);
-    if (i >= 0 && i !== localForm) {
+    if (i >= 0 && i !== untrack(() => localForm)) {
       if (isNp) npForm = i;
       else skillForm = i;
     }
@@ -204,7 +215,7 @@
             aria-pressed={b.value === view.formBar.activeValue}
             data-form-idx={b.value}
             data-form-label={b.label}
-            onclick={() => pickForm(view.formBar!.mode, b.value, b.label)}
+            onclick={() => pickForm(view.formBar!.mode, b.value, b.rawLabel ?? b.label)}
           >
             {b.label}
           </button>

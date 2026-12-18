@@ -59,13 +59,18 @@ export interface SlotViewState {
 
 export interface FormBarView {
   mode: "servant" | "ascension" | "plain";
-  buttons: { label: string; value: number }[];
+  buttons: { label: string; rawLabel?: string; value: number }[];
   activeValue: number;
 }
 
 export interface OptionBarView {
   labels: string[];
   activeIdx: number;
+}
+
+export interface NpOptionBarView extends OptionBarView {
+  /** "option" updates `npOption` (`activeForm.options`); "form" updates `npForm` (`variant.forms`). */
+  target: "form" | "option";
 }
 
 export function clampIdx(idx: unknown, len: number): number {
@@ -410,6 +415,7 @@ export function buildSkillView(
         mode: isAscensionForm ? "ascension" : "plain",
         buttons: variant.forms.map((f: any, i: number) => ({
           label: getFormDisplayLabel(f, { svtId: state.svt.id }),
+          rawLabel: f.label || "",
           value: i,
         })),
         activeValue: fIdx,
@@ -446,7 +452,7 @@ export function buildSkillView(
 export interface NpView {
   title: string;
   formBar: FormBarView | null;
-  npOptions: OptionBarView | null;
+  npOptions: NpOptionBarView | null;
   metaLines: string[];
   optionBars: OptionBarView[];
   effects: string[];
@@ -492,6 +498,7 @@ export function buildNpView(
       npOptions: {
         labels: activeForm.options.map((o: any) => getFormDisplayLabel(o, { svtId: state.svt.id })),
         activeIdx: optIdx,
+        target: "option",
       },
       metaLines: activeOpt?.metaLines || [],
       optionBars: view.bars,
@@ -553,7 +560,7 @@ export function buildNpView(
   const idx = clampIdx(sel.selectedForm, variant.forms.length);
   const activeForm = variant.forms[idx];
   let formBar: FormBarView | null = null;
-  let npOptions: OptionBarView | null = null;
+  let npOptions: NpOptionBarView | null = null;
 
   if (isNpAscensionOrFormBase(variant)) {
     if (variant.forms.length > 1) {
@@ -562,6 +569,7 @@ export function buildNpView(
         mode: isAscensionForm ? "ascension" : "plain",
         buttons: variant.forms.map((f: any, i: number) => ({
           label: getFormDisplayLabel(f, { svtId: state.svt.id }),
+          rawLabel: f.label || "",
           value: i,
         })),
         activeValue: idx,
@@ -573,6 +581,7 @@ export function buildNpView(
     npOptions = {
       labels: variant.forms.map((f: any) => getFormDisplayLabel(f, { svtId: state.svt.id })),
       activeIdx: idx,
+      target: "form",
     };
   }
 

@@ -683,6 +683,94 @@ async function runSuite(page) {
     "servantinfo: language did not switch back to English",
   );
 
+  /* Rank-up toggles on both skills and NPs must flip `aria-pressed` instead of snapping back. */
+  await page.click("#servantInfoSearchInput");
+  await page.type("#servantInfoSearchInput", "Emiya");
+  await sleep(400);
+  const emiyaIdx = await page.evaluate((sel) => {
+    const cards = [...document.querySelectorAll(sel)];
+    return cards.findIndex((c) => c.querySelector(".cefilter-servant-name")?.textContent?.trim() === "Emiya");
+  }, CARD);
+  const emiyaCards = await page.$$(CARD);
+  ok(emiyaIdx >= 0, "servantinfo: search for Emiya did not return Emiya (Archer)");
+  if (emiyaIdx >= 0) {
+    await emiyaCards[emiyaIdx].click();
+    ok(
+      await waitFor(page, () => document.querySelectorAll("#servantInfoModalBody .f-strengthen-btn").length >= 2),
+      "servantinfo: Emiya modal did not render skill + NP rank-up buttons",
+    );
+    const rankUpTargets = await page.evaluate(() => {
+      const btns = [...document.querySelectorAll("#servantInfoModalBody .f-strengthen-btn")];
+      const skillIdx = btns.findIndex((b) =>
+        b.closest(".f-section-box")?.querySelector(".f-skill-icon"),
+      );
+      const npIdx = btns.findIndex((b) =>
+        !b.closest(".f-section-box")?.querySelector(".f-skill-icon"),
+      );
+      return { skillIdx, npIdx };
+    });
+    for (const [label, idx] of [
+      ["skill", rankUpTargets.skillIdx],
+      ["np", rankUpTargets.npIdx],
+    ]) {
+      ok(idx >= 0, `servantinfo: no ${label} rank-up button found`);
+      if (idx < 0) continue;
+      const btns = await page.$$("#servantInfoModalBody .f-strengthen-btn");
+      await btns[idx].click();
+      ok(
+        await waitFor(
+          page,
+          (i) =>
+            document.querySelectorAll("#servantInfoModalBody .f-strengthen-btn")[i]?.getAttribute("aria-pressed") ===
+            "false",
+          5000,
+          idx,
+        ),
+        `servantinfo: ${label} rank-up button did not toggle off`,
+      );
+      await btns[idx].click();
+      ok(
+        await waitFor(
+          page,
+          (i) =>
+            document.querySelectorAll("#servantInfoModalBody .f-strengthen-btn")[i]?.getAttribute("aria-pressed") ===
+            "true",
+          5000,
+          idx,
+        ),
+        `servantinfo: ${label} rank-up button did not toggle back on`,
+      );
+    }
+    /* Same-name NP option pills backed by `variant.forms` (e.g. Emiya Buster/Arts) must switch `npForm`. */
+    const npOptBtn = await page.$("#servantInfoModalBody .f-np-options-bar .f-option-btn:nth-child(2)");
+    ok(Boolean(npOptBtn), "servantinfo: Emiya NP option bar did not render a 2nd choice");
+    if (npOptBtn) {
+      await npOptBtn.click();
+      ok(
+        await waitFor(
+          page,
+          () =>
+            document
+              .querySelector("#servantInfoModalBody .f-np-options-bar .f-option-btn:nth-child(2)")
+              ?.classList.contains("active"),
+          5000,
+        ),
+        "servantinfo: Emiya NP option pill did not activate",
+      );
+    }
+    await page.click("#servantInfoModalClose");
+    ok(
+      await waitFor(page, () => !document.querySelector("#servantInfoModal")),
+      "servantinfo: Emiya detail modal did not close",
+    );
+  }
+  await page.evaluate(() => {
+    const input = document.getElementById("servantInfoSearchInput");
+    input.value = "";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await sleep(400);
+
   /* ---- Changelog: stacked modal, Escape order, and the three jumps ---- */
   await page.click("#changelogToggle");
   ok(await waitFor(page, () => Boolean(document.querySelector("#changelogModal"))), "changelog: modal did not open");
