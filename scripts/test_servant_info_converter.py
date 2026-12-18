@@ -4094,7 +4094,7 @@ class ServantInfoConverterTests(unittest.TestCase):
             "funcId": 9001,
             "funcType": "addState",
             "funcTargetType": "enemy",
-            "funcTargetTeam": "player",
+            "funcTargetTeam": "enemy",
             "buffs": [{"id": 5001, "type": "delayFunction", "script": {}, "vals": []}],
             "svals": [{"Rate": 1000, "Turn": 1, "Count": -1, "Value": 963003}],
         }
@@ -4103,6 +4103,7 @@ class ServantInfoConverterTests(unittest.TestCase):
             'After 1 turn "Decrease Charge for that enemy & Increase NP Gauge by 15-25% for all allies" (1 turn) for one enemy',
         )
         self.assertFalse(ctx.invert_perspective)
+        self.assertIsNone(fmt_function({**carmilla_fn, "funcTargetTeam": "player"}, ctx=ctx))
 
         frank_fn = {
             "funcId": 9002,
@@ -4121,7 +4122,7 @@ class ServantInfoConverterTests(unittest.TestCase):
             "funcId": 9003,
             "funcType": "addState",
             "funcTargetType": "enemy",
-            "funcTargetTeam": "player",
+            "funcTargetTeam": "enemy",
             "buffs": [{"id": 5003, "type": "delayFunction", "script": {}, "vals": []}],
             "svals": [{"Rate": 1000, "Turn": 1, "Count": -1, "Value": 960001}],
         }
@@ -4141,7 +4142,7 @@ class ServantInfoConverterTests(unittest.TestCase):
             "funcId": 9004,
             "funcType": "addState",
             "funcTargetType": "enemyOther",
-            "funcTargetTeam": "player",
+            "funcTargetTeam": "enemy",
             "buffs": [{"id": 5004, "type": "delayFunction", "script": {}, "vals": []}],
             "svals": [{"Rate": 1000, "Turn": 1, "Count": -1, "Value": 960915}],
         }
@@ -4280,7 +4281,7 @@ class ServantInfoConverterTests(unittest.TestCase):
                         "funcId": 3,
                         "funcType": "addStateShort",
                         "funcTargetType": "enemy",
-                        "funcTargetTeam": "player",
+                        "funcTargetTeam": "playerAndEnemy",
                         "buffs": [
                             {
                                 "id": 150,
@@ -5379,6 +5380,153 @@ class DefenceWordingTests(unittest.TestCase):
             "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 200}],
         }
         self.assertIn("Increase Special Defense", fmt_function(special_def_fn))
+
+
+class EnemyTeamPerspectiveFilterTests(unittest.TestCase):
+    """Side-based funcTargetTeam filtering across top-level and inner skills (EN + TH)."""
+
+    def test_enemy_down_crit_pair_picks_down_criticalrate_and_icon(self):
+        from servant_info_converter.locale import use_locale
+        from servant_info_converter.skill_formatter import _fmt_single_skill_functions
+
+        fn_rate = {
+            "funcId": 227,
+            "funcType": "addState",
+            "funcTargetType": "enemyAll",
+            "funcTargetTeam": "enemy",
+            "functvals": [],
+            "funcquestTvals": [],
+            "buffs": [
+                {
+                    "id": 145,
+                    "type": "downCriticalrate",
+                    "name": "Critical Hit Rate Down",
+                    "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_523.png",
+                    "vals": [{"id": 3005}],
+                }
+            ],
+            "svals": [
+                {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 200},
+                {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 300},
+            ],
+        }
+        fn_point = {
+            "funcId": 308,
+            "funcType": "addState",
+            "funcTargetType": "enemyAll",
+            "funcTargetTeam": "player",
+            "functvals": [],
+            "funcquestTvals": [],
+            "buffs": [
+                {
+                    "id": 118,
+                    "type": "downCriticalpoint",
+                    "name": "C. Star Drop Rate Down",
+                    "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_510.png",
+                    "vals": [{"id": 3005}],
+                }
+            ],
+            "svals": [
+                {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 200},
+                {"Rate": 1000, "Turn": 3, "Count": -1, "Value": 200},
+            ],
+        }
+        lines = []
+        _fmt_single_skill_functions(lines, {"functions": [fn_rate, fn_point]})
+        self.assertEqual(
+            lines,
+            ["Decrease Critical Rate {{icon:bufficon_523}} by 20-30% (3 turns) for all enemies"],
+        )
+
+        # Same pair inside a selfturnendFunction inner skill (Morgan S3 shape)
+        inner = {966264: {"id": 966264, "functions": [fn_point, fn_rate]}}
+        outer = {
+            "funcId": 100,
+            "funcType": "addStateShort",
+            "funcTargetType": "self",
+            "funcTargetTeam": "player",
+            "buffs": [
+                {
+                    "id": 3592,
+                    "type": "selfturnendFunction",
+                    "name": "Triggers Each Turn",
+                    "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_343.png",
+                    "vals": [],
+                }
+            ],
+            "svals": [{"Rate": 1000, "Turn": 3, "Count": -1, "Value": 966264}],
+        }
+        out = fmt_function(outer, ctx=FetchContext(fetch_inner_skill=inner.get))
+        self.assertIn("Decrease Critical Rate {{icon:bufficon_523}} by 20-30% (3 turns) for all enemies", out)
+        self.assertNotIn("bufficon_510", out)
+
+        # Player-side ally demerit keeps downCriticalpoint (bufficon_510) with Star Drop Rate wording
+        ally_demerit = {**fn_point, "funcTargetType": "ptAll"}
+        self.assertEqual(
+            fmt_function(ally_demerit),
+            "Decrease Critical Star Drop Rate {{icon:bufficon_510}} by 20% (3 turns) for all allies [Demerit]",
+        )
+        with use_locale("th"):
+            self.assertEqual(
+                fmt_function(ally_demerit),
+                "ลดอัตราดรอปดาวคริติคอล {{icon:bufficon_510}} ของพันธมิตรทั้งหมด 20% (3 เทิร์น) [Demerit]",
+            )
+
+    def test_enemy_hasten_npturn_demerit_and_boss_only_down_dropnp(self):
+        from servant_info_converter.locale import use_locale
+        from servant_info_converter.skill_formatter import _fmt_single_skill_functions
+
+        fn_hasten = {
+            "funcId": 979,
+            "funcType": "hastenNpturn",
+            "funcTargetType": "enemy",
+            "funcTargetTeam": "enemy",
+            "functvals": [],
+            "funcquestTvals": [],
+            "buffs": [],
+            "svals": [{"Rate": 1000, "Value": 1}],
+        }
+        fn_gain_boss = {
+            "funcId": 981,
+            "funcType": "gainNp",
+            "funcTargetType": "enemy",
+            "funcTargetTeam": "player",
+            "functvals": [],
+            "funcquestTvals": [],
+            "buffs": [],
+            "svals": [{"Rate": 1000, "Value": 1000}],
+        }
+        fn_hasten_self_boss = {**fn_hasten, "funcTargetType": "self"}
+        fn_boss_down_dropnp = {
+            "funcId": 725,
+            "funcType": "addState",
+            "funcTargetType": "enemy",
+            "funcTargetTeam": "player",
+            "functvals": [],
+            "funcquestTvals": [],
+            "buffs": [
+                {
+                    "id": 141,
+                    "type": "downDropnp",
+                    "name": "NP Gain Down",
+                    "icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_509.png",
+                    "vals": [{"id": 3005}],
+                }
+            ],
+            "svals": [{"Rate": 1000, "Turn": 1, "Count": -1, "Value": 200}],
+        }
+
+        lines = []
+        _fmt_single_skill_functions(
+            lines,
+            {"functions": [fn_hasten, fn_gain_boss, fn_hasten_self_boss, fn_boss_down_dropnp]},
+        )
+        self.assertEqual(lines, ["Increase Charge for one enemy [Demerit]"])
+
+        with use_locale("th"):
+            th_lines = []
+            _fmt_single_skill_functions(th_lines, {"functions": [fn_hasten, fn_gain_boss]})
+            self.assertEqual(th_lines, ["เพิ่มชาร์จ ของศัตรูหนึ่งตัว [Demerit]"])
 
 
 class ExportServantInfoCliTests(unittest.TestCase):
