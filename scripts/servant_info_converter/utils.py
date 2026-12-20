@@ -1299,7 +1299,8 @@ def classify_costume_forms(svt_data):
         rep = _rep_shortname(idx)
         label_by_index[idx] = f"Spiritron Dress: {rep}" if rep else f"Form {idx + 1}"
 
-    base_attr = (data.get("attribute") or "earth").capitalize()
+    raw_base_attr = str(data.get("attribute") or "earth").lower()
+    base_attr = ATTR_LABELS.get(raw_base_attr, raw_base_attr.capitalize())
 
     def _overwrite(field, fallback):
         for key, val in (((asc_add.get(field) or {}).get("costume")) or {}).items():
@@ -1311,7 +1312,8 @@ def classify_costume_forms(svt_data):
                 return val
         return fallback
 
-    upgraded_attr = (_overwrite("attribute", "") or "").capitalize() or base_attr
+    raw_up_attr = str(_overwrite("attribute", "") or "").lower()
+    upgraded_attr = ATTR_LABELS.get(raw_up_attr, raw_up_attr.capitalize()) if raw_up_attr else base_attr
 
     costume_ids = {0: [], 1: [], 2: []}
     for key in sorted(costumes, key=_costume_sort_key):

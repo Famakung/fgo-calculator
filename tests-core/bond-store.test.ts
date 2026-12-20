@@ -185,3 +185,50 @@ test("calculate prices the party the same way computeBondPartyResults does", () 
 
   assert.deepEqual(s.slotResults, expected.slotResults);
 });
+
+test("computeBondPartyResults applies flatBonus on non-group CEs", () => {
+  const ce = {
+    id: "9900010",
+    name: "Flat Test CE",
+    bonus: 0,
+    supportBonus: 0,
+    flatBonus: 50,
+    traits: [],
+    traitGroups: [],
+    alsoMatch: [],
+    isGroup: false,
+    image: "",
+    thumbImage: "",
+  };
+  const res = computeBondPartyResults({
+    bondPerRun: 1000,
+    teapotStock: 0,
+    maxBondBonus: 0,
+    maxBondServants: [],
+    frontlineSupports: [],
+    partyPool: [{ entry: "9900010", isSupport: false }],
+    ceMap: { "9900010": ce },
+    slots: [
+      {
+        index: 0,
+        servantId: "001",
+        bondNeeded: 2100,
+        bondLevel: 0,
+        targetLevel: 1,
+        isFrontline: false,
+        name: "001",
+        image: null,
+        altImage: null,
+        altName: null,
+        traits: [],
+        growth: null,
+      },
+    ],
+  });
+
+  assert.equal(res.slotResults.length, 1);
+  assert.equal(res.slotResults[0].effectiveBond, 1050);
+  assert.equal(res.slotResults[0].appliedCEs.length, 1);
+  assert.equal(res.slotResults[0].appliedCEs[0].isFlatBonus, true);
+  assert.equal(res.slotResults[0].appliedCEs[0].flatBonus, 50);
+});

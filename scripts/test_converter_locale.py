@@ -339,6 +339,54 @@ class ConverterLocaleTests(unittest.TestCase):
         self.assertEqual(synced, {"a": "หนึ่ง", "b": "", "flag": False, "extra_th": "เพิ่ม"})
         self.assertEqual(i18n_tool._merge_pair("Hello", {"en": "Old", "th": "สวัสดี"}, "th"), {"en": "Hello", "th": "สวัสดี"})
 
+    def test_i18n_tool_hydrates_before_build_payload(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from scripts import i18n_tool
+
+        fake_svt = {
+            "id": 999900,
+            "collectionNo": 9999,
+            "type": "normal",
+            "name": "Test",
+            "skills": [],
+            "noblePhantasms": [],
+        }
+        fake_payload = {
+            "id": 999900,
+            "collectionNo": 9999,
+            "name": "Test",
+            "formatted": {"slots": [], "profile": {"forms": []}},
+        }
+        for cmd_name in ("cmd_preview", "cmd_extract"):
+            events = []
+
+            def _fake_hydrate(servants, skills, equips=None):
+                events.append(("hydrate", list(servants), list(skills), list(equips) if equips is not None else None))
+
+            def _fake_build(*args, **kwargs):
+                events.append(("build", kwargs.get("lang")))
+                return fake_payload
+
+            with (
+                tempfile.TemporaryDirectory() as tmp,
+                patch.object(i18n_tool, "ROOT", Path(tmp)),
+                patch.object(i18n_tool, "LOCALES_DIR", Path(tmp)),
+                patch.object(
+                    i18n_tool,
+                    "_load_atlas_cache",
+                    return_value=([fake_svt], {}, {1: {"id": 1}}, {"1": "CE"}),
+                ),
+                patch.object(i18n_tool, "hydrate_dynamic_registries", side_effect=_fake_hydrate),
+                patch.object(i18n_tool, "build_servant_info_payload", side_effect=_fake_build),
+            ):
+                rc = getattr(i18n_tool, cmd_name)("th", "999900", Path(tmp))
+
+            self.assertEqual(rc, 0, f"{cmd_name} failed")
+            self.assertEqual([e[0] for e in events], ["hydrate", "build"], f"{cmd_name} call order wrong")
+            self.assertEqual(events[0][3], [{"id": 1}], f"{cmd_name} did not pass equip values")
+
     def test_directory_locale_loading_and_duplicate_guard(self):
         import json
         import tempfile

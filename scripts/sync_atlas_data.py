@@ -2393,8 +2393,14 @@ def update_craft_essences_js(ce_entries: List[dict], dry_run: bool = False):
                 lines.append(f'    bonus: {entry["bonus"]},')
             if entry.get("supportBonus"):
                 lines.append(f'    supportBonus: {entry["supportBonus"]},')
-            if entry.get("traits"):
+            if entry.get("traits") and not entry.get("traitGroups"):
                 lines.append(f'    traits: {json.dumps(entry["traits"])},')
+            if entry.get("matchAll"):
+                lines.append("    matchAll: true,")
+            if entry.get("traitGroups"):
+                lines.append(f'    traitGroups: {json.dumps(entry["traitGroups"])},')
+            if entry.get("alsoMatch"):
+                lines.append(f'    alsoMatch: {json.dumps(entry["alsoMatch"])},')
             if entry.get("groupImage"):
                 lines.append(f'    groupImage: "{entry["groupImage"]}",')
             if entry.get("folder"):

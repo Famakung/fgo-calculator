@@ -27,6 +27,7 @@ from scripts.servant_info_converter.export_servant_info import (
     build_servant_info_payload,
     build_skill_by_id,
     build_svt_by_id,
+    hydrate_dynamic_registries,
     is_playable_servant,
     main as export_main,
 )
@@ -263,6 +264,11 @@ def cmd_preview(lang: str, svt_query: str, atlas_dir: Path) -> int:
 
     svt_by_id = build_svt_by_id(nice_servants)
     skill_by_id = build_skill_by_id(nice_servants, nice_skills=nice_skills)
+    hydrate_dynamic_registries(
+        nice_servants,
+        skill_by_id.values(),
+        equip_by_id.values() if equip_by_id else None,
+    )
     with use_locale(lang):
         payload = build_servant_info_payload(
             svt,
@@ -395,6 +401,11 @@ def cmd_extract(lang: str, svt_query: str, atlas_dir: Path) -> int:
 
     svt_by_id = build_svt_by_id(nice_servants)
     skill_by_id = build_skill_by_id(nice_servants, nice_skills=nice_skills)
+    hydrate_dynamic_registries(
+        nice_servants,
+        skill_by_id.values(),
+        equip_by_id.values() if equip_by_id else None,
+    )
     with use_locale("en"):
         en_payload = build_servant_info_payload(
             svt,

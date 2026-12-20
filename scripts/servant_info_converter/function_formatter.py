@@ -2435,6 +2435,18 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
         traits_raw = [
             t for t in traits_raw if t.get("id", 0) not in INDIVIDUALITIE_IGNORE
         ]
+        if not traits_raw:
+            script_indv = buff.get("script", {}).get("INDIVIDUALITIE")
+            if script_indv and script_indv.get("id") in INDIVIDUALITIE_IGNORE:
+                status_id = script_indv["id"]
+                status_label = TRAIT_ID_LABELS.get(status_id, fmt_trait_name(script_indv))
+                while_clause = loc.phrase("while_status_applied", status=status_label)
+                template = (
+                    template.replace(">", f" {while_clause}>")
+                    if " <" in template and ">" in template
+                    else f"{template} {while_clause}"
+                )
+            return template, divisor, is_pct
         t0_id = traits_raw[0].get("id", 0) if traits_raw else 0
         special_case_ids = config.get("special_case_ids", ())
         special_case_val_ids = config.get("special_case_val_ids")

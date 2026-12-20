@@ -73,5 +73,34 @@ class SyncAtlasCliTests(unittest.TestCase):
         self.assertIn("boom", err)
 
 
+class SyncAtlasCeSerializationTests(unittest.TestCase):
+    def test_grouped_ce_serializes_match_all_trait_groups_and_also_match(self):
+        import tempfile
+
+        entry = {
+            "id": "9308100",
+            "name": "Grouped CE",
+            "collectionNo": 1000,
+            "isGroup": True,
+            "bonus": 10,
+            "traits": ["0100"],
+            "matchAll": True,
+            "traitGroups": [["0100", "0200"]],
+            "alsoMatch": ["2801200"],
+            "options": {"9308101": {"name": "Opt 1", "collectionNo": 1001}},
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            out_path = os.path.join(tmp, "craft_essences.js")
+            with patch.object(m, "CE_DATA_JS", out_path):
+                m.update_craft_essences_js([entry], dry_run=False)
+            with open(out_path, encoding="utf-8") as f:
+                content = f.read()
+
+        self.assertNotIn("traits:", content)
+        self.assertIn("matchAll: true,", content)
+        self.assertIn('traitGroups: [["0100", "0200"]],', content)
+        self.assertIn('alsoMatch: ["2801200"],', content)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
