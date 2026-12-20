@@ -2,24 +2,27 @@
   import { IMAGE_VERSION } from "#core/constants";
   import { assetUrl } from "#core/asset-url";
   import { resolveAscensionName, resolveServantName } from "#core/i18n";
+  import { appState } from "#stores/app.svelte";
   import { servantInfoState as st } from "#stores/servant-info.svelte";
   import { formatServantNo, getFormDisplayLabel, getRarityStars } from "#core/servant-info/formatters";
 
   const { svt, baseServant = null }: { svt: any; baseServant?: any } = $props();
 
-  const baseName = $derived(
-    resolveServantName(
+  const baseName = $derived.by(() => {
+    void appState.langVersion;
+    return resolveServantName(
       svt.id,
       (baseServant && baseServant.name) || svt.name || "",
       svt.originalName || (baseServant && baseServant.originalName) || "",
-    ),
-  );
+    );
+  });
   const baseImgSrc = $derived(
     assetUrl((baseServant && baseServant.image) || `servants/${svt.id}/000.webp?v=${IMAGE_VERSION}`),
   );
 
   /* The portrait face and the displayed name follow the Saint Graph entry the carousel is showing. */
   const identity = $derived.by(() => {
+    void appState.langVersion;
     const entry = st.activeSgEntry;
     const formConfig = svt.formatted?.formConfig || svt.formConfig;
     const formRule = formConfig && formConfig[String(st.activeFormIndex)];

@@ -147,6 +147,51 @@ test("_ceBonusText names a grouped flat-bonus CE by its flat points, not its 0% 
   assert.equal(s._ceBonusText(ce, { groupId: "9308100" }, false), "+50 pts All");
 });
 
+test("_ceBonusText appends alsoMatch traits for traitGroups, traits, and alsoMatch-only CEs", () => {
+  const s = fresh();
+  assert.equal(
+    s._ceBonusText(
+      { bonus: 5, flatBonus: 0, traitGroups: [["0100"]], traits: [], alsoMatch: ["2801200"] },
+      "ce1",
+      false,
+    ),
+    "+5% Class Saber or Solomon",
+  );
+  assert.equal(
+    s._ceBonusText(
+      { bonus: 5, flatBonus: 0, traitGroups: [], traits: ["0002"], alsoMatch: ["2801200"] },
+      "ce2",
+      false,
+    ),
+    "+5% Gender Female or Solomon",
+  );
+  assert.equal(
+    s._ceBonusText({ bonus: 5, flatBonus: 0, traitGroups: [], traits: [], alsoMatch: ["2801200"] }, "ce3", false),
+    "+5% Solomon",
+  );
+});
+
+test("setSlotType restores bond15 for Lv.15 slots returning from support and leaves Lv.14 false", () => {
+  const s = fresh();
+  s.setServant(0, "001", null);
+  s.setSlotBondLevel(0, 15);
+  s.setSlotMaxBond(0, true);
+  assert.equal(s.slots[0].bond15, true);
+  s.setSlotType(0, "support");
+  assert.equal(s.slots[0].bond15, false);
+  assert.equal(s.slots[0].maxBond, false);
+  s.setSlotType(0, "normal");
+  assert.equal(s.slots[0].bond15, true);
+  assert.equal(s.slots[0].maxBond, false);
+
+  s.setServant(1, "002", null);
+  s.setSlotBondLevel(1, 14);
+  assert.equal(s.slots[1].bond15, false);
+  s.setSlotType(1, "support");
+  s.setSlotType(1, "normal");
+  assert.equal(s.slots[1].bond15, false);
+});
+
 test("calculate prices the party the same way computeBondPartyResults does", () => {
   const s = fresh();
   s.setServant(0, "001", null);

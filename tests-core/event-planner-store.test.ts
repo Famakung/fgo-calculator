@@ -216,3 +216,16 @@ test("plan box edits bump revision without invalidating snapshotRevision or unto
   assert.equal(st._rawActivePlan().requires, reqRefBefore, "untouched requires reference stays stable");
   assert.equal(st._rawActivePlan().currencyQuest, cqRefBefore, "untouched currencyQuest reference stays stable");
 });
+
+test("calculate returns cleanly on a thin index entry without throwing or running legacy", async () => {
+  const st = fresh();
+  st.load(null, { events: [thinSnapshot(1)] });
+
+  assert.deepEqual(st.itemsFor(500), []);
+  await st.calculate();
+
+  assert.equal(st.calculating, false);
+  assert.equal(st.resultsVisible, false);
+  assert.equal(st.farmResult, null);
+  assert.equal(st.legacyResult, null);
+});

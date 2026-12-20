@@ -485,6 +485,8 @@ export class BondState {
     if (slot.type === "support") {
       slot.maxBond = false;
       slot.bond15 = false;
+    } else if (slot.bondLevel >= BOND_CONSTANTS.BOND_BONUS_LEVEL) {
+      slot.bond15 = true;
     }
     this.saveState();
   }
@@ -650,16 +652,20 @@ export class BondState {
     if (typeof ceEntry === "object" && ceEntry && ceEntry.groupId) {
       return ce.flatBonus > 0 ? `+${ce.flatBonus} pts All` : `+${bonus}% All`;
     }
+    const alsoNames = Array.isArray(ce.alsoMatch) ? ce.alsoMatch.map((t: string) => TraitNames[t] || t) : [];
+    const alsoSuffix = alsoNames.length > 0 ? " or " + alsoNames.join(" or ") : "";
     if (ce.traitGroups.length > 0) {
       const groups = ce.traitGroups
         .map((group: string[]) => group.map((t) => TraitNames[t] || t).join(" or "))
         .join(" and ");
-      return `+${bonus}% ${groups}`;
+      return `+${bonus}% ${groups}${alsoSuffix}`;
     }
-    if (ce.traits.length === 0) return `+${bonus}% All`;
+    if (ce.traits.length === 0) {
+      return alsoNames.length > 0 ? `+${bonus}% ${alsoNames.join(" or ")}` : `+${bonus}% All`;
+    }
     const traitNames = ce.traits.map((t: string) => TraitNames[t] || t);
     const joiner = ce.matchAll ? " and " : " or ";
-    return `+${bonus}% ${traitNames.join(joiner)}`;
+    return `+${bonus}% ${traitNames.join(joiner)}${alsoSuffix}`;
   }
 
   /* Ported from the legacy `bond/results-render.js`. Prices the picked quest against the party, warns

@@ -91,6 +91,24 @@ describe("computeCEMatchMatrix", () => {
     assert.deepEqual(index["ce2"], [1]);
     assert.deepEqual(index["ce3"], [0]);
   });
+
+  test("includes alsoMatch-only trait IDs in entry.allTraitNames", () => {
+    const servants = [
+      {
+        id: "001",
+        name: "Servant A",
+        hasAscensions: false,
+        traits: ["0100", "2801200"],
+        traitSet: new Set(["0100", "2801200"]),
+      },
+    ];
+    const traitCEs = [{ id: "ceAlso", traits: ["9999"], traitGroups: [], alsoMatch: ["2801200"] }];
+    const traitNames = { "2801200": "Solomon" };
+
+    const { results } = computeCEMatchMatrix(servants, traitCEs, traitNames);
+    assert.deepEqual(results[0].matchingCEIds, ["ceAlso"]);
+    assert.deepEqual(results[0].allTraitNames, ["Solomon"]);
+  });
 });
 
 describe("ServantComboCalculator.buildServantOverlapGroups", () => {

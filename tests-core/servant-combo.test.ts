@@ -592,3 +592,47 @@ test("bitset engine: _isSubsetMask handles bit 31 (0x80000000) correctly without
   assert.equal(overlap.length, 1, "Expected 1 overlap group sharing all 32 CEs");
   assert.equal(overlap[0]?.ceIds.length, 32);
 });
+
+test("buildServantOverlapGroups preserves ascension-split overlaps for the same servant", () => {
+  const clicked = entry("001", ["0001", "0002", "0003"]);
+  const b1 = entry("002", ["0001", "0002"]);
+  const b2 = entry("002", ["0003"]);
+
+  const disjoint = ServantComboCalculator.buildServantOverlapGroups([clicked, b1, b2], clicked);
+  assert.deepStrictEqual(
+    disjoint.map((g) => [g.ceIds, g.otherMembers]),
+    [
+      [["0001", "0002"], [b1]],
+      [["0003"], [b2]],
+    ],
+  );
+  assert.deepStrictEqual(Object.keys(disjoint[0]).sort(), ["ceIds", "otherMembers"]);
+
+  const b2Overlap = entry("002", ["0002", "0003"]);
+  const overlapping = ServantComboCalculator.buildServantOverlapGroups([clicked, b1, b2Overlap], clicked);
+  assert.deepStrictEqual(
+    overlapping.map((g) => [g.ceIds, g.otherMembers]),
+    [
+      [["0001", "0002"], [b1]],
+      [["0002", "0003"], [b2Overlap]],
+      [["0002"], [b1, b2Overlap]],
+    ],
+  );
+});
+
+test("buildServantOverlapGroups sorts 2-servant group ahead of 1-servant 2-entry group on equal CE count", () => {
+  const clicked = entry("001", ["0001", "0002"]);
+  const b1 = entry("002", ["0001"]);
+  const b2 = entry("002", ["0001"]);
+  const c1 = entry("003", ["0002"]);
+  const d1 = entry("004", ["0002"]);
+
+  const groups = ServantComboCalculator.buildServantOverlapGroups([clicked, b1, b2, c1, d1], clicked);
+  assert.deepStrictEqual(
+    groups.map((g) => [g.ceIds, g.otherMembers.map((m) => m.servant.id)]),
+    [
+      [["0002"], ["003", "004"]],
+      [["0001"], ["002", "002"]],
+    ],
+  );
+});

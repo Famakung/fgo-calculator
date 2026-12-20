@@ -2,10 +2,10 @@
   import { IMAGE_VERSION } from "#core/constants";
   import { assetUrl } from "#core/asset-url";
   import { resolveCostumeLabel, translateAscensionStageLabel } from "#core/i18n";
-  import { tr } from "#stores/app.svelte";
+  import { appState, tr } from "#stores/app.svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { servantInfoState as st } from "#stores/servant-info.svelte";
-  import { resolveSaintGraphIndex, translateOptionLabel } from "#core/servant-info/formatters";
+  import { getFormDisplayLabel, resolveSaintGraphIndex } from "#core/servant-info/formatters";
 
   const { svt }: { svt: any } = $props();
 
@@ -116,11 +116,12 @@
   }
 
   function formLabel(f: number): string {
+    void appState.langVersion;
     const sf = st.servantForms && st.servantForms.find((item) => item.index === f);
     const formConfig = svt.formatted?.formConfig || svt.formConfig;
     const fc = formConfig && formConfig[String(f)];
-    const raw = (sf && sf.label) || (fc && (fc.label || fc.name)) || tr("servantInfo.modal.formN", { n: f });
-    return translateOptionLabel(raw) || raw;
+    const entry = sf || (fc ? { ...fc, label: fc.label || fc.name || `Form ${f + 1}` } : { label: `Form ${f + 1}` });
+    return getFormDisplayLabel(entry, { svtId: svt.id });
   }
 
   /* Publish the visible entry to the shared store so the hero's face and the slot titles follow. */

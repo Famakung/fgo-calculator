@@ -62,6 +62,10 @@ test("totals ignores require keys for items no longer in the shop", () => {
   assert.equal(totals["94164002"], 10);
 });
 
+test("totals returns an empty object when items is undefined", () => {
+  assert.deepEqual(EventShop.totals(undefined, {}), {});
+});
+
 test("clearRequires buys out limited rows and leaves unlimited rows at 0", () => {
   const requires = EventShop.clearRequires([limited, unlimited]);
   assert.equal(requires["80639005"], 3);

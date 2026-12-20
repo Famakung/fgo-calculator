@@ -385,3 +385,18 @@ test("getFormDisplayLabel applies the per-servant Flora (1002000) form override 
     setLanguage("en");
   }
 });
+
+test("GRAND_CLASSES getters reflect active locale dynamically", async () => {
+  const { GRAND_CLASSES } = await import("#core/constants");
+  try {
+    await loadLocale("th");
+    setLanguage("th");
+    assert.equal(GRAND_CLASSES.find((c) => c.key === "all")?.name, t("bond.classAll"));
+    assert.equal(GRAND_CLASSES.find((c) => c.key === "all")?.name, "ทั้งหมด");
+    assert.equal(GRAND_CLASSES.find((c) => c.key === "extra")?.name, t("bond.classExtra"));
+    assert.equal(GRAND_CLASSES.find((c) => c.key === "0100")?.name, t("term.class.saber"));
+  } finally {
+    setLanguage("en");
+  }
+  assert.equal(GRAND_CLASSES.find((c) => c.key === "all")?.name, "All");
+});
