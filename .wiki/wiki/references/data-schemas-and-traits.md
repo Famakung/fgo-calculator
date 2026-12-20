@@ -5,7 +5,7 @@ sources:
   - raw/notes/2026-11-24-legacy-data-rules.md
   - raw/notes/2026-11-24-legacy-fetch-data-guideline.md
 created: 2026-11-24
-updated: 2026-12-13
+updated: 2026-12-20
 tags: [data-schemas, trait-ids, servant-data, ce-data, bond-growth, event-shop, asset-paths]
 aliases: [SERVANT_DATA Schema, CE_DATA Schema, Trait ID Conventions]
 confidence: high
@@ -61,6 +61,7 @@ Keyed by Atlas equip ID strings (e.g., `"9400970"`, `"9403520"`), mapped at load
   - `traitGroups: [[...], [...]]` (AND-of-ORs): each inner group is OR-matched; all groups required.
   - `alsoMatch: [...]`: instant match shortcut checked before standard modes.
 - **Grouped series CEs (`isGroup: true`)**: Auto-detected for commemorative series sharing identical effect signatures (e.g., Heroic Portrait, Heroic Spirit Encounter, Heroic Spirit Apex), storing `collectionNo` (first variant), `bonus` or `flatBonus`, `folder`, `groupImage`, and `options: { [id]: { name, collectionNo } }`.
+- **Emitter, Loader & Validator Parity (`2026-12-20`)**: `scripts/sync_atlas_data.py::update_craft_essences_js()` emits `matchAll`, `traitGroups`, and `alsoMatch` (omitting `traits` when `traitGroups` is set); `scripts/validate_data.js` validates `alsoMatch` (non-empty registered trait-ID string array) and `flatBonus` (positive finite number); `CEList` (`#stores/ce-data.svelte.ts`) preserves `flatBonus` on both simple and grouped CEs, and `TraitCEs` includes `alsoMatch`-bearing CEs.
 
 ## `bond_growth.js` and `EVENT_SHOP_DATA` (`event_shop.js`)
 

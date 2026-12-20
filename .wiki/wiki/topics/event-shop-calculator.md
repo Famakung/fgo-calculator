@@ -8,7 +8,7 @@ sources:
   - raw/notes/plans/2026-11-11-event-shop-planner.md
   - raw/notes/plans/2026-11-12-event-shop-results-reorder.md
 created: 2026-11-24
-updated: 2026-12-16
+updated: 2026-12-20
 tags: [event-shop, event-planner, bonus-ces, optimizer, atlas-sync]
 aliases: [Event Shop Calculator, EventPlanner, Best Farm Runs, EVENT_SHOP_DATA]
 confidence: high
@@ -32,6 +32,7 @@ summary: "Documents the lazy-loaded Event Shop Calculator, covering Atlas Academ
 - **Thai UI Localization**: `EventShopTab`/`EventSelectorCard`/`DropRatesCard`/`DropLine`/`ShopRequirementsCard`/`FarmResultsCard`/`EventShopModal` and the legacy-alert path in `event-planner.svelte.ts` read text via `tr()`/`t()` over `EN_MESSAGES`/`TH_MESSAGES`, with `data-i18n*` cloak attributes (`data-i18n="eventShop.selectEvent"`, drop-rate / `REC Lv.` / badge labels) so a TH toggle repaints without an English flash; the only domain error string (`"Drop rates too low"`) is surfaced through `eventShop.errorDropRatesLow`.
 - **NA metadata survives a JP hydrate; sliding names keep the Svelte text node**: `eventPlannerState._fetchSnapshot` merges the fetched snapshot under the saved per-server event metadata (`{ ...snap, event: { ...snap.event, ...list[sIdx].event } }`) so switching JP -> NA never overwrites NA `name`/`startedAt`, and an index-fetch failure keeps the legacy fallback with `_initPromise = null` so a retry can recover. `sliding-names.ts::startLoop()` moves the existing Svelte-bound `.farm-quest-name-text` element into `.farm-name-track` as its first child (plus a cloned `aria-hidden` sibling) and `clearSlide()` unwraps that same element, so the binding never detaches on event/quest switch.
 - **4-card skeleton persists on a cold refresh**: `DropRatesCard.svelte`'s `data-event-combo` `$effect` bails while `!hasFullEvent`, so hydration never strips the attribute before the real cards arrive; once the snapshot is full it sets/removes `data-event-combo="1"` from `questType() === "free" && covering.length > 0` and mirrors it to `localStorage.fgo_event_combo`. `src/app.html`'s pre-paint script gained an `else if (tab === "event")` branch that reads the active plan in `fgo_event_shop_data` (`questType !== "raid" && farmQuest != null`, falling back to `fgo_event_combo === "1"` when no plan exists) and stamps `data-event-combo="1"` before hydration, so `#farmGrid` shows all 4 skeleton cards (`.farm-card--pre-combo` visible) from frame 0 with no 3->4 jump. `tools/verify_render.js` samples the skeleton per frame on a delayed cold reload.
+- **Thin-snapshot & `loadingIndex` guards (`2026-12-20`)**: `EventPlannerState.calculate()` (`src/lib/stores/event-planner.svelte.ts`) returns early while `loadingIndex` is true or when `activeEvent()` is a thin stub (`!Array.isArray(snapshot.items)`), `itemsFor()` returns `[]` on thin snapshots, `EventShop.totals()` (`src/lib/core/domain/event-shop-helpers.ts`) defaults `items || []`, and `ShopRequirementsCard.svelte` disables `#calculateBtn` while loading the index, switching events, or awaiting a full snapshot.
 
 ## `EVENT_SHOP_DATA` & Atlas Sync (`sync_event_shop`)
 
