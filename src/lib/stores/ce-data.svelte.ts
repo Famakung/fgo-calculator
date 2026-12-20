@@ -69,7 +69,7 @@ export const CEList: Ce[] = (() => {
         traitGroups: Array.isArray(data.traitGroups) ? data.traitGroups : [],
         alsoMatch: Array.isArray(data.alsoMatch) ? data.alsoMatch : [],
         isGroup,
-        flatBonus: isGroup ? data.flatBonus || 0 : 0,
+        flatBonus: data.flatBonus || 0,
         image: img,
         thumbImage: img,
         _search: [cnoStr, cnoPad, id, name, rawName !== name ? rawName : ""].filter(Boolean).join("\n").toLowerCase(),
@@ -204,7 +204,7 @@ export const CEData = {
 };
 
 /* Pre-computed list of trait-bearing CEs (cached once) */
-export const TraitCEs = CEList.filter((ce) => ce.traits.length > 0 || ce.traitGroups.length > 0);
+export const TraitCEs = CEList.filter((ce) => ce.traits.length > 0 || ce.traitGroups.length > 0 || ce.alsoMatch.length > 0);
 
 /* Keep CE names in step with the locale. */
 onLanguageChange(() => refreshCELocale());

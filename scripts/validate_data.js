@@ -411,6 +411,13 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
         for (const group of ce.traitGroups) for (const tid of group) requireRegisteredTrait(tid, ctx);
       }
     }
+    if (ce.alsoMatch !== undefined) {
+      if (!Array.isArray(ce.alsoMatch) || ce.alsoMatch.some((t) => typeof t !== "string" || !t)) {
+        errors.push(`${ctx}: alsoMatch must be an array of non-empty trait-id strings`);
+      } else {
+        for (const tid of ce.alsoMatch) requireRegisteredTrait(tid, ctx);
+      }
+    }
     if (ce.bonus !== undefined && (typeof ce.bonus !== "number" || !Number.isFinite(ce.bonus) || ce.bonus <= 0)) {
       errors.push(`${ctx}: bonus must be a positive number`);
     }

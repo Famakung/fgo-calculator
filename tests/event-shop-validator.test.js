@@ -44,7 +44,7 @@ function farmWith(quests, best) {
   return { quests, best };
 }
 
-function runValidator(farm, trades = [TRADE], { items = ITEMS, eventOverrides = {}, servers } = {}) {
+function runValidator(farm, trades = [TRADE], { items = ITEMS, eventOverrides = {}, servers, ceData = {} } = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fgo-validate-"));
   try {
     fs.mkdirSync(path.join(tmp, "scripts"), { recursive: true });
@@ -81,7 +81,7 @@ function runValidator(farm, trades = [TRADE], { items = ITEMS, eventOverrides = 
     if (servers !== undefined) payload.servers = servers;
     const modules = {
       "servants.js": "export const SERVANT_DATA = {};",
-      "craft_essences.js": "export const CE_DATA = {};",
+      "craft_essences.js": "export const CE_DATA = " + JSON.stringify(ceData) + ";",
       "traits.js": 'export const TRAIT_DATA = { "0100": { name: "Servant" } };',
       "bond_growth.js": "export const BOND_TABLES = {};\nexport const BOND_TABLE_BY_SVT = {};",
       "event_shop.js": "export const EVENT_SHOP_DATA = " + JSON.stringify(payload) + ";",
@@ -177,4 +177,20 @@ test("validate_data rejects duplicate/non-positive item.id, missing purchaseType
   });
   assert.equal(badServer.status, 1, badServer.output);
   assert.match(badServer.output, /unknown server key "EU"/);
+});
+
+test("validate_data rejects malformed and unregistered ce.alsoMatch", () => {
+  const validFarm = farmWith([QUEST], { 94164000: 5, 94164001: 5 });
+
+  const malformed = runValidator(validFarm, [TRADE], {
+    ceData: { 9408990: { name: "Bad CE", collectionNo: 100, alsoMatch: "0100" } },
+  });
+  assert.equal(malformed.status, 1, malformed.output);
+  assert.match(malformed.output, /alsoMatch must be an array of non-empty trait-id strings/);
+
+  const unregistered = runValidator(validFarm, [TRADE], {
+    ceData: { 9408990: { name: "Bad CE", collectionNo: 100, alsoMatch: ["9999999"] } },
+  });
+  assert.equal(unregistered.status, 1, unregistered.output);
+  assert.match(unregistered.output, /9999999/);
 });

@@ -337,8 +337,13 @@ export function computeBondPartyResults({
       } else {
         const matched = TraitMatcher.matches(traitSet, ce);
         if (matched) {
-          ceBonusPercent += rate;
-          appliedCEs.push({ ...ce, bonus: rate });
+          if (ce.flatBonus > 0) {
+            flatBonus += ce.flatBonus;
+            appliedCEs.push({ ...ce, flatBonus: ce.flatBonus, isFlatBonus: true });
+          } else if (rate > 0) {
+            ceBonusPercent += rate;
+            appliedCEs.push({ ...ce, bonus: rate });
+          }
         }
       }
     });
