@@ -204,7 +204,9 @@ export const CEData = {
 };
 
 /* Pre-computed list of trait-bearing CEs (cached once) */
-export const TraitCEs = CEList.filter((ce) => ce.traits.length > 0 || ce.traitGroups.length > 0 || ce.alsoMatch.length > 0);
+export const TraitCEs = CEList.filter(
+  (ce) => ce.traits.length > 0 || ce.traitGroups.length > 0 || ce.alsoMatch.length > 0,
+);
 
 /* Keep CE names in step with the locale. */
 onLanguageChange(() => refreshCELocale());

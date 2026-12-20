@@ -291,7 +291,9 @@
         class="calculate-btn"
         id="calculateBtn"
         type="button"
-        disabled={Boolean(activeEvent && !Array.isArray(activeEvent.items)) || eventPlannerState.switchingEvent || eventPlannerState.loadingIndex}
+        disabled={Boolean(activeEvent && !Array.isArray(activeEvent.items)) ||
+          eventPlannerState.switchingEvent ||
+          eventPlannerState.loadingIndex}
         aria-busy={eventPlannerState.calculating}
         data-i18n="bond.calculateBtn"
         onclick={() => eventPlannerState.calculate()}

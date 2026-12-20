@@ -165,11 +165,7 @@ test("_ceBonusText appends alsoMatch traits for traitGroups, traits, and alsoMat
     "+5% Class Saber or Solomon",
   );
   assert.equal(
-    s._ceBonusText(
-      { bonus: 5, flatBonus: 0, traitGroups: [], traits: ["0002"], alsoMatch: ["2801200"] },
-      "ce2",
-      false,
-    ),
+    s._ceBonusText({ bonus: 5, flatBonus: 0, traitGroups: [], traits: ["0002"], alsoMatch: ["2801200"] }, "ce2", false),
     "+5% Gender Female or Solomon",
   );
   assert.equal(
