@@ -1513,6 +1513,26 @@ class ServantInfoConverterTests(unittest.TestCase):
         self.assertEqual(info["forms"][2]["attribute"], "Human")
         self.assertFalse(is_costume_form_servant({"id": 9900999, "ascensionAdd": {}}))
 
+    def test_classify_costume_forms_uses_attr_labels(self):
+        from servant_info_converter.locale import load_locale_data, use_locale
+        from servant_info_converter.servant_formatter import format_profile_structured
+
+        sky_svt = _make_future_costume_servant()
+        sky_svt["attribute"] = "sky"
+        with use_locale("en"):
+            sky_info = classify_costume_forms(sky_svt)
+            self.assertEqual(sky_info["forms"][0]["attribute"], "Heaven")
+
+        th_attrs = load_locale_data("th")["attr_labels"]
+        mash_like = _make_future_costume_servant()
+        with use_locale("th"):
+            th_info = classify_costume_forms(mash_like)
+            self.assertEqual(th_info["forms"][0]["attribute"], th_attrs["earth"])
+            self.assertEqual(th_info["forms"][2]["attribute"], th_attrs["human"])
+            profile = format_profile_structured(mash_like)
+            self.assertEqual(profile["forms"][0]["subAttr"], th_attrs["earth"])
+            self.assertEqual(profile["forms"][1]["subAttr"], th_attrs["human"])
+
     def _future_np(self, np_id, name, conds, script=None):
         np = {
             "id": np_id,
@@ -5149,7 +5169,7 @@ class OpIndvTraitBracketTests(unittest.TestCase):
         buff = {"ckOpIndv": traits}
         if check_indv_type is not None:
             buff["script"] = {"checkIndvType": check_indv_type}
-        template, _, _ = _resolve_traits_from_config(
+        template, _, _, _, _ = _resolve_traits_from_config(
             SimpleNamespace(), buff, config, config["trait_template"], 1, False
         )
         return template
@@ -5527,6 +5547,85 @@ class EnemyTeamPerspectiveFilterTests(unittest.TestCase):
             th_lines = []
             _fmt_single_skill_functions(th_lines, {"functions": [fn_hasten, fn_gain_boss]})
             self.assertEqual(th_lines, ["เพิ่มชาร์จ ของศัตรูหนึ่งตัว [Demerit]"])
+
+    def test_resolve_traits_from_config_ignored_individualitie_only(self):
+        core = SimpleNamespace(sv0={}, oc_times_cond=False)
+        config = {
+            "trait_source": "ckOpIndv",
+            "trait_template": "Increase ATK against {traits} by {val}%",
+        }
+        base_tmpl = "Increase ATK by {val}%"
+
+        # (a) ckOpIndv containing only an INDIVIDUALITIE_IGNORE ID, no script.INDIVIDUALITIE
+        buff_a = {"type": "upAtk", "ckOpIndv": [{"id": 3021, "name": "Evade"}], "script": {}}
+        tmpl_a, div_a, pct_a, sc_a, ut_a = _resolve_traits_from_config(core, buff_a, config, base_tmpl, 10, True)
+        self.assertEqual(tmpl_a, base_tmpl)
+        self.assertNotIn("against", tmpl_a)
+        self.assertEqual((div_a, pct_a, sc_a, ut_a), (10, True, 0, False))
+
+        # (b) Same, with script.INDIVIDUALITIE in INDIVIDUALITIE_IGNORE -> base template + while_status_applied
+        evade_label = TRAIT_ID_LABELS.get(3021, fmt_trait_name({"id": 3021, "name": "Evade"}))
+        buff_b = {
+            "type": "upAtk",
+            "ckOpIndv": [{"id": 3021, "name": "Evade"}],
+            "script": {"INDIVIDUALITIE": {"id": 3021, "name": "Evade"}},
+        }
+        tmpl_b, div_b, pct_b, sc_b, ut_b = _resolve_traits_from_config(core, buff_b, config, base_tmpl, 10, True)
+        self.assertEqual(tmpl_b, f"{base_tmpl} while {evade_label} is applied")
+        self.assertNotIn("against", tmpl_b)
+        self.assertEqual((div_b, pct_b, sc_b, ut_b), (10, True, 0, False))
+
+        # (c) Normal trait + script.INDIVIDUALITIE in INDIVIDUALITIE_IGNORE -> trait_template + while_status_applied
+        buff_c = {
+            "type": "upAtk",
+            "ckOpIndv": [{"id": 2002, "name": "Dragon"}],
+            "script": {"INDIVIDUALITIE": {"id": 3021, "name": "Evade"}},
+        }
+        tmpl_c, div_c, pct_c, sc_c, ut_c = _resolve_traits_from_config(core, buff_c, config, base_tmpl, 10, True)
+        self.assertIn("against [Dragon]", tmpl_c)
+        self.assertIn(f"while {evade_label} is applied", tmpl_c)
+        self.assertEqual((div_c, pct_c, sc_c, ut_c), (10, True, 0, True))
+
+    def test_up_damage_ignored_individualitie_uses_of_role_in_thai(self):
+        from servant_info_converter.locale import use_locale
+
+        fn_ignored = {
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "funcTargetTeam": "player",
+            "buffs": [
+                {
+                    "type": "upDamage",
+                    "name": "Special Attack",
+                    "ckOpIndv": [{"id": 3021, "name": "Evade"}],
+                    "script": {"INDIVIDUALITIE": {"id": 3021, "name": "Evade"}},
+                    "vals": [],
+                }
+            ],
+            "svals": [{"Value": 300, "Turn": 3}],
+        }
+        fn_real_trait = {
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "funcTargetTeam": "player",
+            "buffs": [
+                {
+                    "type": "upDamage",
+                    "name": "Special Attack",
+                    "ckOpIndv": [{"id": 2002, "name": "Dragon"}],
+                    "script": {},
+                    "vals": [],
+                }
+            ],
+            "svals": [{"Value": 300, "Turn": 3}],
+        }
+        with use_locale("th"):
+            ignored_text = fmt_function(fn_ignored)
+            real_text = fmt_function(fn_real_trait)
+        self.assertIn("ของตนเอง", ignored_text)
+        self.assertNotIn("ให้ตนเอง", ignored_text)
+        self.assertIn("ให้ตนเอง", real_text)
+        self.assertNotIn("ของตนเอง", real_text)
 
 
 class ExportServantInfoCliTests(unittest.TestCase):

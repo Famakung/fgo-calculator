@@ -8,8 +8,13 @@
     SERVANT_MAX_SLOTS,
   } from "#core/constants";
   import { assetUrl } from "#core/asset-url";
-  import { tr } from "#stores/app.svelte";
+  import { appState, tr } from "#stores/app.svelte";
   import "../../../styles/01-bond.css";
+
+  function grandClassName(cls: (typeof GRAND_CLASSES)[number]): string {
+    void appState.langVersion;
+    return cls.name;
+  }
 
   const FRONTLINE_SIZE = BOND_CONSTANTS.FRONTLINE_SIZE;
   const SLOTS = Array.from({ length: SERVANT_MAX_SLOTS }, (_, i) => i);
@@ -158,7 +163,7 @@
                 value={cls.key}
                 data-i18n={cls.key === "all" ? "bond.classAll" : cls.key === "extra" ? "bond.classExtra" : undefined}
               >
-                {cls.key === "all" ? tr("bond.classAll") : cls.key === "extra" ? tr("bond.classExtra") : cls.name}
+                {grandClassName(cls)}
               </option>
             {/each}
           </select>

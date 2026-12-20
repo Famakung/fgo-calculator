@@ -347,7 +347,7 @@ export class EventPlannerState {
 
   itemsFor(currencyId: any): any[] {
     const event = this.activeEvent();
-    if (!event) return [];
+    if (!event || !Array.isArray(event.items)) return [];
     return event.items.filter((it: any) => String(it.cost.itemId) === String(currencyId));
   }
 
@@ -599,7 +599,12 @@ export class EventPlannerState {
   }
 
   async calculate(): Promise<void> {
-    if (this.activeEvent()) return this._calculateFarm();
+    if (this.loadingIndex) return;
+    const snapshot = this.activeEvent();
+    if (snapshot) {
+      if (!Array.isArray(snapshot.items)) return;
+      return this._calculateFarm();
+    }
     return this._calculateLegacy();
   }
 

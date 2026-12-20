@@ -15,6 +15,7 @@
   const baseServant = $derived(st.detailServant);
 
   const displayName = $derived.by(() => {
+    void appState.langVersion;
     const data = svt;
     const base = baseServant;
     if (!data && !base) return "";

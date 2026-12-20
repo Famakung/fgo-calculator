@@ -31,7 +31,7 @@ export const EventShop = {
      appears in `items` gets a key even at 0, so the summary chips never vanish mid-typing. */
   totals(items, requires) {
     const totals = {};
-    for (const item of items) {
+    for (const item of items || []) {
       const key = String(item.cost.itemId);
       const require = requires[String(item.id)] || 0;
       totals[key] = (totals[key] || 0) + this.rowCost(item, require);
