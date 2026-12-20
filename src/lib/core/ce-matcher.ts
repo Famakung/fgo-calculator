@@ -74,6 +74,7 @@ export function computeCEMatchMatrix(servants, traitCEs, traitNames = {}) {
     if (Array.isArray(ce.traitGroups)) {
       ce.traitGroups.forEach((group) => group.forEach((t) => relevantTraitIds.add(t)));
     }
+    if (Array.isArray(ce.alsoMatch)) ce.alsoMatch.forEach((t) => relevantTraitIds.add(t));
   });
 
   const results: any[] = [];

@@ -96,9 +96,39 @@ export const CLASS_GROUPS = [
 ];
 
 export const GRAND_CLASSES = [
-  { key: "all", name: "All", classes: null },
-  ...CLASS_FILTERS.standard.map((c) => ({ key: c.id, name: c.label, classes: [c.id] })),
-  { key: "extra1", name: "Extra I", classes: GRAND_EXTRA_I },
-  { key: "extra2", name: "Extra II", classes: GRAND_EXTRA_II },
-  { key: "extra", name: "Extra", classes: [...GRAND_EXTRA_I, ...GRAND_EXTRA_II] },
+  {
+    key: "all",
+    get name() {
+      return t("bond.classAll");
+    },
+    classes: null,
+  },
+  ...CLASS_FILTERS.standard.map((c) => ({
+    key: c.id,
+    get name() {
+      return c.label;
+    },
+    classes: [c.id],
+  })),
+  {
+    key: "extra1",
+    get name() {
+      return t("term.group.extra1");
+    },
+    classes: GRAND_EXTRA_I,
+  },
+  {
+    key: "extra2",
+    get name() {
+      return t("term.group.extra2");
+    },
+    classes: GRAND_EXTRA_II,
+  },
+  {
+    key: "extra",
+    get name() {
+      return t("bond.classExtra");
+    },
+    classes: [...GRAND_EXTRA_I, ...GRAND_EXTRA_II],
+  },
 ];

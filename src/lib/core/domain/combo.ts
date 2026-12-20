@@ -303,33 +303,41 @@ export const ServantComboCalculator = {
   _recordOverlapGroup(mask, overlapCtx) {
     const { groups, otherMatches, cePool } = overlapCtx;
     const members: any[] = [];
+    const matchedIndices: number[] = [];
     for (let i = 0; i < otherMatches.length; i++) {
-      if (this._isSubsetMask(mask, otherMatches[i].mask)) members.push(otherMatches[i].entry);
+      if (this._isSubsetMask(mask, otherMatches[i].mask)) {
+        members.push(otherMatches[i].entry);
+        matchedIndices.push(i);
+      }
     }
     if (members.length === 0) return;
-    const servantKey = [...new Set(members.map((m) => m.servant.id))].sort().join(",");
+    const memberKey = matchedIndices.join(",");
     const ceIds = this._decodeMask(mask, cePool);
-    const existing = groups.get(servantKey);
+    const existing = groups.get(memberKey);
     const isLarger = !existing || ceIds.length > existing.ceIds.length;
     const isSameBetter =
       existing && ceIds.length === existing.ceIds.length && this._isBetterCEIds(ceIds, existing.ceIds);
     if (isLarger || isSameBetter) {
+      const servantCount = new Set(members.map((m) => m.servant.id)).size;
       members.sort((a, b) => (a.servant.id === b.servant.id ? 0 : a.servant.id < b.servant.id ? -1 : 1));
-      groups.set(servantKey, { ceIds, otherMembers: members });
+      groups.set(memberKey, { ceIds, otherMembers: members, servantCount });
     }
   },
 
-  /* Sort overlap groups by CE count desc, member count desc, first CE, first servant. */
+  /* Sort overlap groups by CE count desc, distinct servant count desc, member count desc, first CE, first servant. */
   _sortOverlapGroups(groups) {
-    return [...groups.values()].sort((a, b) => {
-      if (b.ceIds.length !== a.ceIds.length) return b.ceIds.length - a.ceIds.length;
-      if (b.otherMembers.length !== a.otherMembers.length) return b.otherMembers.length - a.otherMembers.length;
-      if (a.ceIds[0] !== b.ceIds[0]) return a.ceIds[0] < b.ceIds[0] ? -1 : 1;
-      const firstA = a.otherMembers[0]?.servant?.id || "";
-      const firstB = b.otherMembers[0]?.servant?.id || "";
-      if (firstA !== firstB) return firstA < firstB ? -1 : 1;
-      return 0;
-    });
+    return [...groups.values()]
+      .sort((a, b) => {
+        if (b.ceIds.length !== a.ceIds.length) return b.ceIds.length - a.ceIds.length;
+        if (b.servantCount !== a.servantCount) return b.servantCount - a.servantCount;
+        if (b.otherMembers.length !== a.otherMembers.length) return b.otherMembers.length - a.otherMembers.length;
+        if (a.ceIds[0] !== b.ceIds[0]) return a.ceIds[0] < b.ceIds[0] ? -1 : 1;
+        const firstA = a.otherMembers[0]?.servant?.id || "";
+        const firstB = b.otherMembers[0]?.servant?.id || "";
+        if (firstA !== firstB) return firstA < firstB ? -1 : 1;
+        return 0;
+      })
+      .map(({ ceIds, otherMembers }) => ({ ceIds, otherMembers }));
   },
 
   /* Build shared CE combination groups for a single clicked servant against all other servants.
