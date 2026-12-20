@@ -5169,7 +5169,7 @@ class OpIndvTraitBracketTests(unittest.TestCase):
         buff = {"ckOpIndv": traits}
         if check_indv_type is not None:
             buff["script"] = {"checkIndvType": check_indv_type}
-        template, _, _ = _resolve_traits_from_config(
+        template, _, _, _, _ = _resolve_traits_from_config(
             SimpleNamespace(), buff, config, config["trait_template"], 1, False
         )
         return template
@@ -5558,10 +5558,10 @@ class EnemyTeamPerspectiveFilterTests(unittest.TestCase):
 
         # (a) ckOpIndv containing only an INDIVIDUALITIE_IGNORE ID, no script.INDIVIDUALITIE
         buff_a = {"type": "upAtk", "ckOpIndv": [{"id": 3021, "name": "Evade"}], "script": {}}
-        tmpl_a, div_a, pct_a = _resolve_traits_from_config(core, buff_a, config, base_tmpl, 10, True)
+        tmpl_a, div_a, pct_a, sc_a, ut_a = _resolve_traits_from_config(core, buff_a, config, base_tmpl, 10, True)
         self.assertEqual(tmpl_a, base_tmpl)
         self.assertNotIn("against", tmpl_a)
-        self.assertEqual((div_a, pct_a), (10, True))
+        self.assertEqual((div_a, pct_a, sc_a, ut_a), (10, True, 0, False))
 
         # (b) Same, with script.INDIVIDUALITIE in INDIVIDUALITIE_IGNORE -> base template + while_status_applied
         evade_label = TRAIT_ID_LABELS.get(3021, fmt_trait_name({"id": 3021, "name": "Evade"}))
@@ -5570,10 +5570,10 @@ class EnemyTeamPerspectiveFilterTests(unittest.TestCase):
             "ckOpIndv": [{"id": 3021, "name": "Evade"}],
             "script": {"INDIVIDUALITIE": {"id": 3021, "name": "Evade"}},
         }
-        tmpl_b, div_b, pct_b = _resolve_traits_from_config(core, buff_b, config, base_tmpl, 10, True)
+        tmpl_b, div_b, pct_b, sc_b, ut_b = _resolve_traits_from_config(core, buff_b, config, base_tmpl, 10, True)
         self.assertEqual(tmpl_b, f"{base_tmpl} while {evade_label} is applied")
         self.assertNotIn("against", tmpl_b)
-        self.assertEqual((div_b, pct_b), (10, True))
+        self.assertEqual((div_b, pct_b, sc_b, ut_b), (10, True, 0, False))
 
         # (c) Normal trait + script.INDIVIDUALITIE in INDIVIDUALITIE_IGNORE -> trait_template + while_status_applied
         buff_c = {
@@ -5581,10 +5581,51 @@ class EnemyTeamPerspectiveFilterTests(unittest.TestCase):
             "ckOpIndv": [{"id": 2002, "name": "Dragon"}],
             "script": {"INDIVIDUALITIE": {"id": 3021, "name": "Evade"}},
         }
-        tmpl_c, div_c, pct_c = _resolve_traits_from_config(core, buff_c, config, base_tmpl, 10, True)
+        tmpl_c, div_c, pct_c, sc_c, ut_c = _resolve_traits_from_config(core, buff_c, config, base_tmpl, 10, True)
         self.assertIn("against [Dragon]", tmpl_c)
         self.assertIn(f"while {evade_label} is applied", tmpl_c)
-        self.assertEqual((div_c, pct_c), (10, True))
+        self.assertEqual((div_c, pct_c, sc_c, ut_c), (10, True, 0, True))
+
+    def test_up_damage_ignored_individualitie_uses_of_role_in_thai(self):
+        from servant_info_converter.locale import use_locale
+
+        fn_ignored = {
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "funcTargetTeam": "player",
+            "buffs": [
+                {
+                    "type": "upDamage",
+                    "name": "Special Attack",
+                    "ckOpIndv": [{"id": 3021, "name": "Evade"}],
+                    "script": {"INDIVIDUALITIE": {"id": 3021, "name": "Evade"}},
+                    "vals": [],
+                }
+            ],
+            "svals": [{"Value": 300, "Turn": 3}],
+        }
+        fn_real_trait = {
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "funcTargetTeam": "player",
+            "buffs": [
+                {
+                    "type": "upDamage",
+                    "name": "Special Attack",
+                    "ckOpIndv": [{"id": 2002, "name": "Dragon"}],
+                    "script": {},
+                    "vals": [],
+                }
+            ],
+            "svals": [{"Value": 300, "Turn": 3}],
+        }
+        with use_locale("th"):
+            ignored_text = fmt_function(fn_ignored)
+            real_text = fmt_function(fn_real_trait)
+        self.assertIn("ของตนเอง", ignored_text)
+        self.assertNotIn("ให้ตนเอง", ignored_text)
+        self.assertIn("ให้ตนเอง", real_text)
+        self.assertNotIn("ของตนเอง", real_text)
 
 
 class ExportServantInfoCliTests(unittest.TestCase):

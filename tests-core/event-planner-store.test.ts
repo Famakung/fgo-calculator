@@ -229,3 +229,18 @@ test("calculate returns cleanly on a thin index entry without throwing or runnin
   assert.equal(st.farmResult, null);
   assert.equal(st.legacyResult, null);
 });
+
+test("calculate is a no-op while loadingIndex is true and does not run legacy fallback", async () => {
+  const st = fresh();
+  st.loadingIndex = true;
+  let legacyCalls = 0;
+  st._calculateLegacy = async () => {
+    legacyCalls += 1;
+  };
+
+  await st.calculate();
+
+  assert.equal(legacyCalls, 0);
+  assert.equal(st.calculating, false);
+  assert.equal(st.resultsVisible, false);
+});

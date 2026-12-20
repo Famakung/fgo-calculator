@@ -599,6 +599,7 @@ export class EventPlannerState {
   }
 
   async calculate(): Promise<void> {
+    if (this.loadingIndex) return;
     const snapshot = this.activeEvent();
     if (snapshot) {
       if (!Array.isArray(snapshot.items)) return;

@@ -421,6 +421,12 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
     if (ce.bonus !== undefined && (typeof ce.bonus !== "number" || !Number.isFinite(ce.bonus) || ce.bonus <= 0)) {
       errors.push(`${ctx}: bonus must be a positive number`);
     }
+    if (
+      ce.flatBonus !== undefined &&
+      (typeof ce.flatBonus !== "number" || !Number.isFinite(ce.flatBonus) || ce.flatBonus <= 0)
+    ) {
+      errors.push(`${ctx}: flatBonus must be a positive number`);
+    }
 
     // Check CEs image
     if (ce.isGroup && ce.options) {

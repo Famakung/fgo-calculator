@@ -194,3 +194,20 @@ test("validate_data rejects malformed and unregistered ce.alsoMatch", () => {
   assert.equal(unregistered.status, 1, unregistered.output);
   assert.match(unregistered.output, /9999999/);
 });
+
+test("validate_data rejects non-positive and non-numeric ce.flatBonus", () => {
+  const validFarm = farmWith([QUEST], { 94164000: 5, 94164001: 5 });
+
+  for (const badFlat of [0, -10, "50", null]) {
+    const res = runValidator(validFarm, [TRADE], {
+      ceData: { 9408990: { name: "Bad CE", collectionNo: 100, flatBonus: badFlat } },
+    });
+    assert.equal(res.status, 1, `flatBonus ${JSON.stringify(badFlat)} should be rejected`);
+    assert.match(res.output, /flatBonus must be a positive number/);
+  }
+
+  const ok = runValidator(validFarm, [TRADE], {
+    ceData: { 9408990: { name: "Good CE", collectionNo: 100, flatBonus: 50 } },
+  });
+  assert.doesNotMatch(ok.output, /flatBonus/);
+});

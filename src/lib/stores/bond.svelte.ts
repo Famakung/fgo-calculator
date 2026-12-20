@@ -647,25 +647,23 @@ export class BondState {
      ============================================ */
 
   /* The bonus line the CE chip prints in its title and alt text. */
-  _ceBonusText(ce: any, ceEntry: BondCEEntry, isSupport: boolean): string {
+  _ceBonusText(ce: any, _ceEntry: BondCEEntry, isSupport: boolean): string {
     const bonus = SlotCEs.rate(ce, isSupport);
-    if (typeof ceEntry === "object" && ceEntry && ceEntry.groupId) {
-      return ce.flatBonus > 0 ? `+${ce.flatBonus} pts All` : `+${bonus}% All`;
-    }
+    const amount = ce.flatBonus > 0 ? `+${ce.flatBonus} pts` : `+${bonus}%`;
     const alsoNames = Array.isArray(ce.alsoMatch) ? ce.alsoMatch.map((t: string) => TraitNames[t] || t) : [];
     const alsoSuffix = alsoNames.length > 0 ? " or " + alsoNames.join(" or ") : "";
-    if (ce.traitGroups.length > 0) {
+    if (Array.isArray(ce.traitGroups) && ce.traitGroups.length > 0) {
       const groups = ce.traitGroups
         .map((group: string[]) => group.map((t) => TraitNames[t] || t).join(" or "))
         .join(" and ");
-      return `+${bonus}% ${groups}${alsoSuffix}`;
+      return `${amount} ${groups}${alsoSuffix}`;
     }
     if (ce.traits.length === 0) {
-      return alsoNames.length > 0 ? `+${bonus}% ${alsoNames.join(" or ")}` : `+${bonus}% All`;
+      return alsoNames.length > 0 ? `${amount} ${alsoNames.join(" or ")}` : `${amount} All`;
     }
     const traitNames = ce.traits.map((t: string) => TraitNames[t] || t);
     const joiner = ce.matchAll ? " and " : " or ";
-    return `+${bonus}% ${traitNames.join(joiner)}${alsoSuffix}`;
+    return `${amount} ${traitNames.join(joiner)}${alsoSuffix}`;
   }
 
   /* Ported from the legacy `bond/results-render.js`. Prices the picked quest against the party, warns

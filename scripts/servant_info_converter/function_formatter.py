@@ -2446,7 +2446,7 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
                     if " <" in template and ">" in template
                     else f"{template} {while_clause}"
                 )
-            return template, divisor, is_pct
+            return template, divisor, is_pct, special_case_id, used_trait_tmpl
         t0_id = traits_raw[0].get("id", 0) if traits_raw else 0
         special_case_ids = config.get("special_case_ids", ())
         special_case_val_ids = config.get("special_case_val_ids")
@@ -2581,7 +2581,7 @@ def _resolve_traits_from_config(core, buff, config, template, divisor, is_pct):
             template = template.replace("{traits}", traits_str)
         divisor = config.get("divisor", divisor)
         is_pct = config.get("is_percent", is_pct)
-    return template, divisor, is_pct
+    return template, divisor, is_pct, special_case_id, used_trait_tmpl
 
 
 def _guts_mutual_exclusion(fn) -> bool:
@@ -3163,17 +3163,9 @@ def _handle_buff_type(core):
             return _with_buff_cond_suffix(_handle_reflection_function(core, buff), core, buff)
         if handler == "shortenSkillAfterUseSkill":
             return _with_buff_cond_suffix(_handle_shorten_skill_after_use(core, buff), core, buff)
-        prev_tmpl = template
-        template, divisor, is_pct = _resolve_traits_from_config(
+        template, divisor, is_pct, special_case_id, used_trait_tmpl = _resolve_traits_from_config(
             core, buff, config, template, divisor, is_pct
         )
-        special_case_ids = config.get("special_case_ids", ())
-        for sc_id in special_case_ids:
-            if loc.buff_special_case(buff_type_str, sc_id) == template:
-                special_case_id = sc_id
-                break
-        if special_case_id == 0 and config.get("trait_template") and template != prev_tmpl:
-            used_trait_tmpl = True
 
     hp_cond = fmt_hp_cond(buff)
     return _render_buff_template(

@@ -6,7 +6,9 @@ export const TraitMatcher = {
     if (Array.isArray(ce.traitGroups) && ce.traitGroups.length > 0) {
       return ce.traitGroups.every((group) => group.some((t) => servantTraitSet.has(t)));
     }
-    if (!Array.isArray(ce.traits) || ce.traits.length === 0) return true;
+    if (!Array.isArray(ce.traits) || ce.traits.length === 0) {
+      return !(Array.isArray(ce.alsoMatch) && ce.alsoMatch.length > 0);
+    }
     if (ce.matchAll) {
       return ce.traits.every((t) => servantTraitSet.has(t));
     }

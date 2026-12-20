@@ -2,7 +2,12 @@
   import { bondState } from "#stores/bond.svelte";
   import { BOND_CONSTANTS, QUEST_FAMILIES, QUEST_TIERS, GRAND_CLASSES, GRAND_DIFFICULTIES } from "#core/constants";
   import { Quest } from "#core/domain";
-  import { tr } from "#stores/app.svelte";
+  import { appState, tr } from "#stores/app.svelte";
+
+  function grandClassName(cls: (typeof GRAND_CLASSES)[number]): string {
+    void appState.langVersion;
+    return cls.name;
+  }
 
   const families = QUEST_FAMILIES;
   const tiers = QUEST_TIERS;
@@ -234,7 +239,7 @@
               value={cls.key}
               data-i18n={cls.key === "all" ? "bond.classAll" : cls.key === "extra" ? "bond.classExtra" : undefined}
             >
-              {cls.key === "all" ? tr("bond.classAll") : cls.key === "extra" ? tr("bond.classExtra") : cls.name}
+              {grandClassName(cls)}
             </option>
           {/each}
         </select>

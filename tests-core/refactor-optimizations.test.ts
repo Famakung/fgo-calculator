@@ -54,6 +54,12 @@ describe("TraitMatcher", () => {
     };
     assert.equal(TraitMatcher.matches(servantTraitSet, ce), true);
   });
+
+  test("alsoMatch-only CE matches only servants carrying an alsoMatch trait", () => {
+    const ce = { traits: [], traitGroups: [], alsoMatch: ["2801200"] };
+    assert.equal(TraitMatcher.matches(new Set(["0100", "2801200"]), ce), true);
+    assert.equal(TraitMatcher.matches(new Set(["0100"]), ce), false);
+  });
 });
 
 describe("computeCEMatchMatrix", () => {
@@ -108,6 +114,32 @@ describe("computeCEMatchMatrix", () => {
     const { results } = computeCEMatchMatrix(servants, traitCEs, traitNames);
     assert.deepEqual(results[0].matchingCEIds, ["ceAlso"]);
     assert.deepEqual(results[0].allTraitNames, ["Solomon"]);
+  });
+
+  test("alsoMatch-only CE with empty traits excludes non-matching servants", () => {
+    const servants = [
+      {
+        id: "001",
+        name: "Servant A",
+        hasAscensions: false,
+        traits: ["0100", "2801200"],
+        traitSet: new Set(["0100", "2801200"]),
+      },
+      {
+        id: "002",
+        name: "Servant B",
+        hasAscensions: false,
+        traits: ["0100"],
+        traitSet: new Set(["0100"]),
+      },
+    ];
+    const traitCEs = [{ id: "ceAlsoOnly", traits: [], traitGroups: [], alsoMatch: ["2801200"] }];
+    const traitNames = { "2801200": "Solomon" };
+
+    const { results } = computeCEMatchMatrix(servants, traitCEs, traitNames);
+    assert.deepEqual(results[0].matchingCEIds, ["ceAlsoOnly"]);
+    assert.deepEqual(results[0].allTraitNames, ["Solomon"]);
+    assert.deepEqual(results[1].matchingCEIds, []);
   });
 });
 

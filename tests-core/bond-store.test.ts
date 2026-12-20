@@ -147,6 +147,13 @@ test("_ceBonusText names a grouped flat-bonus CE by its flat points, not its 0% 
   assert.equal(s._ceBonusText(ce, { groupId: "9308100" }, false), "+50 pts All");
 });
 
+test("_ceBonusText formats non-group flatBonus CE and grouped traited CE uniformly", () => {
+  const s = fresh();
+  assert.equal(s._ceBonusText({ bonus: 0, flatBonus: 50, traits: [] }, "ceFlat", false), "+50 pts All");
+  const groupedTraited = { isGroup: true, bonus: 10, flatBonus: 0, traitGroups: [], traits: ["2883"] };
+  assert.equal(s._ceBonusText(groupedTraited, { groupId: "9308100" }, false), "+10% Fate/stay night");
+});
+
 test("_ceBonusText appends alsoMatch traits for traitGroups, traits, and alsoMatch-only CEs", () => {
   const s = fresh();
   assert.equal(
