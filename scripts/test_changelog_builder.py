@@ -127,6 +127,7 @@ class DiffTests(unittest.TestCase):
         )
         self.assertIn("new_servant:200200:", by_id)
         self.assertEqual(by_id["new_servant:200200:"]["svtId"], 200200)
+        self.assertEqual(by_id["new_costume:200200:9001"]["costumeId"], 9001)
         self.assertEqual(by_id["skill_upgrade:100100:1002"]["slot"], 2)
         self.assertEqual(by_id["np_upgrade:100100:2002"]["npId"], 2002)
         self.assertEqual(by_id["new_costume:100100:9002"]["costumeId"], 9002)
@@ -195,6 +196,22 @@ class DiffTests(unittest.TestCase):
         entries = m.diff_states(prev, curr, NOW)
         self.assertEqual(entries[0]["id"], "new_event:JP:9:")
         self.assertEqual(entries[0]["ts"], NOW)
+
+    def test_new_servant_with_debut_costume_emits_both_without_rankups(self):
+        prev = m.build_current_state([], [], [])
+        curr = m.build_current_state(
+            [
+                servant(306500, profile={"costume": {"306530": {"costumeCollectionNo": 153}}}),
+                servant(506100, profile={"costume": {}}),
+            ],
+            [],
+            [],
+        )
+        entries = m.diff_states(prev, curr, NOW)
+        self.assertEqual(
+            sorted(e["id"] for e in entries),
+            ["new_costume:306500:306530", "new_servant:306500:", "new_servant:506100:"],
+        )
 
     def test_no_changes_no_entries(self):
         self.assertEqual(m.diff_states(self._prev(), self._prev(), NOW), [])
@@ -967,6 +984,60 @@ class UpdateChangelogTests(unittest.TestCase):
             )
             self.assertIsNotNone(result)
             self.assertEqual([e["id"] for e in result["entries"]], ["new_servant:100100:"])
+
+    def test_incremental_run_recovers_missed_debut_costume_on_in_window_servant(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, ".cache", "atlas"))
+            os.makedirs(os.path.join(d, "src", "scripts", "data"))
+            os.makedirs(os.path.join(d, ".ci-baselines"))
+            debut_ts = NOW - 2 * DAY
+            raw = [
+                servant(306500, profile={"costume": {"306530": {"costumeCollectionNo": 153}}}),
+                servant(2501700, profile={"costume": {"2501730": {"costumeCollectionNo": 152}}}),
+                servant(506100, profile={"costume": {"506130": {"costumeCollectionNo": 154}}}),
+            ]
+            with open(os.path.join(d, "src", "scripts", "data", "craft_essences.js"), "w") as fh:
+                fh.write("export const CE_DATA = {};\n")
+            with open(os.path.join(d, "src", "scripts", "data", "event_shop.js"), "w") as fh:
+                fh.write('export const EVENT_SHOP_DATA = {"servers": {"JP": []}, "events": []};\n')
+
+            # Prev state already includes 306500+306530 (missed on debut) and 2501700+2501730 (already logged),
+            # while 506100 existed without 506130 (brand-new costume today).
+            prev_state = m.build_current_state(
+                [
+                    servant(306500, profile={"costume": {"306530": {"costumeCollectionNo": 153}}}),
+                    servant(2501700, profile={"costume": {"2501730": {"costumeCollectionNo": 152}}}),
+                    servant(506100, profile={"costume": {}}),
+                ],
+                [],
+                [],
+            )
+            prev_log = {
+                "version": 1,
+                "entries": [
+                    {"id": "new_servant:306500:", "type": "new_servant", "ts": debut_ts, "svtId": 306500, "rarity": 5, "className": "saber"},
+                    {"id": "new_servant:506100:", "type": "new_servant", "ts": debut_ts, "svtId": 506100, "rarity": 5, "className": "saber"},
+                    {"id": "new_servant:2501700:", "type": "new_servant", "ts": debut_ts - DAY, "svtId": 2501700, "rarity": 5, "className": "saber"},
+                    {"id": "new_costume:2501700:2501730", "type": "new_costume", "ts": debut_ts - DAY - 72, "svtId": 2501700, "costumeId": 2501730},
+                ],
+            }
+            with open(os.path.join(d, ".ci-baselines", "changelog_state.json"), "w") as fh:
+                json.dump(prev_state, fh)
+            with open(os.path.join(d, ".ci-baselines", "changelog.json"), "w") as fh:
+                json.dump(prev_log, fh)
+
+            result = m.update_changelog(
+                root_dir=d,
+                cache_dir=os.path.join(d, ".cache", "atlas"),
+                now_ts=NOW,
+                fetch_fn=lambda _url: None,
+                servants_raw=raw,
+            )
+            by_id = {e["id"]: e for e in result["entries"]}
+            # 306530 recovered at 306500's debut ts; 2501730 keeps its earlier ts; 506130 gets today's now ts.
+            self.assertEqual(by_id["new_costume:306500:306530"]["ts"], debut_ts)
+            self.assertEqual(by_id["new_costume:2501700:2501730"]["ts"], debut_ts - DAY - 72)
+            self.assertEqual(by_id["new_costume:506100:506130"]["ts"], NOW)
 
 
 if __name__ == "__main__":

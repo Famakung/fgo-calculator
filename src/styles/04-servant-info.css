@@ -532,10 +532,12 @@
   object-fit: contain;
 }
 .f-sg-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 36px;
   height: 36px;
   padding: 0;
-  font-size: 1.2rem;
   line-height: 1;
   flex-shrink: 0;
 }

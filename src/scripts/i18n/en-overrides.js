@@ -11,6 +11,7 @@ export const EN_SERVANT_NAMES = {
   705500: "Matsunaga Hisahide",
   2501700: "Dynamite Rikyu",
   306500: "Jeanne d'Arc Alter Santa",
+  506100: "Amakusa Shirou (Santa)",
 };
 
 export const EN_ASCENSION_NAMES = {
@@ -28,6 +29,7 @@ export const EN_COSTUME_LABELS = {
   4000130: "Earth President",
   2301130: "Incognito Glasses",
   600730: "Red Hood & Big Bad Wolf",
+  506130: "Robe Off",
   ストレンジドレス: "Strange Dress",
   "簡易霊衣：ストレンジドレス": "Spiritron Dress: Strange Dress",
   "常夏の水着Ver.03": "Swimsuit of Everlasting Summer Ver. 03",
@@ -50,6 +52,7 @@ export const EN_COSTUME_LABELS = {
   笠無し彦斎: "Hatless Gensai",
   "ボンバー☆ギャル": "Bomber☆Gal",
   "メイク無し（第一再臨）": "No Makeup (First Ascension)",
+  "ローブ・オフ": "Robe Off",
 };
 
 export const EN_CE_NAMES = {
