@@ -14,7 +14,7 @@ function runMergeScript(args = [], extraEnv = {}) {
   return spawnSync("bash", [SCRIPT_PATH, ...args], {
     cwd: ROOT_DIR,
     encoding: "utf8",
-    // Default the gate off so tests never invoke `npm test` (which would re-run this file).
+    // Default the gate off so tests never invoke `npm run verify` (which would re-run this file).
     env: { ...process.env, MERGE_CODE_ONLY_SKIP_TESTS: "1", ...extraEnv },
   });
 }
@@ -165,7 +165,7 @@ test("merge_code_only: pre-merge test gate aborts before any branch switch, and 
     const res = run(["--no-wiki", "feat(test): gate run"]);
     assert.strictEqual(res.status, 1);
     assert.ok(fs.existsSync(marker), "stub npm must have been invoked");
-    assert.match(fs.readFileSync(marker, "utf8"), /test/);
+    assert.match(fs.readFileSync(marker, "utf8"), /run verify/);
     assert.strictEqual(git("rev-parse", "--abbrev-ref", "HEAD").stdout.trim(), "develop");
     assert.ok(!fs.existsSync(path.join(repoDir, ".git", "MERGE_HEAD")), "no merge must have started");
 

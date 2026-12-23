@@ -15,7 +15,7 @@
 # Usage: tools/merge_code_only.sh [--no-wiki] [--skip-tests] <commit_message>   # default source: develop
 #        tools/merge_code_only.sh [--no-wiki] [--skip-tests] [source] <commit_message>
 # Nothing is pushed — the script prints the push command when it is done.
-# Before touching '$TARGET' the script runs `npm test` + `npm run lint` on the source
+# Before touching '$TARGET' the script runs `npm run verify` on the source
 # branch (HEAD must be $SRC), unless --skip-tests or MERGE_CODE_ONLY_SKIP_TESTS=1.
 set -euo pipefail
 
@@ -100,9 +100,8 @@ if [ "$SKIP_TESTS" = 0 ] && [ "${MERGE_CODE_ONLY_SKIP_TESTS:-0}" != "1" ]; then
     echo "merge_code_only: HEAD is '$current_branch', not '$SRC' — checkout '$SRC' before merging, or pass --skip-tests" >&2
     exit 1
   }
-  echo "merge_code_only: running npm test + npm run lint on '$SRC' before merge…" >&2
-  npm test
-  npm run lint
+  echo "merge_code_only: running npm run verify on '$SRC' before merge…" >&2
+  npm run verify
 fi
 
 git checkout --quiet "$TARGET"

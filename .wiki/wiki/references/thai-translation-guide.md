@@ -4,7 +4,7 @@ category: reference
 sources:
   - raw/notes/2026-11-24-legacy-servant-info-rules.md
 created: 2026-12-07
-updated: 2026-12-20
+updated: 2026-12-23
 tags: [i18n, thai-translation, localization, servant-info, manual-workflow]
 aliases: [Thai Translation Guide, Thai Localization, Manual Translation Workflow]
 confidence: high
@@ -136,10 +136,7 @@ summary: "Reference for FGO Calculator's two-layer Thai manual translation workf
 
 - Toggling `EN`/`TH` while `#servantInfoModal` is open re-renders in-place (`_openDetailModal(..., { preserveOpen: true })` in `src/scripts/servant-info-grid.js`), and `src/styles/00-core.css` pins `.lang-toggle`, `.tab-btn`, `.cefilter-filter-btn`, and `.cefilter-sort-select` dimensions to prevent layout shifts.
 - Verification commands:
-  - `npm run format && npm run lint`
-  - `npm test`
-  - `python3 -m unittest scripts/test_converter_locale.py`
-  - `ASTRO_TELEMETRY_DISABLED=1 npm run build && npm run check:build`
+  - `npm run verify` (runs `lint`, `format:check`, `check`, `test`, `scripts/test_node_cli.js`, `test:py` including `test_converter_locale.py`, `build`, `check:build`, and `data:validate`)
   - `llm-wiki lint --local`
 
 ## See Also

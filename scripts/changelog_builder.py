@@ -247,28 +247,28 @@ def diff_states(prev_state: dict, curr_state: dict, now_ts: int) -> List[dict]:
                     "className": cur.get("className", ""),
                 }
             )
-            continue
-        for num, ids in (cur.get("skills") or {}).items():
-            prev_ids = set((prev.get("skills") or {}).get(num) or [])
-            for skid in ids:
-                if skid not in prev_ids:
+        else:
+            for num, ids in (cur.get("skills") or {}).items():
+                prev_ids = set((prev.get("skills") or {}).get(num) or [])
+                for skid in ids:
+                    if skid not in prev_ids:
+                        entries.append(
+                            {
+                                "id": f"skill_upgrade:{sid}:{skid}",
+                                "type": "skill_upgrade",
+                                "ts": now_ts,
+                                "svtId": int(sid),
+                                "slot": int(num),
+                                "skillId": int(skid),
+                            }
+                        )
+            prev_nps = set(prev.get("nps") or [])
+            for npid in cur.get("nps") or []:
+                if npid not in prev_nps:
                     entries.append(
-                        {
-                            "id": f"skill_upgrade:{sid}:{skid}",
-                            "type": "skill_upgrade",
-                            "ts": now_ts,
-                            "svtId": int(sid),
-                            "slot": int(num),
-                            "skillId": int(skid),
-                        }
+                        {"id": f"np_upgrade:{sid}:{npid}", "type": "np_upgrade", "ts": now_ts, "svtId": int(sid), "npId": int(npid)}
                     )
-        prev_nps = set(prev.get("nps") or [])
-        for npid in cur.get("nps") or []:
-            if npid not in prev_nps:
-                entries.append(
-                    {"id": f"np_upgrade:{sid}:{npid}", "type": "np_upgrade", "ts": now_ts, "svtId": int(sid), "npId": int(npid)}
-                )
-        prev_cos = set(prev.get("costumes") or [])
+        prev_cos = set((prev.get("costumes") or []) if prev is not None else [])
         for cid in cur.get("costumes") or []:
             if cid not in prev_cos:
                 entries.append(
@@ -987,6 +987,30 @@ def update_changelog(
         )
     else:
         new_entries = diff_states(prev_state, curr_state, now)
+        # Recover debut costumes already snapshotted before diff_states emitted costumes on new servants.
+        seen_ids = {e.get("id") for e in prev_entries} | {e.get("id") for e in new_entries}
+        cutoff = now - RETENTION_SECONDS
+        curr_svts = curr_state.get("servants") or {}
+        for entry in prev_entries:
+            if entry.get("type") != "new_servant":
+                continue
+            svt_ts = int(entry.get("ts") or 0)
+            if svt_ts < cutoff:
+                continue
+            sid = str(entry.get("svtId") or "")
+            for cid in (curr_svts.get(sid) or {}).get("costumes") or []:
+                eid = f"new_costume:{sid}:{cid}"
+                if eid not in seen_ids:
+                    seen_ids.add(eid)
+                    new_entries.append(
+                        {
+                            "id": eid,
+                            "type": "new_costume",
+                            "ts": svt_ts,
+                            "svtId": int(sid),
+                            "costumeId": int(cid),
+                        }
+                    )
 
     entries = merge_entries(prev_entries, new_entries, now)
     changelog = {

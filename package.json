@@ -24,6 +24,8 @@
     "format:check": "prettier --check --no-error-on-unmatched-pattern \"src/lib/**/*.{ts,js,svelte}\" \"src/routes/**/*.{ts,js,svelte}\" \"tests/**/*.js\" \"tests-core/**/*.ts\" \"*.mjs\" \"*.ts\"",
     "test": "node --test \"tests/**/*.test.js\" && npm run test:core",
     "test:core": "vitest run",
+    "test:py": "for f in scripts/test_*.py; do python3 \"$f\" || exit 1; done",
+    "verify": "npm run lint && npm run format:check && npm run check && (test ! -d tests || npm run test) && node --test scripts/test_node_cli.js && npm run test:py && npm run build && npm run check:build && npm run data:validate",
     "data:sync": "python3 scripts/sync_atlas_data.py --clean-cache",
     "data:validate": "node scripts/validate_data.js",
     "check:build": "node scripts/check_build_output.js",

@@ -6,7 +6,7 @@ sources:
   - raw/notes/2026-11-24-legacy-structure.md
   - raw/notes/2026-11-24-legacy-claude-md.md
 created: 2026-11-24
-updated: 2026-12-13
+updated: 2026-12-23
 tags: [code-style, eslint, prettier, css-conventions, state-patterns, git-workflow]
 aliases: [Coding Conventions, CSS Tokens and Breakpoints, Merge Code Only]
 confidence: high
@@ -72,11 +72,12 @@ All visual CSS lives under `src/styles/`, code-split by Vite so each tab chunk c
 ## SvelteKit Conventions and Git Shipping Rules
 
 - **SvelteKit conventions**: the deploy base comes from `$app/paths` — `resolve("/")` in `routes/+page.svelte` — and is injected once through `setBaseUrl()` (`#core/asset-url.ts`); resolve public assets with `assetUrl()`/`dataUrl()` and tag images with `IMAGE_VERSION` from `#core/constants`. `src/app.html` holds only synchronous pre-paint scripts (Trusted Types, build-refresh, theme/lang/tab boot); `npm run dev` / `npm run preview` bind port 3000.
-- **Code-only merge to `main`**: `develop` is local-only. Never run plain `git merge develop` or `git pull origin develop` into `main`. Always ship via `tools/merge_code_only.sh [--no-wiki] [source] "<commit_message>"` (which verifies `.wiki/wiki/` was synced after recent `src/`/`scripts/`/`.github/` edits unless `--no-wiki` is passed, runs `git merge --no-ff --no-commit`, removes `.claude`, `.wiki`, `AGENTS.md`, `GEMINI.md`, `tools`, `tests`, `tests-core`, and `vitest.config.ts` from the merge index, preserves `main`'s `.gitignore`, and commits with an explicit message) or by cherry-picking code commits. Keep `.gitignore` partial negations (`.claude/*` + `!.claude/CLAUDE.md`) intact on `develop`. Before any checkout/merge the script requires HEAD to be the source branch and runs `npm test` + `npm run lint` on it (skip with `--skip-tests` or `MERGE_CODE_ONLY_SKIP_TESTS=1`).
+- **Code-only merge to `main`**: `develop` is local-only. Never run plain `git merge develop` or `git pull origin develop` into `main`. Always ship via `tools/merge_code_only.sh [--no-wiki] [source] "<commit_message>"` (which verifies `.wiki/wiki/` was synced after recent `src/`/`scripts/`/`.github/` edits unless `--no-wiki` is passed, runs `git merge --no-ff --no-commit`, removes `.claude`, `.wiki`, `AGENTS.md`, `GEMINI.md`, `tools`, `tests`, `tests-core`, and `vitest.config.ts` from the merge index, preserves `main`'s `.gitignore`, and commits with an explicit message) or by cherry-picking code commits. Keep `.gitignore` partial negations (`.claude/*` + `!.claude/CLAUDE.md`) intact on `develop`. Before any checkout/merge the script requires HEAD to be the source branch and runs `npm run verify` on it (skip with `--skip-tests` or `MERGE_CODE_ONLY_SKIP_TESTS=1`).
 
 ## Key Config & Gate Files
 
 - `.prettierrc`, `eslint.config.js`, `tsconfig.json`, `vite.config.ts` — formatting (`npm run format:check`), linting (`npm run lint`), and Svelte 5 type checking (`npm run check` = `svelte-kit sync && svelte-check`)
+- `package.json` `npm run verify` — single-command pre-commit/merge gate running `lint`, `format:check`, `check`, `test` (guarded on `tests/` so it also runs on `main`), `node --test scripts/test_node_cli.js`, `npm run test:py` (each `scripts/test_*.py` standalone to avoid PIL mock leakage), `build`, `check:build`, and `data:validate`
 - `tools/merge_code_only.sh` & `tests/merge-code-only.test.js` — code-only `main` shipping script and regression test
 
 ## See Also

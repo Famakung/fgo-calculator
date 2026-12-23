@@ -208,6 +208,8 @@ npm run check        # svelte-kit sync + svelte-check (type check)
 npm run lint         # ESLint (src/lib, src/routes)
 npm run format       # Prettier write
 npm run format:check # Prettier check
+npm run test:py      # Run all public Python script self-tests (each standalone)
+npm run verify       # Full pre-commit/merge gate (lint, format:check, check, tests, build, check:build, data:validate)
 npm run data:sync    # Sync latest servant, CE & active event shop data from Atlas Academy (--clean-cache)
 npm run data:validate # Validate data schema, traits format, and image existence
 npm run check:build  # Assert dist/ chunks, <head> order and visible text against build_baseline.json

@@ -103,10 +103,12 @@ test("loadLocale('th') and setLanguageAndNotify() notify listeners and restore E
 test("name, costume, CE, series, option, and stage resolvers handle overrides and fallbacks", () => {
   assert.equal(resolveServantName("406000", "タマモアリア"), "Tamamo Aria");
   assert.equal(resolveServantName("306500", "ジャンヌ・ダルク・オルタ・サンタ"), "Jeanne d'Arc Alter Santa");
+  assert.equal(resolveServantName("506100", "天草四郎〔サンタ〕"), "Amakusa Shirou (Santa)");
   assert.equal(resolveServantName("999999", "Unknown"), "Unknown");
   assert.equal(resolveAscensionName("キューティ駒"), "Cutie Koma");
   assert.equal(resolveAscensionName("Altria"), "Altria");
   assert.equal(resolveCostumeLabel("1101630", "マジモード"), "Serious Mode");
+  assert.equal(resolveCostumeLabel("506130", "ローブ・オフ"), "Robe Off");
   assert.equal(resolveCostumeLabel("", "笠・オフ・Re/Q"), "Hat Off Re/Q");
   assert.equal(resolveCeName("9409490", "ガンディーラー"), "Gun Dealer");
   assert.equal(resolveSeriesName("Twilight Portrait"), "Heroic Spirit Encounter");
@@ -140,6 +142,8 @@ test("th locale translates Mash (800100) overrides and annotates Thai Rank Up di
     await loadLocale("th");
     setLanguage("th");
     assert.equal(resolveServantName("800100", "Mash Kyrielight", "マシュ・キリエライト"), "มาชู คิริเอไลท์");
+    assert.equal(resolveServantName("506100", "天草四郎〔サンタ〕", "天草四郎〔サンタ〕"), "อามาคุสะ ชิโร่ (ซานต้า)");
+    assert.equal(resolveCostumeLabel("506130", "ローブ・オフ"), "ถอดเสื้อคลุม");
     assert.equal(resolveCostumeLabel("800150", "Ortinax (Refurbished)"), "Ortinax (รุ่นปรับปรุง)");
     assert.equal(resolveCostumeLabel("800190", "Paladin"), "Paladin");
     assert.equal(resolveOptionLabel("All Ascensions"), "ยกระดับร่างวิญญาณทุกขั้น");

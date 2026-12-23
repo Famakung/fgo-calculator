@@ -32,6 +32,8 @@ npm run lint         # ESLint (src/lib src/routes) — no CSS linter
 npm run format       # Prettier
 npm run format:check # Prettier check
 npm run test         # node --test tests/ + Vitest tests-core/
+npm run test:py      # run all public scripts/test_*.py suites standalone
+npm run verify       # full gate: lint, format:check, check, tests (when tests/ exists), test_node_cli, test:py, build, check:build, data:validate
 npm run check:build  # assert dist/ against scripts/build_baseline.json
 npm run data:validate
 node --version       # must be >= 22.23.4 (.nvmrc); npm only WARNS on EBADENGINE
@@ -67,7 +69,7 @@ Unit tests (`npm run test`) run only in the `develop` clone: `tests/` (node --te
 | `tests-core/` | Vitest unit tests (`vitest.config.ts`), `develop`-only |
 | `.github/workflows/` | Pages deploy, manual/external-dispatch ETag-gated data sync |
 
-`develop` is a local-only branch; `origin` carries `main`, and `main` is what GitHub Pages deploys. Commit to a `feat/*` branch or `develop`. **Never plain-merge `develop` into `main`** (`git pull origin develop` is the same merge) — these docs (`.claude/**`, `.wiki/**`, `AGENTS.md`, `GEMINI.md`), `tools/` (including `tools/query_effect.py`, `tools/merge_code_only.sh`, `tools/verify_render.js`, and `tools/test_*.js`), and the unit tests (`tests/` + `tests-core/`, plus `vitest.config.ts`; CI never runs them) are deliberately `develop`-only and must not become public; `scripts/` is now 100% public (CI or `npm run build` needs it); ship code to `main` with `tools/merge_code_only.sh [source] "<commit_message>"` (or `tools/merge_code_only.sh "<commit_message>"` defaulting source to `develop`) where `<commit_message>` is mandatory and must describe what was updated (e.g. `feat(scope): ...`, `fix(scope): ...`), forbidding generic "Merge branch 'develop'" (merges the code, drops those paths — `tools/` included — from the merge commit, keeps `main`'s `.gitignore`, pushes nothing) or by cherry-picking the code commits. The script now blocks until `npm test` and `npm run lint` pass on the source branch (HEAD must equal the source), and aborts before any checkout/merge; bypass with `--skip-tests` or `MERGE_CODE_ONLY_SKIP_TESTS=1`.
+`develop` is a local-only branch; `origin` carries `main`, and `main` is what GitHub Pages deploys. Commit to a `feat/*` branch or `develop`. **Never plain-merge `develop` into `main`** (`git pull origin develop` is the same merge) — these docs (`.claude/**`, `.wiki/**`, `AGENTS.md`, `GEMINI.md`), `tools/` (including `tools/query_effect.py`, `tools/merge_code_only.sh`, `tools/verify_render.js`, and `tools/test_*.js`), and the unit tests (`tests/` + `tests-core/`, plus `vitest.config.ts`; CI never runs them) are deliberately `develop`-only and must not become public; `scripts/` is now 100% public (CI or `npm run build` needs it); ship code to `main` with `tools/merge_code_only.sh [source] "<commit_message>"` (or `tools/merge_code_only.sh "<commit_message>"` defaulting source to `develop`) where `<commit_message>` is mandatory and must describe what was updated (e.g. `feat(scope): ...`, `fix(scope): ...`), forbidding generic "Merge branch 'develop'" (merges the code, drops those paths — `tools/` included — from the merge commit, keeps `main`'s `.gitignore`, pushes nothing) or by cherry-picking the code commits. The script now blocks until `npm run verify` passes on the source branch (HEAD must equal the source), and aborts before any checkout/merge; bypass with `--skip-tests` or `MERGE_CODE_ONLY_SKIP_TESTS=1`.
 
 ## Which folder to work in
 

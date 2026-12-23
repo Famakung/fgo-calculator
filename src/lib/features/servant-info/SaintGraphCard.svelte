@@ -198,7 +198,19 @@
           disabled={atStart}
           onclick={() => step(-1)}
         >
-          ‹
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.25"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M15 6l-6 6 6 6"></path>
+          </svg>
         </button>
       {/if}
       <div class="f-sg-slot" hidden={imgError}>
@@ -226,7 +238,19 @@
           disabled={atEnd}
           onclick={() => step(1)}
         >
-          ›
+          <svg
+            viewBox="0 0 24 24"
+            width="18"
+            height="18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.25"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M9 6l6 6-6 6"></path>
+          </svg>
         </button>
       {/if}
     </div>
