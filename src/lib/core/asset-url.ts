@@ -12,10 +12,6 @@ export function setBaseUrl(base: string): void {
   _base = clean.endsWith("/") ? clean : `${clean}/`;
 }
 
-export function getBaseUrl(): string {
-  return _base;
-}
-
 /** Resolve a relative public asset path against the deploy base. */
 export function assetUrl(relPath: string): string {
   const cleanRel = String(relPath || "").replace(/^\/+/, "");

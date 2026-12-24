@@ -363,10 +363,6 @@ def build_formatted_servant(
 
     return {
         "profile": profile,
-        "skills": skills,
-        "noblePhantasms": noble_phantasms,
-        "passives": passives,
-        "appendSkills": append_skills,
         "slots": slots,
         "formConfig": form_config,
     }

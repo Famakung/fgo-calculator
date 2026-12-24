@@ -122,11 +122,6 @@ def _buff_icon_token(buff) -> str:
     return token
 
 
-def _insert_buff_icon_in_template(template: str, buff) -> str:
-    """Insert {{icon:<stem>}} after the effect display phrase and before values or <explain>."""
-    return insert_icon_in_template(template, _buff_icon_token(buff))
-
-
 def _fmt_mult(m):
     """Format a multiplier value, removing unnecessary trailing zeros."""
     return str(int(m)) if m == int(m) else f"{m:.2f}".rstrip("0").rstrip(".")

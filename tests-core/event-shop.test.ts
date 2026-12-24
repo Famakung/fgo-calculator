@@ -1795,10 +1795,9 @@ test("defaultCurrencyQuest, sanitizedCurrencyQuest, and farmPlan align with isMa
    next save erased the player's figures. The thin load now carries a safe copy through; the full
    per-event snapshot fetched later re-runs the real sanitize. */
 
-/* The thin index shape split_data_chunks.js emits: event metadata plus combo/raid booleans, no
-   items or currencies. */
-const THIN_A = { event: EVENT_A.event, hasCombo: false, hasRaids: true };
-const THIN_B = { event: EVENT_B.event, hasCombo: false, hasRaids: false };
+/* The thin index shape split_data_chunks.js emits: event metadata only, no items or currencies. */
+const THIN_A = { event: EVENT_A.event };
+const THIN_B = { event: EVENT_B.event };
 
 /* A full snapshot whose farm has an all-covering quest, a raid boss and a bonus CE, so every plan
    field has a valid survivor to retain through hydration. */

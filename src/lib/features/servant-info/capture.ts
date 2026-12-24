@@ -59,7 +59,7 @@ export function setCaptureStatusEl(el: HTMLElement | null): void {
   }
 }
 
-export function setCaptureStatus(message: string): void {
+function setCaptureStatus(message: string): void {
   if (!_statusEl) return;
   if (_statusTimer) {
     clearTimeout(_statusTimer);
@@ -175,11 +175,7 @@ export function closeCaptureMenu(): void {
   if (restoreFocus && owner) owner.focus({ preventScroll: true });
 }
 
-export function openCaptureMenu(
-  e: MouseEvent,
-  owner: HTMLElement,
-  items?: { label: string; onSelect: () => void }[],
-): void {
+function openCaptureMenu(e: MouseEvent, owner: HTMLElement, items?: { label: string; onSelect: () => void }[]): void {
   e.preventDefault();
   closeCaptureMenu();
 

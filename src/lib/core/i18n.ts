@@ -6,6 +6,7 @@
  * (localStorage persistence, `<html lang>` switching, `[data-i18n]` application) and
  * the reactive language store arrive in Phase 1.
  */
+import { LANG_STORAGE_KEY } from "#core/plain-constants";
 import { EN_FORM_OVERRIDES, EN_MESSAGES, EN_OPTION_LABELS } from "./i18n/en.js";
 import {
   EN_ASCENSION_NAMES,
@@ -366,9 +367,6 @@ export function resolveOptionLabel(rawLabel?: string): string | undefined {
 /* ============================================
    DOM-FACING LANGUAGE SWITCHING
    ============================================ */
-
-/* Kept here rather than in constants.ts, which imports this module — a reverse import would be a cycle. */
-const LANG_STORAGE_KEY = "fgo_lang";
 
 export function readSavedLanguage(): "en" | "th" {
   try {

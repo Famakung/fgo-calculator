@@ -1166,16 +1166,6 @@ def group_items_with_meta(items, svt_id, item_prefix, svt_key=None, include_num=
     return result
 
 
-def group_and_label_items(items, svt_id, item_prefix, svt_key=None, include_num=True):
-    """Group items by num, then by strengthStatus, and assign strengthen/ascension tags."""
-    return [
-        (item, label)
-        for item, label, _tier, _stag, _asc in group_items_with_meta(
-            items, svt_id, item_prefix, svt_key=svt_key, include_num=include_num
-        )
-    ]
-
-
 def find_transform_svt_id(data):
     """Find secondary servant ID for transform servants (e.g. Aoko, Prélati, Jekyll)."""
     relate_transform = data.get("relateId", {}).get("transform")

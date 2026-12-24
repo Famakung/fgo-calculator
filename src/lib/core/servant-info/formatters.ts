@@ -81,7 +81,7 @@ const NON_OPTION_TAG_PREFIXES = [
   "ไม่สามารถใช้ตอนเริ่มการต่อสู้ได้",
 ];
 
-export function parseBlockHeaderOptions(rawEffects: any, headerRegex: any, formatLabel: any, kind: any = "block") {
+function parseBlockHeaderOptions(rawEffects: any, headerRegex: any, formatLabel: any, kind: any = "block") {
   const options: any[] = [];
   const sharedEffects: any[] = [];
   let currentOpt: any = null;
@@ -242,7 +242,7 @@ export function parseSkillOptions(rawEffects) {
   return { hasOptions: true, kind: "select", sharedEffects, options };
 }
 
-export function hasBracketedStageBlocks(blocks) {
+function hasBracketedStageBlocks(blocks) {
   return Array.isArray(blocks) && blocks.some((line) => /^\[.+\]$/.test(String(line || "").trim()));
 }
 
@@ -273,7 +273,7 @@ export function parseProfileBlocksByStage(blocks, fallbackValue) {
   return byStage;
 }
 
-export function groupProfileStages(keyForStage) {
+function groupProfileStages(keyForStage) {
   const t1 = keyForStage("1");
   const t2 = keyForStage("2");
   const t3 = keyForStage("3");

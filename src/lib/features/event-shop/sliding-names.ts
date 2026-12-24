@@ -47,7 +47,7 @@ function flushSlidingNames(names: HTMLElement[]): void {
   }
 }
 
-export function refreshSlidingNames(root: ParentNode | null): void {
+function refreshSlidingNames(root: ParentNode | null): void {
   const scope = root || (typeof document !== "undefined" ? document.getElementById("panel-event") || document : null);
   if (!scope) return;
   const names = [...scope.querySelectorAll<HTMLElement>(SLIDING_NAME_SELECTOR)];
@@ -91,7 +91,7 @@ export function scheduleSlidingNames(root: ParentNode | null): () => void {
 /* Back to the single static span: unwrap the track's first copy (the updated name text lives
    there), drop the duplicate, strip the state class and the duration property. No-ops on static
    nodes so non-overflowing names never pay a DOM write or force layout invalidation. */
-export function clearSlide(name: HTMLElement): void {
+function clearSlide(name: HTMLElement): void {
   if (!name.classList.contains(SLIDING_CLASS) && !name.querySelector(`.${NAME_TRACK_CLASS}`)) return;
   name.classList.remove(SLIDING_CLASS);
   name.style.removeProperty(SLIDE_DURATION_PROPERTY);
@@ -99,7 +99,7 @@ export function clearSlide(name: HTMLElement): void {
   if (inner) name.replaceChildren(inner);
 }
 
-export function slideSeconds(nameWidth: number): number {
+function slideSeconds(nameWidth: number): number {
   return Math.round((SLIDE_MIN_SECONDS + nameWidth * SLIDE_SECONDS_PER_PIXEL) * 10) / 10;
 }
 

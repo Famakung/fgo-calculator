@@ -597,13 +597,6 @@ export function getCooldownRankUpTiers(tierCooldowns) {
   return tiers;
 }
 
-/**
- * Count how many Rank Up steps reduced the skill cooldown up to the active tier.
- */
-export function getCooldownRankUpCount(tierCooldowns) {
-  return getCooldownRankUpTiers(tierCooldowns).length;
-}
-
 export function getTargetStageForAscensionForm(formLabel) {
   if (!formLabel) return "1";
   const lbl = formLabel.toLowerCase();

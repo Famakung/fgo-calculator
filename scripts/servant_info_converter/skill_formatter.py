@@ -984,41 +984,6 @@ def format_passives_structured(
     return [slot_obj]
 
 
-def passives_to_markdown(structured_passives: list) -> list:
-    lines = []
-    for slot in structured_passives:
-        var = slot["variantsByTier"].get(0) or slot["variantsByTier"].get("0")
-        lines.append("")
-        lines.append(var["rawTitle"])
-        forms = var.get("forms", [])
-        if forms:
-            for idx, f in enumerate(forms):
-                if idx > 0:
-                    lines.append("")
-                f_lbl = f["label"]
-                lbl_tag = f"[{f_lbl}]" if not f_lbl.startswith("[") else f_lbl
-                lines.append(lbl_tag)
-                lines.extend(f.get("effects", []))
-        else:
-            lines.extend(var.get("effects", []))
-    return lines
-
-
-def fmt_passives(
-    data,
-    ctx=None,
-    transform_passives=None,
-    transform_svt_id=None,
-) -> list:
-    structured = format_passives_structured(
-        data,
-        ctx=ctx,
-        transform_passives=transform_passives,
-        transform_svt_id=transform_svt_id,
-    )
-    return passives_to_markdown(structured)
-
-
 def format_append_skills_structured(data, ctx=None) -> list:
     """Format appendPassive skills into a single append_1 slot matching passive_1 schema."""
     raw_appends = data.get("appendPassive", []) if isinstance(data, dict) else (data or [])
