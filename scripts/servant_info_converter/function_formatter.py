@@ -122,11 +122,6 @@ def _buff_icon_token(buff) -> str:
     return token
 
 
-def _insert_buff_icon_in_template(template: str, buff) -> str:
-    """Insert {{icon:<stem>}} after the effect display phrase and before values or <explain>."""
-    return insert_icon_in_template(template, _buff_icon_token(buff))
-
-
 def _fmt_mult(m):
     """Format a multiplier value, removing unnecessary trailing zeros."""
     return str(int(m)) if m == int(m) else f"{m:.2f}".rstrip("0").rstrip(".")
@@ -2312,7 +2307,7 @@ def _handle_counter_function(core, buff):
             if res:
                 parts.append(res)
 
-    raw_bname = buff.get("name") or "Counter"
+    raw_bname = buff.get("name") or loc.phrase("counter_state_fallback")
     bname = JP_BUFF_NAME_MAP.get(raw_bname, raw_bname)
     if parts:
         return loc.phrase(
@@ -3191,7 +3186,7 @@ def _handle_buff_type(core):
 def _handle_shorten_buffcount(core):
     """Handle the shortenBuffcount func type."""
     loc = get_active_locale()
-    counter = (core.ctx.counter_name if core.ctx else None) or "Counter"
+    counter = (core.ctx.counter_name if core.ctx else None) or loc.phrase("counter_fallback")
     val = core.sv0.get("Value", 1)
     demerit = " [Demerit]" if is_demerit(core.fn, invert_perspective=core.invert) else ""
     return loc.assemble_effect(
@@ -3202,51 +3197,64 @@ def _handle_shorten_buffcount(core):
     )
 
 
-def _handle_sub_state(core):
-    """Handle the subState func type (with traitVals)."""
-    if core.sv0.get("HideNoEffect") == 1:
+def format_sub_state(fn, sv_start, sv_end, target_of, cond_str="", uncounted_phrase="remove_state_all"):
+    """Format a subState function (with traitVals) shared by skill and NP formatters."""
+    if sv_start.get("HideNoEffect") == 1:
         return None
-    traits = core.fn.get("traitVals", [])
+    traits = fn.get("traitVals", [])
     if not traits:
         return None
     loc = get_active_locale()
-    cnt0 = sub_state_count(core.sv0)
-    cnt9 = sub_state_count(core.sv9)
+    cnt0 = sub_state_count(sv_start)
+    cnt_end = sub_state_count(sv_end)
     has_count = cnt0 > 0
-    count_str = fmt_val_range(cnt0, cnt9, 1, False) if has_count else ""
-    is_singular = bool(cnt0 == 1 and (cnt9 == 0 or cnt9 == 1))
+    count_str = fmt_val_range(cnt0, cnt_end, 1, False) if has_count else ""
+    is_singular = bool(cnt0 == 1 and (cnt_end == 0 or cnt_end == 1))
     labels = []
     for t in traits:
-        if t.get("id", 0) >= 10000:
+        tid = t.get("id")
+        if tid is not None and tid >= 10000:
             continue
         label = fmt_sub_state_label(
-            TRAIT_ID_LABELS.get(t["id"], fmt_trait_name(t)),
+            TRAIT_ID_LABELS.get(tid, fmt_trait_name(t)),
             is_singular,
         )
-        if label in ("Debuff", "Debuffs") or t.get("id", 0) >= 3000:
-            labels.append(label)
+        if tid is not None and tid < 3000 and tid != 2122:
+            labels.append(fmt_trait_tag(tid, label))
         else:
-            labels.append(fmt_trait_tag(t["id"], label))
+            labels.append(label)
     if not labels:
         return None
-    joined_labels = (", " if loc.target_order == "before_val" else " ").join(labels)
+    joined_labels = ", ".join(labels)
     lbl_arg = f" {joined_labels}" if loc.target_order == "before_val" and joined_labels.startswith("[") else joined_labels
-    target = fmt_sub_state_target_arg(labels, joined_labels, core.target_for("of"), loc)
+    target = fmt_sub_state_target_arg(labels, joined_labels, target_of, loc)
     all_bracketed_status = bool(labels) and all(lbl.startswith("[") for lbl in labels)
     if has_count:
         return loc.phrase(
             "remove_state_counted_stack" if all_bracketed_status else "remove_state_counted",
             count=count_str,
             labels=lbl_arg,
-            cond_str=core.cond_str,
+            cond_str=cond_str,
+            target=target,
+        )
+    if uncounted_phrase == "np_remove_state":
+        return loc.phrase(
+            "np_remove_state",
+            count_prefix="",
+            labels=lbl_arg,
             target=target,
         )
     return loc.phrase(
         "remove_state_all",
         labels=lbl_arg,
-        cond_str=core.cond_str,
+        cond_str=cond_str,
         target=target,
     )
+
+
+def _handle_sub_state(core):
+    """Handle the subState func type (with traitVals)."""
+    return format_sub_state(core.fn, core.sv0, core.sv9, core.target_for("of"), cond_str=core.cond_str)
 
 
 def _handle_transform_servant(core):
@@ -3254,7 +3262,10 @@ def _handle_transform_servant(core):
     loc = get_active_locale()
     asc = core.sv0.get("SetLimitCount")
     if asc:
-        asc_label = loc.section("asc_labels").get(str(asc), f"{ASC_ORD.get(str(asc), f'{asc}th')} Ascension")
+        asc_label = loc.section("asc_labels").get(str(asc))
+        if not asc_label:
+            asc_ord = ASC_ORD.get(str(asc), f"{asc}th") if loc.lang == "en" else str(asc)
+            asc_label = loc.phrase("ascension_fallback", asc=asc_ord)
         return loc.assemble_effect(
             loc.phrase("transform_asc_tmpl", asc=asc_label),
             target=core.target_for("of"),

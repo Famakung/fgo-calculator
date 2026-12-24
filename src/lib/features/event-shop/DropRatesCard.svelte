@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Calculator, EventShop } from "#core/domain";
-  import { QUEST_DROPS, TIERS } from "#core/constants";
+  import { EVENT_COMBO_STORAGE_KEY, QUEST_DROPS, TIERS } from "#core/constants";
   import { eventPlannerState } from "#stores/event-planner.svelte";
   import CurrencyIcon from "./CurrencyIcon.svelte";
   import DropLine from "./DropLine.svelte";
@@ -140,7 +140,7 @@
     if (hasCombo) document.documentElement.setAttribute("data-event-combo", "1");
     else document.documentElement.removeAttribute("data-event-combo");
     try {
-      localStorage.setItem("fgo_event_combo", hasCombo ? "1" : "0");
+      localStorage.setItem(EVENT_COMBO_STORAGE_KEY, hasCombo ? "1" : "0");
     } catch (_e) {
       /* private mode / quota — the skeleton flag is a nice-to-have */
     }

@@ -203,19 +203,6 @@ export async function splitDataChunks({ outDir = DEFAULT_OUT_DIR } = {}) {
     servers: shop.servers || {},
     events: eventSnapshots.map((snap) => ({
       event: snap.event,
-      hasCombo:
-        Array.isArray(snap.currencies) &&
-        snap.currencies.length > 0 &&
-        Array.isArray(snap.farm?.quests) &&
-        snap.farm.quests.some(
-          (q) =>
-            q?.drops &&
-            snap.currencies.every(
-              (c) => Number(q.drops[String(c.id)]?.dropExpected) > 0 && Number(q.drops[String(c.id)]?.num) > 0,
-            ),
-        ),
-      hasRaids:
-        Array.isArray(snap.farm?.raids) && snap.farm.raids.some((b) => Array.isArray(b?.quests) && b.quests.length > 0),
     })),
   };
 

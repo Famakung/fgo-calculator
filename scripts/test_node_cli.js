@@ -46,7 +46,7 @@ for (const file of CLI_SCRIPTS) {
     const r = runCli(file, ["--help"]);
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /usage/i);
-    assert.doesNotMatch(r.stdout + r.stderr, /\x1b\[/);
+    assert.equal((r.stdout + r.stderr).includes("\u001b["), false);
     assert.doesNotMatch(r.stdout + r.stderr, /\r/);
   });
 

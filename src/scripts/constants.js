@@ -12,6 +12,7 @@ export const STORAGE_KEY = "fgo_calculator_data";
 export const BOND_STORAGE_KEY = "fgo_bond_calculator_data";
 export const CEFILTER_STORAGE_KEY = "fgo_ce_filter_data";
 export const EVENT_SHOP_STORAGE_KEY = "fgo_event_shop_data";
+export const EVENT_COMBO_STORAGE_KEY = "fgo_event_combo";
 export const ACTIVE_TAB_KEY = "fgo_active_tab";
 export const THEME_STORAGE_KEY = "fgo_theme";
 export const LANG_STORAGE_KEY = "fgo_lang";

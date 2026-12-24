@@ -21,26 +21,46 @@ const USAGE = `Usage: node scripts/validate_data.js [--help]
 Validate SERVANT_DATA, CE_DATA, TRAIT_DATA, bond tables, event shop data and on-disk images.
 Progress and errors go to stderr; exit 0 when clean, 1 on any error.`;
 
-/** Validate every dataset under a project root and return the findings. */
-export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
+/** Validate every dataset under a project root (or injected in-memory datasets) and return the findings. */
+export async function validateData({ rootDir = DEFAULT_ROOT_DIR, datasets = null, checkSplitChunks = true } = {}) {
   const ROOT_DIR = rootDir;
 
-  // Dynamic imports from src/scripts/data/
-  const [
-    { SERVANT_DATA },
-    { CE_DATA },
-    { TRAIT_DATA },
-    { BOND_TABLES, BOND_TABLE_BY_SVT },
-    { EVENT_SHOP_DATA },
-    { IMAGE_VERSION },
-  ] = await Promise.all([
-    import(path.join(ROOT_DIR, "src/scripts/data/servants.js")),
-    import(path.join(ROOT_DIR, "src/scripts/data/craft_essences.js")),
-    import(path.join(ROOT_DIR, "src/scripts/data/traits.js")),
-    import(path.join(ROOT_DIR, "src/scripts/data/bond_growth.js")),
-    import(path.join(ROOT_DIR, "src/scripts/data/event_shop.js")),
-    import(path.join(ROOT_DIR, "src/scripts/constants.js")),
-  ]);
+  let SERVANT_DATA;
+  let CE_DATA;
+  let TRAIT_DATA;
+  let BOND_TABLES;
+  let BOND_TABLE_BY_SVT;
+  let EVENT_SHOP_DATA;
+  let IMAGE_VERSION;
+
+  if (datasets) {
+    ({
+      SERVANT_DATA = {},
+      CE_DATA = {},
+      TRAIT_DATA = {},
+      BOND_TABLES = {},
+      BOND_TABLE_BY_SVT = {},
+      EVENT_SHOP_DATA = { events: [] },
+      IMAGE_VERSION = "1",
+    } = datasets);
+  } else {
+    // Dynamic imports from src/scripts/data/
+    [
+      { SERVANT_DATA },
+      { CE_DATA },
+      { TRAIT_DATA },
+      { BOND_TABLES, BOND_TABLE_BY_SVT },
+      { EVENT_SHOP_DATA },
+      { IMAGE_VERSION },
+    ] = await Promise.all([
+      import(path.join(ROOT_DIR, "src/scripts/data/servants.js")),
+      import(path.join(ROOT_DIR, "src/scripts/data/craft_essences.js")),
+      import(path.join(ROOT_DIR, "src/scripts/data/traits.js")),
+      import(path.join(ROOT_DIR, "src/scripts/data/bond_growth.js")),
+      import(path.join(ROOT_DIR, "src/scripts/data/event_shop.js")),
+      import(path.join(ROOT_DIR, "src/scripts/constants.js")),
+    ]);
+  }
 
   const errors = [];
   const warnings = [];
@@ -814,7 +834,7 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
 
   // 5. Validate split static JSON chunks under public/data/ when present
   const splitDataDir = path.join(ROOT_DIR, "public", "data");
-  if (getDirEntries(splitDataDir) !== null) {
+  if (checkSplitChunks && getDirEntries(splitDataDir) !== null) {
     console.error("Validating public/data/ split chunks...");
     const chunkRawCache = new Map();
     const readChunkRaw = (rel) => {
@@ -1002,7 +1022,7 @@ export async function validateData({ rootDir = DEFAULT_ROOT_DIR } = {}) {
         }
       }
     }
-  } else if (servantKeys.length > 0) {
+  } else if (checkSplitChunks && servantKeys.length > 0) {
     const msg =
       "public/data/ split chunks directory is missing; run 'node scripts/split_data_chunks.js' before validate_data.js";
     if (process.env.CI) {

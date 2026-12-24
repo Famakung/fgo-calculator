@@ -59,6 +59,7 @@ export async function ensureData({ rootDir = baseDir } = {}) {
     } catch (error) {
       throw new Error(
         `FGO_SKIP_SPLIT=1 but ${path.relative(rootDir, manifestPath) || manifestPath} is missing or unreadable (${error.message}); run node scripts/split_data_chunks.js first`,
+        { cause: error },
       );
     }
     return;

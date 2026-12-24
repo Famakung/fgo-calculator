@@ -50,7 +50,7 @@ from servant_info_converter.utils import (  # noqa: E402
     apply_tvals_target,
     classify_costume_forms,
     fmt_trait_name,
-    group_and_label_items,
+    group_items_with_meta,
     has_separate_saint_graph,
     is_costume_form_servant,
 )
@@ -697,11 +697,7 @@ class ServantInfoConverterTests(unittest.TestCase):
         self.assertNotIn("borderedFaceUrl", serialized)
 
         fmt = data["formatted"]
-        self.assertIn("profile", fmt)
-        self.assertIn("slots", fmt)
-        self.assertIn("formConfig", fmt)
-        for dup_key in ("skills", "noblePhantasms", "passives", "appendSkills"):
-            self.assertNotIn(dup_key, fmt)
+        self.assertEqual(set(fmt.keys()), {"profile", "slots", "formConfig"})
         self.assertIsInstance(fmt["profile"]["forms"], list)
         self.assertGreater(len(fmt["profile"]["forms"]), 0)
         for slot in fmt["slots"]:
@@ -804,13 +800,10 @@ class ServantInfoConverterTests(unittest.TestCase):
         sk2 = next(s for s in payload["formatted"]["slots"] if s["slotKey"] == "skill_2")
         self.assertTrue(len(sk2["variantsByTier"][0]["effects"]) >= 1)
 
-    def test_payload_strips_duplicate_formatted_arrays(self):
+    def test_payload_has_exact_formatted_keys(self):
         svt = _make_standard_servant()
         payload = build_servant_info_payload(svt, svt_by_id={100100: svt}, skill_by_id={})
-        fmt = payload["formatted"]
-        self.assertEqual(set(fmt.keys()), {"profile", "slots", "formConfig"})
-        for dup_key in ("skills", "noblePhantasms", "passives", "appendSkills"):
-            self.assertNotIn(dup_key, fmt)
+        self.assertEqual(set(payload["formatted"].keys()), {"profile", "slots", "formConfig"})
 
     def _make_bond_equip(self, equip_id=9309050):
         equip_fn = {
@@ -1741,8 +1734,8 @@ class ServantInfoConverterTests(unittest.TestCase):
             {"id": 11, "num": 1, "name": "Rank1", "strengthStatus": 1},
             {"id": 12, "num": 1, "name": "Rank2", "strengthStatus": 99},
         ]
-        grouped = group_and_label_items(no_prio, 1, "Skill")
-        self.assertEqual([it["name"] for it, _ in grouped], ["Base", "Rank1", "Rank2"])
+        grouped = group_items_with_meta(no_prio, 1, "Skill")
+        self.assertEqual([it["name"] for it, *_ in grouped], ["Base", "Rank1", "Rank2"])
 
     def test_add_individuality_9999_does_not_fallback_to_robin_counter(self):
         self.assertNotIn(9999, TRAIT_ID_LABELS)
@@ -4447,29 +4440,30 @@ class ServantInfoConverterTests(unittest.TestCase):
         from servant_info_converter.export_servant_info import build_skill_by_id
         from servant_info_converter.function_formatter import (
             FetchContext,
-            _insert_buff_icon_in_template,
+            _buff_icon_token,
             fmt_function,
         )
+        from servant_info_converter.locale import insert_icon_in_template
 
-        # 1. _insert_buff_icon_in_template places {{icon:...}} before <explain>
+        # 1. insert_icon_in_template places {{icon:...}} before <explain>
         self.assertEqual(
-            _insert_buff_icon_in_template(
+            insert_icon_in_template(
                 "Apply Anti-Enforcement DEF <disregard [Ignore Invincible] and reduce ATK damage received to 0>",
-                {"icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_368.png"},
+                _buff_icon_token({"icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_368.png"}),
             ),
             "Apply Anti-Enforcement DEF {{icon:bufficon_368}} <disregard [Ignore Invincible] and reduce ATK damage received to 0>",
         )
         self.assertEqual(
-            _insert_buff_icon_in_template(
+            insert_icon_in_template(
                 "Apply Damage Absorption <restore HP by {val} of damage taken>",
-                {"icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_428.png"},
+                _buff_icon_token({"icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_428.png"}),
             ),
             "Apply Damage Absorption {{icon:bufficon_428}} <restore HP by {val} of damage taken>",
         )
         self.assertEqual(
-            _insert_buff_icon_in_template(
+            insert_icon_in_template(
                 "Increase ATK by {val} <special condition>",
-                {"icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_300.png"},
+                _buff_icon_token({"icon": "https://static.atlasacademy.io/JP/BuffIcons/bufficon_300.png"}),
             ),
             "Increase ATK {{icon:bufficon_300}} by {val} <special condition>",
         )
@@ -4520,10 +4514,10 @@ class ServantInfoConverterTests(unittest.TestCase):
     def test_special_handlers_and_passive_guts_icons(self):
         from servant_info_converter.context import FetchContext
         from servant_info_converter.function_formatter import fmt_function
-        from servant_info_converter.skill_formatter import fmt_passives, _fmt_single_skill_functions
+        from servant_info_converter.skill_formatter import format_passives_structured, _fmt_single_skill_functions
 
         # Passive Guts emits icon token (e.g. U-Olga Marie Threat to Humanity Guts)
-        passive_lines = fmt_passives(
+        passive_slots = format_passives_structured(
             [
                 {
                     "id": 2163650,
@@ -4548,8 +4542,8 @@ class ServantInfoConverterTests(unittest.TestCase):
             ctx=FetchContext(),
         )
         self.assertEqual(
-            passive_lines,
-            ["", "Passives", "Apply Guts {{icon:bufficon_304}} [Threat to Humanity] by 5000 (1 time) for yourself"],
+            passive_slots[0]["variantsByTier"][0]["effects"],
+            ["Apply Guts {{icon:bufficon_304}} [Threat to Humanity] by 5000 (1 time) for yourself"],
         )
 
         # tdTypeChange (single Mash via API tdTypeChangeIDs, grouped Emiya)
@@ -5341,12 +5335,13 @@ class TraitConditionIconTests(unittest.TestCase):
         )
 
     def test_insert_buff_icon_is_idempotent(self):
-        from servant_info_converter.function_formatter import _insert_buff_icon_in_template
+        from servant_info_converter.function_formatter import _buff_icon_token
+        from servant_info_converter.locale import insert_icon_in_template
 
         template = "Increase ATK {{icon:bufficon_300}} against [Caster] by {val}"
         self.assertEqual(
-            _insert_buff_icon_in_template(
-                template, {"icon": f"{self.ICON}bufficon_300.png"}
+            insert_icon_in_template(
+                template, _buff_icon_token({"icon": f"{self.ICON}bufficon_300.png"})
             ),
             template,
         )

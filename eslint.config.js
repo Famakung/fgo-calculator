@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   {
-    ignores: ["dist/", "node_modules/", ".svelte-kit/", "src/scripts/", "tests/", "tests-core/"],
+    ignores: ["dist/", "node_modules/", ".svelte-kit/", "src/scripts/data/", "tests/", "tests-core/"],
   },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
@@ -52,6 +52,28 @@ export default tseslint.config(
       ],
       "prefer-const": "warn",
       "no-var": "error",
+    },
+  },
+  {
+    files: ["scripts/*.js", "tools/*.js"],
+    languageOptions: {
+      globals: { ...globals.node },
+    },
+    rules: {
+      semi: ["error", "always"],
+      "no-unused-vars": "off",
+      "@typescript-eslint/no-unused-vars": [
+        "warn",
+        { argsIgnorePattern: "^_", varsIgnorePattern: "^_", caughtErrorsIgnorePattern: "^_" },
+      ],
+      "prefer-const": "warn",
+      "no-var": "error",
+    },
+  },
+  {
+    files: ["tools/verify_render.js"],
+    languageOptions: {
+      globals: { ...globals.node, ...globals.browser },
     },
   },
 );

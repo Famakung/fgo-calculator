@@ -72,9 +72,19 @@
 
   $effect(() => {
     st.updateCols(window.innerWidth);
-    const onResize = () => st.updateCols(window.innerWidth);
+    let raf: number | null = null;
+    const onResize = () => {
+      if (raf !== null) return;
+      raf = requestAnimationFrame(() => {
+        raf = null;
+        st.updateCols(window.innerWidth);
+      });
+    };
     window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      if (raf !== null) cancelAnimationFrame(raf);
+    };
   });
 
   let searchTimer: ReturnType<typeof setTimeout> | null = null;

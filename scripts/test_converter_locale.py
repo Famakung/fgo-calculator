@@ -1736,12 +1736,77 @@ class ConverterLocaleTests(unittest.TestCase):
                 # Multi-item and inner-spaced labels keep the space too.
                 self.assertIn("ลบล้างพิษ, คำสาป ของศัตรูทั้งหมด", fmt_function(fn("enemyAll", [3011, 3026])))
                 self.assertIn("ลบล้างหลบหลีก หรือ อมตะ ของตนเอง", fmt_function(fn("self", [3018])))
+                # Trait 2122 (Debuff, < 3000) must stay unbracketed in TH for both skills and NPs.
+                self.assertIn("ลบล้างดีบัฟของตนเอง", fmt_function(fn("self", [2122])))
+                self.assertIn("ลบล้างดีบัฟของตนเอง", fmt_np_function(fn("self", [2122])))
             with use_locale("en"):
                 self.assertIn("Remove 1 Debuff for yourself", fmt_function(fn("self", [3005], 1)))
                 self.assertIn("Remove 1 [Mark of Sin] {{icon:bufficon_415}} for yourself", fmt_function(fn("self", [2951], 1)))
+                # Multi-trait EN skill removals must use ", " commas just like NPs.
+                self.assertEqual(
+                    fmt_function(fn("enemyAll", [3011, 3026, 3015])),
+                    "Remove Poison, Curse, Burn for all enemies",
+                )
+                self.assertEqual(
+                    fmt_np_function(fn("enemyAll", [3011, 3026, 3015])),
+                    "Remove Poison, Curse, Burn for all enemies",
+                )
+                self.assertEqual(fmt_function(fn("self", [2122])), "Remove Debuffs for yourself")
+                self.assertEqual(fmt_np_function(fn("self", [2122])), "Remove Debuffs for yourself")
+                self.assertEqual(fmt_function(fn("self", [2122], 1)), "Remove 1 Debuff for yourself")
+                self.assertEqual(fmt_np_function(fn("self", [2122], 1)), "Remove 1 Debuff for yourself")
+            # NP subState must honor HideNoEffect and ignore custom traits >= 10000.
+            hidden_fn = fn("self", [3005])
+            hidden_fn["svals"][0]["HideNoEffect"] = 1
+            self.assertIsNone(fmt_np_function(hidden_fn))
+            self.assertIsNone(fmt_np_function(fn("self", [10001])))
         finally:
             TRAIT_ICON_MAP.clear()
             TRAIT_ICON_MAP.update(icon_before)
+
+    def test_converter_fallback_phrases_localized_in_en_and_th(self):
+        from scripts.servant_info_converter.function_formatter import fmt_function
+        from scripts.servant_info_converter.np_formatter import fmt_np_function
+
+        shorten_fn = {
+            "funcId": 1,
+            "funcType": "shortenBuffcount",
+            "funcTargetType": "enemyOne",
+            "svals": [{"Value": 1}],
+        }
+        transform_fn = {
+            "funcId": 2,
+            "funcType": "transformServant",
+            "funcTargetType": "self",
+            "svals": [{"SetLimitCount": 5}],
+        }
+        bp_np_fn = {
+            "funcId": 3,
+            "funcType": "damageNpBattlePointPhase",
+            "funcTargetType": "enemyAll",
+            "svals": [{"Value": 6000, "Value2": 1000, "Correction": 100, "Target": 9999999}],
+        }
+        counter_fn = {
+            "funcId": 4,
+            "funcType": "addState",
+            "funcTargetType": "self",
+            "buffs": [{"id": 1, "type": "counterFunction", "name": "", "script": {}}],
+            "svals": [{"Value": 0, "Turn": 1, "Count": 1}],
+        }
+        with use_locale("en"):
+            self.assertIn("Decrease Counter by 1", fmt_function(shorten_fn))
+            self.assertIn("Transform to 5th Ascension", fmt_function(transform_fn))
+            self.assertIn("Battle Point Level", fmt_np_function(bp_np_fn))
+            self.assertIn("Apply [Counter]", fmt_function(counter_fn))
+        with use_locale("th"):
+            self.assertIn("เคาน์เตอร์", fmt_function(shorten_fn))
+            self.assertNotIn("Counter", fmt_function(shorten_fn))
+            self.assertIn("ยกระดับร่างวิญญาณขั้นที่ 5", fmt_function(transform_fn))
+            self.assertNotIn("Ascension", fmt_function(transform_fn))
+            self.assertIn("ระดับแต้มต่อสู้", fmt_np_function(bp_np_fn))
+            self.assertNotIn("Battle Point", fmt_np_function(bp_np_fn))
+            self.assertIn("สวนกลับ", fmt_function(counter_fn))
+            self.assertNotIn("Counter", fmt_function(counter_fn))
 
     def test_th_status_count_scaling_uses_stack_unit(self):
         from scripts.servant_info_converter.np_formatter import fmt_np_function
@@ -1819,7 +1884,7 @@ class ConverterLocaleTests(unittest.TestCase):
             self.assertNotIn("] [", th)
             self.assertIn("ลบล้าง [การเติบโต], [การเติบโตไร้ขีดจำกัด], [ต้านทานความเสียหายโฮกุ [การเติบโต]] ของตนเอง", th)
         with use_locale("en"):
-            self.assertIn("] [", fmt_function(fn))  # EN join logic stays space-separated
+            self.assertIn("], [", fmt_function(fn))
 
     def test_th_negative_trait_polish(self):
         from scripts.servant_info_converter.function_formatter import fmt_function

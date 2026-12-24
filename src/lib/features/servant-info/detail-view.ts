@@ -73,7 +73,7 @@ export interface NpOptionBarView extends OptionBarView {
   target: "form" | "option";
 }
 
-export function clampIdx(idx: unknown, len: number): number {
+function clampIdx(idx: unknown, len: number): number {
   const n = parseInt(String(idx), 10);
   return !isNaN(n) && n >= 0 && n < len ? n : 0;
 }
@@ -246,7 +246,7 @@ export function buildNpTierEffectsHistory(
   });
 }
 
-export function resolveSingleSlotTitle(slot: any, variant: any, sgEntry: any): string {
+function resolveSingleSlotTitle(slot: any, variant: any, sgEntry: any): string {
   if (!variant) return "";
   const title = String(variant.cleanTitle || "").trim();
   if (slot && slot.type === "np") {
@@ -278,7 +278,7 @@ export function resolveSingleSlotTitle(slot: any, variant: any, sgEntry: any): s
   return variant.cleanTitle;
 }
 
-export function resolveOptionableView(
+function resolveOptionableView(
   activeEffects: any[],
   optIdx: number,
   subIdx: number,

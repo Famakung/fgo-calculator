@@ -84,14 +84,8 @@ const RETRY_BACKOFF_MS = [300, 800];
 /* Shared immutable empty Set for the trait/NP lookups' miss paths: callers only read the result. */
 const EMPTY_SET: ReadonlySet<string> = new Set();
 
-let _dataVersion = $state(0);
 let _indexVersion = $state(0);
 let _localeVersion = $state(0);
-
-/** Reactive data generation counter; bumps when an index / traits / bond load or locale refresh lands. */
-export function getDataVersion(): number {
-  return _dataVersion;
-}
 
 /** Reactive counter that bumps only when the servant index loads. */
 export function getIndexVersion(): number {
@@ -101,10 +95,6 @@ export function getIndexVersion(): number {
 /** Reactive counter that bumps only when servant names/labels refresh for a locale change. */
 export function getLocaleVersion(): number {
   return _localeVersion;
-}
-
-function _bumpDataVersion(): void {
-  _dataVersion += 1;
 }
 
 /* Fetch a JSON endpoint, retrying transient failures (network error, timeout, 5xx, 429)
@@ -154,7 +144,6 @@ export const ServantData = {
         .then((map) => {
           this.load(map);
           _indexVersion += 1;
-          _bumpDataVersion();
           return this.servants;
         })
         .catch((err) => {
@@ -211,7 +200,6 @@ export const ServantData = {
             }
           }
           this._traitsLoaded = true;
-          _bumpDataVersion();
         })
         .catch((err) => {
           this._traitsPromise = null;
@@ -228,7 +216,6 @@ export const ServantData = {
         .then((data) => {
           BOND_TABLES_MAP = data?.tables || {};
           BOND_TABLE_BY_SVT_MAP = data?.bySvt || {};
-          _bumpDataVersion();
         })
         .catch((err) => {
           this._bondPromise = null;
@@ -368,7 +355,6 @@ export const ServantData = {
       }
     }
     _localeVersion += 1;
-    _bumpDataVersion();
   },
 
   migrateId(oldId: any): any {

@@ -114,6 +114,7 @@ class ServantInfoState {
     this.activeAscensionStage = null;
     this.activeSgEntry = null;
     this.servantForms = null;
+    this.preserveScrollTop = null;
     this.lastSgIdxByForm = {};
     this.sgStep = null;
     this.sgStepToAscension = null;
@@ -164,6 +165,7 @@ class ServantInfoState {
       this.detailError = false;
     } catch (_err) {
       if (reqId !== this._activeReqId || !this.detailOpen) return;
+      this.preserveScrollTop = null;
       this.detailLoading = false;
       this.detailError = true;
     }
@@ -191,6 +193,7 @@ class ServantInfoState {
     this.activeSgEntry = null;
     this.activeAscensionStage = null;
     this.servantForms = null;
+    this.preserveScrollTop = null;
     this.sgStep = null;
     this.sgStepToAscension = null;
     this.detailOpener = null;
