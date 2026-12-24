@@ -5,7 +5,7 @@
   import { CEById, getCeLocaleVersion } from "#stores/ce-data.svelte";
   import { ServantData, getLocaleVersion } from "#stores/data.svelte";
   import { assetUrl } from "#core/asset-url";
-  import { DEBOUNCE_MS } from "#core/constants";
+  import { DEBOUNCE_MS, MAX_SEARCH } from "#core/constants";
   import ComboCard from "./ComboCard.svelte";
 
   /* Matches the SSR placeholder grid so the first paint has no layout shift. */
@@ -159,7 +159,7 @@
 
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
   function onSearchInput(e: Event) {
-    const raw = (e.currentTarget as HTMLInputElement).value;
+    const raw = (e.currentTarget as HTMLInputElement).value.slice(0, MAX_SEARCH);
     if (searchTimer) clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       searchTimer = null;
@@ -508,6 +508,7 @@
           placeholder={tr("servantInfo.searchPlaceholder")}
           data-i18n-placeholder="servantInfo.searchPlaceholder"
           autocomplete="off"
+          maxlength={MAX_SEARCH}
           value={ceFilterState.searchQuery}
           oninput={onSearchInput}
         />

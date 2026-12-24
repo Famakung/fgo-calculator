@@ -7,7 +7,15 @@
  * player keeps their tab, theme and language.
  */
 import { ACTIVE_TAB_KEY, THEME_STORAGE_KEY, VALID_TABS } from "#core/constants";
-import { readSavedLanguage, clearI18nPending, getLanguage, switchLanguage, t } from "#core/i18n";
+import {
+  applyLanguage,
+  clearI18nPending,
+  getLanguage,
+  loadLocale,
+  readSavedLanguage,
+  switchLanguage,
+  t,
+} from "#core/i18n";
 
 export type TabId = "servantinfo" | "cefilter" | "bond" | "event";
 export type Theme = "light" | "dark";
@@ -73,12 +81,13 @@ function applyTabAttribute(tab: TabId): void {
   else document.documentElement.dataset.tab = tab;
 }
 
-/* One in-flight Thai bundle load, shared by the eager client boot below and `initClient()`, so a TH
-   refresh clears the `data-i18n-pending` cloak as early as possible without loading twice. */
-let _thLoad: Promise<string> | null = null;
-function ensureThaiLoaded(): Promise<string> {
+/* One in-flight Thai bundle preload, shared by the eager client boot below and `initClient()`, so a
+   TH refresh clears the `data-i18n-pending` cloak as early as possible without loading twice or
+   mutating active language state before `initClient()` checks `_langReqId`. */
+let _thLoad: Promise<unknown> | null = null;
+function ensureThaiLoaded(): Promise<unknown> {
   if (!_thLoad) {
-    _thLoad = switchLanguage("th", { clearPending: false }).catch((err) => {
+    _thLoad = loadLocale("th").catch((err) => {
       _thLoad = null;
       throw err;
     });
@@ -106,11 +115,14 @@ class AppState {
   /* False until `initClient()` resolves the saved tab from localStorage, so child `$effect`s that
      mount before parent `onMount` never kick off the SSR default tab's fetches on another tab. */
   clientReady = $state(false);
+  /* Monotonic guard preventing a slow async locale chunk from overwriting a newer language pick. */
+  _langReqId = 0;
 
   /* Re-read persisted state and paint `<html>` before the first tab renders. A saved Thai locale
      loads its bundle here so the first paint is already localized. */
   initClient(): void {
     if (typeof document === "undefined") return;
+    const reqId = ++this._langReqId;
     const doc = document.documentElement;
     this.activeTab = readSavedTab();
     this.theme = readSavedTheme();
@@ -123,17 +135,20 @@ class AppState {
     if (savedLang === "th") {
       void ensureThaiLoaded()
         .then(() => {
+          if (reqId !== this._langReqId) return;
+          applyLanguage("th");
           this.lang = "th";
-          doc.dataset.lang = "th";
           this.langVersion += 1;
         })
         .catch((e) => {
+          if (reqId !== this._langReqId) return;
           this.lang = "en";
+          doc.lang = "en";
           doc.dataset.lang = "en";
           console.warn("Failed to load Thai locale:", e);
         })
         .finally(() => {
-          clearI18nPendingAfterPaint();
+          if (reqId === this._langReqId) clearI18nPendingAfterPaint();
         });
     } else {
       clearI18nPending();
@@ -164,7 +179,9 @@ class AppState {
   }
 
   async setLang(next: Lang): Promise<void> {
-    await switchLanguage(next);
+    const reqId = ++this._langReqId;
+    await switchLanguage(next, { shouldCommit: () => reqId === this._langReqId });
+    if (reqId !== this._langReqId) return;
     this.lang = next;
     if (typeof document !== "undefined") document.documentElement.dataset.lang = next;
     this.langVersion += 1;

@@ -12,7 +12,12 @@ import { CLASS_GROUPS, CEFILTER_STORAGE_KEY } from "#core/constants";
 import { Validator } from "#core/domain";
 import { computeCEMatchMatrix } from "#core/ce-matcher";
 import { ServantFilters, ServantSort } from "#core/servant-filters";
-import { cancelComboCompute, computeServantOverlapGroups, computeSharedCEGroups } from "#core/workers/combo-client";
+import {
+  cancelOverlapCompute,
+  cancelSharedCECompute,
+  computeServantOverlapGroups,
+  computeSharedCEGroups,
+} from "#core/workers/combo-client";
 import { CEById, CEData, TraitCEs, TraitNames } from "#stores/ce-data.svelte";
 import { ServantData } from "#stores/data.svelte";
 
@@ -122,6 +127,7 @@ export class CeFilterState {
   _allCEMatchesCache: any[] | null = null;
   _ceMatchEntriesIndex: Record<string, Set<number>> = {};
   _rawServantPicks: any[] = [];
+  _picksHydrated = false;
   _comboReqId = 0;
   _overlapReqId = 0;
 
@@ -237,21 +243,25 @@ export class CeFilterState {
     this.pickedServantIds = Validator.validatePicks(migrated).filter(
       (id: string) => ServantData.getServant(id) != null,
     );
+    this._picksHydrated = true;
   }
 
   setPickedServants(ids: string[]): void {
+    this._picksHydrated = true;
     this.pickedServantIds = [...new Set((ids || []).filter(Boolean))];
     this._saveServantPicks();
     void this.recomputeCombos();
   }
 
   removePickedServant(id: string): void {
+    this._picksHydrated = true;
     this.pickedServantIds = this.pickedServantIds.filter((picked) => picked !== id);
     this._saveServantPicks();
     void this.recomputeCombos();
   }
 
   clearPickedServants(): void {
+    this._picksHydrated = true;
     if (this.pickedServantIds.length === 0) return;
     this.pickedServantIds = [];
     this._saveServantPicks();
@@ -269,7 +279,7 @@ export class CeFilterState {
     if (!this._allCEMatchesCache) return;
     this.comboPage = 1;
     const reqId = ++this._comboReqId;
-    cancelComboCompute();
+    cancelSharedCECompute();
     const entries = this._allCEMatchesCache || [];
     const effectiveIds = this._effectivePickedIds(entries);
     this.comboLoading = true;
@@ -289,7 +299,7 @@ export class CeFilterState {
   async openOverlap(entry: any): Promise<void> {
     if (!entry) return;
     const reqId = ++this._overlapReqId;
-    cancelComboCompute();
+    cancelOverlapCompute();
     this.overlapEntry = entry;
     this.overlapGroups = [];
     this.overlapOpen = true;
@@ -306,7 +316,7 @@ export class CeFilterState {
 
   closeOverlap(): void {
     this._overlapReqId++;
-    cancelComboCompute();
+    cancelOverlapCompute();
     this.overlapOpen = false;
     this.overlapFilterModalOpen = false;
     this.overlapEntry = null;
@@ -337,7 +347,7 @@ export class CeFilterState {
      matrix once. Safe to call repeatedly; the matrix is only computed the first time. */
   async ensureLoaded(): Promise<void> {
     await Promise.all([ServantData.loadIndex(), ServantData.loadFullTraits()]);
-    this._hydrateServantPicks();
+    if (!this._picksHydrated) this._hydrateServantPicks();
     if (!this._allCEMatchesCache) {
       this.computeAllCEMatches();
       this.matrixVersion += 1;

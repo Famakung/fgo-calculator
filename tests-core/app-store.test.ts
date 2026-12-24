@@ -1,4 +1,4 @@
-import { test } from "vitest";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { appState } from "#stores/app.svelte";
 import { fakeLocalStorage, doc } from "./setup-dom";
@@ -104,5 +104,91 @@ test("initClient loads the saved Thai bundle before clearing the i18n cloak", as
     assert.ok(versionAtClear > before, "cloak cleared only after langVersion bumped");
   } finally {
     delete (globalThis as any).__fgoClearI18nPending;
+  }
+});
+
+test("slow TH locale chunk cannot overwrite a newer EN selection (setLang and initClient races)", async () => {
+  const emptyOverrides = { servants: {}, ascensions: {}, costumes: {}, ces: {}, series: {}, forms: {} };
+  const makeDeferred = () => {
+    let resolve!: () => void;
+    const promise = new Promise<void>((r) => {
+      resolve = r;
+    });
+    return { promise, resolve };
+  };
+
+  /* Case 1: EN -> TH (slow) -> EN */
+  {
+    const gate = makeDeferred();
+    vi.resetModules();
+    vi.doMock("../src/lib/core/i18n/th.js", async () => {
+      await gate.promise;
+      return { TH_LOCALE: { messages: {}, options: {}, overrides: emptyOverrides } };
+    });
+    try {
+      fakeLocalStorage.clear();
+      doc.documentElement.dataset = {};
+      doc.documentElement.lang = "en";
+      const i18nMod = await import("#core/i18n");
+      const appMod = await import("#stores/app.svelte");
+      appMod.appState.initClient();
+
+      const seen: string[] = [];
+      const unsub = i18nMod.onLanguageChange((l) => seen.push(l));
+      const slowTh = appMod.appState.setLang("th");
+      await appMod.appState.setLang("en");
+
+      gate.resolve();
+      await slowTh;
+      await new Promise((r) => setTimeout(r, 0));
+      unsub();
+
+      assert.equal(appMod.appState.lang, "en");
+      assert.equal(i18nMod.getLanguage(), "en");
+      assert.equal(fakeLocalStorage.getItem("fgo_lang"), "en");
+      assert.equal(doc.documentElement.lang, "en");
+      assert.equal(doc.documentElement.dataset.lang, "en");
+      assert.deepEqual(seen, ["en"]);
+    } finally {
+      vi.doUnmock("../src/lib/core/i18n/th.js");
+      vi.resetModules();
+    }
+  }
+
+  /* Case 2: Cold TH boot (slow) -> user clicks EN before TH resolves */
+  {
+    const gate = makeDeferred();
+    vi.resetModules();
+    vi.doMock("../src/lib/core/i18n/th.js", async () => {
+      await gate.promise;
+      return { TH_LOCALE: { messages: {}, options: {}, overrides: emptyOverrides } };
+    });
+    try {
+      fakeLocalStorage.clear();
+      fakeLocalStorage.setItem("fgo_lang", "th");
+      doc.documentElement.dataset = {};
+      doc.documentElement.lang = "th";
+      const i18nMod = await import("#core/i18n");
+      const appMod = await import("#stores/app.svelte");
+
+      const seen: string[] = [];
+      const unsub = i18nMod.onLanguageChange((l) => seen.push(l));
+      appMod.appState.initClient();
+      await appMod.appState.setLang("en");
+
+      gate.resolve();
+      await new Promise((r) => setTimeout(r, 10));
+      unsub();
+
+      assert.equal(appMod.appState.lang, "en");
+      assert.equal(i18nMod.getLanguage(), "en");
+      assert.equal(fakeLocalStorage.getItem("fgo_lang"), "en");
+      assert.equal(doc.documentElement.lang, "en");
+      assert.equal(doc.documentElement.dataset.lang, "en");
+      assert.deepEqual(seen, ["en"]);
+    } finally {
+      vi.doUnmock("../src/lib/core/i18n/th.js");
+      vi.resetModules();
+    }
   }
 });

@@ -386,34 +386,49 @@ export function clearI18nPending(): void {
   if (typeof w.__fgoClearI18nPending === "function") w.__fgoClearI18nPending();
 }
 
+let _switchReqId = 0;
+
+/* Commit a loaded locale to state, localStorage, `<html>`, and listeners synchronously. */
+export function applyLanguage(lang: string, { clearPending = false }: { clearPending?: boolean } = {}): string {
+  const next = lang === "th" ? "th" : "en";
+  setLanguage(next);
+  try {
+    localStorage.setItem(LANG_STORAGE_KEY, next);
+  } catch (_e) {
+    /* ignore */
+  }
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.lang = next;
+    if (document.documentElement.dataset) {
+      document.documentElement.dataset.lang = next;
+    }
+  }
+  notifyLanguageChange(next);
+  if (clearPending) clearI18nPending();
+  return next;
+}
+
 /* Load the locale bundle, persist the choice, paint `<html lang>` / `data-lang`, and notify every
    listener (data stores, navbar, changelog). The `finally` reveals the cloak even when the bundle
-   fails, so a missing locale can never leave the page hidden. */
+   fails, so a missing locale can never leave the page hidden. A stale async switch is dropped. */
 export async function switchLanguage(
   lang: string,
-  { clearPending = true }: { clearPending?: boolean } = {},
+  { clearPending = true, shouldCommit }: { clearPending?: boolean; shouldCommit?: () => boolean } = {},
 ): Promise<string> {
   const next = lang === "th" ? "th" : "en";
+  const reqId = ++_switchReqId;
+  const isCurrent = () => reqId === _switchReqId && (!shouldCommit || shouldCommit());
   try {
     await loadLocale(next);
-    setLanguage(next);
-    try {
-      localStorage.setItem(LANG_STORAGE_KEY, next);
-    } catch (_e) {
-      /* ignore */
-    }
-    if (typeof document !== "undefined" && document.documentElement) {
-      document.documentElement.lang = next;
-      if (document.documentElement.dataset) {
-        document.documentElement.dataset.lang = next;
-      }
-    }
-    notifyLanguageChange(next);
+    if (!isCurrent()) return getLanguage();
+    applyLanguage(next, { clearPending: false });
     return next;
   } finally {
-    if (typeof document !== "undefined" && document.documentElement && getLanguage() !== next) {
-      document.documentElement.lang = getLanguage();
+    if (isCurrent()) {
+      if (typeof document !== "undefined" && document.documentElement && getLanguage() !== next) {
+        document.documentElement.lang = getLanguage();
+      }
+      if (clearPending) clearI18nPending();
     }
-    if (clearPending) clearI18nPending();
   }
 }

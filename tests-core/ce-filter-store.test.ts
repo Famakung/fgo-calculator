@@ -202,3 +202,49 @@ test("CE selection mutators atomically normalize mode and matchCustomCounts", ()
   const stored = JSON.parse(fakeLocalStorage.getItem(KEY) as string);
   assert.equal(stored.ceMode, "all", "persisted storage reflects normalized mode in one write");
 });
+
+test("ensureLoaded hydrates stored servant picks only once and keeps in-session edits", async () => {
+  seedServants();
+  fakeLocalStorage.clear();
+  doc.documentElement.dataset = {};
+  fakeLocalStorage.setItem(KEY, JSON.stringify({ servantPicks: ["1"] }));
+  const s = new CeFilterState();
+  s._allCEMatchesCache = sharedEntries();
+
+  await s.ensureLoaded();
+  assert.deepEqual(s.pickedServantIds, ["001"]);
+
+  /* Update picks in-session, then revisit the tab (calling ensureLoaded again). */
+  s.setPickedServants(["002"]);
+  await s.ensureLoaded();
+  assert.deepEqual(s.pickedServantIds, ["002"], "revisiting tab must not revert in-session picks");
+
+  /* Clear picks in-session, then revisit again. */
+  s.clearPickedServants();
+  await s.ensureLoaded();
+  assert.deepEqual(s.pickedServantIds, [], "revisiting tab must not resurrect cleared picks");
+});
+
+test("recomputeCombos and openOverlap/closeOverlap do not cross-cancel each other", async () => {
+  const s = fresh();
+  const rows = sharedEntries();
+  s._allCEMatchesCache = rows;
+
+  /* Start both concurrently; neither should cancel the other. */
+  const comboPromise = s.recomputeCombos();
+  const overlapPromise = s.openOverlap(rows[0]);
+  await Promise.all([comboPromise, overlapPromise]);
+
+  assert.equal(s.comboLoading, false);
+  assert.equal(s.overlapLoading, false);
+  assert.ok(s.comboGroups.length > 0, "openOverlap must not cancel in-flight recomputeCombos");
+  assert.ok(s.overlapGroups.length > 0, "recomputeCombos must not cancel in-flight openOverlap");
+
+  /* Closing the overlap modal while recomputeCombos is in flight must not cancel combos. */
+  s.comboGroups = [];
+  const combo2 = s.recomputeCombos();
+  s.closeOverlap();
+  await combo2;
+  assert.equal(s.comboLoading, false);
+  assert.ok(s.comboGroups.length > 0, "closeOverlap must not cancel in-flight recomputeCombos");
+});

@@ -108,3 +108,38 @@ test("resolveSaintGraphIndex lands on the dress entry and falls back to the firs
   assert.equal(resolveSaintGraphIndex(entries, "999"), 0);
   assert.equal(resolveSaintGraphIndex(entries, null), 0);
 });
+
+test("preserveScrollTop is cleared on closeDetail, fresh openDetail, and failed reload", async () => {
+  st._infoCache.clear();
+  ServantData.load({
+    "100": { name: "Alpha", collectionNo: 1 },
+    "200": { name: "Beta", collectionNo: 2 },
+  });
+  (globalThis as any).fetch = async () => jsonResponse({ id: "100" });
+
+  /* 1. closeDetail clears pending preserveScrollTop */
+  await st.openById("100");
+  st._infoCache.clear();
+  st.reloadActiveForLanguage(600);
+  assert.equal(st.preserveScrollTop, 600);
+  st.closeDetail();
+  assert.equal(st.preserveScrollTop, null);
+
+  /* 2. Opening a different servant (_resetDetailView) clears preserveScrollTop */
+  await st.openById("100");
+  st.preserveScrollTop = 450;
+  await st.openById("200");
+  assert.equal(st.preserveScrollTop, null);
+
+  /* 3. A failed language reload clears preserveScrollTop in openDetail catch */
+  st._infoCache.clear();
+  (globalThis as any).fetch = async () => {
+    throw new Error("network down");
+  };
+  st.preserveScrollTop = 320;
+  await st.openDetail(ServantData.getServant("200"), null, { preserveOpen: true });
+  assert.equal(st.detailError, true);
+  assert.equal(st.preserveScrollTop, null);
+
+  st.closeDetail();
+});
