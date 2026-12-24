@@ -101,7 +101,10 @@ const bucket = {
 async function instrument(page) {
   page.on("console", (m) => {
     if (m.type() === "error") bucket.consoleErrors.push(m.text());
-    if (m.type() === "warning" && /Worker (postMessage failed|error|computation error|message error|creation failed)/i.test(m.text())) {
+    if (
+      m.type() === "warning" &&
+      /Worker (postMessage failed|error|computation error|message error|creation failed)/i.test(m.text())
+    ) {
       bucket.workerWarnings.push(m.text());
     }
   });
@@ -261,10 +264,7 @@ async function checkColdServantInfo(browser, baseUrl) {
     polish.overflowY !== "scroll",
     `cold servantinfo: html overflow-y is "${polish.overflowY}", expected not "scroll"`,
   );
-  ok(
-    polish.scrollbarReserved,
-    "cold servantinfo: no vertical scrollbar reserved (scrollHeight <= innerHeight)",
-  );
+  ok(polish.scrollbarReserved, "cold servantinfo: no vertical scrollbar reserved (scrollHeight <= innerHeight)");
   await context.close();
 }
 
@@ -423,9 +423,7 @@ async function checkBondDragSwap(browser, baseUrl) {
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     }, selector);
   const slotLabel = (i) =>
-    page.$eval(`#servantGrid [data-slot-index="${i}"] .servant-slot-select-btn`, (el) =>
-      el.getAttribute("aria-label"),
-    );
+    page.$eval(`#servantGrid [data-slot-index="${i}"] .servant-slot-select-btn`, (el) => el.getAttribute("aria-label"));
 
   const before = [await slotLabel(0), await slotLabel(1)];
   ok(
@@ -523,9 +521,8 @@ async function checkThaiSmoke(browser, baseUrl, width, height) {
     `th ${width}x${height}: language did not switch to Thai`,
   );
   ok(
-    await waitFor(
-      page,
-      () => (document.getElementById("tab-servantinfo")?.textContent || "").includes("ข้อมูลเซอร์แวนท์"),
+    await waitFor(page, () =>
+      (document.getElementById("tab-servantinfo")?.textContent || "").includes("ข้อมูลเซอร์แวนท์"),
     ),
     `th ${width}x${height}: Servant Info navbar label is not Thai`,
   );
@@ -720,12 +717,8 @@ async function runSuite(page) {
     );
     const rankUpTargets = await page.evaluate(() => {
       const btns = [...document.querySelectorAll("#servantInfoModalBody .f-strengthen-btn")];
-      const skillIdx = btns.findIndex((b) =>
-        b.closest(".f-section-box")?.querySelector(".f-skill-icon"),
-      );
-      const npIdx = btns.findIndex((b) =>
-        !b.closest(".f-section-box")?.querySelector(".f-skill-icon"),
-      );
+      const skillIdx = btns.findIndex((b) => b.closest(".f-section-box")?.querySelector(".f-skill-icon"));
+      const npIdx = btns.findIndex((b) => !b.closest(".f-section-box")?.querySelector(".f-skill-icon"));
       return { skillIdx, npIdx };
     });
     for (const [label, idx] of [
@@ -995,9 +988,8 @@ async function runSuite(page) {
     await waitFor(
       page,
       () =>
-        document.querySelectorAll(
-          "#cefilterComboResults .cefilter-combo-card:not(.servant-info-card-placeholder)",
-        ).length > 0,
+        document.querySelectorAll("#cefilterComboResults .cefilter-combo-card:not(.servant-info-card-placeholder)")
+          .length > 0,
       40000,
     ),
     "cefilter: servant-select produced no shared-CE cards",
@@ -1381,17 +1373,16 @@ async function runSuite(page) {
     await page.select("#eventServerSelect", "NA");
     await waitFor(
       page,
-      () => document.getElementById("eventServerSelect")?.value === "NA" && Boolean(document.getElementById("eventSelect")?.value),
+      () =>
+        document.getElementById("eventServerSelect")?.value === "NA" &&
+        Boolean(document.getElementById("eventSelect")?.value),
       30000,
     );
     return page.$eval("#eventSelect", (el) => el.selectedOptions[0]?.textContent?.trim() || "");
   };
   const naFirst = await naLabel();
   ok(naFirst.length > 0, "event: NA server exposed no event label");
-  ok(
-    /[A-Za-z]{3}\s\d{4}/.test(naFirst),
-    `event: NA event label carries no month/year date ("${naFirst}")`,
-  );
+  ok(/[A-Za-z]{3}\s\d{4}/.test(naFirst), `event: NA event label carries no month/year date ("${naFirst}")`);
   await page.select("#eventServerSelect", "JP");
   await waitFor(page, () => document.getElementById("eventServerSelect")?.value === "JP", 30000);
   await sleep(500);
@@ -1399,12 +1390,10 @@ async function runSuite(page) {
   ok(naAgain === naFirst, `event: switching JP -> NA changed the NA event label ("${naFirst}" -> "${naAgain}")`);
 
   const questNames = () =>
-    [...document.querySelectorAll("#panel-event .farm-quest-name")]
-      .slice(0, 12)
-      .map((el) => {
-        const inner = el.querySelector(".farm-quest-name-text");
-        return (inner?.textContent || "").trim();
-      });
+    [...document.querySelectorAll("#panel-event .farm-quest-name")].slice(0, 12).map((el) => {
+      const inner = el.querySelector(".farm-quest-name-text");
+      return (inner?.textContent || "").trim();
+    });
   const namesBeforeQuestSwitch = await page.evaluate(questNames);
   if (namesBeforeQuestSwitch.length > 0) {
     await page.select("#eventSelect", await page.$eval("#eventSelect option", (o) => o.value));
@@ -1419,9 +1408,7 @@ async function runSuite(page) {
   }
 
   /* ---- Bond Gain CE: a cold refresh straight onto the Servant sub-tab computes the combos ---- */
-  await page.evaluate(() =>
-    localStorage.setItem("fgo_ce_filter_data", JSON.stringify({ subTab: "servant", _v: 1 })),
-  );
+  await page.evaluate(() => localStorage.setItem("fgo_ce_filter_data", JSON.stringify({ subTab: "servant", _v: 1 })));
   await page.reload({ waitUntil: "domcontentloaded" });
   await page.waitForSelector("#main-content");
   await switchTab(page, "cefilter");
