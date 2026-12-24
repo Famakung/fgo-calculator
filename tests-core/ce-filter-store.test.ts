@@ -225,6 +225,22 @@ test("ensureLoaded hydrates stored servant picks only once and keeps in-session 
   assert.deepEqual(s.pickedServantIds, [], "revisiting tab must not resurrect cleared picks");
 });
 
+test("clearPickedServants before hydration still clears persisted picks in storage", async () => {
+  seedServants();
+  fakeLocalStorage.clear();
+  doc.documentElement.dataset = {};
+  fakeLocalStorage.setItem(KEY, JSON.stringify({ servantPicks: ["001"] }));
+  const s = new CeFilterState();
+
+  assert.equal(s._picksHydrated, false);
+  s.clearPickedServants();
+
+  const stored = JSON.parse(fakeLocalStorage.getItem(KEY) ?? "{}");
+  assert.deepEqual(stored.servantPicks, [], "persisted picks cleared in localStorage");
+  await s.ensureLoaded();
+  assert.deepEqual(s.pickedServantIds, [], "hydration after pre-hydration clear stays empty");
+});
+
 test("recomputeCombos and openOverlap/closeOverlap do not cross-cancel each other", async () => {
   const s = fresh();
   const rows = sharedEntries();

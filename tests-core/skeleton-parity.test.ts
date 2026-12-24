@@ -13,7 +13,7 @@ import { eventPlannerState } from "#stores/event-planner.svelte";
 import { doc, fakeLocalStorage } from "./setup-dom";
 
 function extractAttrValues(html: string, attr: string): string[] {
-  const re = new RegExp(`\\b${attr}="([^"]*)"`, "g");
+  const re = new RegExp(`(?:^|\\s)${attr}="([^"]*)"`, "g");
   const out: string[] = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null) out.push(m[1]);
@@ -70,7 +70,12 @@ function assertLandmarkParity(label: string, skeletonHtml: string, liveHtml: str
     countCardLandmarks(liveHtml),
     `${label}: .card count mismatch between Skeleton and live Tab`,
   );
-  for (const attr of ["id", "data-quest-panel", "data-subpanel", "data-tier", "data-i18n"]) {
+  assert.deepEqual(
+    extractAttrValues(skeletonHtml, "id").sort(),
+    extractAttrValues(liveHtml, "id").sort(),
+    `${label}: id landmark mismatch between Skeleton and live Tab`,
+  );
+  for (const attr of ["data-quest-panel", "data-subpanel", "data-tier", "data-i18n"]) {
     assert.deepEqual(
       sortedUnique(extractAttrValues(skeletonHtml, attr)),
       sortedUnique(extractAttrValues(liveHtml, attr)),

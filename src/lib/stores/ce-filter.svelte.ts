@@ -261,8 +261,10 @@ export class CeFilterState {
   }
 
   clearPickedServants(): void {
+    const hadUnhydrated = !this._picksHydrated && this._rawServantPicks.length > 0;
     this._picksHydrated = true;
-    if (this.pickedServantIds.length === 0) return;
+    this._rawServantPicks = [];
+    if (this.pickedServantIds.length === 0 && !hadUnhydrated) return;
     this.pickedServantIds = [];
     this._saveServantPicks();
     void this.recomputeCombos();
