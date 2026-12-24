@@ -6,10 +6,9 @@
  * offscreen frame so every export shares the same 616px width. All DOM is built with `createElement`
  * + `textContent`; no HTML string is ever parsed.
  */
-import { assetUrl } from "#core/asset-url";
+import { flushSync, mount, unmount } from "svelte";
 import { resolveServantName, t } from "#core/i18n";
 import { annotateRankUpEffects, getVariantByTier } from "#core/servant-info/effect-diff";
-import { parseEffectTokens, type EffectToken } from "#core/servant-info/effect-tokens";
 import {
   EMPTY_EFFECTS_FALLBACK,
   buildCaptureFilename,
@@ -28,6 +27,7 @@ import {
   slotHasServantForms,
   type SlotViewState,
 } from "./detail-view";
+import EffectsList from "./EffectsList.svelte";
 
 const CAPTURE_FRAME_WIDTH = 616;
 const CAPTURE_HEIGHT_HEADROOM = 64;
@@ -72,90 +72,6 @@ function setCaptureStatus(message: string): void {
       _statusTimer = null;
     }, 3500);
   }
-}
-
-/* ============================================
-   EFFECT LINE RENDERING (detached DOM)
-   ============================================ */
-
-function appendParsedTokens(container: HTMLElement, tokens: EffectToken[]): void {
-  for (const tok of tokens) {
-    if (tok.t === "text") {
-      container.appendChild(document.createTextNode(tok.v));
-    } else if (tok.t === "demerit") {
-      const tag = document.createElement("span");
-      tag.className = "f-demerit-tag";
-      tag.textContent = t("servantInfo.modal.demerit");
-      container.appendChild(tag);
-    } else if (tok.t === "rankup") {
-      const mark = document.createElement("span");
-      mark.className = `f-rankup-mark f-rankup-mark--${tok.tier}`;
-      mark.textContent = "\u25b2";
-      container.appendChild(mark);
-    } else if (tok.t === "icon") {
-      const img = document.createElement("img");
-      img.className = "f-buff-icon";
-      img.src = assetUrl(`buff_icons/${tok.stem}.webp`);
-      img.alt = "";
-      img.width = 24;
-      img.height = 24;
-      img.loading = "lazy";
-      img.decoding = "async";
-      img.addEventListener("error", () => {
-        img.hidden = true;
-      });
-      container.appendChild(img);
-    } else if (tok.t === "overcharge") {
-      const note = document.createElement("em");
-      note.className = "f-overcharge-note";
-      note.appendChild(document.createTextNode("<"));
-      appendParsedTokens(note, tok.kids);
-      note.appendChild(document.createTextNode(">"));
-      container.appendChild(note);
-    } else if (tok.t === "scaling") {
-      const note = document.createElement("em");
-      note.className = "f-overcharge-note";
-      if (tok.hasIcon) {
-        note.appendChild(document.createTextNode("<"));
-        appendParsedTokens(note, tok.kids);
-        note.appendChild(document.createTextNode(">"));
-      } else {
-        note.textContent = tok.token;
-      }
-      container.appendChild(note);
-    } else if (tok.t === "note") {
-      const note = document.createElement("span");
-      note.className = "f-effect-note";
-      note.appendChild(document.createTextNode("<"));
-      appendParsedTokens(note, tok.kids);
-      note.appendChild(document.createTextNode(">"));
-      container.appendChild(note);
-    }
-  }
-}
-
-function appendEffectTokens(container: HTMLElement, text: unknown): void {
-  appendParsedTokens(container, parseEffectTokens(text));
-}
-
-export function renderEffectsListDom(container: HTMLElement, effects: any[], emptyFallback?: string): void {
-  const list = effects || [];
-  if (list.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "f-table-val";
-    empty.textContent = emptyFallback || t("servantInfo.modal.emptyEffects");
-    container.replaceChildren(empty);
-    return;
-  }
-  const ul = document.createElement("ul");
-  ul.className = "f-bullet-list";
-  list.forEach((eff) => {
-    const li = document.createElement("li");
-    li.className = "f-bullet-item";
-    appendEffectTokens(li, eff);
-    ul.appendChild(li);
-  });
-  container.replaceChildren(ul);
 }
 
 /* ============================================
@@ -847,7 +763,7 @@ async function saveAllFormsCardAsPng(card: HTMLElement, ctx: CaptureCtx, include
   }
 }
 
-function buildAllChoicesCard(card: HTMLElement, info: any): HTMLElement {
+function buildAllChoicesCard(card: HTMLElement, info: any): { node: HTMLElement; cleanup: () => void } {
   const box = document.createElement("div");
   box.className = "f-section-box";
 
@@ -884,11 +800,15 @@ function buildAllChoicesCard(card: HTMLElement, info: any): HTMLElement {
     bar.appendChild(group);
     return bar;
   };
+  const mounted: Record<string, any>[] = [];
+  const cleanup = () => {
+    while (mounted.length > 0) unmount(mounted.pop()!);
+  };
   const appendEffects = (effects: any[]) => {
     const host = document.createElement("div");
     host.className = "f-effects-container";
     box.appendChild(host);
-    renderEffectsListDom(host, effects);
+    mounted.push(mount(EffectsList, { target: host, props: { effects: effects || [] } }));
   };
   const appendMeta = (choice: any) => {
     const lines = choice.metaLines || [];
@@ -916,31 +836,37 @@ function buildAllChoicesCard(card: HTMLElement, info: any): HTMLElement {
     blockIdx += 1;
     render();
   };
-  choices.forEach((choice: any, idx: number) => {
-    const subs = Array.isArray(choice.subChoices) && choice.subChoices.length >= 2 ? choice.subChoices : null;
-    if (subs) {
-      subs.forEach((sub: any, si: number) => {
-        appendBlock(() => {
-          box.appendChild(buildPills(outerLabels, idx));
-          box.appendChild(
-            buildPills(
-              subs.map((s: any) => s.label),
-              si,
-            ),
-          );
-          appendMeta(choice);
-          appendEffects(resolveEffects(sub));
+  try {
+    choices.forEach((choice: any, idx: number) => {
+      const subs = Array.isArray(choice.subChoices) && choice.subChoices.length >= 2 ? choice.subChoices : null;
+      if (subs) {
+        subs.forEach((sub: any, si: number) => {
+          appendBlock(() => {
+            box.appendChild(buildPills(outerLabels, idx));
+            box.appendChild(
+              buildPills(
+                subs.map((s: any) => s.label),
+                si,
+              ),
+            );
+            appendMeta(choice);
+            appendEffects(resolveEffects(sub));
+          });
         });
+        return;
+      }
+      appendBlock(() => {
+        box.appendChild(buildPills(outerLabels, idx));
+        appendMeta(choice);
+        appendEffects(resolveEffects(choice));
       });
-      return;
-    }
-    appendBlock(() => {
-      box.appendChild(buildPills(outerLabels, idx));
-      appendMeta(choice);
-      appendEffects(resolveEffects(choice));
     });
-  });
-  return box;
+    flushSync();
+  } catch (err) {
+    cleanup();
+    throw err;
+  }
+  return { node: box, cleanup };
 }
 
 async function saveAllChoicesCardAsPng(card: HTMLElement, ctx: CaptureCtx, includeServant: boolean): Promise<void> {
@@ -950,7 +876,7 @@ async function saveAllChoicesCardAsPng(card: HTMLElement, ctx: CaptureCtx, inclu
     else await saveCardAsPng(card, ctx);
     return;
   }
-  const choiceCard = buildAllChoicesCard(card, info);
+  const { node: choiceCard, cleanup } = buildAllChoicesCard(card, info);
   const discriminator = t("servantInfo.capture.titleAllChoices", { title: captureTitle(card) });
   let nodes = [choiceCard];
   let title = discriminator;
@@ -961,7 +887,11 @@ async function saveAllChoicesCardAsPng(card: HTMLElement, ctx: CaptureCtx, inclu
       title = t("servantInfo.capture.titleWithServant", { title: discriminator });
     }
   }
-  await captureCardNodes(card, nodes, title, ctx);
+  try {
+    await captureCardNodes(card, nodes, title, ctx);
+  } finally {
+    cleanup();
+  }
 }
 
 export { EMPTY_EFFECTS_FALLBACK };
