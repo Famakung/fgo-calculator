@@ -9,7 +9,7 @@ sources:
   - raw/notes/archive/2026-11-05-filter-settings-rework-design.md
   - raw/notes/archive/2026-11-05-filter-settings-rework-plan.md
 created: 2026-11-24
-updated: 2026-12-20
+updated: 2026-12-24
 tags: [bond-gain-ce, servant-select, filter-modal, web-worker, trait-matching]
 aliases: [Bond Gain CE, CE Filter, Servant Select, Filter Settings]
 confidence: high
@@ -36,6 +36,7 @@ To eliminate first-paint flicker on refresh when `subTab: "servant"` is saved, a
 - **Cold refresh onto the Servant sub-tab**: `CeFilterState.ensureLoaded()` awaits the index/traits, hydrates picks, builds the match matrix once, then calls `recomputeCombos()` when the persisted `subTab` is `"servant"` (guarded to return early without `_allCEMatchesCache`), so a reload straight onto Shared Craft Essences renders combo cards. `CeFilterTab` suppresses the empty note while `!indexReady || comboLoading`, and `VirtualGrid.svelte` resets `containerEl.scrollTop` whenever `items` changes so searching/filtering while scrolled down never shows a blank grid. Covered by `tests-core/ce-filter-store.test.ts`.
 - **Reserved combo pagination height (no reload shift)**: `CeFilterTab`'s `comboPagination` snippet keeps `#cefilterComboPaginationTop` / `#cefilterComboPaginationBottom` visible while loading — it hides the bar only once `comboGroups.length === 0 && indexReady && !comboLoading`, shows `"1 / –"` until groups exist, and disables both page buttons on an empty list — mirroring Craft Essence Select and Servant Info so the 52px `.cefilter-pagination` bar never collapses and pushes the combo grid down. `tools/verify_render.js` asserts `display: flex` during loading / with combos and `display: none` after an empty settle.
 - **Atomic CE selection, split filter/sort & Set-intersected picker (`2026-12-16`)**: `CeFilterState` normalizes `mode` and `matchCustomCounts` atomically via `_normalizeCeSelection()` inside `setSelectedCEs`/`toggleCE`/`clearCEs`/`setMode` (replacing cascading `CeFilterTab` `$effect`s), batches `_pruneActiveFilters()` into one `filters` write, and stores wholesale-replaced `comboGroups`/`comboUnshared`/`overlapEntry`/`overlapGroups`/`selectedCEs`/`pickedServantIds`/`matchCustomCounts` in `$state.raw`. `CeFilterTab.svelte` splits `matched` vs `sorted` `$derived`s and binds one rAF-throttled `window` resize listener; `CePickerModal.svelte` pre-intersects selected CE entry sets once per selection change so `noMatch()` runs in `O(min(|entries|, |intersection|))`.
+- **Single-hydration picks, split combo/overlap workers & `MAX_SEARCH` (`2026-12-24`)**: `CeFilterState` guards `_hydrateServantPicks()` with `_picksHydrated` so `ensureLoaded()` never overwrites in-session `pickedServantIds` on tab revisits or Changelog CE jumps; `#core/workers/combo-client.ts` isolates `sharedCEGroups` and `overlapGroups` on independent worker clients (`cancelSharedCECompute`/`cancelOverlapCompute`) to prevent cross-cancellation; `CeFilterTab.svelte` enforces `MAX_SEARCH` (`40`) `.slice()` and `maxlength` clamping.
 
 ## Servant/CE Matching, Web Worker & Cache
 

@@ -11,7 +11,7 @@ sources:
   - raw/notes/archive/2026-10-21-atlas-baseline-cache-fix.md
   - raw/notes/plans/2026-11-11-atlas-cron-slots.md
 created: 2026-11-24
-updated: 2026-12-23
+updated: 2026-12-24
 tags: [zero-commit, atlas-academy, github-actions, etag-caching, ci-pipeline, webp]
 aliases: [Atlas Sync Pipeline, CI Version Gate, Zero-Commit Architecture]
 confidence: high
@@ -82,6 +82,7 @@ Originally configured as `*/10 * * * *`, GitHub throttled the 10-minute cron to 
 - **Atomic generated writes**: `scripts/sync_atlas_data.py` and `scripts/servant_info_converter/export_servant_info.py` write datasets through `atomic_write_text` (`<path>.tmp.<pid>` + flush + `os.replace`, cleaned up on error), and `scripts/split_data_chunks.js` writes each `public/data/` chunk with `atomicWriteFileSync` and writes `manifest.json` last, so an interrupted sync or build never publishes a half-written dataset. The split also unlinks stray `*.tmp.*` files in `public/data/` and `public/data/events/` so crashed temp files are never copied into `dist/`.
 - **Deep validation & CI split skip**: `scripts/validate_data.js` caches per-directory entry `Set`s (collapsing ~25.9k `existsSync` calls into one `readdirSync` per directory), reads every `public/servant_info{,_th}/*.json` and split chunk once (forwarding pre-read buffers via `servantInfoFiles`/`servantInfoThFiles` into `computeManifestVersion`), `JSON.parse`s the manifest and every split chunk (servants index/traits/bond-growth/event-index shapes, each `public/data/events/*.json`, plus CE `traits`/`traitGroups`/`bonus` type checks and registration of every CE trait ID in `TRAIT_DATA`) instead of trusting file presence, and recomputes `manifest.version` from the written chunks plus `public/servant_info{,_th}/*.json`. `scripts/ensure_data.js` honours `FGO_SKIP_SPLIT=1`, which `deploy.yml` sets on the `Build` step so CI consumes the already-split `public/data/` chunks rather than re-splitting; it refuses to skip when `public/data/manifest.json` is missing or unreadable.
 - **Versioned data fetches & storage backups**: `manifest.version` (served as `<html data-data-version>` and appended by `dataUrl()`) hashes `IMAGE_VERSION`, the four index chunks, every `public/data/events/*.json` and every `public/servant_info/*.json`, so a servant-info-only regeneration also busts the `?v=` cache key. All runtime JSON loaders — including `event-planner.js` and `servant-info-grid.js` — go through `fetchJsonWithRetry` (`data.js`), and each `localStorage` save removes its stale `<key>_corrupt_backup` after a successful write.
+- **Slimmed event-shop index & in-memory validator injection (`2026-12-24`)**: `scripts/split_data_chunks.js` drops the unused/pre-pruned `hasCombo` and `hasRaids` flags from `public/data/event-shop-index.json` event stubs; `scripts/validate_data.js::validateData()` accepts optional `{ datasets, checkSplitChunks }` overrides so `tests/event-shop-validator.test.js` runs completely in memory without temp dirs or `spawnSync`, and unused `cli_utils.py` color/logging helpers were removed.
 
 ## Key Files & Gates
 
