@@ -19,15 +19,11 @@ from .utils import (
     fold_chained_functions,
     append_chained_roll_tag,
     fmt_val_range,
-    fmt_sub_state_label,
-    fmt_sub_state_target_arg,
-    fmt_trait_tag,
-    sub_state_count,
     trait_icon_token,
 )
 from .context import FetchContext
 from .locale import get_active_locale
-from .function_formatter import fmt_function, _buff_icon_token, _fmt_buff_script_indv_suffix
+from .function_formatter import fmt_function, format_sub_state, _buff_icon_token, _fmt_buff_script_indv_suffix
 
 DAMAGE_FUNC_TYPES = {
     "damageNp",
@@ -146,40 +142,8 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
                 demerit=demerit,
             ))
     if func_type == "subState" and fn.get("traitVals"):
-        cnt0 = sub_state_count(sv0)
-        cnt5 = sub_state_count(sv_np5)
-        has_count = cnt0 > 0
-        count_str = fmt_val_range(cnt0, cnt5, 1, False) if has_count else ""
-        is_singular = bool(cnt0 == 1 and (cnt5 == 0 or cnt5 == 1))
-        trait_labels = []
-        for t in fn["traitVals"]:
-            tid = t.get("id")
-            label = fmt_sub_state_label(
-                TRAIT_ID_LABELS.get(tid, fmt_trait_name(t)),
-                is_singular,
-            )
-            if tid is not None and tid < 3000 and label not in ("Debuff", "Debuffs"):
-                trait_labels.append(fmt_trait_tag(tid, label))
-            else:
-                trait_labels.append(label)
-        joined = ", ".join(trait_labels)
-        lbl_arg = f" {joined}" if loc.target_order == "before_val" and joined.startswith("[") else joined
-        target_arg = fmt_sub_state_target_arg(trait_labels, joined, target_of, loc)
-        all_bracketed_status = bool(trait_labels) and all(lbl.startswith("[") for lbl in trait_labels)
-        if has_count:
-            return _with_qf(loc.phrase(
-                "remove_state_counted_stack" if all_bracketed_status else "remove_state_counted",
-                count=count_str,
-                labels=lbl_arg,
-                cond_str="",
-                target=target_arg,
-            ))
-        return _with_qf(loc.phrase(
-            "np_remove_state",
-            count_prefix="",
-            labels=lbl_arg,
-            target=target_arg,
-        ))
+        res = format_sub_state(fn, sv0, sv_np5, target_of, uncounted_phrase="np_remove_state")
+        return _with_qf(res) if res else None
     if func_type in DAMAGE_FUNC_TYPES:
         val_np1, val_np5 = sv0.get("Value", 0) // 10, sv_np5.get("Value", 0) // 10
         if val_np1 == 0 and val_np5 == 0:
@@ -200,10 +164,7 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
         if func_type == "damageNpIndividualSum":
             max_count = sv0.get("ParamAddMaxCount", 0)
             if max_count == 0:
-                template = template.get(
-                    "flat",
-                    "Deal {damage_word} Special Attack {trait} by {corr_str}% damage{oc_tag} by {val_str}% <effect increases with Level> {dmg_target}",
-                )
+                template = template.get("flat") or loc.phrase("np_damage_individual_sum_flat_fallback")
             else:
                 template = template.get(sv0.get("Target", 1), template[1])
         if template:
@@ -214,9 +175,8 @@ def fmt_np_function(fn, np_individuality_trait=None, ctx=None) -> str | None:
             if func_type == "damageNpBattlePointPhase":
                 # 1-indexed phases 1..10 (0..90 BattlePoint Gauge): STR = Value2 + phase * Correction
                 bp_id = sv0.get("Target") or ((ctx.svt_data or {}).get("id") if ctx else None)
-                bp_level_name = BATTLE_POINT_NAMES.get(
-                    bp_id, ("Battle Point Gauge", "Battle Point Gauge", "Battle Point Level")
-                )[2]
+                bp_entry = BATTLE_POINT_NAMES.get(bp_id)
+                bp_level_name = bp_entry[2] if bp_entry else loc.phrase("battle_point_level_fallback")
                 base_val = sv0["Value2"] if sv0.get("Value2") is not None else 1000
                 step_val = sv0.get("Correction") or 0
                 bp_min_str = fmt_val_range(base_val + step_val, base_val + step_val, 10, False)
